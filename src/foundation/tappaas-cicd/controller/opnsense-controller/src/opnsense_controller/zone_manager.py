@@ -733,6 +733,16 @@ class ZoneManager:
     CADDY_REACH_SOURCE = "10.0.0.0/8"  # blanket internal source (rule is iface-bound)
     CADDY_REACH_PORTS = (("443", "https"), ("80", "http"))
 
+    # Admin VPN reachability. A device in a client zone uses the same tunnel
+    # config as one outside: Endpoint = the site's public address, which is the
+    # firewall's WAN address on a public-IP site. The zone's block on the
+    # firewall (base+95) drops that, so the tunnel never handshakes from inside
+    # the site. Pass UDP to the admin WireGuard listener on the firewall's own
+    # addresses, in band 1 next to caddy-reach. WireGuard answers only enrolled
+    # peers, so the port is as inert here as it is on the WAN.
+    ADMIN_VPN_REACH_SEQUENCE = 992
+    ADMIN_VPN_SERVER_NAME = "tappaas-admin"
+
     # The firewall's own admin ports, from every zone this module writes rules
     # for (#384). #399 closes them on a zone's own gateway; this closes every
     # other firewall address too — a zone with `access-to: X` reaches X's whole
@@ -2155,6 +2165,9 @@ class ZoneManager:
             self._configure_caddy_reachability(
                 manager, existing_by_desc, results, check_mode
             )
+            self._configure_admin_vpn_reachability(
+                manager, existing_by_desc, results, check_mode
+            )
 
             # Reap rules this reconcile did not ask for (ADR-021 D3b / #618).
             # Until now only a *disabled* zone had its rules torn down, so a zone
@@ -2432,6 +2445,72 @@ class ZoneManager:
                     check_mode, zone_results,
                     protocol=Protocol.TCP, destination_port=port, ip_protocol=family,
                 )
+
+    def _admin_vpn_port(self, manager: FirewallManager) -> str | None:
+        """The admin WireGuard server's listen port; "" when there is no server.
+
+        None when the read fails, so the caller keeps what is there instead of
+        reaping the rules on a transient error.
+        """
+        try:
+            r = manager.client.run_module("raw", params={
+                "module": "wireguard", "controller": "server",
+                "command": "searchServer", "action": "get"})
+        except Exception as e:  # noqa: BLE001 - reported, rules kept
+            warn(f"  Admin VPN reachability: cannot read the WireGuard servers: {e}")
+            return None
+        resp = ((r or {}).get("result") or {}).get("response")
+        if not isinstance(resp, dict):
+            return ""
+        for row in resp.get("rows") or []:
+            if isinstance(row, dict) and row.get("name") == self.ADMIN_VPN_SERVER_NAME:
+                port = str(row.get("port") or "")
+                return port if port.isdigit() else ""
+        return ""
+
+    def _configure_admin_vpn_reachability(
+        self,
+        manager: FirewallManager,
+        existing_by_desc: dict[str, FirewallRuleInfo],
+        results: dict,
+        check_mode: bool,
+    ) -> None:
+        """Let client zones reach the admin WireGuard listener on the firewall.
+
+        Only the zones that carry the block on the firewall (an enabled VLAN
+        zone with ``internet`` or ``all`` in ``access-to``) need it: an isolated
+        zone has no route to the site's public address anyway, and manual zones
+        get no zone rules. No admin server, no rules (any left are reaped).
+        """
+        port = self._admin_vpn_port(manager)
+        candidates = [
+            z for z in self.get_enabled_zones()
+            if not z.is_manual
+            and {t.lower() for t in z.access_to} & {"internet", "all"}
+        ]
+        for zone in candidates:
+            entry = results.get(zone.name)
+            if not isinstance(entry, dict) or entry.get("status") == "error":
+                continue
+            zone_interface = self.get_zone_interface(zone)
+            if not zone_interface:
+                continue
+            zone_results = entry.setdefault("rules", [])
+            desc = f"Zone {zone.name} -> admin-vpn"
+            if port is None:
+                if desc in existing_by_desc:
+                    zone_results.append({"description": desc, "status": "kept"})
+                continue
+            if not port:
+                continue
+            self._create_or_skip_rule(
+                manager, existing_by_desc, desc,
+                zone_interface, zone_interface, "(self)",
+                RuleAction.PASS, self.ADMIN_VPN_REACH_SEQUENCE,
+                check_mode, zone_results,
+                protocol=Protocol.UDP, destination_port=port,
+                ip_protocol=IpProtocol.BOTH,
+            )
 
     def update_dnsmasq_interfaces(self, check_mode: bool = True) -> dict:
         """Update dnsmasq to listen on all enabled VLAN interfaces.

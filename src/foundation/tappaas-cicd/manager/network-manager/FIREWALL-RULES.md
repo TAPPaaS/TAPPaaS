@@ -194,6 +194,7 @@ interface the order is:
 | 3 | 975 | **mDNS** — pass UDP 5353 to `224.0.0.251` on the zones that share discovery ([ZONES.md](ZONES.md#discovery-across-zones-mdns)) | mdns-manager |
 | 4 | 980, 981 | **admin guard** — block TCP 8443 (GUI) and 22 (SSH) to every firewall address | zone-manager |
 | 5 | 990, 991 | **caddy-reach** — pass TCP 443 and 80 to the DMZ gateway (`/32`), where Caddy listens | zone-manager |
+| 5b | 992 | **admin-VPN reach** — pass UDP to the admin WireGuard port on the firewall's own addresses | zone-manager |
 | 6 | 10000–19999 | **module ingress** and **auto-pinholes** | rules-manager |
 | 7 | 20000–29999 | **module egress** | rules-manager |
 | 8 | 30000–39999 | the **zone baseline** (table below) | zone-manager |
@@ -226,6 +227,7 @@ addresses the zone carries, IPv4 and IPv6 alike. The family column says which.
 | 975 | `TAPPaaS: mDNS to the repeater` | IPv4 | pass UDP 5353 to `224.0.0.251`, where the firewall's mDNS repeater listens; one rule on every zone with `mdns`, none when fewer than two |
 | 980 / 981 | `Zone Z block firewall webgui` / `ssh` | both | block TCP 8443 / 22 to the firewall itself |
 | 990 / 991 | `Zone Z -> caddy https` / `http` | both | pass TCP 443 / 80 from the zone's network to the firewall's own addresses, where Caddy listens |
+| 992 | `Zone Z -> admin-vpn` | both | pass UDP to the admin WireGuard listener's port on the firewall's own addresses (only when `internet` is in `access-to` and the `tappaas-admin` server exists) |
 | base+0 | `Zone Z -> gateway dns` | both | pass TCP/UDP 53 to the zone's interface address |
 | base+1 … +85 | `Zone Z -> <zone>` | both | pass any, to each zone in `access-to` (its whole network, every port) |
 | base+86 / 87 | `Zone Z -> gateway ntp` / `dhcp` | both | pass UDP 123 / UDP 67 to the zone's interface address |
@@ -246,7 +248,7 @@ nothing else: the admin GUI and SSH are blocked from every zone on every firewal
 because an `access-to` edge grants a whole subnet and every zone's gateway *is* the
 firewall. "The internet" does not include the firewall either: its WAN address is not in a
 private range, so a zone with internet access would otherwise reach everything the firewall
-serves there. Only Caddy is reachable on the firewall's addresses, through its own rule. Fragments need no rule — OPNsense reassembles them before filtering.
+serves there. Only Caddy and the admin VPN's WireGuard port are reachable on the firewall's addresses, each through its own rule: a laptop in a client zone uses the same tunnel config as one outside the site, whose `Endpoint` is the WAN address. WireGuard answers only enrolled peers, so the port is as inert from a zone as it is on the WAN. Fragments need no rule — OPNsense reassembles them before filtering.
 
 **Caddy-reach.** Split-horizon DNS answers every published name with the DMZ gateway, where
 Caddy listens, and no zone may hold `access-to: dmz` (invariant I5). So a

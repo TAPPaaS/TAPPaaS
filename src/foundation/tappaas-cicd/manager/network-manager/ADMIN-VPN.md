@@ -243,6 +243,11 @@ Keep it least-privilege — grant only the zones you actually administer.
   allows (default: `mgmt`). It is never itself *inside* `mgmt`.
 - **No control plane.** Plain WireGuard — no NetBird/Tailscale/commercial relay in the path
   (Goal #2). NetBird stays available and independent for many-peer mesh / site-to-site.
+- **The same config works inside the site.** A device in a client zone (`home`, `work`, …)
+  reaches the WAN-address `Endpoint` through its zone's `-> admin-vpn` rule, which passes
+  UDP to the WireGuard port on the firewall's own addresses ahead of the zone's block on the
+  firewall. Behind CGNAT the `Endpoint` is the satellite, reached over the zone's internet
+  access as from anywhere else.
 - **WAN `:51821` open by default is safe.** Bootstrap opens it so a public-IP site is reachable
   with zero manual steps; WireGuard's silent-drop-without-a-peer property means an exposed port
   is inert until a device is enrolled, and behind CGNAT the rule is never reached.
@@ -258,6 +263,7 @@ Keep it least-privilege — grant only the zones you actually administer.
 | Handshake OK, can't reach mgmt | `network-manager wgvpn list` shows `rule: present`? Re-run `network-manager wgvpn setup`. `AllowedIPs` includes `10.0.0.0/24`? |
 | Connects then stalls / hangs | Lower `MTU` (try `1280`). Confirm `PersistentKeepalive = 25`. |
 | A published name answers 403 | The tunnel is a v1 config: `network-manager wgvpn list` says so. Re-issue and re-import it (§6), or use the hosts-file line meanwhile. `dig console.<domain>` should give `10.6.0.1`, not the WAN address. |
+| Works from outside the site, no handshake from a client zone on the same site | The zone's rule `Zone <zone> -> admin-vpn` passes UDP to the WireGuard port on the firewall's own addresses, WAN included. Run `module-manager update network` to write it; a zone without `internet` in `access-to` gets none. |
 | Works on LAN, not remotely | You're hitting split-horizon/local routes — verify `Endpoint` is the **public** IP, not an internal one. |
 
 Server-side implementation: `manager/network-manager/wgvpn/` (`network-manager wgvpn …`).

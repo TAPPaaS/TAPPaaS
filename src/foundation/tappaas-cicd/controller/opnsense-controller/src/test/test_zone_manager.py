@@ -559,7 +559,7 @@ class _FakeFirewall:
     """Records create/delete calls instead of touching OPNsense."""
 
     def __init__(self, existing=None, rule_ifaces=None, fail_create=False,
-                 fail_apply=False):
+                 fail_apply=False, wg_servers=None, fail_wg_read=False):
         self._existing = list(existing or [])
         self.created = []   # list[FirewallRule]
         self.deleted = []   # list[str] (descriptions)
@@ -568,10 +568,16 @@ class _FakeFirewall:
         self.fail_apply = fail_apply
         # The raw client: zone-manager writes the zone-networks alias through it.
         self.alias_calls = []
+        self.wg_servers = wg_servers        # rows of wireguard searchServer
+        self.fail_wg_read = fail_wg_read
         self.client = MagicMock()
         self.client.run_module.side_effect = self._run_module
 
     def _run_module(self, module, check_mode=False, params=None):
+        if (params or {}).get("module") == "wireguard":
+            if self.fail_wg_read:
+                raise RuntimeError("wireguard read failed")
+            return {"result": {"response": {"rows": list(self.wg_servers or [])}}}
         self.alias_calls.append((module, check_mode, dict(params or {})))
         return {"result": {"changed": True}}
 
@@ -644,6 +650,7 @@ class TestConfigureFirewallRulesSequencing(unittest.TestCase):
         zone_rules = [r for r in fake.created if r.sequence >= 1000]
         self.assertTrue(all(
             "-> caddy " in r.description or " block firewall " in r.description
+            or r.description.endswith(" -> admin-vpn")
             or r.description.endswith((" block spoofed source", " block spoofed source v6"))
             for r in fake.created if r.sequence < 1000))
         self.assertTrue(zone_rules)
@@ -1024,6 +1031,57 @@ class TestStaleZoneRuleReaping(TestConfigureFirewallRulesSequencing):
 # ─────────────────────────────────────────────────────────────────────────────
 # Caddy reverse-proxy reachability (issue #366)
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+class TestAdminVpnReachability(TestConfigureFirewallRulesSequencing):
+    """Client zones may reach the admin WireGuard listener on the firewall."""
+
+    SERVER = [{"name": "tappaas-admin", "port": "51820"}]
+
+    def _vpn_rules(self, fake):
+        return {r.description: r for r in fake.created
+                if r.description.endswith(" -> admin-vpn")}
+
+    def test_zones_with_internet_get_the_pass_ahead_of_the_firewall_block(self):
+        fake = self._run(_build_zones(), wg_servers=self.SERVER)
+        rules = self._vpn_rules(fake)
+        s = self._seqs_by_desc(fake)
+        for z in ("srv", "home"):
+            r = rules[f"Zone {z} -> admin-vpn"]
+            self.assertEqual(r.destination_net, "(self)")
+            self.assertEqual(r.source_net, f"opt_{z}")
+            self.assertEqual(r.protocol, Protocol.UDP)
+            self.assertEqual(r.destination_port, "51820")   # the server's own port
+            self.assertEqual(r.ip_protocol, IpProtocol.BOTH)
+            self.assertEqual(r.action, RuleAction.PASS)
+            self.assertLess(s[f"Zone {z} -> admin-vpn"], s[f"Zone {z} block firewall"])
+            self.assertTrue(ZONE_RULE_RE.match(f"Zone {z} -> admin-vpn"))
+
+    def test_isolated_zone_gets_none(self):
+        fake = self._run(_build_zones(home={"access_to": []}), wg_servers=self.SERVER)
+        self.assertNotIn("Zone home -> admin-vpn", self._vpn_rules(fake))
+
+    def test_no_admin_server_no_rules_and_stale_ones_reaped(self):
+        first = self._run(_build_zones(), wg_servers=self.SERVER)
+        existing = [_to_info(r, uuid=f"u{i}") for i, r in enumerate(first.created)]
+        second = self._run(_build_zones(), existing=existing,
+                           wg_servers=[{"name": "satellite", "port": "51830"}])
+        self.assertEqual(self._vpn_rules(second), {})
+        self.assertIn("Zone home -> admin-vpn", second.deleted)
+
+    def test_failed_read_keeps_existing_rules(self):
+        first = self._run(_build_zones(), wg_servers=self.SERVER)
+        existing = [_to_info(r, uuid=f"u{i}") for i, r in enumerate(first.created)]
+        second = self._run(_build_zones(), existing=existing, fail_wg_read=True)
+        self.assertEqual(second.created, [])
+        self.assertEqual(second.deleted, [])
+
+    def test_idempotent(self):
+        first = self._run(_build_zones(), wg_servers=self.SERVER)
+        existing = [_to_info(r, uuid=f"u{i}") for i, r in enumerate(first.created)]
+        second = self._run(_build_zones(), existing=existing, wg_servers=self.SERVER)
+        self.assertEqual(second.created, [])
+        self.assertEqual(second.deleted, [])
 
 
 class TestCaddyReachability(TestConfigureFirewallRulesSequencing):
