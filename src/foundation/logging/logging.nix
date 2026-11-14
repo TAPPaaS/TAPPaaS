@@ -1035,6 +1035,20 @@ in
   };
   systemd.services.crowdsec.unitConfig.ConditionPathExists = "/etc/secrets/crowdsec-lapi.yaml";
   systemd.services.crowdsec.serviceConfig.LoadCredential = [ "lapi.yaml:/etc/secrets/crowdsec-lapi.yaml" ];
+  # CrowdSec exits when Loki is not ready yet, as after a reboot; Loki's unit is
+  # active well before /ready answers. Wait up to 60s for it, then start anyway.
+  # mkAfter: the module resets ExecStartPre with an empty entry first.
+  systemd.services.crowdsec.after = [ "loki.service" ];
+  systemd.services.crowdsec.wants = [ "loki.service" ];
+  systemd.services.crowdsec.serviceConfig.ExecStartPre = lib.mkAfter [
+    "${pkgs.writeShellScript "crowdsec-wait-loki" ''
+      for _ in $(${pkgs.coreutils}/bin/seq 1 20); do
+        ${pkgs.curl}/bin/curl -fs -m 2 -o /dev/null http://127.0.0.1:${toString lokiInternal}/ready && exit 0
+        ${pkgs.coreutils}/bin/sleep 1
+      done
+      echo "Loki not ready after 60s; starting anyway" >&2
+    ''}"
+  ];
 
   # ============================================================================
   # PROMETHEUS — the metrics store (logging:metrics, ADR-046 P1)
@@ -1616,7 +1630,7 @@ in
     # site stuck in that loop recovers the next time the unit starts.
     # mkBefore: ahead of the NixOS module's own grafana-pre-start, so nothing in
     # Grafana's start runs against a directory it cannot enter.
-    serviceConfig.ExecStartPre = lib.mkBefore [
+    serviceConfig.ExecStartPre = lib.mkAfter [
       "+${pkgs.systemd}/bin/systemd-tmpfiles --create --prefix=/etc/secrets"
     ];
   };
