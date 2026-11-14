@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** (draft for review) |
-| **Version** | 0.2 |
+| **Version** | 0.3 |
 | **Date** | 2026-11-14 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Implementation: #928. Would amend ADR-037 (the node install builds its pools on LUKS), ADR-042 (a disk CI records its encryption and is crypto-erased when retired), ADR-012 §2.5.1 (the escrow and the USB sticks also carry the disk recovery keys) and ADR-010 (the satellite runs a tang server). |
-| **Changelog** | v0.2 (2026-11-14): **operator's answers.** Off at `small`, on at medium and large, and a setting per site, node and pool (D2). Encryption can be added later and a node may mix encrypted and plain pools; the pool is the unit (D2, D9). The TPM is an optional factor: hrossen's three nodes have a firmware TPM 2.0, makerfloss's three show none, Secure Boot is off on all six (D3). A key device on the LAN is a third key server beside tappaas-cicd and the satellite (D3). A single node with no satellite is not encrypted by default, or uses the operator's computer as its key server (D10). O1 is explained; O3 is open. · v0.1 (2026-11-14): first draft. Node-level LUKS2 under ZFS, on by default for new installs; automatic unlock by TPM2 together with tang on the mothership or the satellite; a per-node recovery key escrowed beside the backup keys; disk keys kept apart from backup keys. |
+| **Changelog** | v0.3 (2026-11-14): **O1 settled** (operator): the Proxmox installer stays; a two-disk `rpool` is encrypted member by member as the install's last step, data pools are built encrypted, a one-disk `rpool` stays plain until TAPPaaS builds its own installer, when a site asks (D8). Phases follow. · v0.2 (2026-11-14): **operator's answers.** Off at `small`, on at medium and large, and a setting per site, node and pool (D2). Encryption can be added later and a node may mix encrypted and plain pools; the pool is the unit (D2, D9). The TPM is an optional factor: hrossen's three nodes have a firmware TPM 2.0, makerfloss's three show none, Secure Boot is off on all six (D3). A key device on the LAN is a third key server beside tappaas-cicd and the satellite (D3). A single node with no satellite is not encrypted by default, or uses the operator's computer as its key server (D10). O1 is explained; O3 is open. · v0.1 (2026-11-14): first draft. Node-level LUKS2 under ZFS, on by default for new installs; automatic unlock by TPM2 together with tang on the mothership or the satellite; a per-node recovery key escrowed beside the backup keys; disk keys kept apart from backup keys. |
 
 TAPPaaS encrypts every backup on the client (ADR-012), so every copy that leaves a node is
 ciphertext. The nodes' own disks are not encrypted: the guests' disks, `/etc/pve` with the
@@ -239,15 +239,29 @@ shows that as a warning on the target pool.
   formatted as LUKS with the node's keyslots and the mapping, not the partition, goes into
   `zpool replace`.
 
-### D8. The install builds root on ZFS on LUKS
+### D8. The install keeps the Proxmox installer and encrypts afterwards
 
-The Proxmox auto-installer cannot do this, so encrypted nodes are built by TAPPaaS, from the
-Linux environment the install already runs in (the rescue system on a hosted server, a netbooted
-live image at home): partition (ESP, LUKS), open the mappings, create `rpool` on them, install
-Debian and the `proxmox-ve` packages (Proxmox's own "install on Debian" route), add
-clevis, dropbear and the `crypttab` to the initramfs, and register the ESPs with
-`proxmox-boot-tool`. The rest of the node install (join, baseline, storage) is unchanged. The
-unencrypted path keeps the auto-installer. See O1 for the alternative.
+The Proxmox auto-installer lays out the disks and cannot put LUKS under them. TAPPaaS keeps it
+(operator, 2026-11-14) and encrypts after it, with D9's steps:
+
+- **Data pools** are built encrypted from the start: `node storage add` makes the LUKS volumes
+  and builds the pool on the mappings. No conversion is needed.
+- **A two-disk `rpool`** is encrypted member by member (D9) as the last step of the install,
+  once tappaas-cicd is up to escrow the recovery key and serve as a key server. The pool is
+  nearly empty then, so each resilver takes minutes. On the first node of a new site this runs
+  after tappaas-cicd is installed, with it running: the member swap does not stop guests.
+  Rented servers usually come with two disks, so this covers them too.
+- **A one-disk `rpool` stays plain.** The node's guests go to an encrypted data pool when it has
+  one (ADR-037 D1's order already puts them there before the boot pool). What stays plain is
+  the root filesystem with `/etc/pve` and any guest on `local-zfs`; the health view shows the
+  pool as plain, and the console says why.
+
+**Later, when a one-disk site asks for it:** TAPPaaS lays out the disks itself, from the Linux
+environment the install already runs in (the rescue system on a rented server, a netbooted live
+image at home): partition (ESP, LUKS), open the mapping, create `rpool` on it, install Debian
+and the `proxmox-ve` packages (Proxmox's own "install on Debian" route), add clevis, dropbear
+and the `crypttab` to the initramfs, register the ESP with `proxmox-boot-tool`. That is an
+installer of TAPPaaS's own beside Proxmox's, built only when there is a need.
 
 ### D9. Adding encryption later
 
@@ -286,8 +300,10 @@ after a power cut.
 - Every disk that leaves a site is unreadable, and retiring a disk becomes a single command.
 - The PBS storage key in `/etc/pve` and the mothership's escrow are protected at rest.
 - Restore, backups, snapshots, replication and HA do not change.
-- The installer gains a second, TAPPaaS-built path that must be kept working across Proxmox
-  and Debian releases. This is the main cost.
+- The install stays Proxmox's own. The member-by-member conversion (D9) is the main piece of
+  new code, and the install and later encryption share it. A one-disk node's `rpool` stays
+  plain until TAPPaaS builds an installer of its own (D8), which would then have to be kept
+  working across Proxmox and Debian releases.
 - A node can boot into a locked state. Operators need the recovery path, and an encrypted
   single node depends on its satellite, a key device or the operator's computer after every
   reboot (D10).
@@ -315,13 +331,14 @@ after a power cut.
 
 | Phase | What |
 |---|---|
-| P0 | Prove on lab2: root on ZFS on LUKS from a netbooted live image, `proxmox-ve`, clevis with and without the TPM, tang, dropbear, a mirror member encrypted in place, a cluster join, replication and HA between an encrypted and a plain node; measure the I/O cost. |
-| P1 | Installer path (D8) for PXE and for the rescue system; recovery key fetch and escrow (D4); the setting at site, node and pool (D2). |
+| P0 | Prove on lab2: a two-disk `rpool` installed by the Proxmox installer and encrypted member by member with guests running, clevis with and without the TPM, tang, dropbear, the unlock after a reboot, a cluster join, replication and HA between an encrypted and a plain node; measure the I/O cost. |
+| P1 | `node encryption add` for a two-disk `rpool` and for data pools (D9), and as the install's last step (D8); recovery key fetch and escrow (D4); the setting at site, node and pool (D2). |
 | P2 | tang on tappaas-cicd and the satellite; unlock by tappaas-cicd over the initramfs SSH; the locked-node finding (D3). The LAN key device: a Raspberry Pi with tang first, an ESP32 tang server as a prototype. |
-| P3 | `node storage add --encrypt`, `node encryption add` for data pools and two-disk `rpool` (D9); disk CI fields, the ADR-049 rule, `luksErase` on retire (D7). |
+| P3 | `node storage add --encrypt`; disk CI fields, the ADR-049 rule, `luksErase` on retire (D7). |
 | P4 | `keys-to-usb.sh` / `keys-from-usb.sh` with disk keys and headers; escrow merge on restore (D4, D5); RESTORE.md and the install docs. |
 | P5 | The operator's-computer helper for a single node (D10); the Setup wizard's question. |
 | P6 | Rehearse on hrossen (it has TPMs) and one makerfloss node without: a data pool and a two-disk `rpool` encrypted in place (D9), a full power loss unlocked by the satellite and by the key device, a node unlocked by hand, a disk retired and erased. |
+| Later | TAPPaaS's own installer for a one-disk encrypted `rpool` (D8), when a site asks for it. |
 
 ## Settled in review
 
@@ -331,20 +348,12 @@ after a power cut.
   alternatives beside it: a locked-down key device on the LAN. → D3, O4.
 - **A single node with no satellite** (operator, 2026-11-14): not a person after every reboot;
   not encrypted by default, or the operator's computer as the key server. → D10.
+- **How an encrypted node is installed** (operator, 2026-11-14, was O1): keep the Proxmox
+  installer and encrypt afterwards, member by member; TAPPaaS's own installer later, when a
+  one-disk site asks for it. → D8.
 
 ## Open questions
 
-- **O1. How an encrypted node is installed.** Today the Proxmox installer lays out the disks
-  itself, and it cannot put LUKS under them. Two ways around it:
-  - **(a) TAPPaaS lays out the disks** (D8): partition, LUKS, `rpool`, then Debian and the
-    `proxmox-ve` packages. Works for every node, one disk or two, but TAPPaaS then owns an
-    installer of its own beside Proxmox's.
-  - **(b) Keep the Proxmox installer, encrypt afterwards** with D9's member-by-member step.
-    No installer of our own, and D9 has to exist anyway; but it works only for a two-disk
-    `rpool`. A one-disk node, the usual small and rented site, cannot be encrypted this way
-    and would need (a) or stay plain.
-  Since `small` is now off by default (D2), (b) covers more than it did: medium and large nodes
-  often have two boot disks. Choose (a), (b), or (b) now and (a) when a one-disk site asks.
 - **O3. TPM binding and Secure Boot.** D3 binds to the TPM with no PCRs. PCR 7 (Secure Boot
   state) would also catch a changed boot chain, but Secure Boot is off on all six reference
   nodes and TAPPaaS does not set it up. To discuss: bind without PCRs for now; whether
