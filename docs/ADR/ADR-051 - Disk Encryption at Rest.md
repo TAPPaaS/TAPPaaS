@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** (draft for review) |
-| **Version** | 0.5 |
+| **Version** | 0.6 |
 | **Date** | 2026-11-14 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Implementation: #928. Would amend ADR-037 (the node install builds its pools on LUKS), ADR-042 (a disk CI records its encryption and is crypto-erased when retired), ADR-012 §2.5.1 (the escrow and the USB sticks also carry the disk recovery keys). No key server lives off the site. |
-| **Changelog** | v0.5 (2026-11-14): **key storage settled** (operator). Three ways to open a volume: the TPM alone (`tpm`, risk accepted: a stolen server opens), the TPM and an alternative key off the server (`tpm+alt`; `alt` without a TPM), and the recovery key by hand. The alternative key's holder is tappaas-cicd (not for the boot path, which holds tappaas-cicd) or a device on the LAN: a key device or the operator's computer. The recovery key is always in tappaas-cicd's escrow and on the key backup, for unlocking over SSH or at the console; tappaas-cicd sends it only when asked. A table of where each key lives (D4). D10 rewritten. · v0.4 (2026-11-14): **the unlock is a chain that starts at the boot path** (operator). No satellite: after a power cut the Internet returns only with the firewall, and then tappaas-cicd runs too. Each pool has a policy, `tpm`, `device` or `chain`; the boot path (tappaas-cicd's pool and its node's `rpool`) is `tpm` and opens by itself, tappaas-cicd's tang opens every `chain` pool. TPM-only protects a disk taken out, not a stolen server; a key device added later joins the chain and can be required on the boot path (D3). Recovery keys are made by tappaas-cicd; nothing is encrypted before it runs (D4, D8). Disks that held data are wiped first (D9). D10 is about a boot path with neither TPM nor key device. · v0.3 (2026-11-14): **O1 settled** (operator): the Proxmox installer stays; a two-disk `rpool` is encrypted member by member as the install's last step, data pools are built encrypted, a one-disk `rpool` stays plain until TAPPaaS builds its own installer, when a site asks (D8). Phases follow. · v0.2 (2026-11-14): **operator's answers.** Off at `small`, on at medium and large, and a setting per site, node and pool (D2). Encryption can be added later and a node may mix encrypted and plain pools; the pool is the unit (D2, D9). The TPM is an optional factor: hrossen's three nodes have a firmware TPM 2.0, makerfloss's three show none, Secure Boot is off on all six (D3). A key device on the LAN is a third key server beside tappaas-cicd and the satellite (D3). A single node with no satellite is not encrypted by default, or uses the operator's computer as its key server (D10). O1 is explained; O3 is open. · v0.1 (2026-11-14): first draft. Node-level LUKS2 under ZFS, on by default for new installs; automatic unlock by TPM2 together with tang on the mothership or the satellite; a per-node recovery key escrowed beside the backup keys; disk keys kept apart from backup keys. |
+| **Changelog** | v0.6 (2026-11-14): makerfloss stays unencrypted (operator); its firmware TPMs are not turned on. P6 rehearses a node without TPM on hrossen with the TPM switched off. · v0.5 (2026-11-14): **key storage settled** (operator). Three ways to open a volume: the TPM alone (`tpm`, risk accepted: a stolen server opens), the TPM and an alternative key off the server (`tpm+alt`; `alt` without a TPM), and the recovery key by hand. The alternative key's holder is tappaas-cicd (not for the boot path, which holds tappaas-cicd) or a device on the LAN: a key device or the operator's computer. The recovery key is always in tappaas-cicd's escrow and on the key backup, for unlocking over SSH or at the console; tappaas-cicd sends it only when asked. A table of where each key lives (D4). D10 rewritten. · v0.4 (2026-11-14): **the unlock is a chain that starts at the boot path** (operator). No satellite: after a power cut the Internet returns only with the firewall, and then tappaas-cicd runs too. Each pool has a policy, `tpm`, `device` or `chain`; the boot path (tappaas-cicd's pool and its node's `rpool`) is `tpm` and opens by itself, tappaas-cicd's tang opens every `chain` pool. TPM-only protects a disk taken out, not a stolen server; a key device added later joins the chain and can be required on the boot path (D3). Recovery keys are made by tappaas-cicd; nothing is encrypted before it runs (D4, D8). Disks that held data are wiped first (D9). D10 is about a boot path with neither TPM nor key device. · v0.3 (2026-11-14): **O1 settled** (operator): the Proxmox installer stays; a two-disk `rpool` is encrypted member by member as the install's last step, data pools are built encrypted, a one-disk `rpool` stays plain until TAPPaaS builds its own installer, when a site asks (D8). Phases follow. · v0.2 (2026-11-14): **operator's answers.** Off at `small`, on at medium and large, and a setting per site, node and pool (D2). Encryption can be added later and a node may mix encrypted and plain pools; the pool is the unit (D2, D9). The TPM is an optional factor: hrossen's three nodes have a firmware TPM 2.0, makerfloss's three show none, Secure Boot is off on all six (D3). A key device on the LAN is a third key server beside tappaas-cicd and the satellite (D3). A single node with no satellite is not encrypted by default, or uses the operator's computer as its key server (D10). O1 is explained; O3 is open. · v0.1 (2026-11-14): first draft. Node-level LUKS2 under ZFS, on by default for new installs; automatic unlock by TPM2 together with tang on the mothership or the satellite; a per-node recovery key escrowed beside the backup keys; disk keys kept apart from backup keys. |
 
 TAPPaaS encrypts every backup on the client (ADR-012), so every copy that leaves a node is
 ciphertext. The nodes' own disks are not encrypted: the guests' disks, `/etc/pve` with the
@@ -238,7 +238,7 @@ its recovery key and is bound again (`node encryption bind`).
 
 The EliteDesk 800 G4 normally has a discrete TPM 2.0 and the B550/Ryzen board a firmware TPM;
 both are likely turned off in the firmware setup. The Z170-P has only a TPM header. So a site
-cannot be assumed to have a TPM, and rented servers often do not expose one either.
+cannot be assumed to have a TPM, and rented servers often do not expose one either. makerfloss stays unencrypted (operator, 2026-11-14), so its TPMs are left as they are.
 
 A node waiting for its key is a health finding (ADR-041) on its node CI, raised by tappaas-cicd
 when it sees the initramfs SSH answer where the node should be, with the console's unlock
@@ -377,8 +377,8 @@ operator who wants the boot path encrypted chooses one of:
   case the site comes up when that computer is on the LAN;
 - **by hand** with the recovery key, after every cold start (D3).
 
-Turning on a firmware TPM that is switched off (makerfloss's EliteDesk and B550 boards, O3) gives
-the node `tpm` like any other. The console's Setup wizard asks this only where it applies, and
+Turning on a firmware TPM that is switched off in the firmware setup gives the node `tpm` like
+any other. The console's Setup wizard asks this only where it applies, and
 says what each choice means after a power cut.
 
 ## Consequences
@@ -427,7 +427,7 @@ says what each choice means after a power cut.
 | P3 | `node storage add --encrypt`; disk CI fields, the ADR-049 rule, `luksErase` on retire (D7). |
 | P4 | `keys-to-usb.sh` / `keys-from-usb.sh` with disk keys and headers; escrow merge on restore (D4, D5); RESTORE.md and the install docs. |
 | P5 | LAN devices as holders: `keydevice add/remove`, binding on every node, `--boot-path require` (D3); a Raspberry Pi with tang first, an ESP32 tang server as a prototype (O4); the helper on the operator's Mac or PC; the Setup wizard's question (D10). |
-| P6 | Rehearse on hrossen (it has TPMs) and one makerfloss node without: a data pool and a two-disk `rpool` encrypted in place (D9), a full power cut with the boot path opened by the TPM and the rest by tappaas-cicd, then again with the key device required, a node unlocked by hand, a disk retired and erased. |
+| P6 | Rehearse on hrossen (it has TPMs) and one hrossen node with its TPM switched off in the firmware: a data pool and a two-disk `rpool` encrypted in place (D9), a full power cut with the boot path opened by the TPM and the rest by tappaas-cicd, then again with the key device required, a node unlocked by hand, a disk retired and erased. |
 | Later | TAPPaaS's own installer for a one-disk encrypted `rpool` (D8), when a site asks for it. |
 
 ## Settled in review
@@ -457,8 +457,8 @@ says what each choice means after a power cut.
   nodes and TAPPaaS does not set it up. It matters for D3's table: with Secure Boot and PCR 7
   bound, a stolen `tpm` server no longer opens for another operating system started on it, so
   the thief has to break into the running system instead. To discuss: bind without PCRs for now; whether
-  TAPPaaS should turn on the firmware TPM where it exists (makerfloss's EliteDesk and B550)
-  and record each node's TPM in the CMDB; whether Secure Boot is worth a decision of its own.
+  to record each node's TPM in the CMDB; whether Secure Boot is worth a decision of its own.
+  makerfloss is settled: it stays unencrypted.
 - **O4. The ESP32 key device.** A tang server on an ESP32 has to be written (the protocol is
   small: one elliptic-curve exchange and JOSE). Is that worth owning, or is a Raspberry Pi with
   stock tang, physically secured, enough?
