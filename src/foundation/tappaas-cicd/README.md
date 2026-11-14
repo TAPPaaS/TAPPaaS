@@ -19,8 +19,8 @@ configures every other module in the system.
 | Local changes a sync set aside | mothership CLI | `site-manager repository stash list` — then `show` / `restore` / `discard --force` (#681) |
 | Failed-update notice | automatic | mail to `site.json` `email` through a Proxmox node, naming the step that failed, with a support bundle of the run attached; the next clean run sends "RESOLVED: update sweep OK again" as a reply to it |
 | Alert mails | automatic | every notice goes through `site-notify.sh`: the update notices, the log alerts (see [logging](../logging/README.md)), the security scan. An ALERT and its RESOLVED are one condition, so they thread in your mail client; `site-notify.sh --list-open` lists the open ones |
-| Support bundle | automatic, or mothership CLI | `tappaas-support-bundle.sh`: the logs of the event, the site's state and its configuration with personal data and secrets removed, attached to the alerts that need one. You decide whether to forward it — to `site.json` `supportEmail` (empty by default; `site-manager site modify --set supportEmail=<addr>`). Bundles and their decoding maps stay in `/var/lib/tappaas/support/` |
-| Test the alert mail | mothership CLI | `tappaas-support-bundle.sh --test [--to <addr>]` — a test ALERT with a bundle of the last update run, then its RESOLVED |
+| Support bundle | automatic, or mothership CLI | `tappaas-support-bundle.sh`: the logs of the event, the site's state and its configuration with personal data and secrets removed, attached to the alerts that need one. You decide whether to forward it — to `site.json` `supportEmail` (empty by default; `site-manager site modify --set supportEmail=<addr>`). Bundles and their decoding maps stay in `/var/lib/tappaas/support/` — see [Support bundle](#support-bundle) |
+| Test the alert mail | mothership CLI | `tappaas-support-bundle.sh --test [--to <addr>]` — a test ALERT with a bundle of the last update run, then its RESOLVED ([Support bundle](#support-bundle)) |
 | System configuration store | mothership | `/home/tappaas/config` (`site.json`, `zones.json`, environments, module jsons) |
 | Unattended node adding (PXE or USB stick) | console Add node, or mothership CLI | `site-manager node add <name>` (netboot assets staged at install); `--adopt <ipv4>` joins a Proxmox installed by hand |
 | Admin VPN termination on OPNsense | anywhere (WireGuard) | set up at install; enrol devices with `network-manager wgvpn` per [ADMIN-VPN.md](./manager/network-manager/ADMIN-VPN.md) |
@@ -74,6 +74,86 @@ old one. A machine has no guest agent: if it already takes the new key it is fin
 otherwise recover prints the line to run on that machine's console — run recover again after.
 A Windows VM is named for a manual fix. The full procedure is in
 [Disaster Recovery](../backup/RESTORE.md) §5.2.
+
+## Support bundle
+
+A support bundle is one file holding what a supporter needs to look at a problem: the logs of
+the event, the site's state and its configuration, with personal data and secrets removed. Some
+alert mails carry one; you can also make one yourself and mail it. Nothing is ever sent to the
+maintainers by the site: you decide whether to forward a bundle.
+
+**Make one** — on tappaas-cicd, as `tappaas`:
+
+```bash
+tappaas-support-bundle.sh --reason "<what went wrong>" [--unit <unit>]... [--since <time> [--until <time>]] [--out <dir>] [--no-cluster]
+```
+
+| Option | What it does |
+|--------|--------------|
+| `--reason` | why it was made; written into the bundle's `manifest.json` |
+| `--unit` | a systemd unit whose journal goes in, e.g. `update-tappaas.service` or `tappaas-console.service`; repeatable |
+| `--since` / `--until` | the time window, in `journalctl` syntax (`-3h`, `"2026-11-14 08:00"`). It picks the journal lines and the module test logs (`~/logs`) written in it. Without it: the first unit's last run, or the last two hours when no unit is given |
+| `--out` | where the bundle is written (default `/var/lib/tappaas/support/`) |
+| `--no-cluster` | do not ask a node for the cluster's state (when the nodes are the problem) |
+
+It prints the bundle's path, `tappaas-support-<site>-<time>.tar.gz`, and shows its progress on
+stderr. Bundles are mode 0600 and the newest 20 are kept.
+
+**Mail it** — `site-notify.sh` sends through a Proxmox node's mail system, like every alert:
+
+```bash
+B=$(tappaas-support-bundle.sh --reason "console shows errors" --unit tappaas-console.service --since -3h)
+echo "Support bundle attached." | site-notify.sh --subject "support bundle" --attach "$B" [--to <addr>]
+```
+
+Without `--to` it goes to the site's `email`. The mail says to forward the bundle to the
+site's support address, `supportEmail` (empty by default; set it with
+`site-manager site modify --set supportEmail=<addr>`). A bundle over 5 MB is not attached: the
+mail says where it is on tappaas-cicd. Add `--dry-run` to print the mail instead of sending it.
+
+**Test the whole path** — on a good day, to prove the alert mail and the attachment arrive:
+
+```bash
+tappaas-support-bundle.sh --test [--to <addr>] [--dry-run]
+```
+
+It makes a bundle of the last update run and sends it with a test ALERT, then its RESOLVED as a
+reply, so the two thread in your mail client. No action is needed on either.
+
+**What is in a bundle**
+
+- `journal/` — the journals of the units named, over the window.
+- `logs/` — the module test logs written in the window, newest first (at most 60 files, 4 MB).
+- `state/` — versions, failed units, modules, disk use, open alerts, and the cluster's state
+  and guests read from a node.
+- the configuration: the files that say how the site is built — site, network, zones, cluster,
+  storage, backup, control plane, switches, the environments and every module's own JSON.
+- `manifest.json` — why it was made and how much was replaced.
+
+**Never in it:** people and identities, VPN and backup peers, provisioning records, firewall
+state, the SBOM, and backup copies of config files.
+
+**Replaced, in the configuration and every log alike:**
+
+| What | Becomes |
+|------|---------|
+| secrets (fields named like one, `password=…` in logs) | `REDACTED` |
+| the owner's and users' names, peers' names | `person-N` |
+| addresses, cities, coordinates | `place-N` |
+| e-mail addresses | `user-N@<their domain>` |
+| public IP addresses | `203.0.113.N` / `2001:db8::N` |
+
+Domains, private addresses, MAC addresses and module, environment and zone names are kept, so
+the bundle still shows how the site fits together. If anonymizing fails, no bundle is written.
+
+**Decoding a supporter's question.** Next to each bundle in `/var/lib/tappaas/support/` lies its
+map (original → replacement), also mode 0600. It is never in the bundle: when a supporter asks
+about `person-2` or `place-1`, look it up there.
+
+**Alerts that carry a bundle:** a failed, degraded or stopped update run; quorum lost, HA
+fencing, a silent host, a stuck HA service, a lost network leg, failed replication or backup, an
+out-of-memory kill; and "log alerting is down". Not the disk-error and security alerts, the
+vulnerability scan, the switch read, or any RESOLVED mail.
 
 ## Architecture
 
