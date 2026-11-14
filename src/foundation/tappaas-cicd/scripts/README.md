@@ -580,6 +580,10 @@ Tests: `test/test-notify-update-failure.sh`.
 
 ### tappaas-support-bundle.sh — the package an alert carries (#883)
 
+The operator's front door is `site-manager support` (bundle, mail, list, test) and the
+console's Site → Support, documented in the site-manager README; this script is their
+implementation, and what the alert paths call directly.
+
 Packs what the maintainers need to look at a problem into
 `/var/lib/tappaas/support/tappaas-support-<site>-<time>.tar.gz` (mode 0600, the newest 20
 kept): the journal of the unit that went wrong, the module test logs of the window,

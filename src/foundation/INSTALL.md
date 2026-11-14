@@ -713,8 +713,10 @@ run `module-manager module update backup`; it promotes in place. Check with
 **Check that alert mails reach you.** On the mothership:
 
 ```bash
-tappaas-support-bundle.sh --test
+site-manager support test
 ```
+
+Or in the console: **Site → Support → Test alert mail**.
 
 It sends a test ALERT to the site's email, with a support bundle attached, and then its
 RESOLVED, which arrives as a reply in the same thread. If neither arrives, check the

@@ -68,6 +68,11 @@ repository         repository list [--json]
                    repository validate-catalog [<name>] [--strict]   (#463)
                    repository stash list [<name>]                    (#681)
                    repository stash show|restore|discard <name> <sha> [--force]
+support            support list [--json]
+                   support bundle --reason <text> [--unit <unit>]... [--since <time> [--until <time>]] [--no-cluster]
+                            [--mail [--to <addr>] [--note <text>]] [--dry-run]
+                   support mail <bundle>|latest [--to <addr>] [--note <text>] [--dry-run]
+                   support test [--to <addr>] [--dry-run]
 top-level          add --name <site-code> [--organization <org>] [create-site options]  (= create-site.sh)
                    validate [FILE] [--schema-dir PATH]     (= validate-site.sh)
                    (validate also checks updateSchedule and prints the OnCalendar it renders)
@@ -524,6 +529,96 @@ with the node's generated root password (`/home/tappaas/.node-secrets/<name>.pw`
 the operator's, 0600).
 
 Afterwards run `site-manager update` to fold HA + replication.
+
+### `support` — support bundles
+
+A support bundle is one file holding what a supporter needs to look at a problem: the logs of
+the event, the site's state and its configuration, with personal data and secrets removed. Some
+alert mails carry one; `site-manager support` makes one when you need it, mails it, and lists the
+ones kept. The site never sends a bundle to the maintainers: it goes to the site's own `email`,
+and you decide whether to forward it.
+
+In the console: **Site → Support** has the same: *Make support bundle*, *Test alert mail*, the
+bundles kept with a *Mail* button each, and the two addresses.
+
+**Make one:**
+
+```bash
+site-manager support bundle --reason "console shows errors" --unit tappaas-console.service --since -3h
+```
+
+| Option | What it does |
+|--------|--------------|
+| `--reason <text>` | required: why it was made; written into the bundle |
+| `--unit <unit>` | a systemd unit on the mothership whose journal goes in — `update-tappaas.service`, `tappaas-console.service`, …; repeatable |
+| `--since <time>` / `--until <time>` | the time window, in `journalctl` syntax (`-3h`, `"2026-11-14 08:00"`): the journal lines and the module test logs written in it. Without it: the first unit's last run, or the last two hours when no unit is given |
+| `--no-cluster` | do not ask a node for the cluster's state (when the nodes are the problem) |
+| `--mail` | mail it as soon as it is made (see below); `--to` and `--note` as for `support mail` |
+| `--dry-run` | say what would go in and where it would be mailed; make and send nothing |
+
+It prints the bundle's path, `/var/lib/tappaas/support/tappaas-support-<site>-<time>.tar.gz`.
+Bundles are mode 0600 and the newest 20 are kept.
+
+**Mail one:**
+
+```bash
+site-manager support mail latest
+site-manager support mail tappaas-support-rossen-20261114-091502.tar.gz --to me@example.org --note "the console errors from this morning"
+```
+
+The bundle is named as `support list` shows it, or `latest`. It goes to the site's `email`
+unless `--to` gives one address, through a Proxmox node's mail system like every alert. The
+mail says to forward it to the site's support address, `supportEmail` — empty by default; set it
+with `site-manager site modify --supportEmail <addr>`. A bundle over 5 MB is not attached: the
+mail says where it is on the mothership. `--dry-run` says what would go to whom.
+
+**List them:** `site-manager support list [--json]` — newest first, with why each was made and
+whether it is small enough to attach.
+
+**Test the whole path** — on a good day, to prove that alert mail and its attachment arrive:
+
+```bash
+site-manager support test [--to <addr>]
+```
+
+It makes a bundle of the last update run and sends it with a test ALERT, then its RESOLVED as a
+reply, so the two thread in your mail client. No action is needed on either. Nothing arrives?
+Check the spam folder and the site's `email`.
+
+**What is in a bundle**
+
+- `journal/` — the journals of the units named, over the window.
+- `logs/` — the module test logs written in the window, newest first (at most 60 files, 4 MB).
+- `state/` — versions, failed units, modules, disk use, open alerts, and the cluster's state and
+  guests read from a node.
+- the configuration: the files that say how the site is built — site, network, zones, cluster,
+  storage, backup, control plane, switches, the environments and every module's own JSON.
+- `manifest.json` — why it was made and how much was replaced.
+
+**Never in it:** people and identities, VPN and backup peers, provisioning records, firewall
+state, the SBOM, and backup copies of config files.
+
+**Replaced, in the configuration and every log alike:**
+
+| What | Becomes |
+|------|---------|
+| secrets (fields named like one, `password=…` in logs) | `REDACTED` |
+| the owner's and users' names, peers' names | `person-N` |
+| addresses, cities, coordinates | `place-N` |
+| e-mail addresses | `user-N@<their domain>` |
+| public IP addresses | `203.0.113.N` / `2001:db8::N` |
+
+Domains, private addresses, MAC addresses and module, environment and zone names are kept, so
+the bundle still shows how the site fits together. If anonymizing fails, no bundle is written.
+
+**Reading a supporter's question.** Next to each bundle in `/var/lib/tappaas/support/` lies its
+map, `<bundle>.map.json` (original → replacement), also mode 0600. It is never in the bundle:
+when a supporter asks about `person-2` or `place-1`, look it up there.
+
+**Alerts that carry a bundle:** a failed, degraded or stopped update run; quorum lost, HA
+fencing, a silent host, a stuck HA service, a lost network leg, failed replication or backup, an
+out-of-memory kill; and "log alerting is down". Not the disk-error and security alerts, the
+vulnerability scan, the switch read, or any RESOLVED mail.
 
 ### `reconcile` and the `--deep` cascade
 

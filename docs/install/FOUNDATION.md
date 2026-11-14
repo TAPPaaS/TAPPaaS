@@ -180,7 +180,7 @@ which is inside what a lost site loses. With a USB stick in the first machine, o
 encrypts them with a password you choose and reads them back. Make two sticks, keep them at two
 places away from the site, and the password elsewhere.
 
-**Check that alert mail reaches you.** On tappaas-cicd: `tappaas-support-bundle.sh --test`. It
+**Check that alert mail reaches you.** On the Site page, Support: **Test alert mail** (on tappaas-cicd: `site-manager support test`). It
 sends a test alert and its all-clear to your email. Nothing arrives? Check the spam folder and the
 address (Site page).
 
@@ -229,6 +229,7 @@ records point at the firewall's public address, or at the satellite's.
 - **A Day 1 step stays "to do":** its line says what it is waiting for; open it for the output of
   its last run.
 - **Something else:** the script's log (`bootstrap-tappaas-<date>.log`) holds the whole install;
-  the console's Activity page holds the output of every job it ran. On tappaas-cicd,
-  `tappaas-support-bundle.sh --reason "<what went wrong>"` packs the logs and the site's state,
-  with personal data and secrets removed, for a support request.
+  the console's Activity page holds the output of every job it ran. On the Site page, Support:
+  **Make support bundle** packs the logs and the site's state, with personal data and secrets
+  removed, and mails it to you to forward with a support request (on tappaas-cicd:
+  `site-manager support bundle --reason "<what went wrong>" --mail`).
