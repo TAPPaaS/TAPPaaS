@@ -3098,6 +3098,291 @@
         }
       ],
       "disruptions": []
+    },
+    {
+      "verb": "support list",
+      "keys": [
+        [
+          "support",
+          "list"
+        ]
+      ],
+      "usage": "support list [--json]",
+      "note": "(the support bundles kept on the mothership, newest first, with why each was made)",
+      "details": null,
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--json",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Machine-readable output for list/show."
+        },
+        {
+          "flag": "--config-dir",
+          "takesValue": true,
+          "arg": "DIR",
+          "choices": null,
+          "repeatable": false,
+          "description": "Config root (default: $TAPPAAS_CONFIG or /home/tappaas/config)."
+        }
+      ],
+      "open": false,
+      "effect": "read",
+      "preview": {
+        "kind": "read"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "support bundle",
+      "keys": [
+        [
+          "support",
+          "bundle"
+        ]
+      ],
+      "usage": "support bundle --reason <text> [--unit <unit>]... [--since <time> [--until <time>]] [--no-cluster] [--mail [--to <addr>] [--note <text>]] [--dry-run]",
+      "note": "(pack the logs of a problem, the site's state and its configuration with personal data and secrets removed, into one file to send a supporter)",
+      "details": null,
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--reason",
+          "takesValue": true,
+          "arg": "<text>",
+          "choices": null,
+          "repeatable": false,
+          "description": "REQUIRED. Why it is made; written into the bundle."
+        },
+        {
+          "flag": "--unit",
+          "takesValue": true,
+          "arg": "<unit>",
+          "choices": null,
+          "repeatable": true,
+          "description": "A systemd unit whose journal goes in (update-tappaas.service, tappaas-console.service, …); repeatable."
+        },
+        {
+          "flag": "--since",
+          "takesValue": true,
+          "arg": "<time>",
+          "choices": null,
+          "repeatable": false,
+          "description": "Start of the window, in journalctl's syntax (-3h, \"2026-11-14 08:00\"): the journal lines and the module test logs written in it. Default: the first unit's last run, else the last two hours."
+        },
+        {
+          "flag": "--until",
+          "takesValue": true,
+          "arg": "<time>",
+          "choices": null,
+          "repeatable": false,
+          "description": "End of the window (default: now)."
+        },
+        {
+          "flag": "--no-cluster",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Do not ask a node for the cluster's state (when the nodes are the problem)."
+        },
+        {
+          "flag": "--mail",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Mail it when made, to the site's email."
+        },
+        {
+          "flag": "--to",
+          "takesValue": true,
+          "arg": "<addr>",
+          "choices": null,
+          "repeatable": false,
+          "description": "With --mail: one address instead of the site's email."
+        },
+        {
+          "flag": "--note",
+          "takesValue": true,
+          "arg": "<text>",
+          "choices": null,
+          "repeatable": false,
+          "description": "With --mail: the mail's text."
+        },
+        {
+          "flag": "--dry-run",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Say what would go in and where it would be mailed; make and send nothing."
+        },
+        {
+          "flag": "--config-dir",
+          "takesValue": true,
+          "arg": "DIR",
+          "choices": null,
+          "repeatable": false,
+          "description": "Config root (default: $TAPPAAS_CONFIG or /home/tappaas/config)."
+        },
+        {
+          "flag": "--json",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Machine-readable output for list/show."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "dry-run-flag",
+        "flag": "--dry-run"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "support mail",
+      "keys": [
+        [
+          "support",
+          "mail"
+        ]
+      ],
+      "usage": "support mail <bundle> [--to <addr>] [--note <text>] [--dry-run]",
+      "note": "(mail a bundle already made — its file name from support list, or latest)",
+      "details": null,
+      "positionals": [
+        {
+          "name": "bundle",
+          "optional": false,
+          "repeatable": false
+        }
+      ],
+      "options": [
+        {
+          "flag": "--to",
+          "takesValue": true,
+          "arg": "<addr>",
+          "choices": null,
+          "repeatable": false,
+          "description": "One address instead of the site's email."
+        },
+        {
+          "flag": "--note",
+          "takesValue": true,
+          "arg": "<text>",
+          "choices": null,
+          "repeatable": false,
+          "description": "The mail's text."
+        },
+        {
+          "flag": "--dry-run",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Say what would be mailed to whom; send nothing."
+        },
+        {
+          "flag": "--config-dir",
+          "takesValue": true,
+          "arg": "DIR",
+          "choices": null,
+          "repeatable": false,
+          "description": "Config root (default: $TAPPAAS_CONFIG or /home/tappaas/config)."
+        },
+        {
+          "flag": "--json",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Machine-readable output for list/show."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "dry-run-flag",
+        "flag": "--dry-run"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "support test",
+      "keys": [
+        [
+          "support",
+          "test"
+        ]
+      ],
+      "usage": "support test [--to <addr>] [--dry-run]",
+      "note": "(prove alert mail works: a test ALERT with a bundle of the last update run, then its RESOLVED as a reply)",
+      "details": null,
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--to",
+          "takesValue": true,
+          "arg": "<addr>",
+          "choices": null,
+          "repeatable": false,
+          "description": "One address instead of the site's email."
+        },
+        {
+          "flag": "--dry-run",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Say what would be sent to whom; make and send nothing."
+        },
+        {
+          "flag": "--config-dir",
+          "takesValue": true,
+          "arg": "DIR",
+          "choices": null,
+          "repeatable": false,
+          "description": "Config root (default: $TAPPAAS_CONFIG or /home/tappaas/config)."
+        },
+        {
+          "flag": "--json",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Machine-readable output for list/show."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "dry-run-flag",
+        "flag": "--dry-run"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
     }
   ]
 }

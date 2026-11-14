@@ -13,11 +13,11 @@
 import { Read, useRead } from "../api";
 import { OperateButton, Step } from "../operate";
 import { fieldsStep } from "../fields";
-import { SiteRead, StorageInventory } from "../types";
+import { SiteRead, StorageInventory, SupportBundle } from "../types";
 import { Ipv6Read } from "../zonenet";
 import { binaryBytes, bytes } from "../overview";
 import { ReactNode, useEffect } from "react";
-import { KV, Link, PageTabs, ReadState, Section, since, useHash } from "../ui";
+import { KV, Link, PageTabs, ReadState, Section, since, useHash, when } from "../ui";
 import { locationAnchor } from "../locations";
 import { publicAddress, publicText } from "../zonegraph";
 import { PhysicalView, SITE_PAGE_TABS, VIEW_NAME } from "../physical/views";
@@ -269,6 +269,98 @@ function SiteTop({ r }: { r: Read<SiteRead> }) {
         </Section>
       </div>
       <Locations primary={primary?.name ?? null} rows={primary ? [primary, ...others] : others} />
+      <Support email={typeof s.email === "string" ? s.email : null} supportEmail={typeof s.supportEmail === "string" && s.supportEmail ? s.supportEmail : null} bundles={d?.support ?? null} />
+    </div>
+  );
+}
+
+// The services whose logs a support bundle usually needs, offered beside free text.
+const SUPPORT_UNITS = ["update-tappaas.service", "tappaas-console.service", "tappaas-alert-receiver.service", "caddy.service"];
+const SUPPORT_LABELS: Record<string, string> = {
+  "--reason": "what went wrong",
+  "--unit": "service logs",
+  "--since": "from",
+  "--until": "until",
+  "--no-cluster": "leave out the cluster's state",
+  "--mail": "mail it when made",
+  "--to": "to",
+  "--note": "message",
+  "@bundle": "bundle",
+};
+const SUPPORT_DESCRIPTIONS: Record<string, ReactNode> = {
+  "--reason": "Written into the bundle, so a supporter knows what to look for.",
+  "--unit": "A service whose log goes in. Add one for each service involved.",
+  "--since": "The start of the time the logs cover: -3h, or a date and time like 2026-11-14 08:00. Empty: the first service's last run, or the last two hours.",
+  "--until": "The end of that time. Empty: now.",
+  "--no-cluster": "When the nodes are the problem, so the bundle does not wait for them.",
+  "--mail": "Send it to the site's email as soon as it is made; forward that mail to your supporter.",
+  "--to": "One address instead of the site's email.",
+  "--note": "The text of the mail. Empty: a line naming the bundle.",
+};
+const supportStep = (title: string, verb: string, extra: Partial<Step> = {}): Step =>
+  sm(title, verb, { labels: SUPPORT_LABELS, descriptions: SUPPORT_DESCRIPTIONS, suggest: { "--unit": SUPPORT_UNITS }, placeholders: { "--unit": "choose or type a service", "--since": "-3h", "--until": "now", "--to": "name@example.org" }, ...extra });
+
+// Support (site-manager support): a bundle is one file with the logs of a
+// problem, the site's state and its configuration with personal data and
+// secrets removed. The operator makes one, mails it to the site's email and
+// forwards it to a supporter; the console never sends one anywhere else.
+function Support({ email, supportEmail, bundles }: { email: string | null; supportEmail: string | null; bundles: SupportBundle[] | null }) {
+  return (
+    <div id="support">
+      <Section
+        title="Support"
+        aside={
+          <span className="toolbar">
+            <OperateButton
+              label="Make support bundle…"
+              title="Make a support bundle"
+              steps={[supportStep("site-manager support bundle", "support bundle", { note: "The preview says which logs go in and where it would be mailed; Apply makes the bundle (a minute or two)." })]}
+            />
+            <OperateButton
+              label="Test alert mail…"
+              title="Test the alert mail"
+              steps={[supportStep("site-manager support test", "support test", { note: "Sends a test alert with a bundle of the last update run, then its all-clear as a reply. Nothing is wrong; no action is needed on either." })]}
+            />
+          </span>
+        }
+      >
+        <KV
+          rows={[
+            ["alert mail goes to", email ?? <span className="muted">no email set — alerts and bundles go nowhere</span>],
+            ["supporter's address", supportEmail ?? <span className="muted">not set — the mail says to forward it to your TAPPaaS support contact</span>],
+          ]}
+        />
+        <div className="toolbar">
+          <OperateButton label="Change addresses…" title="Support addresses" steps={siteModify("site-manager site modify (support addresses)", ["email", "supportEmail"], "Where alert mail goes, and the supporter's address the mail tells you to forward a bundle to.")} />
+        </div>
+        <h3>Support bundles</h3>
+        {bundles === null ? (
+          <p className="muted">The bundles were not read.</p>
+        ) : bundles.length === 0 ? (
+          <p className="muted">No bundle yet. Some alert mails carry one; Make support bundle makes one now.</p>
+        ) : (
+          <table className="table compact">
+            <thead>
+              <tr><th>made</th><th>what went wrong</th><th>size</th><th /></tr>
+            </thead>
+            <tbody>
+              {bundles.map((b) => (
+                <tr key={b.name}>
+                  <td className="mono" title={b.name}>{when(b.made)}</td>
+                  <td>{b.reason ?? <span className="muted">not recorded</span>}{b.units.length ? <span className="muted"> · {b.units.join(", ")}</span> : null}</td>
+                  <td className="mono">{bytes(b.size).replace(" ", "\u00a0")}{b.mailable ? null : <span className="muted"> · too large to attach</span>}</td>
+                  <td className="toolbar">
+                    <OperateButton label="Mail…" title={`Mail the support bundle of ${when(b.made)}`} steps={[supportStep(`site-manager support mail ${b.name}`, "support mail", { fixed: [b.name], note: b.mailable ? "To the site's email unless you give an address; forward that mail to your supporter." : "It is too large to attach: the mail says where it is on the mothership." })]} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="muted small">
+          A bundle holds the logs of the problem, the site's state and its configuration. Names, addresses, e-mail addresses, public IP addresses and secrets are replaced before it is made; the list of what was replaced stays on the mothership, so you can read a supporter's question about "person-2" or "place-1". The newest 20 are kept.
+        </p>
+      </Section>
     </div>
   );
 }

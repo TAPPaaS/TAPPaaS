@@ -1190,13 +1190,16 @@ export class Reads {
 
   private async loadSite(): Promise<Record<string, unknown>> {
     const run = this.cfg.run;
-    const [site, listed, repositories, guests] = await Promise.all([
+    const [site, listed, repositories, guests, support] = await Promise.all([
       runJson<Record<string, unknown>>(run, "site-manager", ["site", "show", "--json"]),
       runJson<unknown[]>(run, "site-manager", ["node", "list", "--json"]).catch(() => null),
       runJson<unknown[]>(run, "site-manager", ["repository", "list", "--json"]).catch(() => null),
       // Each node's memory and processors (health-manager guests --json); a
       // node the read did not reach, or a failed read, has neither.
       this.guests.get().then((g) => g.value ?? []),
+      // The support bundles kept on the mothership (site-manager support list):
+      // null when the read failed, never a failed site read.
+      runJson<{ bundles?: unknown[] }>(run, "site-manager", ["support", "list", "--json"]).then((d) => (Array.isArray(d?.bundles) ? d.bundles : null)).catch(() => null),
     ]);
     const nodes = listed === null ? null : listed.map((n) => {
       if (!n || typeof n !== "object") return n;
@@ -1216,7 +1219,7 @@ export class Reads {
     } catch {
       wan = null;
     }
-    return { site, nodes, repositories, running, lastSweep: this.readJson("last-update-result.json"), wan };
+    return { site, nodes, repositories, running, lastSweep: this.readJson("last-update-result.json"), wan, support };
   }
 
   private async loadIpv6(): Promise<Ipv6Read> {

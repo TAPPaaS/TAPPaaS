@@ -131,6 +131,17 @@ export interface SiteRead {
   repositories: { name: string; branch?: string; url?: string }[] | null;
   running: string | null; // the TAPPaaS version the checkout runs; site.version is the one installed from
   lastSweep: { start_time?: string; end_time?: string; total?: number; succeeded?: number; failed?: number; ok?: boolean; reboot?: string; failed_modules?: string[] } | null;
+  // site-manager support list --json: the support bundles kept, newest first; null when not read.
+  support?: SupportBundle[] | null;
+}
+
+export interface SupportBundle {
+  name: string;
+  size: number;
+  made: string;
+  reason: string | null;
+  units: string[];
+  mailable: boolean;
 }
 
 export interface EnvironmentRow {
