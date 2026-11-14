@@ -10,6 +10,7 @@
 //   location               → list | show | add | modify | delete (ADR-036 D1)
 //   node                   → list | add | delete
 //   repository             → list | add | modify | delete | reconcile
+//   support                → list | bundle | mail | test (support.ts)
 // Plus top-level lifecycle verbs:
 //   add        create the site singleton (= create-site.sh: cluster discovery)
 //   validate   validate site.json well-formed (= validate-site.sh)
@@ -44,6 +45,7 @@ import { listNodeUsb, writeNodeUsb } from "./usb";
 import { listMedia, prepareMedia } from "./media";
 import { Site, SiteClient } from "./types";
 import { runningVersion } from "./version";
+import { cmdSupport } from "./support";
 import { spawnGuarded } from "../../../lib/ts/src/exec";
 import { existsSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
@@ -65,7 +67,7 @@ const SIZES = ["small", "medium", "large"];
 export const HELP: HelpSpec = {
   name: "site-manager",
   version: VERSION,
-  tagline: "TAPPaaS Site manager: the site, its nodes, its repositories and its updates",
+  tagline: "TAPPaaS Site manager: the site, its nodes, its repositories, its updates and its support bundles",
   verbs: [
     { usage: "site show [--json]" },
     {
@@ -347,6 +349,34 @@ export const HELP: HelpSpec = {
         ["--deep", "Forward --deep to each module test (heavy / regression suite; creates real VMs)."],
         ["--verbose", "Print every module test's whole output as it runs, instead of one line per module."],
       ] },
+    { usage: "support list [--json]", effect: "read",
+      note: "(the support bundles kept on the mothership, newest first, with why each was made)" },
+    { usage: "support bundle --reason <text> [--unit <unit>]... [--since <time> [--until <time>]] [--no-cluster] [--mail [--to <addr>] [--note <text>]] [--dry-run]",
+      note: "(pack the logs of a problem, the site's state and its configuration with personal data and secrets removed, into one file to send a supporter)",
+      options: [
+        ["--reason <text>", "REQUIRED. Why it is made; written into the bundle."],
+        ["--unit <unit>", "A systemd unit whose journal goes in (update-tappaas.service, tappaas-console.service, …); repeatable."],
+        ["--since <time>", "Start of the window, in journalctl's syntax (-3h, \"2026-11-14 08:00\"): the journal lines and the module test logs written in it. Default: the first unit's last run, else the last two hours."],
+        ["--until <time>", "End of the window (default: now)."],
+        ["--no-cluster", "Do not ask a node for the cluster's state (when the nodes are the problem)."],
+        ["--mail", "Mail it when made, to the site's email."],
+        ["--to <addr>", "With --mail: one address instead of the site's email."],
+        ["--note <text>", "With --mail: the mail's text."],
+        ["--dry-run", "Say what would go in and where it would be mailed; make and send nothing."],
+      ] },
+    { usage: "support mail <bundle> [--to <addr>] [--note <text>] [--dry-run]",
+      note: "(mail a bundle already made — its file name from support list, or latest)",
+      options: [
+        ["--to <addr>", "One address instead of the site's email."],
+        ["--note <text>", "The mail's text."],
+        ["--dry-run", "Say what would be mailed to whom; send nothing."],
+      ] },
+    { usage: "support test [--to <addr>] [--dry-run]", effect: { dryRun: "--dry-run" },
+      note: "(prove alert mail works: a test ALERT with a bundle of the last update run, then its RESOLVED as a reply)",
+      options: [
+        ["--to <addr>", "One address instead of the site's email."],
+        ["--dry-run", "Say what would be sent to whom; make and send nothing."],
+      ] },
   ],
   common: [
     ["--config-dir DIR", "Config root (default: $TAPPAAS_CONFIG or /home/tappaas/config)."],
@@ -384,7 +414,7 @@ interface Opts {
 const NOARG = new Set(["--apply", "--deep", "--force", "--json",
   "--install", "--pxe", "--provision", "--config-only", "--yes", "--no-wan", "--no-reboot", "--wipe",
   "--dry-run", "--no-git-pull", "--allow-disruption", "--shutdown", "--erase", "--unsigned", "--primary", "--check",
-  "--verbose", "--stop", "--discover", "--lost", "--archive", "--remove"]);
+  "--verbose", "--stop", "--discover", "--lost", "--archive", "--remove", "--mail", "--no-cluster"]);
 
 function parseOpts(args: string[]): Opts {
   const o: Opts = {
@@ -1944,6 +1974,21 @@ export function run(argv: string[], client: SiteClient): number {
         return cmdUpdate(o, client);
       case "test":
         return cmdTest(o, client);
+      case "support": {
+        const raw = existsSync(siteFileOf(o)) ? (loadRaw(siteFileOf(o)) as { email?: unknown; supportEmail?: unknown }) : {};
+        return cmdSupport({
+          sub: o.rest[0],
+          args: o.rest.slice(1),
+          flags: o.flags,
+          lists: o.flagLists,
+          bools: o.boolFlags,
+          json: o.json,
+          site: {
+            email: typeof raw.email === "string" ? raw.email : undefined,
+            supportEmail: typeof raw.supportEmail === "string" && raw.supportEmail ? raw.supportEmail : undefined,
+          },
+        });
+      }
       default:
         usage();
         die(`Unknown command: ${cmd}`);

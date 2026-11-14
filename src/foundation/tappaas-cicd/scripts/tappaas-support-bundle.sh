@@ -9,6 +9,9 @@
 # the mail says to forward it to site.json `supportEmail`. Nothing here sends
 # anything to the maintainers.
 #
+# Operators run it through `site-manager support` (bundle, mail, list, test) or
+# the console's Site → Support; the alert paths call it directly.
+#
 # The bundle and its map (original → replacement, to decode a supporter's
 # question) stay in --out, mode 0600; the newest 20 are kept.
 #
@@ -63,7 +66,7 @@ while [[ $# -gt 0 ]]; do
         --test)       TEST=1; shift ;;
         --to)         TO="${2:-}"; shift 2 ;;
         --dry-run)    DRY_RUN=1; shift ;;
-        -h|--help)    sed -n '2,37p' "$0"; exit 0 ;;
+        -h|--help)    sed -n '2,41p' "$0"; exit 0 ;;
         *) echo "tappaas-support-bundle: unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -82,7 +85,7 @@ if [[ "${TEST}" -eq 1 ]]; then
     out=/dev/stderr; [[ "${DRY_RUN}" -eq 1 ]] && out=/dev/stdout
     "${SITE_NOTIFY}" "${args[@]}" --attach "${bundle}" \
         --subject "ALERT: TEST — support bundle check (no action needed)" > "${out}" <<EOF || exit 1
-This is a test of the TAPPaaS alert mail, run by hand (tappaas-support-bundle.sh --test).
+This is a test of the TAPPaaS alert mail, run by hand (site-manager support test).
 Nothing is wrong. A real alert that carries a support bundle looks like this.
 
 The bundle is made from the last update sweep: ${result}
