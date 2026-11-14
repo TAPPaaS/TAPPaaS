@@ -105,10 +105,10 @@ It reports the auto-assigned admin IP (on stderr) and emits the config (on stdou
 `… > tappaas-admin.conf` saves it straight to a file):
 
 ```ini
-# tappaas-admin client config v2: mgmt, the site's DNS, the published names
+# tappaas-admin client config v3: mgmt, the site's DNS, the published names
 [Interface]
 PrivateKey = <PASTE-YOUR-PRIVATE-KEY>          # from ~/tappaas-admin.key
-Address    = 10.255.1.3/32                     # the auto-assigned admin IP
+Address    = 10.255.1.3/32, fd00:255:1::3/128  # the auto-assigned admin IP, and the tunnel's IPv6 address (§6)
 DNS        = 10.0.0.1                          # the site's resolver: mgmt's gateway (§6)
 MTU        = 1340                              # admin WG is double-encapsulated over the relay — keep ≤1340
 
@@ -122,8 +122,8 @@ PersistentKeepalive = 25                       # keeps the CGNAT pinhole open
 `AllowedIPs` is the mgmt plane plus the DMZ gateway's IPv4 and IPv6 addresses, where Caddy
 answers for every published name (§6). All of it comes from `config/zones.json` and the
 firewall: mgmt's and dmz's `ip`, whose first address is the zone's gateway, and the
-firewall's global IPv6 address on the dmz interface. A site without IPv6 gets no `/128`, and
-the config says so in a comment above `AllowedIPs`.
+firewall's global IPv6 address on the dmz interface. A site without IPv6 gets no `/128` and
+no IPv6 `Address`, and the config says so in a comment above `AllowedIPs`.
 
 Paste your private key from `~/tappaas-admin.key` into `PrivateKey`. (Omit `--endpoint`
 and the config prints with an `Endpoint` placeholder to fill in yourself. To re-print an
@@ -182,25 +182,34 @@ tunnel take that path:
 
 The overlay itself is IPv4 only (`10.255.1.0/24`), so nothing answers over the IPv6 route:
 it keeps the laptop's attempt at the name's AAAA address in the tunnel rather than sending it
-across the internet, and the browser goes on over IPv4 within a fraction of a second.
+across the internet or the local network, and the browser goes on over IPv4 within a fraction
+of a second. For that the tunnel needs an IPv6 address of its own, the `fd00:…/128` in
+`Address`, which exists only on the laptop: the macOS WireGuard app installs no IPv6 route for
+a tunnel without one. Without it a browser on a network with IPv6 — a client zone of the site
+included — reaches the name from its own IPv6 address, and a service that admits only `mgmt`
+and `admin`, such as the console, answers **403** after the login.
 
 Nothing changes on the firewall; only the client config does.
 
-**A tunnel set up before this (config v1) has neither line.** `network-manager wgvpn list`
-says which peers that is:
+**An older tunnel lacks some of these lines**: config v1 has no `DNS` and no DMZ routes, config
+v2 no IPv6 `Address`. `network-manager wgvpn list` says which peers that is:
 
 ```
 peers  :
   - lars-mac  10.255.1.2/32  config v1: no DNS, mgmt only — re-issue (network-manager wgvpn config lars-mac) and re-import
-  - lars-phone  10.255.1.3/32  config v2 issued 2026-10-18
+  - lars-phone  10.255.1.3/32  config v2: no IPv6 address, a Mac sends IPv6 for the published names outside the tunnel — re-issue (network-manager wgvpn config lars-phone) and re-import
+  - lars-laptop  10.255.1.4/32  config v3 issued 2026-11-14
 ```
+
+A v2 tunnel in the WireGuard app can also be fixed by hand: *Edit* the tunnel and add the IPv6
+address to `Address`, `fd00:255:1::<last number of the IPv4 address>/128`.
 
 Re-issue the config once (`network-manager wgvpn config <name> [<host:port>] >
 tappaas-admin.conf`: give the Endpoint the device uses when no admin-vpn satellite supplies
 it; paste the private key back in) and re-import it on the device: in the WireGuard app, remove the
 tunnel and *Import tunnel(s) from file* again, or replace the file `wg-quick` reads. The
 peer's key and address do not change, so nothing is done on the firewall. `list` records the
-re-issue, not the re-import: a peer shows v2 once its config was printed.
+re-issue, not the re-import: a peer shows v3 once its config was printed.
 
 **Until a tunnel is re-imported**, a hosts-file line reaches a name through the mgmt route
 the old config already has — Caddy answers on the firewall's mgmt address too:
@@ -220,7 +229,7 @@ down.
 network-manager wgvpn list                         # server pubkey, rule, all peers
 network-manager wgvpn add-peer --name <n> --pubkey <k> [--ip 10.255.1.N/32] [--endpoint <h:p>]
 network-manager wgvpn remove-peer <n>
-network-manager wgvpn config <n> [<h:p>]           # re-print an existing peer's config (records it as v2)
+network-manager wgvpn config <n> [<h:p>]           # re-print an existing peer's config (records it as v3)
 ```
 Give each device its own peer (its own keypair + admin IP); `add-peer` prints its client
 config (pass `--endpoint`). Removing a peer revokes it immediately. Which config each peer
@@ -263,6 +272,7 @@ Keep it least-privilege — grant only the zones you actually administer.
 | Handshake OK, can't reach mgmt | `network-manager wgvpn list` shows `rule: present`? Re-run `network-manager wgvpn setup`. `AllowedIPs` includes `10.0.0.0/24`? |
 | Connects then stalls / hangs | Lower `MTU` (try `1280`). Confirm `PersistentKeepalive = 25`. |
 | A published name answers 403 | The tunnel is a v1 config: `network-manager wgvpn list` says so. Re-issue and re-import it (§6), or use the hosts-file line meanwhile. `dig console.<domain>` should give `10.6.0.1`, not the WAN address. |
+| The console answers 403 after the login, other names work | The browser went over IPv6 outside the tunnel: `route -n get -inet6 <the name's AAAA address>` names the local interface, not the tunnel's. The tunnel has no IPv6 `Address` (config v2); re-issue it, or add the address by hand (§6). |
 | Works from outside the site, no handshake from a client zone on the same site | The zone's rule `Zone <zone> -> admin-vpn` passes UDP to the WireGuard port on the firewall's own addresses, WAN included. Run `module-manager update network` to write it; a zone without `internet` in `access-to` gets none. |
 | Works on LAN, not remotely | You're hitting split-horizon/local routes — verify `Endpoint` is the **public** IP, not an internal one. |
 

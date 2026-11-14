@@ -287,9 +287,12 @@ av_setup() {
 # firewall, since with a dynamic WAN it is formed from the interface's MAC.
 #
 # A config is versioned: 1 is mgmt only (before #856), 2 adds DNS and the DMZ
-# routes. Every config add-peer or config prints is recorded under the peer's
-# name, so `list` can say which peers still hold a version-1 tunnel.
-readonly AV_CONFIG_VERSION=2
+# routes, 3 gives the tunnel an IPv6 address next to the IPv6 route. The macOS
+# WireGuard app installs no IPv6 route for a tunnel without one, so under v2 a
+# browser took the published names' AAAA outside the tunnel and Caddy answered
+# 403. Every config add-peer or config prints is recorded under the peer's
+# name, so `list` can say which peers still hold an older tunnel.
+readonly AV_CONFIG_VERSION=3
 
 av_config_dir() { printf '%s' "${TAPPAAS_CONFIG_DIR:-${CONFIG_DIR:-/home/tappaas/config}}"; }
 av_zones_file() { printf '%s' "${AV_ZONES_FILE:-$(av_config_dir)/zones.json}"; }
@@ -319,13 +322,23 @@ av_iface_v6() {
         | select(. != "" and (test("^(fe[89ab]|f[cd])"; "i") | not))' 2>/dev/null | head -1
 }
 
+# The tunnel's own IPv6 address for a peer at a.b.c.d/32: fd00:b:c::d/128, a
+# unique-local address that only exists inside the laptop. The overlay carries
+# no IPv6, so the firewall drops what is sent from it and the browser goes on
+# over IPv4 in the tunnel. Arg: the peer's ip/32
+av_peer_v6() {
+    [[ "$1" =~ ^[0-9]{1,3}\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/32$ ]] || return 1
+    printf 'fd00:%s:%s::%s/128\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+}
+
 # What the config carries besides the peer's own lines, as shell assignments:
 #   av_dns  the site's resolver (mgmt's gateway)
 #   av_allowed  mgmt, the DMZ gateway /32 and its IPv6 /128
 #   av_note  why the IPv6 route is missing, when it is
+#   av_v6route  set when the IPv6 /128 is in av_allowed
 av_routes() {
     local mgmt dmz gw6
-    av_note=""
+    av_note=""; av_v6route=""
     mgmt="$(av_zone_net mgmt)"
     [[ -n "${mgmt}" ]] || { echo "[Warning] no mgmt zone in $(av_zones_file); using ${AV_MGMT_SUBNET}" >&2; mgmt="${AV_MGMT_SUBNET}"; }
     av_dns="$(av_first_host "${mgmt}")" || av_dns=""
@@ -339,7 +352,7 @@ av_routes() {
     if ! jq -e '.dmz.ipv6Subnet | type == "number"' "$(av_zones_file)" >/dev/null 2>&1; then
         av_note="no IPv6 route: the dmz zone has no ipv6Subnet, so the published names have no AAAA"
     elif gw6="$(av_iface_v6 "${av_dmz}")" && [[ -n "${gw6}" ]]; then
-        av_allowed+=", ${gw6}/128"
+        av_allowed+=", ${gw6}/128"; av_v6route=1
     else
         av_note="no IPv6 route: the firewall's dmz interface (${av_dmz}) has no global IPv6 address"
     fi
@@ -348,13 +361,15 @@ av_routes() {
 # Emit a ready-to-use client config for an admin device.
 # Args: <peer-tunnel-ip/32> <endpoint-host:port> [private-key-or-PLACEHOLDER]
 av_client_config() {
-    local ip="$1" endpoint="$2" priv="${3:-<PASTE-YOUR-PRIVATE-KEY>}" srvpub av_dns="" av_allowed="" av_dmz="" av_note=""
+    local ip="$1" endpoint="$2" priv="${3:-<PASTE-YOUR-PRIVATE-KEY>}" srvpub av_dns="" av_allowed="" av_dmz="" av_note="" av_v6route="" addr v6
     srvpub="$(av_server_pubkey)"
     av_routes
+    addr="${ip}"
+    [[ -n "${av_v6route}" ]] && v6="$(av_peer_v6 "${ip}")" && addr+=", ${v6}"
     echo "# tappaas-admin client config v${AV_CONFIG_VERSION}: mgmt, the site's DNS, the published names"
     echo "[Interface]"
     echo "PrivateKey = ${priv}"
-    echo "Address    = ${ip}"
+    echo "Address    = ${addr}"
     [[ -n "${av_dns}" ]] && echo "DNS        = ${av_dns}"
     echo "MTU        = 1340"
     echo ""
@@ -484,5 +499,6 @@ av_list() {
         ($i[.name] // {}) as $r
         | "  - \(.name)  \(.tunneladdress)  "
           + (if ($r.config // 1) >= $v then "config v\($r.config) issued \($r.issued)"
+             elif ($r.config // 1) == 2 then "config v2: no IPv6 address, a Mac sends IPv6 for the published names outside the tunnel — re-issue (network-manager wgvpn config \(.name)) and re-import"
              else "config v\($r.config // 1): no DNS, mgmt only — re-issue (network-manager wgvpn config \(.name)) and re-import" end)'
 }
