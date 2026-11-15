@@ -481,6 +481,12 @@ in
         chunk_idle_period = "1h";
       };
 
+      # On stop the query frontend waits for in-flight queries (default 5m),
+      # but their workers are already gone, so they never finish and systemd
+      # kills Loki after 90s. Grafana's alert queries are in flight right after
+      # a start; give them 10s and stop.
+      frontend.graceful_shutdown_timeout = "10s";
+
       compactor = {
         working_directory = "/var/lib/loki/compactor";
         retention_enabled = true;
