@@ -432,6 +432,8 @@ in
         # warn, not info: at info Loki logs every query and table lookup
         # into its own journal, which it then ingests — ~190k lines a day.
         log_level = "warn";
+        # See frontend.graceful_shutdown_timeout below.
+        graceful_shutdown_timeout = "5s";
       };
 
       common = {
@@ -484,7 +486,8 @@ in
       # On stop the query frontend waits for in-flight queries (default 5m),
       # but their workers are already gone, so they never finish and systemd
       # kills Loki after 90s. Grafana's alert queries are in flight right after
-      # a start; give them 10s and stop.
+      # a start; give them 10s and stop. The HTTP server then waits for the
+      # same requests again (server.graceful_shutdown_timeout, default 30s).
       frontend.graceful_shutdown_timeout = "10s";
 
       compactor = {
