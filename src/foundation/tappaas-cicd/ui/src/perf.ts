@@ -183,7 +183,7 @@ const points = (r: PromResult | undefined): PerfPoint[] =>
 
 type Size = "small" | "medium" | "large";
 const RETENTION: Record<Size, number> = { small: 7, medium: 15, large: 30 };
-const SIZE_LEVEL: Record<Size, PerfLevel> = { small: "off", medium: "basic", large: "basic" };
+const SIZE_LEVEL: Record<Size, PerfLevel> = { small: "off", medium: "service", large: "service" };
 
 interface PerfField {
   level?: unknown;

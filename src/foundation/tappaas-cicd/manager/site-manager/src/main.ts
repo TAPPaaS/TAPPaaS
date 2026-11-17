@@ -124,7 +124,7 @@ export const HELP: HelpSpec = {
         ["--updateHour <0-23>", "hour of the update window"],
         ["--healthAssessInterval <min>", "health.assessInterval — minutes between health-manager assess runs, 1-1440 (default 5)"],
         ["--alertsIncludeLines true|false", "alerts.includeLines — alert mails carry the log lines a rule asks for (default true)"],
-        ["--performanceLevel off|basic|service", "performance.level — what the site collects of how well it runs, unless an environment or module sets its own (default: off on a small site, else basic)"],
+        ["--performanceLevel off|basic|service", "performance.level — what the site collects of how well it runs, unless an environment or module sets its own (default: off on a small site, else service)"],
         ["--performanceResolution normal|fine", "performance.resolution — once a minute, or every 15 seconds"],
         ["--performanceRetentionDays <days>", "performance.retentionDays — how long the metrics store keeps the numbers, 1-365 (default 7, 15 or 30 by size)"],
         ["--check", "say what would change, in one line; write nothing."],

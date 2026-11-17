@@ -29,13 +29,13 @@ eq(){ [[ "$1" == "$2" ]] && ok || no "$3 (got '$1', want '$2')"; }
 
 # ── level and retention ──────────────────────────────────────────────
 echo '{}' > "${CONFIG_DIR}/site.json"
-eq "$(metrics_level)" basic "no size, no level → basic"
+eq "$(metrics_level)" service "no size, no level → service"
 eq "$(metrics_retention_days)" 15 "medium → 15 days"
 echo '{"size":"small"}' > "${CONFIG_DIR}/site.json"
 eq "$(metrics_level)" off "small → off"
 eq "$(metrics_retention_days)" 7 "small → 7 days"
 echo '{"size":"large","performance":{"retentionDays":45}}' > "${CONFIG_DIR}/site.json"
-eq "$(metrics_level)" basic "large → basic"
+eq "$(metrics_level)" service "large → service"
 eq "$(metrics_retention_days)" 45 "retentionDays wins"
 echo '{"size":"small","performance":{"level":"basic","retentionDays":0}}' > "${CONFIG_DIR}/site.json"
 eq "$(metrics_level)" basic "a set level wins over the size"
@@ -43,7 +43,7 @@ eq "$(metrics_retention_days)" 7 "an out-of-range retention falls back to the si
 echo '{"performance":{"level":"trace"}}' > "${CONFIG_DIR}/site.json"
 eq "$(metrics_level)" service "trace is never standing: read as service"
 echo '{"performance":{"level":"loud"}}' > "${CONFIG_DIR}/site.json"
-eq "$(metrics_level 2>/dev/null)" basic "an unknown level falls back to the default"
+eq "$(metrics_level 2>/dev/null)" service "an unknown level falls back to the default"
 echo '{}' > "${CONFIG_DIR}/site.json"
 metrics_wanted && no "wanted without logging" || ok
 echo '{}' > "${CONFIG_DIR}/logging.json"
@@ -153,7 +153,7 @@ echo '{"size":"medium"}' > "${CONFIG_DIR}/site.json"
 echo '{"name":"rossen"}' > "${CONFIG_DIR}/environments/rossen.json"
 echo '{"kind":"vm","vmname":"web","environment":"rossen","zone0":"srv"}' > "${CONFIG_DIR}/web.json"
 eff(){ metrics_effective web | jq -r "$1"; }
-eq "$(eff '.level + " " + .source')" "basic site (by size)" "nothing set: the site's default by size"
+eq "$(eff '.level + " " + .source')" "service site (by size)" "nothing set: the site's default by size"
 echo '{"size":"medium","performance":{"level":"off"}}' > "${CONFIG_DIR}/site.json"
 eq "$(eff '.level + " " + .source')" "off site" "the site's level"
 echo '{"name":"rossen","performance":{"level":"service","resolution":"fine"}}' > "${CONFIG_DIR}/environments/rossen.json"

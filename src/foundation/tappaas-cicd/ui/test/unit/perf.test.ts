@@ -46,7 +46,7 @@ function units(): void {
   const dir = tmp();
   writeFileSync(join(dir, "site.json"), JSON.stringify({ name: "s" }));
   let s = siteLevel(dir);
-  check(s.size === "medium" && s.level === "basic" && !s.levelSet && s.retentionDays === 15, "no level, medium: basic and 15 days, by its size");
+  check(s.size === "medium" && s.level === "service" && !s.levelSet && s.retentionDays === 15, "no level, medium: service and 15 days, by its size");
   writeFileSync(join(dir, "site.json"), JSON.stringify({ name: "s", size: "small" }));
   s = siteLevel(dir);
   check(s.level === "off" && s.retentionDays === 7, "small: off and 7 days");

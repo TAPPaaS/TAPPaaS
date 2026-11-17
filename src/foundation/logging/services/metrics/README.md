@@ -19,7 +19,7 @@ as 5-minute means for 90 days, in *Prometheus trends*.
   `deployment_environment_name`, set on the logging VM from the CMDB — never taken from
   the sender. A node's series about a guest carry the guest's identity.
 - **The switch**: `site.json` `performance.level` — `off` (the default on a small site)
-  removes the metric servers and stops the pushes; `basic` (medium and large) collects.
+  removes the metric servers and stops the pushes; `basic` collects the machines' numbers, `service` (the default on medium and large) adds each published web service's traffic, errors and response time.
   `performance.retentionDays` sets how long the store keeps them (7, 15 or 30 days by
   site size).
 - **Network access**: `pinhole.json` opens TCP 3120 from a consumer's VM to logging —

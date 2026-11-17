@@ -224,7 +224,7 @@ logging, ships nothing. NixOS guests only for now.
 
 Numbers over time — CPU, memory, disk, network, pressure — beside the logs, in
 Prometheus on this VM. What is collected is the site's choice: `site.json`
-`performance.level` (`off` on a small site, `basic` on a medium or large one) and
+`performance.level` (`off` on a small site, `service` on a medium or large one) and
 `performance.retentionDays` (7, 15 or 30 days by size).
 
 ```

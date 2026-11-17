@@ -132,7 +132,7 @@
       "additionalProperties": false,
       "properties": {
         "level": {
-          "description": "What is collected: off (nothing), basic (CPU, memory, disk and network of the nodes, guests, pools and the backup server, once a minute), service (basic and the published services' requests; not collected yet). Not set: off on a small site, basic on a medium or large one. Tracing is never a standing level: it is switched on for one object for a time.",
+          "description": "What is collected: off (nothing), basic (CPU, memory, disk and network of the nodes, guests, pools and the backup server, once a minute), service (basic, plus each published web service's traffic, errors and response time, and a probe from inside). Not set: off on a small site, service on a medium or large one. Tracing is never a standing level: it is switched on for one object for a time.",
           "type": "string",
           "enum": ["off", "basic", "service"],
           "changeClass": "in-place",

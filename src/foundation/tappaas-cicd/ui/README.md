@@ -698,7 +698,7 @@ scopes, most specific wins:
 
 `level` is `off` \| `basic` \| `service` (never `trace`: a record that says `trace` is read as
 `service`); `resolution` is `normal` \| `fine`. Unset: inherit; the site's default by size
-(`small` off, else basic). A module's CIs (its guest, its machine, its routes) take its level.
+(`small` off, else service). A module's CIs (its guest, its machine, its routes) take its level.
 
 **The verbs (P2 for `perf`, `perf stop`, `perf list`; P4 adds the conditions)** — health-manager:
 

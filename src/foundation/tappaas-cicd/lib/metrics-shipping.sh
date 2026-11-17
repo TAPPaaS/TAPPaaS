@@ -64,16 +64,16 @@ _ms_size() {
     case "${s}" in small|medium|large) echo "${s}" ;; *) echo medium ;; esac
 }
 
-# The site's level: performance.level, else small → off, medium/large → basic.
+# The site's level: performance.level, else small → off, medium/large → service.
 # trace is never standing configuration (a timed raise only): read as service.
 metrics_level() {
     local l; l="$(jq -r '.performance.level // empty' "$(_ms_site)" 2>/dev/null || true)"
     case "${l}" in
         off|basic|service) echo "${l}" ;;
         trace) echo service ;;
-        "") [[ "$(_ms_size)" == small ]] && echo off || echo basic ;;
+        "") [[ "$(_ms_size)" == small ]] && echo off || echo service ;;
         *) echo "metrics: site.json performance.level '${l}' is not off, basic or service; using the default" >&2
-           [[ "$(_ms_size)" == small ]] && echo off || echo basic ;;
+           [[ "$(_ms_size)" == small ]] && echo off || echo service ;;
     esac
 }
 
