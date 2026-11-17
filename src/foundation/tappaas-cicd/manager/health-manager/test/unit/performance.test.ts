@@ -62,6 +62,9 @@ const writeWait = (min: number, max: number): { has: string; samples: Sample[] }
   const p95 = r.find((t) => t.signal.name === "http_p95_seconds")!;
   check(p95.warning === 0.5 && p95.critical === 5 && p95.forS === 300 && p95.declared === "identity", "a declared threshold over the default, the rest kept");
   check(thresholdsFor("proxy-route", "other", declared).find((t) => t.signal.name === "http_p95_seconds")!.warning === 1.5, "another module's declaration does not apply");
+  const probe = thresholdsFor("proxy-route", "other", []).find((t) => t.signal.name === "probe_seconds");
+  check(probe?.warning === 2 && probe.critical === 8 && probe.forS === 900, "every route is judged by its probe (2 s / 8 s for 15 min), so a quiet route still has a number");
+  check(/>= 20\)$/.test(signalNamed("http_p95_seconds")!.expr) && /increase\(caddy_http_request_duration_seconds_count/.test(signalNamed("http_5xx_ratio")!.expr), "response time and errors are judged only on 20 requests in 5 min");
   check(thresholdsFor("vm", "identity", declared).find((t) => t.signal.name === "io_pressure_percent")!.critical === 30, "on its guest too");
   check(!r.some((t) => t.signal.name === "made_up"), "an unknown signal is left out");
   check(thresholdsFor("disk", null, []).length === 0, "a class without signals: nothing judged");
@@ -96,8 +99,8 @@ const writeWait = (min: number, max: number): { has: string; samples: Sample[] }
   check(!fd.looked && fd.findings.length === 0, "the store down: nothing judged, nothing looked");
   // A route, by its module's declared threshold.
   const st = new FakeStore([
-    { has: "min_over_time((histogram_quantile", samples: [s({ tappaas_ci_id: route.id }, 0.8)] },
-    { has: "max_over_time((histogram_quantile", samples: [s({ tappaas_ci_id: route.id }, 0.9)] },
+    { has: "min_over_time(((histogram_quantile", samples: [s({ tappaas_ci_id: route.id }, 0.8)] },
+    { has: "max_over_time(((histogram_quantile", samples: [s({ tappaas_ci_id: route.id }, 0.9)] },
   ]);
   f = fromPerformance(idx(b.items, b.rels), st, [{ module: "identity", thresholds: [{ signal: "http_p95_seconds", warning: 0.5, for: "5m" }] }]);
   const r = f.findings.find((x) => x.object === route.id)!;

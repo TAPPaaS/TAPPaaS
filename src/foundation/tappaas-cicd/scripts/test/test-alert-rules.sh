@@ -202,7 +202,7 @@ ck(any("'signal' goes with" in e for e in ar.validate({"rules": [dict(mr, source
 ck(any("label." in e for e in ar.validate({"rules": [dict(mr, mail={"body": "{label.x}"})]})), "a metrics rule has no captured labels")
 g = ar.render_group("identity", {"rules": [mr]}, lambda m: ["identity"])["rules"][0]
 ck(g["data"][0]["datasourceUid"] == "prometheus", "a metrics rule reads Prometheus")
-ck(g["data"][0]["model"]["expr"] == 'min_over_time((histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{tappaas_module=~"^(identity)$"}[5m]))))[900s:1m]) > 1.5',
+ck(g["data"][0]["model"]["expr"] == 'min_over_time(((histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{tappaas_module=~"^(identity)$"}[5m])))) and on (tappaas_ci_id) (sum by (tappaas_ci_id) (increase(caddy_http_request_duration_seconds_count{tappaas_module=~"^(identity)$"}[5m])) >= 20))[900s:1m]) > 1.5',
    f"held over the threshold for the window, on the module's routes ({g['data'][0]['model']['expr']})")
 ck(g["labels"] == {"kind": "state", "module": "identity", "source": "metrics"}, f"its labels ({g['labels']})")
 ck(g["data"][1]["model"]["reducer"] == "last" and g["data"][2]["model"]["conditions"][0]["evaluator"] == {"type": "gt", "params": [0]}, "delivery as a log rule's")

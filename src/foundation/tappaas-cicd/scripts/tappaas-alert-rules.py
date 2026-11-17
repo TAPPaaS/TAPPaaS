@@ -78,8 +78,8 @@ SIGNALS = {
     "io_pressure_percent": ("guest", "max by (tappaas_ci_id) (proxmox_vm_pressureiosome{__SEL__})"),
     "node_memory_pressure_percent": ("machine", 'max by (tappaas_ci_id) (tappaas_node_psi_some_avg60{__SEL__, resource="memory"})'),
     "node_io_pressure_percent": ("machine", 'max by (tappaas_ci_id) (tappaas_node_psi_some_avg60{__SEL__, resource="io"})'),
-    "http_p95_seconds": ("route", "histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{__SEL__}[5m])))"),
-    "http_5xx_ratio": ("route", '(sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__, code="5xx"}[5m])) or sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m])) * 0) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m]))'),
+    "http_p95_seconds": ("route", "(histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{__SEL__}[5m])))) and on (tappaas_ci_id) (sum by (tappaas_ci_id) (increase(caddy_http_request_duration_seconds_count{__SEL__}[5m])) >= 20)"),
+    "http_5xx_ratio": ("route", '((sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__, code="5xx"}[5m])) or sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m])) * 0) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m]))) and on (tappaas_ci_id) (sum by (tappaas_ci_id) (increase(caddy_http_request_duration_seconds_count{__SEL__}[5m])) >= 20)'),
     "probe_seconds": ("route", "max by (tappaas_ci_id) (probe_duration_seconds{__SEL__})"),
 }
 FOUNDATION_KEYS = {"scope", "expr", "query"}

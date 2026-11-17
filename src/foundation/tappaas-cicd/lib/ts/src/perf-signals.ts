@@ -19,6 +19,9 @@ export interface PerfSignal {
 
 export const SIGNAL_SELECTOR = "__SEL__";
 
+// A route's response time and error ratio are judged only on real traffic: at
+// least 20 requests in 5 minutes (the probe alone makes 5). A quieter route is
+// judged by its probe, which runs every minute, so it is never without a number.
 export const PERF_SIGNALS: PerfSignal[] = [
   { name: "pool_write_latency_seconds", label: "write latency", unit: "s", classes: ["storage-pool"], by: ["tappaas_ci_id", "pool"],
     expr: "max by (tappaas_ci_id, pool) (tappaas_zpool_write_wait_seconds{__SEL__})", defaults: { warning: 0.025, critical: 0.1, for: "15m" } },
@@ -36,11 +39,11 @@ export const PERF_SIGNALS: PerfSignal[] = [
   { name: "node_io_pressure_percent", label: "I/O pressure", unit: "percent", classes: ["machine"], by: ["tappaas_ci_id"],
     expr: 'max by (tappaas_ci_id) (tappaas_node_psi_some_avg60{__SEL__, resource="io"})', defaults: { warning: 20, critical: 40, for: "15m" } },
   { name: "http_p95_seconds", label: "response time (p95)", unit: "s", classes: ["proxy-route"], by: ["tappaas_ci_id"],
-    expr: "histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{__SEL__}[5m])))", defaults: { warning: 1.5, critical: 5, for: "15m" } },
+    expr: "(histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{__SEL__}[5m])))) and on (tappaas_ci_id) (sum by (tappaas_ci_id) (increase(caddy_http_request_duration_seconds_count{__SEL__}[5m])) >= 20)", defaults: { warning: 1.5, critical: 5, for: "15m" } },
   { name: "http_5xx_ratio", label: "server errors (5xx)", unit: "ratio", classes: ["proxy-route"], by: ["tappaas_ci_id"],
-    expr: '(sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__, code="5xx"}[5m])) or sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m])) * 0) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m]))', defaults: { warning: 0.01, critical: 0.05, for: "15m" } },
+    expr: '((sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__, code="5xx"}[5m])) or sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m])) * 0) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m]))) and on (tappaas_ci_id) (sum by (tappaas_ci_id) (increase(caddy_http_request_duration_seconds_count{__SEL__}[5m])) >= 20)', defaults: { warning: 0.01, critical: 0.05, for: "15m" } },
   { name: "probe_seconds", label: "response time from inside", unit: "s", classes: ["proxy-route"], by: ["tappaas_ci_id"],
-    expr: "max by (tappaas_ci_id) (probe_duration_seconds{__SEL__})", defaults: null },
+    expr: "max by (tappaas_ci_id) (probe_duration_seconds{__SEL__})", defaults: { warning: 2, critical: 8, for: "15m" } },
 ];
 
 export const signalNamed = (name: string): PerfSignal | undefined => PERF_SIGNALS.find((s) => s.name === name);
