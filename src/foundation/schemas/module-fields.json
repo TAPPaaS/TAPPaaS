@@ -295,6 +295,14 @@
           "type": "string",
           "enum": ["normal", "fine"]
         },
+        "probe": {
+          "description": "What the probe from inside the site asks of each published host of this module (ADR-046 D2): the path, when the root does not answer by design (a signalling server's 404). Default /.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "pattern": "^/[A-Za-z0-9/_.-]{0,100}$" }
+          }
+        },
         "exporters": {
           "description": "A foundation module's exporters (ADR-046 D5): scraped on its guest at their level (default service); only the metric names in keep leave the guest. A module from any other source may not declare them, until the format has settled.",
           "type": "array",

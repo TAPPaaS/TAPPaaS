@@ -127,7 +127,8 @@ service_routes_wanted() {
 perf_declaration_of() {
     local f; f="$(_sm_cfg "$1")"
     [[ -f "${f}" ]] || { echo '{}'; return 0; }
-    jq -c 'if ((.source // "official") == "official") then (.performance // {} | {exporters: (.exporters // []), traces: (.traces // null), thresholds: (.thresholds // [])}) else {} end' "${f}" 2>/dev/null || echo '{}'
+    # The probe path is any module's to name: it changes only what is asked.
+    jq -c '(.performance.probe // null) as $probe | if ((.source // "official") == "official") then (.performance // {} | {exporters: (.exporters // []), traces: (.traces // null), thresholds: (.thresholds // []), probe: $probe}) else (if $probe then {probe: $probe} else {} end) end' "${f}" 2>/dev/null || echo '{}'
 }
 
 # Metric-name globs (authentik_*_total) to one regex. Only names and `*`
@@ -239,17 +240,22 @@ _sm_controller_blocks() {
   prometheus.exporter.blackbox "routes" {
     config = "{modules: {https: {prober: http, timeout: 10s, http: {preferred_ip_protocol: ip4, valid_status_codes: ${SERVICE_PROBE_STATUS}, no_follow_redirects: true}}}}"
 EOF
-    while IFS= read -r h; do
+    # A module may name the path its probe asks (performance.probe.path): a
+    # service whose root answers 404 by design has a health page elsewhere.
+    local m path
+    while IFS=$'\t' read -r h m; do
         _sm_host_ok "${h}" || continue
+        path="$(perf_declaration_of "${m}" | jq -r '.probe.path // "/"')"
+        [[ "${path}" =~ ^/[A-Za-z0-9/_.-]{0,100}$ ]] || path=/
         cat <<EOF
     target {
       name    = "$(_sm_ident "${h}")"
-      address = "https://${h}/"
+      address = "https://${h}${path}"
       module  = "https"
       labels  = {"tappaas_route" = "${h}"}
     }
 EOF
-    done < <(jq -r '.[].host' <<<"${routes}")
+    done < <(jq -r '.[] | [.host, .module] | @tsv' <<<"${routes}")
     cat <<EOF
   }
 

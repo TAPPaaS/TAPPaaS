@@ -52,5 +52,10 @@
       "protocol": "UDP",
       "description": "Janus media relayed by coturn (dmz): participants that cannot reach the HPB directly"
     }
-  ]
+  ],
+  "performance": {
+    "probe": {
+      "path": "/api/v1/welcome"
+    }
+  }
 }
