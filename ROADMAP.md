@@ -110,7 +110,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
 | 8 | G8.2 Module contract for many instances | M | M | – | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 1 | – | 2 |
+| 7 | G7.1 DevOps stack | H | M | 1 | – | 3 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
 | 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | – | 12 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 1 | 3 |
@@ -258,14 +258,15 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 2
+### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 3
 
-Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it.
+Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them an artifact repository and a Nix cache, so updates, images and builds do not depend on the internet being there.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #415 | Self-hosted KVM Woodpecker runners | H | L | |
 | #284 | forgejo: SQLite → PostgreSQL | M | M | Out of G3.3 2026-10-06 (operator): SQLite stays the default until load says otherwise |
+| #930 | devops: an artifact repository and a Nix cache — Zot or Artifact Keeper, plus ncps | M | M | **Opened 2026-11-17:** ncps for Nix (proxy of cache.nixos.org, push from the mothership); Zot (lean) or Artifact Keeper (universal) for images, the template/firewall qcow2 and the Proxmox ISO. Spike on hrossen `test` first |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
