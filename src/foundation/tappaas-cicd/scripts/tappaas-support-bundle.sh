@@ -82,9 +82,12 @@ if [[ "${TEST}" -eq 1 ]]; then
     args=(--key test:support-bundle --what "test alert")
     [[ -n "${TO}" ]] && args+=(--to "${TO}")
     [[ "${DRY_RUN}" -eq 1 ]] && args+=(--dry-run)
-    out=/dev/stderr; [[ "${DRY_RUN}" -eq 1 ]] && out=/dev/stdout
+    # The mailer's report goes to stderr (stdout in a dry run, which prints the
+    # mail). A duplicated descriptor, not /dev/stderr: under a service stderr is
+    # a socket, and opening /dev/stderr there fails with ENXIO.
+    if [[ "${DRY_RUN}" -eq 1 ]]; then exec 3>&1; else exec 3>&2; fi
     "${SITE_NOTIFY}" "${args[@]}" --attach "${bundle}" \
-        --subject "ALERT: TEST — support bundle check (no action needed)" > "${out}" <<EOF || exit 1
+        --subject "ALERT: TEST — support bundle check (no action needed)" >&3 <<EOF || exit 1
 This is a test of the TAPPaaS alert mail, run by hand (site-manager support test).
 Nothing is wrong. A real alert that carries a support bundle looks like this.
 

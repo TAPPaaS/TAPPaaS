@@ -118,5 +118,19 @@ first="$(grep -- 'ALERT: TEST' "${d}/notify-args")"; second="$(grep -- 'RESOLVED
 [[ "${second}" == *"--key test:support-bundle"*"--resolve"*"RESOLVED: TEST"* && "${second}" != *--attach* ]] \
     && ok "…then the RESOLVED, for the same key and without it" || bad "RESOLVED args: ${second}"
 
+# --test under a service: stderr is a socket there (journald), where opening
+# /dev/stderr fails with ENXIO. The console runs it that way.
+rm -f "${d}/notify-args"
+sock_rc="$(python3 -I - "${B}" <<'PY'
+import socket, subprocess, sys
+a, b = socket.socketpair()
+r = subprocess.run(["bash", sys.argv[1], "--test", "--to", "ops@example.org"], stdout=subprocess.DEVNULL, stderr=a)
+a.close(); b.close()
+print(r.returncode)
+PY
+)"
+[[ "${sock_rc}" == "0" && "$(grep -c 'TEST' "${d}/notify-args" 2>/dev/null)" -eq 2 ]] \
+    && ok "--test sends both mails with stderr a socket, as under the console" || bad "--test with a socket stderr: rc=${sock_rc}"
+
 echo "── summary: ${pass} pass, ${fail} fail ──"
 [[ "${fail}" -eq 0 ]]
