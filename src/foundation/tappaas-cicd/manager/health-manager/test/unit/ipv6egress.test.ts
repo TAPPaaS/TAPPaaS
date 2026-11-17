@@ -6,7 +6,7 @@
 import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { RELEARN, Wan6, checkIpv6Egress, ipv6EgressResult, serviceV6Zones } from "../../src/ipv6egress";
+import { RELEARN, Wan6, checkIpv6Egress, ipv6EgressResult, serviceV6Zones, staticWan6 } from "../../src/ipv6egress";
 
 let passed = 0;
 let failed = 0;
@@ -68,6 +68,32 @@ const STALE: Wan6 = {
   check(g.status === "warn" && /immich holds no global IPv6 address/.test(g.rows?.[0]?.text ?? ""), "a guest without a global address — said so");
   const u = ipv6EgressResult({ ipv6: true, wan: null, wanError: "ssh: connect timed out", probe: null });
   check(u.status === "warn" && /could not be read.*timed out/.test(u.detail), "the firewall unreadable — warn with why");
+}
+
+// ── static WAN (hrossen since 2026-11-05) ──
+{
+  const GW = "2001:db8:2:978c::1";
+  const ST = { gateway: GW, prefix: "2001:db8:3::/48" };
+  // rtsold still runs and still records the ISP's link-local router; no delegated prefix.
+  const WAN: Wan6 = {
+    wanif: "vtnet1", recorded: NEW, route: GW, gateway: GW, prefix: "",
+    address: "2001:db8:2:978c::2", rtsold: true, routerAnswers: true,
+  };
+  const ok = { from: "cicd", to: "2606:4700:4700::1111", ok: true };
+  const r = ipv6EgressResult({ ipv6: true, static: ST, wan: WAN, probe: ok });
+  check(r.status === "pass", `static, gateway answers, egress answers — pass (${r.detail})`);
+  check(r.detail.includes("static, prefix 2001:db8:3::/48"), "the detail names the site's prefix");
+  const off = ipv6EgressResult({ ipv6: true, static: ST, wan: { ...WAN, rtsold: false }, probe: ok });
+  check(off.status === "pass", "static — rtsold is not required");
+  const dead = ipv6EgressResult({ ipv6: true, static: ST, wan: { ...WAN, routerAnswers: false }, probe: ok });
+  check(dead.status === "warn" && (dead.rows ?? []).some((x) => x.text === `the static IPv6 gateway ${GW} does not answer on vtnet1`), "static gateway not answering — warn");
+  const other = ipv6EgressResult({ ipv6: true, static: ST, wan: { ...WAN, route: NEW }, probe: ok });
+  check(other.status === "warn" && (other.rows ?? []).some((x) => x.text.includes(`via ${NEW}`) && x.text.includes(GW)), "route not via the static gateway — warn");
+  const none = ipv6EgressResult({ ipv6: true, static: ST, wan: { ...WAN, route: "" }, probe: ok });
+  check(none.status === "warn" && !(none.rows ?? []).some((x) => x.text.includes(RELEARN)), "static, no route — warn, without the re-learn verb");
+  check(!(r.rows ?? []).length && !/delegated/.test(JSON.stringify(dead)), "no delegated-prefix finding in static mode");
+  check(JSON.stringify(staticWan6({ network: { wan: { ipv6: { mode: "static", gateway: GW, prefix: "p" } } } })) === JSON.stringify({ gateway: GW, prefix: "p" }), "staticWan6 reads site.json");
+  check(staticWan6({ network: { wan: { ipv6: { mode: "dhcp" } } } }) === undefined && staticWan6({}) === undefined, "staticWan6 — undefined unless static");
 }
 
 // ── which zones a guest may probe from ──

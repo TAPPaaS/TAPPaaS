@@ -37,8 +37,8 @@ RTSOLD_CMD = ("/usr/sbin/rtsold -d -aiu -p /var/run/rtsold.pid "
 GATEWAY_NAME = "WAN_DHCP6"
 
 # One ssh: everything the gate and --check report, read-only. The ping to the
-# router is link-local, which the firewall itself may reach (pf passes self to
-# fe80::/10), and it refreshes the neighbour entry it then reads.
+# router (link-local, or a static WAN's on-link gateway, both of which the
+# firewall itself may reach) refreshes the neighbour entry it then reads.
 READ_SH = r"""
 WANIF=$(php -r 'require_once("config.inc"); $c = config_read_array("interfaces"); echo $c["wan"]["if"] ?? "";')
 echo "wanif	${WANIF}"
@@ -50,8 +50,10 @@ echo "address	$(ifconfig ${WANIF} | awk '/inet6 / && $2 !~ /^fe80/ { print $2; e
 if [ -f /var/run/rtsold.pid ] && pkill -0 -F /var/run/rtsold.pid 2>/dev/null; then echo "rtsold	yes"; else echo "rtsold	no"; fi
 for R in $(cat /tmp/${WANIF}_routerv6 2>/dev/null) $(netstat -rn -f inet6 | awk '$1 == "default" { print $2; exit }'); do
     A=${R%%%*}
-    if ping -6 -c 1 -t 2 "${A}%${WANIF}" >/dev/null 2>&1; then P=yes; else P=no; fi
-    L=$(ndp -an | awk -v a="${A}%${WANIF}" '$1 == a && $2 !~ /incomplete/ { print $2; exit }')
+    # A link-local router carries the interface; a static global gateway does not.
+    case "${A}" in fe80:*|FE80:*) Z="${A}%${WANIF}" ;; *) Z="${A}" ;; esac
+    if ping -6 -c 1 -t 2 "${Z}" >/dev/null 2>&1; then P=yes; else P=no; fi
+    L=$(ndp -an | awk -v a="${Z}" '$1 == a && $2 !~ /incomplete/ { print $2; exit }')
     echo "neighbour	${A}	${P}	${L}"
 done
 echo "gateways	$(/usr/local/sbin/pluginctl -r return_gateways_status 2>/dev/null | tr -d '\n')"
