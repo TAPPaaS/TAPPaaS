@@ -110,7 +110,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
 | 8 | G8.2 Module contract for many instances | M | M | – | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 1 | – | 3 |
+| 7 | G7.1 DevOps stack | H | M | 1 | – | 4 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
 | 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | – | 12 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 1 | 3 |
@@ -258,15 +258,16 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 3
+### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 4
 
-Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them the modules that let a site be the upstream other sites install and update from: mirrors of code, images and containers, and a Nix cache.
+Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them a generic artifact repository for whatever a site develops, and on it TAPPaaS hosting its own development and distribution: an open-source channel for everyone and a paid daily-patched one beside it.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #415 | Self-hosted KVM Woodpecker runners | H | L | |
 | #284 | forgejo: SQLite → PostgreSQL | M | M | Out of G3.3 2026-10-06 (operator): SQLite stays the default until load says otherwise |
-| #930 | devops: a TAPPaaS site as upstream for other sites — mirrors of code, images, containers and a Nix cache | M | M | **Opened 2026-11-17:** a site (hrossen first) serves what others install and update from, trusted by ADR-033 signatures: Forgejo mirrors git and release assets (same URLs as Codeberg/GitHub), Zot mirrors the pinned images, a Nix cache (Attic or ncps); an upstream list in site.json. ADR first, spike on hrossen `test` |
+| #930 | devops: a generic artifact repository module (OCI, files, Nix, language packages) — Artifact Keeper or Zot | M | M | **Opened 2026-11-17:** for any site's DevOps and as the base of #931. Hosted + proxy, Authentik sign-in, per-repo read policy (anonymous, signed-in, token-entitled), `artifacts:repo` for consumers. Spike on hrossen `test`: Artifact Keeper or Zot + Forgejo packages, each with Attic + ncps for Nix |
+| #931 | Self-hosting TAPPaaS: develop and distribute from a TAPPaaS site, open-source and paid daily-patched channels side by side | M | M | **Opened 2026-11-17**, needs #930: Forgejo mirrors, images built by Woodpecker (#415), an upstream list in site.json (six hard-coded Codeberg URLs, `imageLocation`, registry rewrite, staleness check), trusted by ADR-033 signatures; a fourth, entitled channel with daily patches and prebuilt closures. ADR first |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
