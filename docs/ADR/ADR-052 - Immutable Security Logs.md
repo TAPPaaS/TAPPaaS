@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (draft for review; no question open) |
-| **Version** | 0.2 |
+| **Status** | **Accepted** (operator, 2026-11-17; no question open). Implementation starts with P0 |
+| **Version** | 1.0 |
 | **Date** | 2026-11-17 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Would amend ADR-050 D2 (the security streams also go to a write-once archive), ADR-012 §2.5.1 (the escrow and the key backup also carry the archive key) and the logging module. Builds on ADR-010's rule that an attacker on the home cluster must not be able to destroy the off-site copy. |
-| **Changelog** | v0.2 (2026-11-17): **operator's answers.** Hetzner Object Storage is the provider; no satellite fallback (O1). No archive at `small` (O2). The site encrypts the objects; the key is kept beside the backup keys (O3). Alloy's experimental flag is accepted (O4). Because Alloy's S3 exporter cannot encrypt, it writes to an rclone S3 server on localhost that encrypts with rclone's crypt backend before uploading (D3). · v0.1 (2026-11-17): first draft. Loki stays the place to search; a copy of the security streams goes to an off-site S3 bucket with Object Lock in compliance mode, written by Alloy with a key that cannot delete. Loki's delete API is turned off. |
+| **Changelog** | v1.0 (2026-11-17): **Accepted** by the operator, the rclone crypt relay included. Implementation starts with P0. · v0.2 (2026-11-17): **operator's answers.** Hetzner Object Storage is the provider; no satellite fallback (O1). No archive at `small` (O2). The site encrypts the objects; the key is kept beside the backup keys (O3). Alloy's experimental flag is accepted (O4). Because Alloy's S3 exporter cannot encrypt, it writes to an rclone S3 server on localhost that encrypts with rclone's crypt backend before uploading (D3). · v0.1 (2026-11-17): first draft. Loki stays the place to search; a copy of the security streams goes to an off-site S3 bucket with Object Lock in compliance mode, written by Alloy with a key that cannot delete. Loki's delete API is turned off. |
 
 TAPPaaS keeps its logs in Loki on the logging VM, on its local filesystem. Root on that VM, on
 the mothership or on a Proxmox node can change or delete any line, and nothing records that it
