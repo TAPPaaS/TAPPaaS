@@ -88,8 +88,9 @@ export const SIGNALS: Signal[] = [
   { key: "svc.p95", classes: ["proxy-route"], label: "Response time (p95)", unit: "ms", lens: "red", level: "service", by: BY_CI,
     expr: (s) => `histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{${s}}[5m]))) * 1000`,
     trend: null, warning: 1500, critical: 5000, saturation: true, judged: "http_p95_seconds" },
+  // No 5xx in the window means no 5xx series: or-ing the total times 0 reads that as 0 %, not as no number.
   { key: "svc.errors", classes: ["proxy-route"], label: "Errors (5xx)", unit: "%", lens: "red", level: "service", by: BY_CI,
-    expr: (s) => `sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{${s},code=~"5.."}[5m])) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{${s}}[5m])) * 100`,
+    expr: (s) => `(sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{${s},code=~"5.."}[5m])) or sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{${s}}[5m])) * 0) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{${s}}[5m])) * 100`,
     trend: null, warning: 1, critical: 5, saturation: true, judged: "http_5xx_ratio" },
   // The same service probed from inside the site, once a minute (black-box, P3).
   { key: "svc.probe", classes: ["proxy-route"], label: "Response time (probe)", unit: "ms", lens: "red", level: "service", by: BY_CI,

@@ -38,7 +38,7 @@ export const PERF_SIGNALS: PerfSignal[] = [
   { name: "http_p95_seconds", label: "response time (p95)", unit: "s", classes: ["proxy-route"], by: ["tappaas_ci_id"],
     expr: "histogram_quantile(0.95, sum by (tappaas_ci_id, le) (rate(caddy_http_request_duration_seconds_bucket{__SEL__}[5m])))", defaults: { warning: 1.5, critical: 5, for: "15m" } },
   { name: "http_5xx_ratio", label: "server errors (5xx)", unit: "ratio", classes: ["proxy-route"], by: ["tappaas_ci_id"],
-    expr: 'sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__, code="5xx"}[5m])) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m]))', defaults: { warning: 0.01, critical: 0.05, for: "15m" } },
+    expr: '(sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__, code="5xx"}[5m])) or sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m])) * 0) / sum by (tappaas_ci_id) (rate(caddy_http_request_duration_seconds_count{__SEL__}[5m]))', defaults: { warning: 0.01, critical: 0.05, for: "15m" } },
   { name: "probe_seconds", label: "response time from inside", unit: "s", classes: ["proxy-route"], by: ["tappaas_ci_id"],
     expr: "max by (tappaas_ci_id) (probe_duration_seconds{__SEL__})", defaults: null },
 ];
