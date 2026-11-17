@@ -49,3 +49,31 @@
 - Backup and restore through `backup:vm`, and AK's PostgreSQL consistency across a restore.
 - Forgejo packages (stack B's hosted language packages): not touched, the site's Forgejo is in the rossen environment.
 - A real WAN outage with the mothership on ncps.
+
+## Round 2 (2026-11-17, evening)
+
+| # | Test | Result |
+|---|---|---|
+| R2-N0 | spike-nix-test reinstalled with `analytics.reporting.enable = false` | no calls to otlp.ncps.dev in its journal |
+| R2-W1 | ncps with the VM's internet egress blocked (IPv4 + IPv6): a cached path | 200 in ~1 ms |
+| R2-W2 | the same: an uncached path | 404 after 3.0 s (no hang) |
+| R2-W3 | `nix-cache-info` during the outage | 200: `update-os`'s `binary_cache_reachable()` probe passes, so a config-only update can go on |
+| R2-W4 | a Nix client copying a cached closure during the outage, ncps its only substituter | rc 0 |
+| R2-W5 | egress restored: the uncached path | 200 in 0.12 s |
+| R2-S0 | spike-ak-test reinstalled at AK **1.11.12**, with `backup:vm`; seeded: 4 repositories, user `ci` with read+write grants, a 50 MB marker file, cached alpine | healthy at first start (the uid-1001 chown now in the nix) |
+| R2-P1 | pipeline step in a container (python:3.13-slim pulled **through AK's Docker Hub remote**), `twine upload` to a private PyPI repo with the ci token | uploaded; readable with the token |
+| R2-P2 | skopeo container copying an image into oci-private with the ci token | rc 0 |
+| R2-P3 | the same token to a repository without a grant | refused |
+| R2-P4 | generic upload with the token | `Authorization: Bearer <token>` or `X-API-Key` → 201; as a basic-auth password → 401 (the registry protocols take basic auth, the REST API does not) |
+| R2-P5 | Attic: a CI token with push on `builds` only | push to builds ok; push to `releases` refused; creating a cache refused |
+| R2-U1 | upgrade AK 1.11.12 → 1.11.14 with `module-manager update` (the nix pin bumped; database migrations in between) | updated; "Database migrations complete"; healthy |
+| R2-U2 | data across the upgrade | repositories, grants, 50 MB marker (sha same), cached alpine, the uploaded PyPI package, the pushed image: all there and readable |
+| R2-U3 | upgrade warnings | the OCI reindex flags 1 "hollow" tag in the Docker Hub remote as unpullable, yet every cached image pulls: a multi-platform index whose other platforms were never fetched. Noise, but the wording would alarm an operator |
+| R2-B1 | `backup-manager backup spike-ak-test` (PBS, snapshot mode, VM running) | rc 0, 100 s |
+| R2-B2 | damage: the 50 MB marker deleted, repository oci-other deleted | marker 404 |
+| R2-B3 | `backup-manager restore restore spike-ak-test --yes` (in place, same VMID) | rc 0, 171 s; the VM is left stopped (start it, or `--start`) |
+| R2-B4 | after `qm start`: AK and PostgreSQL from the live snapshot | healthy 1.11.14; oci-other back; marker back, sha256 identical; grants, cached image, PyPI package all there |
+| R2-B5 | the restored VM's name | it booted as `spike-ak`, the hostname in the spike's nix, while an install into `test` names the VM `spike-ak-test`: its DHCP lease and DNS name changed. A module must take its hostname from `vmname`, not hard-code the module name (spike/authoring point) |
+| R2-O1 | Authentik sign-in (OIDC) | **not testable in `test`**: the environment publishes no domain, so `identity:identity` skips OIDC registration by design ("no OIDC redirect URI can exist"). Needs a published name |
+| R2-T1 | teardown: both modules deleted (`--remove`), restore point of VMID 952 purged on PBS (GC started) | no VM 950–952 or zvol, no config, no backup entry, no CMDB row; known_hosts, ~/spike-930 and the spike's update-os logs removed |
+| R2-T2 | DHCP leases (spike-ak, spike-nix-test, spike-zot-test) | expire by themselves within 24 h |

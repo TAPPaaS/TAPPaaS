@@ -45,6 +45,7 @@
 
   services.ncps = {
     enable = true;
+    analytics.reporting.enable = false;  # on by default: reports to otlp.ncps.dev
     cache = {
       hostName = "spike-nix-test.test.internal";
       allowPutVerb = true;
