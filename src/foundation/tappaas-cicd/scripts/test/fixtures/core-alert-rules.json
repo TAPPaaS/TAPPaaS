@@ -119,5 +119,82 @@
     "summary": "A host stopped logging 15 minutes ago: it is down, or its log forwarder is (rsyslog on a node, alloy on a VM).",
     "headline": null,
     "repeat": null
+  },
+  "SshBruteForce": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host, src_ip) (count_over_time({host=~\"^(logging|tappaas-cicd)$\", unit=~\"sshd.*\"} |~ \"^(Failed password for|Invalid user|Connection closed by authenticating user|Disconnected from authenticating user)\" | regexp \"(?:from|authenticating user \\\\S+) (?P<src_ip>[0-9a-fA-F:.]+) port\" [300s])) > 10",
+    "query": "{host=\"<host>\"} |~ \"^(Failed password|Invalid user)\"",
+    "summary": "More than ten failed SSH logins from one address in five minutes. Key-only SSH makes them harmless: recorded, not raised. A login that then succeeds from that address is SshLoginAfterBruteForce.",
+    "headline": "SSH brute force",
+    "repeat": null
+  },
+  "SshLoginAfterBruteForce": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 600,
+    "expr": "sum by (host, src_ip) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} |~ \"^(Failed password for|Invalid user)\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [10m])) > 5 and on (host, src_ip) sum by (host, src_ip) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} |~ \"^Accepted (password|publickey|keyboard-interactive)\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [10m])) > 0",
+    "query": "{host=\"<host>\"} |~ \"^(Accepted|Failed password)\"",
+    "summary": "An SSH login succeeded from an address that had just failed many times on the same host. Check who logged in, and acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
+    "headline": "SSH login after a brute force",
+    "repeat": null
+  },
+  "SshPasswordLogin": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host, src_ip) (count_over_time({host=~\"^(logging|tappaas-cicd)$\", unit=~\"sshd.*\"} |~ \"^Accepted (password|keyboard-interactive/pam) for\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [300s]))",
+    "query": "{host=\"<host>\"} |~ \"^Accepted (password|keyboard)\"",
+    "summary": "An SSH login with a password succeeded. TAPPaaS hosts take keys only, so this host's SSH configuration was changed.",
+    "headline": "SSH password login",
+    "repeat": null
+  },
+  "SudoRefused": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} |~ \"^(pam_unix\\\\(sudo:auth\\\\): authentication failure|\\\\S+ : (user NOT in sudoers|\\\\d+ incorrect password attempts?))\" [300s]))",
+    "query": "{host=\"<host>\"} |~ \"sudo\"",
+    "summary": "sudo was refused on this host: a wrong password, or a user who may not use it.",
+    "headline": "sudo refused",
+    "repeat": null
+  },
+  "AuditStopped": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} |~ \"^(Stopping|Stopped) .*([Aa]udit(ing)? [Ss]ervice|auditd)|^audit: type=1305 .*op=set audit_enabled=0\" [300s]))",
+    "query": "{host=\"<host>\"} |~ \"audit\"",
+    "summary": "The audit daemon stopped, or auditing was switched off in the kernel: changes on this host are no longer recorded.",
+    "headline": "Audit logging stopped",
+    "repeat": null
+  },
+  "KernelModuleFromSession": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} |~ \"^SYSCALL .*key=\\\"tappaas-module\\\"\" [300s]))",
+    "query": "{host=\"<host>\", transport=\"audit\"} |= \"tappaas-module\"",
+    "summary": "A kernel module was loaded or removed from a login session, not by the system at boot. Expected only while someone is debugging hardware; otherwise a sign of tampering.",
+    "headline": "Kernel module loaded from a session",
+    "repeat": null
+  },
+  "ProxmoxAuthFailure": {
+    "module": "pvehost",
+    "kind": "event",
+    "bundle": false,
+    "from": 600,
+    "expr": "sum by (host, src_ip) (count_over_time({host=~\"^(tappaas1|tappaas2)$\", unit=~\"pvedaemon\"} |~ \"^\\\\s*authentication failure; rhost=\" | regexp \"rhost=(::ffff:)?(?P<src_ip>[0-9a-fA-F:.]+)\" [600s])) > 5",
+    "query": "{host=\"<host>\", unit=\"pvedaemon\"} |= \"authentication failure\"",
+    "summary": "More than five failed sign-ins to Proxmox's web UI or API from one address in ten minutes. The UI is reached only from the management zone and the admin VPN.",
+    "headline": "Proxmox sign-in failures",
+    "repeat": null
   }
 }
