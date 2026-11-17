@@ -14,6 +14,10 @@
 //                  with IPv6. Never from the firewall: pf lets the firewall
 //                  itself reach fe80::/10 only, so its own ping always fails.
 //
+// A static WAN (site.json network.wan.ipv6.mode static) has no router
+// advertisement, rtsold or delegated prefix to check: the route must go via the
+// configured gateway, the gateway must answer, and the prefix is the site's.
+//
 //   site.json ipv6 off                          skip
 //   both halves fine                            pass
 //   the firewall half fine, nothing probed      pass, says so
@@ -47,8 +51,15 @@ export interface EgressProbe {
   noAddress?: boolean; // the probing host holds no global IPv6 address
 }
 
+// site.json network.wan.ipv6 when its mode is static.
+export interface StaticWan6 {
+  gateway: string;
+  prefix: string;
+}
+
 export interface EgressInput {
   ipv6: boolean;
+  static?: StaticWan6;
   wan: Wan6 | null;
   wanError?: string;
   probe: EgressProbe | null;
@@ -71,6 +82,15 @@ export function ipv6EgressResult(i: EgressInput): CheckResult {
     fw(`the firewall's IPv6 WAN could not be read (ipv6-manager wan)${i.wanError ? `: ${i.wanError}` : ""}`);
   } else if (!w.wanif) {
     fw("the firewall has no WAN interface assigned");
+  } else if (i.static) {
+    const gw = i.static.gateway;
+    if (!w.route) {
+      fw(`no IPv6 default route on the firewall; the site sets the static gateway ${gw} — the network module's update applies it`);
+    } else if (bareAddr(w.route) !== bareAddr(gw)) {
+      fw(`the IPv6 default route is via ${w.route}, the site sets the static gateway ${gw} — the network module's update applies it`);
+    } else if (!w.routerAnswers) {
+      fw(`the static IPv6 gateway ${gw} does not answer on ${w.wanif}`);
+    }
   } else {
     // The router is the incident's cause, so one row says all of it and names the verb.
     if (!w.route) {
@@ -96,7 +116,8 @@ export function ipv6EgressResult(i: EgressInput): CheckResult {
   const route = w?.route ? `default route via ${w.route}` : "";
   if (rows.length === 0) {
     const egress = p ? `${p.to} answers from ${p.from}` : "egress not probed (no global IPv6 on cicd, no Service-zone guest answered)";
-    return { name, status: "pass", detail: `${route}, prefix ${w?.prefix}; ${egress}` };
+    const prefix = i.static ? `static, prefix ${i.static.prefix}` : `prefix ${w?.prefix}`;
+    return { name, status: "pass", detail: `${route}, ${prefix}; ${egress}` };
   }
   return {
     name,
@@ -104,6 +125,19 @@ export function ipv6EgressResult(i: EgressInput): CheckResult {
     detail: `IPv6 egress ${p?.ok ? "answers but the firewall is not as recorded" : "fails"}: ${rows.map((r) => r.text).join("; ")}`,
     rows,
   };
+}
+
+function bareAddr(a: string): string {
+  return a.split("%")[0].toLowerCase();
+}
+
+// site.json network.wan.ipv6, when static.
+export function staticWan6(site: Record<string, unknown>): StaticWan6 | undefined {
+  const net = site.network as Record<string, unknown> | undefined;
+  const wan = net?.wan as Record<string, unknown> | undefined;
+  const v6 = wan?.ipv6 as Record<string, unknown> | undefined;
+  if (!v6 || v6.mode !== "static" || typeof v6.gateway !== "string") return undefined;
+  return { gateway: v6.gateway, prefix: typeof v6.prefix === "string" ? v6.prefix : "" };
 }
 
 // ── the reads ─────────────────────────────────────────────────────────
@@ -178,5 +212,5 @@ export function checkIpv6Egress(configDir: string, defaultNode: string): CheckRe
   if (site.ipv6 !== true) return ipv6EgressResult({ ipv6: false, wan: null, probe: null });
   const { wan, error } = readWan();
   const probe = probeLocal() ?? probeGuest(configDir, defaultNode);
-  return ipv6EgressResult({ ipv6: true, wan, wanError: error, probe });
+  return ipv6EgressResult({ ipv6: true, static: staticWan6(site), wan, wanError: error, probe });
 }
