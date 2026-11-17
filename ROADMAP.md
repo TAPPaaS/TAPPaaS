@@ -260,13 +260,13 @@ New modules and significant upgrades of existing ones: what a site can run, beyo
 
 ### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 3
 
-Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them an artifact repository and a Nix cache, so updates, images and builds do not depend on the internet being there.
+Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them the modules that let a site be the upstream other sites install and update from: mirrors of code, images and containers, and a Nix cache.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #415 | Self-hosted KVM Woodpecker runners | H | L | |
 | #284 | forgejo: SQLite → PostgreSQL | M | M | Out of G3.3 2026-10-06 (operator): SQLite stays the default until load says otherwise |
-| #930 | devops: an artifact repository and a Nix cache — Zot or Artifact Keeper, plus ncps | M | M | **Opened 2026-11-17:** ncps for Nix (proxy of cache.nixos.org, push from the mothership); Zot (lean) or Artifact Keeper (universal) for images, the template/firewall qcow2 and the Proxmox ISO. Spike on hrossen `test` first |
+| #930 | devops: a TAPPaaS site as upstream for other sites — mirrors of code, images, containers and a Nix cache | M | M | **Opened 2026-11-17:** a site (hrossen first) serves what others install and update from, trusted by ADR-033 signatures: Forgejo mirrors git and release assets (same URLs as Codeberg/GitHub), Zot mirrors the pinned images, a Nix cache (Attic or ncps); an upstream list in site.json. ADR first, spike on hrossen `test` |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
