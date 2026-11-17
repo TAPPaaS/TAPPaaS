@@ -1,0 +1,31 @@
+{
+  "description": "Spike #930: Artifact Keeper (stack A), compose trimmed to PostgreSQL, backend, web and Caddy",
+  "displayName": "spike-ak",
+  "kind": "vm",
+  "version": "0.0.1",
+  "stack": "devops",
+  "releaseDate": "2026-11-17",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "spike-ak",
+  "vmtag": "TAPPaaS,Spike",
+  "zone0": null,
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos"
+  ],
+  "integratesWith": [],
+  "provides": [],
+  "config": {
+    "cluster:vm": {
+      "cores": 4,
+      "memory": 8192,
+      "diskSize": "128G",
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    }
+  }
+}
