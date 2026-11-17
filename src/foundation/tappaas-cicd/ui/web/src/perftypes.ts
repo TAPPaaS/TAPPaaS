@@ -118,6 +118,7 @@ export interface PerfLevelRow {
   name: string;
   environment: string | null; // a module's
   ciId: string | null; // a module's main CI, for its panel
+  routes: { id: string; label: string }[]; // a module's published web hosts (proxy routes), by host; else none
   level: PerfLevel;
   set: boolean; // set here, not inherited
   from: string; // "set here", "the site", "environment rossen", "the site's size (medium)"

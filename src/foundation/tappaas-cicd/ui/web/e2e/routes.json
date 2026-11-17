@@ -14,6 +14,7 @@
   {"id":"performance-browse-coturn","path":"/performance/browse?select=33394b2f-6716-4deb-aefd-76295bd61baa","settle":"Memory working set"},
   {"id":"performance-levels","path":"/performance/configuration","settle":"What it costs"},
   {"id":"performance-investigations","path":"/performance/investigations","settle":"In force"},
+  {"id":"module-nextcloud-performance","path":"/modules/nextcloud","open":[{"role":"tab","name":"Performance"}],"settle":"Web traffic — cloud.hrossen.dk"},
   {"id":"site","path":"/site"},
   {"id":"site-overview","path":"/site/overview"},
   {"id":"physical","path":"/physical"},

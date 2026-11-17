@@ -221,16 +221,29 @@ function About({ d }: { d: ModuleDetail }) {
 }
 
 // The Performance tab: the charts of the module's own VM, container or machine
-// (the CI the levels' cascade names for it), as Performance's Browse draws them.
+// (the CI the levels' cascade names for it), as Performance's Browse draws them;
+// then, for each web host it publishes, that host's traffic, errors and
+// response time (its proxy route, measured at level service).
 function ModulePerformance({ name }: { name: string }) {
   const r = useRead<PerfLevels>("performance/levels", 600_000);
   const row = r.env?.data?.rows.find((x) => x.scope === "module" && x.name === name) ?? null;
+  const routes = row?.routes ?? [];
+  const pick = (id: string) => navigate(`/performance/browse?select=${encodeURIComponent(id)}`);
   return (
-    <Section title="Performance — how well it runs, and since when" aside={row?.ciId ? <Link to={`/performance/browse?select=${encodeURIComponent(row.ciId)}`}>in Performance</Link> : null}>
-      <ReadState env={r.env} failure={r.failure} what="the performance levels" />
-      {r.env?.data && !row?.ciId ? <p className="muted">{name} has no VM, container or machine of its own in the CMDB: nothing of it is measured.</p> : null}
-      {row?.ciId ? <PerfCharts key={row.ciId} id={row.ciId} ranges={RANGES} pick={(id) => navigate(`/performance/browse?select=${encodeURIComponent(id)}`)} /> : null}
-    </Section>
+    <>
+      <Section title="Performance — how well it runs, and since when" aside={row?.ciId ? <Link to={`/performance/browse?select=${encodeURIComponent(row.ciId)}`}>in Performance</Link> : null}>
+        <ReadState env={r.env} failure={r.failure} what="the performance levels" />
+        {r.env?.data && !row?.ciId ? (
+          <p className="muted">{name} has no VM, container or machine of its own in the CMDB{routes.length ? ": only its web traffic is measured." : ": nothing of it is measured."}</p>
+        ) : null}
+        {row?.ciId ? <PerfCharts key={row.ciId} id={row.ciId} ranges={RANGES} pick={pick} /> : null}
+      </Section>
+      {routes.map((x) => (
+        <Section key={x.id} title={`Web traffic — ${x.label}`} aside={<Link to={`/performance/browse?select=${encodeURIComponent(x.id)}`}>in Performance</Link>}>
+          <PerfCharts id={x.id} ranges={RANGES} pick={pick} />
+        </Section>
+      ))}
+    </>
   );
 }
 

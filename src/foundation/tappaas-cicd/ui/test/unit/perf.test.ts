@@ -192,6 +192,8 @@ async function reads(): Promise<void> {
   check(l.rows[0].scope === "site" && l.rows[0].level === "basic" && l.rows[0].set, "the site's row first");
   check(row("nextcloud").level === "service" && row("nextcloud").set && row("nextcloud").cost.series > row("immich").cost.series, "nextcloud at service, set here, costs more");
   check(row("deconz-test").level === "off" && row("deconz-test").from === "environment test", "deconz-test follows its environment");
+  check(row("nextcloud").routes.map((x) => x.label).join(",") === "cloud.hrossen.dk" && row("jellyfin").routes.map((x) => x.label).join(",") === "jellyfin.hrossen.dk", "a module's row names its published web hosts, for its Performance tab: a route with a path shares its host's numbers");
+  check(l.rows.filter((x) => x.scope !== "module").every((x) => x.routes.length === 0), "the site and environments name none");
   check(l.measuredSeries === 2140 && l.retentionDays === 15 && l.total.memoryMB > 300, "measured, retention, and Tempo counted while identity traces");
 
   const id = "7fa7910d-f316-43b7-8660-7ec3e5a27831";

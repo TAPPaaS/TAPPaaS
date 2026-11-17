@@ -71,7 +71,7 @@ function TopRows({ rows, empty }: { rows: PerfTop[]; empty: string }) {
 }
 
 function OffSite({ o }: { o: PerfOverview }) {
-  const row: PerfLevelRow = { scope: "site", name: o.site, environment: null, ciId: null, level: o.level, set: o.levelFrom === "site", from: "", resolution: "normal", resolutionSet: false, cost: { series: 0, diskMBPerDay: 0, diskGB: 0, memoryMB: 0 } };
+  const row: PerfLevelRow = { scope: "site", name: o.site, environment: null, ciId: null, routes: [], level: o.level, set: o.levelFrom === "site", from: "", resolution: "normal", resolutionSet: false, cost: { series: 0, diskMBPerDay: 0, diskGB: 0, memoryMB: 0 } };
   const c = o.basicCost;
   return (
     <section className="perf-off">

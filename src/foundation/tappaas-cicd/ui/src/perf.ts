@@ -499,16 +499,18 @@ export class Perf {
     const ret = e.site.retentionDays;
     const rows: PerfLevelRow[] = [];
     const siteScope = environmentScope(this.d.configDir, "-", e.site);
-    rows.push({ scope: "site", name: e.site.name, environment: null, ciId: g?.site ?? null, level: e.site.level, set: e.site.levelSet, from: e.site.levelSet ? "set here" : `the site's size (${e.site.size})`, resolution: e.site.resolution, resolutionSet: e.site.resolutionSet, cost: ZERO });
+    rows.push({ scope: "site", name: e.site.name, environment: null, ciId: g?.site ?? null, routes: [], level: e.site.level, set: e.site.levelSet, from: e.site.levelSet ? "set here" : `the site's size (${e.site.size})`, resolution: e.site.resolution, resolutionSet: e.site.resolutionSet, cost: ZERO });
     for (const [name, s] of [...e.byEnv].sort(([a], [b]) => a.localeCompare(b))) {
       const own = mods.filter((m) => m.environment === name);
       const cost = own.reduce((c, m) => addCost(c, costOf(classesOf(m.name), e.byModule.get(m.name)?.level ?? s.level, e.byModule.get(m.name)?.resolution ?? s.resolution, ret)), ZERO);
-      rows.push({ scope: "environment", name, environment: null, ciId: g?.nodes.find((n) => n.class === "environment" && n.name === name)?.id ?? null, level: s.level, set: s.set, from: s.fromText, resolution: s.resolution, resolutionSet: s.resolutionSet, cost });
+      rows.push({ scope: "environment", name, environment: null, ciId: g?.nodes.find((n) => n.class === "environment" && n.name === name)?.id ?? null, routes: [], level: s.level, set: s.set, from: s.fromText, resolution: s.resolution, resolutionSet: s.resolutionSet, cost });
     }
     for (const m of [...mods].sort((a, b) => a.name.localeCompare(b.name))) {
       const s = e.byModule.get(m.name) ?? siteScope;
       const main = cis.find((c) => c.module === m.name && (c.class === "vm" || c.class === "lxc" || c.class === "machine")) ?? null;
-      rows.push({ scope: "module", name: m.name, environment: m.environment ?? null, ciId: main?.id ?? null, level: s.level, set: s.set, from: s.fromText, resolution: s.resolution, resolutionSet: s.resolutionSet, cost: costOf(classesOf(m.name), s.level, s.resolution, ret) });
+      // Caddy counts by host: a route with a path (jellyfin's blocked admin paths) has no numbers of its own.
+      const routes = cis.filter((c) => c.module === m.name && c.class === "proxy-route" && !c.name.includes("/")).map((c) => ({ id: c.id, label: c.name })).sort((a, b) => a.label.localeCompare(b.label));
+      rows.push({ scope: "module", name: m.name, environment: m.environment ?? null, ciId: main?.id ?? null, routes, level: s.level, set: s.set, from: s.fromText, resolution: s.resolution, resolutionSet: s.resolutionSet, cost: costOf(classesOf(m.name), s.level, s.resolution, ret) });
     }
     // A raise counts at its level for as long as it holds.
     const raised = e.active.map((x) => {
