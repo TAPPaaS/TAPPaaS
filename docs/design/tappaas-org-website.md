@@ -1,6 +1,7 @@
 # Publishing tappaas.org (and tappaas.biz) from TAPPaaS
 
-**Status:** DRAFT 0.3 (2026-11-18). For the operator's review. 0.3 adds the spike's results (§10): the
+**Status:** DRAFT 0.4 (2026-11-18). For the operator's review. 0.4: §9 step 2 built and
+live-tested (§11). 0.3 added the spike's results (§10): the
 whole site rendered by lazysite on hrossen with no broken link or anchor. 0.2 answered the operator's
 question whether lazysite's own Markdown renderer can serve the documentation instead of HTML
 compiled by MkDocs, measured on both repositories and on lazysite's parser, and makes that the
@@ -139,16 +140,17 @@ Documentation push (hand pages, layout, sync script)  ┤──▶ Woodpecker: s
 
 ## 7. The lazysite module
 
-No static mode is needed any more. Still needed:
+Built and live-tested on 2026-11-18 (§11):
 
-1. **The branch to serve** (`repoBranch`).
-2. **More than one name**: `tappaas.org` and `www`, one redirecting (`proxyAliases` on
-   `network:proxy`, for every published module).
-3. **A push credential for the pipeline** (`repoPushKeys` on `forgejo:repo`).
-4. ~~Check on the first install~~ **checked in the spike**: lazysite's script policy (`script-src
-   'self'` plus hashes) runs the layout's own scripts served from the site; no CDN at runtime.
-5. Serve lazysite's own `/assets/lazysite-chrome.js`: the engine adds it to every page and the
-   module's nginx answers it 404 (harmless, a console error).
+1. **The branch to serve**: `repoBranch` (lazysite), empty = the repository's default branch.
+2. **More than one name**: `proxyAliases` on `network:proxy`, for every published module: each
+   alias redirects to `proxyDomain`, path and query kept; an alias without a public A record (or
+   the environment's certificate) is not published, and an alias no longer declared is retired.
+3. **A push credential for the pipeline**: `repoPushKeys` on `forgejo:repo`, write deploy keys;
+   removing a key from the field removes it from the repository.
+4. lazysite's script policy (`script-src 'self'` plus hashes) runs the layout's own scripts
+   served from the site; no CDN at runtime (checked in the spike).
+5. nginx serves lazysite's own `/assets/lazysite-chrome.js` and `.css` from the package.
 
 ## 8. In the DMZ, on two sites, and tappaas.biz
 
@@ -172,7 +174,8 @@ Unchanged from draft 0.1:
    search); compare ten representative pages (a stack README, a module INSTALL, ROADMAP, an ADR
    with anchors, the landing page) with tappaas.org; measure the first-render and cached times.
    Torn down after.
-2. The module additions of §7; the full layout and theme; the hand pages' MkDocs syntax replaced.
+2. ~~The module additions of §7; the full layout and theme; the hand pages' MkDocs syntax replaced.~~
+   Done 2026-11-18 (§11); the hand pages keep their MkDocs syntax, the converter translates it.
 3. `lazysite-tappaas` at `docs.tappaas.hrossen.dk`, fed by the pipeline; a period side by side
    with tappaas.org.
 4. tappaas.org's DNS to a provider with an API; `staging.tappaas.org`, then `tappaas.org` and
@@ -233,3 +236,32 @@ was copied onto the VM directly rather than pushed through Forgejo (§10.3).
 lazysite's own renderer carries the documentation. Seven normalisations in the sync make the
 GitHub-flavoured source render correctly; the rest is layout work (the landing page, the
 roadmap's cards, Kroki diagrams pre-rendered). Next: §9 step 2.
+
+## 11. Step 2: built and live-tested (hrossen, environment `test`, 2026-11-18)
+
+**TAPPaaS** (on main): `proxyAliases` (b636c35b1, test fix 5fe2503d5), `repoPushKeys`
+(ffb207a60), lazysite `repoBranch` and the engine's chrome assets (6f0109a53, Nix fix 685a282dd).
+**Documentation** (local branch `spike-lazysite`, f7431d63): the real landing page from
+`overrides/home.html` with its own styles and script, the roadmap's timeline styling, Kroki diagrams
+rendered once to SVG (`KROKI_URL`), the code-span fix in `sync-source.py` (§10.1, also broken on
+tappaas.org today), and a draft pipeline (`lazysite-layout/woodpecker-lazysite.yml`).
+
+| Check | Result |
+|---|---|
+| install with `repoBranch=live` and one key in `repoPushKeys` | the key became a write deploy key; the site waited for `live` |
+| the site pushed to `live` with that key, as the pipeline would | deployed within a minute; a second push likewise |
+| `test.sh` | 19/19, with the new checks (serves `live`; the chrome script answers) |
+| crawl | 169 pages, 650 links: no broken link or anchor, no page served as source |
+| landing page, diagrams (11 rendered), roadmap timeline, mermaid, search | as on tappaas.org |
+| render time | cold median 39 ms (roadmap 1.0 s), cached median 22 ms |
+| key removed from `repoPushKeys`, `forgejo:repo` reconciled | key removed; the next push refused |
+| `proxyAliases` | not exercised end to end: every hrossen environment publishes per service, so an alias needs its own public A record; the code path without one is covered by the proxy test |
+
+Found on the way, both fixed: the first `proxyAliases` commit failed `network:proxy`'s test for
+every module without aliases (a `grep` with no match under `pipefail`), which rolled back module
+updates until 5fe2503d5; and `repoBranch` first broke the lazysite build (a Nix escape inside an
+interpolation), caught on this install before any site was touched.
+
+Left: the repository `websites/lazysite-test` (kept by `forgejo:repo` on delete, now with a `live`
+branch). Next: §9 step 3, which needs the public record `docs.tappaas.hrossen.dk` (and one for an
+alias such as `www.docs.tappaas.hrossen.dk`, to prove `proxyAliases` end to end).
