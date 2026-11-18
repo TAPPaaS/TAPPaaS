@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 being built; no question open) |
-| **Version** | 0.7 |
+| **Version** | 0.8 |
 | **Date** | 2026-11-18 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
