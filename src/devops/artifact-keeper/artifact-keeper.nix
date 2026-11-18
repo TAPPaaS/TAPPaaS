@@ -132,6 +132,10 @@ let
         echo "OIDC_GROUPS_CLAIM=groups"
         echo "OIDC_MAP_GROUPS_TO_GROUPS=true"
         echo "OIDC_AUTO_CREATE_USERS=true"
+        # Inside the site the issuer resolves to the DMZ gateway, a private
+        # address, which Artifact Keeper's outbound guard refuses by default.
+        # This opens the sign-in path only (not remotes, not webhooks).
+        echo "SSO_ALLOW_PRIVATE_IPS=true"
       fi
 
       # The operator's own settings last, so they win. Never written by TAPPaaS.
