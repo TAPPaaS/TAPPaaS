@@ -122,6 +122,12 @@ sign-in, and removes them when they leave the group. The access gate stays `user
 the organisation may use Vikunja; the `devops` group decides who is in the team. Members are added
 to `devops` in `config/identities/`, as for any group. Other teams are made in Vikunja.
 
+The mapping is named per instance (`TAPPaaS OAuth Mapping: <instance> teams`), so each
+environment's Vikunja may name its own groups. An environment owned by another organisation also
+sets `identity.gateGroups`, which binds exactly the named groups instead of `users`. hrossen's
+`tappaas` environment uses both with the group `tappaas-developers`: its members, and only they,
+may sign in, and they form the team *TAPPaaS developers*.
+
 The field is generic (any module that reads team objects from a claim can use it); its shape,
 objects with `name` and `oidcID`, is the one Vikunja reads. Vikunja 2.8.0 can also read the plain
 `groups` claim; when the release carries 2.8.0 this stays, since the claim is filtered.
@@ -187,7 +193,8 @@ limited to 20 MB each by default.
 
 - **P0** — this ADR reviewed and accepted.
 - **P1** — the module (`src/devops/vikunja`): VM, NixOS configuration, Authentik sign-in, the
-  `devops` team, backup, tests. Installed and tested on hrossen.
+  `devops` team, backup, tests. Installed on hrossen as `vikunja-tappaas` in the `tappaas`
+  environment (`https://vikunja.tappaas.hrossen.dk`), `test.sh` 16/16 (2026-11-18).
 - **P2** — shipped as `Development`; the next boundary carries it.
 - **P3** — (folded into P1: the `identity.teamClaim` field.)
 - **P4** — the Forgejo link: Forgejo issues and Vikunja tasks connected through webhooks (n8n or
