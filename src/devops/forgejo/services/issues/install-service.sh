@@ -51,8 +51,10 @@ fsvc_init "${CONSUMING_MODULE}"
 STORE="/home/tappaas/secrets/forgejo-issues-${CONSUMING_VMNAME}.env"
 TOKEN_NAME="tappaas-issues-${CONSUMING_VMNAME}"
 HOOK_URL="http://${CONSUMING_HOST}:3457/forgejo"
-mapfile -t ORGS < <(jq -r '.config["forgejo:issues"].issueOrgs // [] | .[]' "${CONSUMING_JSON}")
-TEAM="$(jq -r '.config["forgejo:issues"].issueTeam // ""' "${CONSUMING_JSON}")"
+# The fields sit at the top or under config["forgejo:issues"] (both layouts).
+CFG="$(normalize_module_config < "${CONSUMING_JSON}")"
+mapfile -t ORGS < <(jq -r '.issueOrgs // [] | .[]' <<<"${CFG}")
+TEAM="$(jq -r '.issueTeam // ""' <<<"${CFG}")"
 for o in "${ORGS[@]}"; do
     [[ "${o}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "issueOrgs: '${o}' is not an organisation name"
 done

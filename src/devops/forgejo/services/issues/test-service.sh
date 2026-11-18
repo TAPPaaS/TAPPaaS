@@ -25,7 +25,7 @@ bad() { error "  ✗ $1"; FAILED=$((FAILED + 1)); }
 info "${BOLD}forgejo:issues for ${CONSUMING_MODULE}${CL}"
 ENVF="$(consumer_run <<<'sudo cat /etc/secrets/forgejo-issues.env' 2>/dev/null)"
 if [[ -z "${ENVF}" ]]; then
-    if [[ "$(jq -r '.config["forgejo:issues"].issueOrgs // [] | length' "${CONSUMING_JSON}")" == "0" ]]; then
+    if [[ "$(normalize_module_config < "${CONSUMING_JSON}" | jq -r '.issueOrgs // [] | length')" == "0" ]]; then
         ok "no organisation named (issueOrgs) — nothing to link"; exit 0
     fi
     bad "/etc/secrets/forgejo-issues.env missing on ${CONSUMING_HOST}"; exit 1
