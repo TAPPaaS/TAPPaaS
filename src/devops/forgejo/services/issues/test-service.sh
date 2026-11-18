@@ -34,8 +34,7 @@ envvar() { sed -n "s/^$1=//p" <<<"${ENVF}" | tail -1; }
 read -ra ORGS <<<"$(envvar FORGEJO_ORGS)"
 [[ ${#ORGS[@]} -gt 0 ]] && ok "${CONSUMING_HOST} follows ${ORGS[*]}" || bad "no organisation is linked"
 
-# shellcheck disable=SC2034  # read by fsvc_api
-TOKEN="$(cat "${FSVC_TOKEN_FILE}" 2>/dev/null)"
+fsvc_saved_token || bad "no API token of ${FSVC_USER} kept for ${PROVIDER_MODULE}"
 for org in "${ORGS[@]}"; do
     _h="$(fsvc_api GET "/orgs/${org}/hooks?limit=50" 2>/dev/null \
           | jq -c --arg u "${HOOK_URL}" '[.[] | select(.config.url == $u)] | first // empty' 2>/dev/null)"

@@ -44,9 +44,7 @@ fi
 
 ORGS=()
 [[ -r "${STORE}" ]] && read -ra ORGS <<<"$(sed -n 's/^HOOK_ORGS=//p' "${STORE}" | tail -1)"
-if [[ ${#ORGS[@]} -gt 0 && -s "${FSVC_TOKEN_FILE}" ]]; then
-    # shellcheck disable=SC2034  # read by fsvc_api
-    TOKEN="$(cat "${FSVC_TOKEN_FILE}")"
+if [[ ${#ORGS[@]} -gt 0 ]] && fsvc_saved_token; then
     for org in "${ORGS[@]}"; do
         for id in $(fsvc_api GET "/orgs/${org}/hooks?limit=50" 2>/dev/null \
                     | jq -r --arg u "${HOOK_URL}" '.[] | select(.config.url == $u) | .id' 2>/dev/null); do

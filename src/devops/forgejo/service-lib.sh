@@ -2,12 +2,16 @@
 #
 # forgejo:repo and forgejo:oauth both act in Forgejo through its API, as one
 # local Forgejo user, tappaas-sites (no admin rights). Its token stays on
-# tappaas-cicd (/home/tappaas/secrets/forgejo-sites.token) with the scopes it
+# tappaas-cicd, one file per Forgejo instance
+# (/home/tappaas/secrets/forgejo-sites.<instance>.token), with the scopes it
 # was made with beside it; a token missing a scope a service needs is replaced.
 #
-#   fsvc_init <consuming-module>   CONSUMING_*, PROVIDER_*, FORGEJO_HOST, API
+#   fsvc_init <consuming-module>   CONSUMING_*, PROVIDER_*, FORGEJO_HOST, API,
+#                                  FSVC_TOKEN_FILE
 #   fsvc_wait                      Forgejo's API answers (180 s)
 #   fsvc_token                     TOKEN, valid and with every scope
+#   fsvc_saved_token [instance]    TOKEN as kept, unchecked (delete and test)
+#   fsvc_token_file <instance>     the token file of that Forgejo instance
 #   fsvc_api <method> <path> [json] the body on stdout; non-zero on non-2xx
 #   fsvc_root_url                  Forgejo's ROOT_URL, without the trailing /
 #   forgejo_run / consumer_run     bash -s on Forgejo's / the consumer's VM
@@ -15,7 +19,10 @@
 # Expects common-install-routines.sh to be sourced first.
 
 FSVC_USER="tappaas-sites"
-FSVC_TOKEN_FILE="/home/tappaas/secrets/forgejo-sites.token"
+FSVC_SECRETS_DIR="${FSVC_SECRETS_DIR:-/home/tappaas/secrets}"
+# One file served every instance before there could be two; the first instance
+# that accepts its token takes it over.
+FSVC_SHARED_TOKEN_FILE="${FSVC_SECRETS_DIR}/forgejo-sites.token"
 # Every scope any forgejo service needs: one token serves them all.
 FSVC_SCOPES="write:organization,write:repository,write:user"
 FSVC_SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ConnectTimeout=10 -o BatchMode=yes)
@@ -34,6 +41,24 @@ fsvc_init() {
     FORGEJO_ZONE="$(jq -r '.zone0' "${PROVIDER_JSON}")"
     FORGEJO_HOST="$(jq -r '.vmname' "${PROVIDER_JSON}").${FORGEJO_ZONE}.internal"
     API="http://${FORGEJO_HOST}:3000/api/v1"
+    FSVC_TOKEN_FILE="$(fsvc_token_file "${PROVIDER_MODULE}")"
+}
+
+fsvc_token_file() {
+    [[ -n "${1:-}" ]] || die "fsvc_token_file: no Forgejo instance named"
+    printf '%s/forgejo-sites.%s.token' "${FSVC_SECRETS_DIR}" "$1"
+}
+
+# The kept token, not checked against Forgejo: the instance's own file, else
+# the shared one not taken over yet. Non-zero when there is none.
+fsvc_saved_token() {
+    local f
+    f="${1:+$(fsvc_token_file "$1")}"; f="${f:-${FSVC_TOKEN_FILE}}"
+    TOKEN=""
+    if [[ -s "${f}" ]]; then TOKEN="$(cat "${f}")"
+    elif [[ -s "${FSVC_SHARED_TOKEN_FILE}" ]]; then TOKEN="$(cat "${FSVC_SHARED_TOKEN_FILE}")"
+    fi
+    [[ -n "${TOKEN}" ]]
 }
 
 forgejo_run() { ssh "${FSVC_SSH_OPTS[@]}" "tappaas@${FORGEJO_HOST}" 'bash -s' "$@"; }
@@ -61,11 +86,21 @@ fsvc_api() {
     [[ "${code}" == 2* ]]
 }
 
-fsvc_token() {
+# TOKEN from file $1 when it has every scope and this instance accepts it.
+fsvc_token_usable() {
     TOKEN=""
-    [[ -s "${FSVC_TOKEN_FILE}" ]] && TOKEN="$(cat "${FSVC_TOKEN_FILE}")"
-    if [[ -n "${TOKEN}" && "$(cat "${FSVC_TOKEN_FILE}.scopes" 2>/dev/null)" == "${FSVC_SCOPES}" ]] \
-       && fsvc_api GET /user >/dev/null 2>&1; then
+    [[ -s "$1" ]] || return 1
+    TOKEN="$(cat "$1")"
+    [[ -n "${TOKEN}" && "$(cat "$1.scopes" 2>/dev/null)" == "${FSVC_SCOPES}" ]] \
+        && fsvc_api GET /user >/dev/null 2>&1
+}
+
+fsvc_token() {
+    fsvc_token_usable "${FSVC_TOKEN_FILE}" && return 0
+    if [[ ! -e "${FSVC_TOKEN_FILE}" ]] && fsvc_token_usable "${FSVC_SHARED_TOKEN_FILE}"; then
+        mv -f "${FSVC_SHARED_TOKEN_FILE}" "${FSVC_TOKEN_FILE}"
+        mv -f "${FSVC_SHARED_TOKEN_FILE}.scopes" "${FSVC_TOKEN_FILE}.scopes"
+        info "  The API token of ${FSVC_USER} is now kept per Forgejo instance (${FSVC_TOKEN_FILE})"
         return 0
     fi
     info "  Creating the API token of ${FSVC_USER} on ${FORGEJO_HOST} (${FSVC_SCOPES})"

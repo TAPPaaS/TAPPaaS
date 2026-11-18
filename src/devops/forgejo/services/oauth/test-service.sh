@@ -25,7 +25,7 @@ ok()  { info "  ${GN}✓${CL} $1"; }
 bad() { error "  ✗ $1"; FAILED=$((FAILED + 1)); }
 
 info "${BOLD}forgejo:oauth for ${CONSUMING_MODULE}${CL}"
-TOKEN="$(cat "${FSVC_TOKEN_FILE}" 2>/dev/null)"
+fsvc_saved_token || bad "no API token of ${FSVC_USER} kept for ${PROVIDER_MODULE}"
 CUR="$(fsvc_api GET "/user/applications/oauth2?limit=50" 2>/dev/null | jq -c --arg n "${APP}" '[.[] | select(.name == $n)] | first // empty' 2>/dev/null)"
 [[ -n "${CUR}" && "$(jq -r .confidential_client <<<"${CUR}")" == "true" ]] \
     && ok "OAuth2 application ${APP}: $(jq -r '.redirect_uris | join(", ")' <<<"${CUR}")" \
