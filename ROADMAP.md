@@ -208,8 +208,8 @@ A ✅ row is done and ships with the next release.
 | #156 | pfSense `aliases.xml` import script | a site migrates from pfSense |
 | #678 | windows-server: time zone, keyboard and locale from the site | there is a Windows test site: its own time-zone vocabulary and a Windows test |
 | #71 | TAPPaaS way to back up, export and restore user data inside a VM | a design says what user data means for each module; `backup:filesystem` does not solve it |
-| #932 | Traces from the reverse proxy: os-caddy per-site OpenTelemetry tracing (ADR-046) | os-caddy gets a per-site tracing option; the request to opnsense/plugins is drafted in the issue |
-| #933 | Traces from identity: authentik OpenTelemetry (OTLP) export (ADR-046) | authentik exports OTLP; the request to goauthentik/authentik is drafted in the issue |
+| #932 | Traces from the reverse proxy: os-caddy per-site OpenTelemetry tracing (ADR-046) | os-caddy gets a per-site tracing option; the request to opnsense/plugins is drafted in the issue, not yet posted |
+| #933 | Traces from identity: authentik OpenTelemetry (OTLP) export (ADR-046) | authentik exports OTLP; upstream already has it confirmed for a future release (goauthentik/authentik#25280, after authentik goes single-process); our asks (continue `traceparent`, `trace_id` in logs) go there as a comment |
 | #39 | Power saving | someone takes on the documentation |
 | #89 | Manage binaries for TAPPaaS | its scope is written down |
 | ✅ #464 | migrate-firewall-to-network: dry-run reports a step it cannot predict | **Closed 2026-11-09**: the firewall-to-network migration is over |
