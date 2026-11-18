@@ -45,9 +45,9 @@ if [[ -f "${PROVIDER_JSON}" && -s "${TOKEN_FILE}" ]]; then
     API="http://$(jq -r '.vmname' "${PROVIDER_JSON}").$(jq -r '.zone0' "${PROVIDER_JSON}").internal:3000/api/v1"
     AUTH="Authorization: token $(cat "${TOKEN_FILE}")"
     for id in $(curl -sf --max-time 20 -H "${AUTH}" "${API}/repos/${ORG}/${REPO}/keys" \
-                | jq -r --arg t "${KEY_TITLE}" '.[] | select(.title == $t) | .id' 2>/dev/null); do
+                | jq -r --arg t "${KEY_TITLE}" '.[] | select(.title == $t or (.title | startswith("tappaas-push-"))) | .id' 2>/dev/null); do
         curl -sf --max-time 20 -X DELETE -H "${AUTH}" "${API}/repos/${ORG}/${REPO}/keys/${id}" >/dev/null \
-            && info "  ${GN}✓${CL} deploy key ${KEY_TITLE} removed" || warn "  could not remove deploy key ${id}"
+            && info "  ${GN}✓${CL} deploy key ${id} removed" || warn "  could not remove deploy key ${id}"
     done
 else
     warn "  Forgejo (${PROVIDER_MODULE}) or its token is gone — no deploy key to remove"
@@ -57,3 +57,14 @@ ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ConnectTimeout=10 -
     "tappaas@${CONSUMING_HOST}" 'sudo rm -f /etc/secrets/forgejo-repo.env /etc/secrets/forgejo-repo.known_hosts /etc/secrets/forgejo-repo.key /etc/secrets/forgejo-repo.key.pub' \
     && info "  ${GN}✓${CL} /etc/secrets/forgejo-repo.* removed on ${CONSUMING_HOST}" \
     || warn "  ${CONSUMING_HOST} unreachable — its /etc/secrets/forgejo-repo.* go with the VM"
+
+# The push user (repoPushUser) goes with the consumer: deleting it revokes its token.
+PUSH_USER="push-${CONSUMING_VMNAME}"
+if [[ -f "${PROVIDER_JSON}" ]]; then
+    FHOST="$(jq -r '.vmname' "${PROVIDER_JSON}").$(jq -r '.zone0' "${PROVIDER_JSON}").internal"
+    if ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ConnectTimeout=10 -o BatchMode=yes "tappaas@${FHOST}" \
+        "sudo forgejo-admin admin user list | awk 'NR>1 {print \$2}' | grep -qx '${PUSH_USER}' && sudo forgejo-admin admin user delete --username '${PUSH_USER}'" >/dev/null 2>&1; then
+        info "  ${GN}✓${CL} push user ${PUSH_USER} deleted"
+    fi
+fi
+rm -f "/home/tappaas/secrets/forgejo-push.${CONSUMING_MODULE}.token"

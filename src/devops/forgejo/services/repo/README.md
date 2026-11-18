@@ -40,7 +40,7 @@ Forgejo is cheap.
 
 ## Fields
 
-`forgejo:repo` owns **2** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`forgejo:repo` owns **3** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `repoEditors`
 
@@ -77,5 +77,23 @@ SSH public keys a pipeline pushes the repository's content with (for a site buil
 **About the field.** Unlike repoEditors, removing a key from the list removes it from the repository: that is how a pipeline's access is revoked.
 
 **Why this change class.** Adds or removes deploy keys on the repository; the consumer's VM is not touched.
+
+### `repoPushUser`
+
+Make a Forgejo user push-<vmname> that may write to the consumer's repository, with an access token, for a pipeline that pushes over HTTPS (Woodpecker's pipelines reach Forgejo only through the proxy). The token is written on the mothership to ~/secrets/forgejo-push.<module>.token, to be set as the pipeline's secret.
+
+| Attribute | Value |
+|---|---|
+| Type | `boolean` |
+| Default | `false` |
+| Example | `true` |
+| Required by | *(none)* |
+| Used by | `forgejo:repo` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** The user is restricted: it sees only the repository it is given. Turning the field off, or deleting the consumer, deletes the user and with it the token.
+
+**Why this change class.** Creates or deletes a Forgejo user and its token; the consumer's VM is not touched.
 
 <!-- END GENERATED FIELDS -->

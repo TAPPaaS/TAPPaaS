@@ -13,7 +13,8 @@
 #     and /etc/secrets/forgejo-repo.known_hosts (Forgejo's host key) on the
 #     consumer's VM;
 #   - write access for the people in the consumer's repoEditors field, and write
-#     deploy keys for the pipelines in its repoPushKeys field.
+#     deploy keys for the pipelines in its repoPushKeys field, and a push user with
+#     a token for a pipeline that pushes over HTTPS (repoPushUser).
 #
 # The repository and the organisation belong to the local Forgejo user the
 # forgejo services act as (service-lib.sh). The consumer pulls over SSH
@@ -149,6 +150,49 @@ for id in $(jq -r --argjson w "${WANT_JSON}" \
     info "  push key ${id} removed from ${ORG}/${REPO} (no longer in repoPushKeys)"
 done
 
+# ── Push user (repoPushUser): a bot that pushes over HTTPS ───────────────────
+# For a pipeline that reaches Forgejo only through the proxy (Woodpecker's
+# pipelines do): a local Forgejo user push-<vmname>, restricted (it sees only what
+# it is given), a write collaborator on this one repository, and an access token
+# (write:repository) kept on the mothership for the pipeline's secret. Turning the
+# field off deletes the user, which revokes the token.
+PUSH_USER="push-${CONSUMING_VMNAME}"
+PUSH_TOKEN_FILE="/home/tappaas/secrets/forgejo-push.${CONSUMING_MODULE}.token"
+PUSH_USER_ON="$(jq -r '.config["forgejo:repo"].repoPushUser // false' "${CONSUMING_JSON}")"
+push_user_exists() { fsvc_api GET "/users/${PUSH_USER}" >/dev/null 2>&1; }
+if [[ "${PUSH_USER_ON}" == "true" ]]; then
+    if ! push_user_exists; then
+        forgejo_run <<EOSH >/dev/null || die "could not create the Forgejo user ${PUSH_USER}"
+set -euo pipefail
+args=(--username '${PUSH_USER}' --email '${PUSH_USER}@tappaas.invalid' --fullname 'Pipeline push for ${ORG}/${REPO}' --random-password --must-change-password=false)
+sudo forgejo-admin admin user create "\${args[@]}" --restricted 2>/dev/null || sudo forgejo-admin admin user create "\${args[@]}"
+EOSH
+        info "  ${GN}✓${CL} Forgejo user ${PUSH_USER} created (restricted)"
+    fi
+    fsvc_api PUT "/repos/${ORG}/${REPO}/collaborators/${PUSH_USER}" '{"permission":"write"}' >/dev/null \
+        || die "could not give ${PUSH_USER} write access to ${ORG}/${REPO}"
+    _ptok=""; [[ -s "${PUSH_TOKEN_FILE}" ]] && _ptok="$(cat "${PUSH_TOKEN_FILE}")"
+    if [[ -z "${_ptok}" ]] || [[ "$(curl -s --max-time 15 -H "Authorization: token ${_ptok}" "${API}/user" | jq -r '.login // empty' 2>/dev/null)" != "${PUSH_USER}" ]]; then
+        _ptok="$(forgejo_run <<EOSH
+sudo forgejo-admin admin user generate-access-token --username '${PUSH_USER}' --token-name "push-\$(date +%s)" --scopes 'write:repository' --raw
+EOSH
+)" || die "could not make the push token of ${PUSH_USER}"
+        [[ -n "${_ptok}" ]] || die "Forgejo returned an empty token for ${PUSH_USER}"
+        install -d -m 0700 "$(dirname "${PUSH_TOKEN_FILE}")"
+        ( umask 077; printf '%s' "${_ptok}" > "${PUSH_TOKEN_FILE}" )
+        info "  ${GN}✓${CL} push token of ${PUSH_USER} written to ${PUSH_TOKEN_FILE} (for the pipeline's secret)"
+    else
+        debug "  push user ${PUSH_USER} and its token in place"
+    fi
+    unset _ptok
+elif push_user_exists; then
+    forgejo_run <<EOSH >/dev/null || warn "  could not delete the Forgejo user ${PUSH_USER}"
+sudo forgejo-admin admin user delete --username '${PUSH_USER}'
+EOSH
+    rm -f "${PUSH_TOKEN_FILE}"
+    info "  push user ${PUSH_USER} deleted (repoPushUser is off): its token no longer works"
+fi
+
 # ── What the consumer needs to pull ──────────────────────────────────────────
 SSH_HOST="$(sed -E 's/^[^@]+@([^:/]+).*/\1/' <<<"${SSH_URL}")"
 HOSTKEY="$(forgejo_run <<'EOSH'
@@ -166,6 +210,6 @@ REPO_BRANCH=${BRANCH}'
 EOSH
 debug "  /etc/secrets/forgejo-repo.env on ${CONSUMING_HOST}"
 
-info "  ${GN}✓${CL} forgejo:repo wired for ${CONSUMING_MODULE}: ${ORG}/${REPO}, read-only deploy key${EDITORS[*]:+, editors ${EDITORS[*]}}${PUSH_KEYS[*]:+, ${#PUSH_KEYS[@]} push key(s)}"
+info "  ${GN}✓${CL} forgejo:repo wired for ${CONSUMING_MODULE}: ${ORG}/${REPO}, read-only deploy key${EDITORS[*]:+, editors ${EDITORS[*]}}${PUSH_KEYS[*]:+, ${#PUSH_KEYS[@]} push key(s)}$([[ "${PUSH_USER_ON}" == "true" ]] && echo ", push user ${PUSH_USER}")"
 install_note "    Repository : ${WEB_URL}"
 install_note "    Clone      : ${SSH_URL} (read-only from ${CONSUMING_HOST})"

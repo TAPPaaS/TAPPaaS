@@ -33,6 +33,20 @@
       "class": "in-place",
       "apply": "reconcile",
       "changeNote": "Adds or removes deploy keys on the repository; the consumer's VM is not touched."
+    },
+    "repoPushUser": {
+      "description": "Make a Forgejo user push-<vmname> that may write to the consumer's repository, with an access token, for a pipeline that pushes over HTTPS (Woodpecker's pipelines reach Forgejo only through the proxy). The token is written on the mothership to ~/secrets/forgejo-push.<module>.token, to be set as the pipeline's secret.",
+      "type": "boolean",
+      "requiredBy": [],
+      "usedBy": [
+        "forgejo:repo"
+      ],
+      "default": false,
+      "example": true,
+      "note": "The user is restricted: it sees only the repository it is given. Turning the field off, or deleting the consumer, deletes the user and with it the token.",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Creates or deletes a Forgejo user and its token; the consumer's VM is not touched."
     }
   }
 }
