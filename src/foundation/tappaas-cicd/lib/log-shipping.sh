@@ -431,8 +431,9 @@ EOF
         cat <<'EOF'
   # Security monitoring (ADR-050 P2): the kernel's audit records go to the
   # journal (journald's audit socket, no auditd), and with it to Loki, labelled
-  # transport="audit". Changes to secrets and SSH keys, and kernel modules
-  # loaded or removed from a login session (boot's own loads have no auid).
+  # transport="audit". Changes to secrets and SSH keys (root's, tappaas's and
+  # sshd's), to /etc/ld.so.preload, and kernel modules loaded or removed from a
+  # login session (boot's own loads have no auid).
   # A watched path must exist when the rules load: the platform's directories
   # are made here, a module's paths are only those the guest already has.
   services.journald.audit = true;
@@ -442,6 +443,8 @@ EOF
       "-w /etc/secrets -p wa -k tappaas-secrets"
       "-w /root/.ssh -p wa -k tappaas-ssh"
       "-w /etc/ssh -p wa -k tappaas-ssh"
+      "-w /home/tappaas/.ssh -p wa -k tappaas-ssh"
+      "-a always,exit -F arch=b64 -F path=/etc/ld.so.preload -F perm=wa -k tappaas-preload"
       "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F auid!=unset -k tappaas-module"
 EOF
         while IFS= read -r p; do
@@ -453,6 +456,7 @@ EOF
   systemd.tmpfiles.rules = [
     "d /etc/secrets - - - -"
     "d /root/.ssh 0700 root root -"
+    "d /home/tappaas/.ssh 0700 tappaas users -"
   ];
   # The rules load early in boot (audit-rules-nixos, before sysinit.target):
   # after tmpfiles, so the directories above exist on a guest's first boot.

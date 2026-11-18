@@ -83,7 +83,7 @@
     "from": 300,
     "expr": "sum by (host, tappaas_ci_id) (count_over_time({host=~\"^(tappaas-cicd)$\", unit=~\"check-firewall-cert\\\\.service\"} |~ \"tappaas-firewall-cert-(changed|expiring):\" [300s]))",
     "query": "{host=~\"^(tappaas-cicd)$\", unit=~\"check-firewall-cert\\\\.service\"} |= \"tappaas-firewall-cert\"",
-    "summary": "The firewall's API certificate changed (expected after a firewall rebuild or a certificate renewal — otherwise something answers as the firewall), or expires within 30 days. The line names the old and new fingerprints.",
+    "summary": "The firewall's API certificate changed (expected after a firewall rebuild or a certificate renewal \u2014 otherwise something answers as the firewall), or expires within 30 days. The line names the old and new fingerprints.",
     "headline": null,
     "repeat": null
   },
@@ -195,6 +195,28 @@
     "query": "{host=\"<host>\", unit=\"pvedaemon\"} |= \"authentication failure\"",
     "summary": "More than five failed sign-ins to Proxmox's web UI or API from one address in ten minutes. The UI is reached only from the management zone and the admin VPN.",
     "headline": "Proxmox sign-in failures",
+    "repeat": null
+  },
+  "SecurityFileEditedByHand": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host, tappaas_ci_id) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} | zone!=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
+    "query": "{host=\"<host>\", transport=\"audit\"} |~ \"tty=pts\" |~ \"tappaas-(ssh|secrets|preload)\"",
+    "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on this host. TAPPaaS writes them without a terminal, so this was done by hand: check who, and why.",
+    "headline": "Secrets or SSH keys edited by hand",
+    "repeat": null
+  },
+  "SecurityFileEditedByHandTier0": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host, tappaas_ci_id) (count_over_time({host=~\"^(logging|tappaas-cicd)$\"} | zone=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
+    "query": "{host=\"<host>\", transport=\"audit\"} |~ \"tty=pts\" |~ \"tappaas-(ssh|secrets|preload)\"",
+    "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on a management host. TAPPaaS writes them without a terminal. Check who and why, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
+    "headline": "Secrets or SSH keys edited by hand on a mgmt host",
     "repeat": null
   }
 }

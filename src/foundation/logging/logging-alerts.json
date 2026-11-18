@@ -116,6 +116,32 @@
       "match": "^SYSCALL .*key=\"tappaas-module\"",
       "summary": "A kernel module was loaded or removed from a login session, not by the system at boot. Expected only while someone is debugging hardware; otherwise a sign of tampering.",
       "query": "{host=\"<host>\", transport=\"audit\"} |= \"tappaas-module\""
+    },
+    {
+      "name": "fim-interactive",
+      "title": "SecurityFileEditedByHand",
+      "headline": "Secrets or SSH keys edited by hand",
+      "security": "warning",
+      "kind": "event",
+      "window": 300,
+      "scope": "all",
+      "query": "{host=\"<host>\", transport=\"audit\"} |~ \"tty=pts\" |~ \"tappaas-(ssh|secrets|preload)\"",
+      "_comment": "Audit records (ADR-050 P2): a write to the watched secrets, SSH keys or ld.so.preload from an interactive terminal (tty=pts*). The mothership's own writes come over ssh without a terminal and stay records. Anchored on the record type, so the rule never matches its own query text. On a mgmt host it is FimByHandTier0, a critical.",
+      "expr": "sum by (host, tappaas_ci_id) (count_over_time(__SELECTOR__ | zone!=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
+      "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on this host. TAPPaaS writes them without a terminal, so this was done by hand: check who, and why."
+    },
+    {
+      "name": "fim-interactive-tier0",
+      "title": "SecurityFileEditedByHandTier0",
+      "headline": "Secrets or SSH keys edited by hand on a mgmt host",
+      "security": "critical",
+      "kind": "event",
+      "window": 300,
+      "scope": "all",
+      "query": "{host=\"<host>\", transport=\"audit\"} |~ \"tty=pts\" |~ \"tappaas-(ssh|secrets|preload)\"",
+      "_comment": "As SecurityFileEditedByHand, on a host in the mgmt zone (tier 0): a critical, held until acknowledged.",
+      "expr": "sum by (host, tappaas_ci_id) (count_over_time(__SELECTOR__ | zone=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
+      "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on a management host. TAPPaaS writes them without a terminal. Check who and why, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...)."
     }
   ]
 }
