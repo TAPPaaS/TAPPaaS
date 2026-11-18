@@ -56,7 +56,12 @@ _fhost="${_forge#*://}"; _fhost="${_fhost%%/*}"; _fhost="${_fhost%%:*}"
 _fport=443; [[ "${_forge}" == http://* ]] && _fport=80; [[ "${_forge#*://}" =~ ^[^/]+:([0-9]+) ]] && _fport="${BASH_REMATCH[1]}"
 # A neighbour the VM itself reaches (Forgejo's VM, SSH, same zone): refused to
 # a container only by the fence, not by the firewall.
-_fj="$(jq -r '"\(.vmname).\(.zone0).internal"' "${CONFIG_DIR:-/home/tappaas/config}/forgejo.json" 2>/dev/null)"
+# The Forgejo of Woodpecker's own environment (forgejo-<env>.json for an
+# environment install), else the site's forgejo.json.
+_env="$(get_config_value 'environment' '' 2>/dev/null)"
+_fjcfg="${CONFIG_DIR:-/home/tappaas/config}/forgejo${_env:+-${_env}}.json"
+[[ -f "${_fjcfg}" ]] || _fjcfg="${CONFIG_DIR:-/home/tappaas/config}/forgejo.json"
+_fj="$(jq -r '"\(.vmname).\(.zone0).internal"' "${_fjcfg}" 2>/dev/null)"
 _fjip="$(getent ahostsv4 "${_fj}" | awk '{print $1; exit}')"
 _probe="$(remote "sudo bash -s" <<EOF
 net=tappaas-test-\$\$
