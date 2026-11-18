@@ -274,6 +274,7 @@ Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also buil
 | #937 | Docs on lazysite: tappaas.org rendered from Markdown by TAPPaaS, published by Woodpecker | M | L | Live 2026-11-18 at docs.tappaas.hrossen.dk, built by the pipeline on `woodpecker-tappaas`. Open: rebuild on TAPPaaS changes, nav out of `mkdocs.yml`, tappaas.org DNS (#935) |
 | ✅ #938 | forgejo:repo: push access for pipelines, and one service token per Forgejo instance | M | L | **Closed 2026-11-18** (`ffb207a60`, `3b542bc12`, `8e381e3f3`), live on hrossen. `repoPushKeys`, `repoPushUser`, a token file per instance |
 | ✅ #939 | network:proxy aliases and an identity group gate for published modules | M | M | **Closed 2026-11-18** (`57ebe9873`, `b636c35b1`, `5fe2503d5`), live. `www.docs.tappaas.hrossen.dk` redirects to `docs.tappaas.hrossen.dk` |
+| ✅ #936 | identity: start-page tiles grouped by environment | M | L | **Closed 2026-11-18** (`d52d1a946`, `cbab7e72`), live on hrossen. Each SSO tile is listed under its environment's display name; the module test warns when it is not |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
