@@ -433,7 +433,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             payload = json.loads(raw or b"{}")
             if event == "forgejo-link-check":
-                vk("GET", "/user")
+                # /user is closed to API tokens; listing projects is the
+                # cheapest call this token may make.
+                vk("GET", "/projects?page=1&per_page=1")
                 return self.reply(200, {"ok": True, "check": "signature and Vikunja token accepted"})
             result = handle(event, payload)
         except HTTPError as e:

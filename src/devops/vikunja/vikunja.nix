@@ -77,7 +77,7 @@ let
   linkRun = "/run/forgejo-link";
   psql = "${config.services.postgresql.package}/bin/psql";
   # What the relay may do in Vikunja: make and share its projects, make and
-  # change tasks, labels and comments, look up users and itself.
+  # change tasks, labels and comments, look up users.
   linkPermissions = pkgs.writeText "forgejo-link-permissions.json" (builtins.toJSON {
     projects = [ "create" "read_all" "read_one" "update" ];
     projects_teams = [ "create" "read_all" ];
@@ -86,7 +86,6 @@ let
     tasks_comments = [ "create" "read_all" ];
     labels = [ "create" "read_all" "read_one" ];
     users = [ "read_all" ];
-    user = [ "read_all" ];
   });
 
   # The Vikunja team the linked organisations' projects are shared with: the

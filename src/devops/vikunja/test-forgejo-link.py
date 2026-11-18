@@ -41,7 +41,7 @@ class Fake(BaseHTTPRequestHandler):
                 if i["number"] == int(m[3]): return self.send(200, i)
             return self.send(404, {})
         assert self.headers["Authorization"] == "Bearer vk", self.headers["Authorization"]
-        if p == "/api/v1/user": return self.send(200, {"id": 9})
+        if p.startswith("/api/v1/projects?"): return self.send(200, [])
         if p == "/api/v1/projects" and method == "PUT":
             b = self.body(); i = nid(); V["projects"][i] = b; return self.send(201, {"id": i, **b})
         m = re.match(r"/api/v1/projects/(\d+)$", p)
