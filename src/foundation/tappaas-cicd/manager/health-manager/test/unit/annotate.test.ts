@@ -6,7 +6,7 @@
 import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { Annotation, AnnotateDeps, CiHistory, annotationText, annotationsOfHistory, grafanaAnnotations, grafanaEndpoint, keyOfTags, runAnnotate, verbTag } from "../../src/annotate";
+import { Annotation, AnnotateDeps, CiHistory, annotationText, whatChanged, annotationsOfHistory, grafanaAnnotations, grafanaEndpoint, keyOfTags, runAnnotate, verbTag } from "../../src/annotate";
 import { movesPerformance } from "../../../../lib/ts/src/perf-changes";
 
 let passed = 0;
@@ -82,6 +82,25 @@ eq(annotationText(h, c(102)), "identity: modify identity (by erik via module-man
 eq(annotationText(h, c(103)), "identity: perf stop (by lars via health-manager): investigation removed", "a level change that ends a raise");
 eq(annotationText(h, c(104)), "identity: migrate-vm identity (via storage-manager): runs-on tappaas2", "a migration names the new node; no actor, no 'by'");
 eq(annotationText(h, c(90)).startsWith("identity: install identity (by lars via module-manager): version 2.3, cores 2, runs-on tappaas1"), true, "a first value has no arrow");
+// A raise after an earlier one ended long ago (hrossen, 2026-11-18): the new
+// value with its keys, not the old one's truncated JSON beside it.
+const raised: CiHistory = {
+  ...h,
+  attributes: [
+    { name: "investigation", value: { by: "lars", level: "trace", until: "2026-11-10T23:00:00Z" }, change: 80, from: "2026-11-10T22:00:00Z", to: "2026-11-10T23:00:00Z" },
+    { name: "investigation", value: { by: "lars", level: "service", resolution: "fine", until: "2026-11-17T09:20:00Z" }, change: 101, from: "2026-11-17T09:00:00Z", to: null },
+  ],
+  relations: [],
+};
+eq(whatChanged(raised, c(101)), ["investigation by=lars level=service resolution=fine …"], "a new object value shows its keys; a period that ended earlier is not 'before'");
+const extended: CiHistory = {
+  ...raised,
+  attributes: [
+    { name: "investigation", value: { by: "lars", level: "service", until: "2026-11-17T09:20:00Z" }, change: 80, from: "2026-11-17T08:00:00Z", to: "2026-11-17T09:00:00Z" },
+    { name: "investigation", value: { by: "lars", level: "service", until: "2026-11-17T12:00:00Z" }, change: 101, from: "2026-11-17T09:00:00Z", to: null },
+  ],
+};
+eq(whatChanged(extended, c(101)), ["investigation until=2026-11-17T12:00:00Z"], "an object that changed shows only the keys that changed");
 const long: CiHistory = { ...h, attributes: [{ name: "note", value: "x".repeat(100), change: 101, from: "2026-11-17T09:00:00Z", to: null }], relations: [] };
 check(annotationText(long, c(101)).endsWith("x…"), "a long value is cut");
 const many: CiHistory = { ...h, attributes: Array.from({ length: 9 }, (_, i) => ({ name: `a${i}`, value: i, change: 101, from: "2026-11-17T09:00:00Z", to: null })), relations: [] };

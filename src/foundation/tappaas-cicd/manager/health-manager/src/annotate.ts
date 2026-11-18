@@ -93,17 +93,28 @@ function short(v: unknown): string {
   return s.length > MAX_VALUE ? `${s.slice(0, MAX_VALUE - 1)}…` : s;
 }
 
-/** What the change did to the CI: its attributes' old → new values, the ones it
- *  removed, and the relations it made ("runs-on tappaas2"). */
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** An object value as its keys that differ from the one before (all of them
+ *  when it is new), "key=value", at most three. */
+function objectChange(name: string, before: unknown, now: Record<string, unknown>): string {
+  const old = isObj(before) ? before : {};
+  const keys = Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(old[k]));
+  const shown = keys.slice(0, 3).map((k) => `${k}=${short(now[k])}`);
+  return `${name} ${shown.join(" ") || "unchanged"}${keys.length > 3 ? " …" : ""}`;
+}
+
+/** What the change did to the CI: its attributes' old → new values (the value
+ *  before only when it ran up to this one), the ones it removed, and the
+ *  relations it made ("runs-on tappaas2"). */
 export function whatChanged(h: CiHistory, c: CmdbChange): string[] {
   const out: string[] = [];
   const at = Date.parse(c.time);
   const started = h.attributes.filter((a) => a.change === c.id);
   for (const a of started) {
-    const before = h.attributes
-      .filter((p) => p.name === a.name && p !== a && p.to !== null && Date.parse(p.to) <= Date.parse(a.from))
-      .sort((x, y) => Date.parse(y.to as string) - Date.parse(x.to as string))[0];
-    out.push(before ? `${a.name} ${short(before.value)} → ${short(a.value)}` : `${a.name} ${short(a.value)}`);
+    const before = h.attributes.find((p) => p.name === a.name && p !== a && p.to !== null && Date.parse(p.to) === Date.parse(a.from));
+    if (isObj(a.value)) out.push(objectChange(a.name, before?.value, a.value));
+    else out.push(before ? `${a.name} ${short(before.value)} → ${short(a.value)}` : `${a.name} ${short(a.value)}`);
   }
   const names = new Set(started.map((a) => a.name));
   for (const p of h.attributes) {
