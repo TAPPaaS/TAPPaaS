@@ -30,3 +30,14 @@ app_tile_icon() {
     fi
     echo auto
 }
+
+# The same app in two environments (Forgejo in rossen and in tappaas) would
+# otherwise show two identical tiles; My applications lists them per group.
+app_tile_group() {
+    local env="${1:-}" f label=""
+    [[ -n "${env}" ]] || env="$(default_environment_name)"
+    if f="$(environment_file "${env}")"; then
+        label="$(jq -r '.displayName // empty' "${f}" 2>/dev/null)" || label=""
+    fi
+    printf '%s\n' "${label:-${env}}"
+}

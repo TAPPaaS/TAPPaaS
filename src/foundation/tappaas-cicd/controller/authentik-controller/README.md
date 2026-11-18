@@ -86,8 +86,8 @@ In Authentik a *role* is a group marked as a role; the CLI offers both spellings
 
 | Command | Purpose |
 |---------|---------|
-| `proxy-app-ensure <slug> [--name <n>] --external-host <url> [--description <d>] [--attach-outpost]` | Create/update a proxy application (+ provider); optionally attach the embedded outpost. |
-| `oidc-app-ensure <slug> [--name <n>] --redirect-uri <u> ... [--scope <s> ...] [--description <d>] [--show-secret]` | Create/update an OIDC application (+ provider); `--redirect-uri` required, repeatable; `--show-secret` prints the client secret. |
+| `proxy-app-ensure <slug> [--name <n>] --external-host <url> [--description <d>] [--group <g>] [--attach-outpost]` | Create/update a proxy application (+ provider); optionally attach the embedded outpost. `--group` is the heading the tile is listed under on the start page (the module's environment). |
+| `oidc-app-ensure <slug> [--name <n>] --redirect-uri <u> ... [--scope <s> ...] [--description <d>] [--group <g>] [--show-secret]` | Create/update an OIDC application (+ provider); `--redirect-uri` required, repeatable; `--group` as for `proxy-app-ensure`; `--show-secret` prints the client secret. |
 | `app-bind-groups <slug> --group <g> ...` | Bind groups to an application (restrict who may access it). |
 | `app-delete <slug>` | Remove an application and its provider. |
 | `outpost-attach <slug>` | Attach a proxy application to the embedded outpost. |

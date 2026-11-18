@@ -597,6 +597,13 @@ class TestProxyAppLaunchUrl(unittest.TestCase):
         self.assertEqual(self._launch(launch_url="blank://blank")["meta_launch_url"], "blank://blank")
 
 
+    def test_group_is_set_on_a_gate(self):
+        self.assertEqual(self._launch(group="Rossen")["group"], "Rossen")
+
+    def test_no_group_on_a_gate_leaves_it_alone(self):
+        self.assertNotIn("group", self._launch())
+
+
 class TestAppIsProxy(unittest.TestCase):
     APPS = {"results": [{"pk": "A1", "slug": "jellyfin", "provider": 7},
                         {"pk": "A2", "slug": "immich", "provider": 9}]}
@@ -779,6 +786,21 @@ class TestOidcAppEnsure(unittest.TestCase):
                                     redirect_uris=["https://immich.test/auth/login"]))
         app = next(c for c in calls if c["method"] == "PATCH" and c["path"] == "/core/applications/immich/")
         self.assertNotIn("meta_icon", app["json"])
+
+    def test_group_is_set_on_the_application(self):
+        # #936: the start page lists the tile under its environment.
+        mgr, calls = _make_manager(self._update_routes([]))
+        mgr.oidc_app_ensure(OidcApp(name="Immich", slug="immich",
+                                    redirect_uris=["https://immich.test/auth/login"], group="TAPPaaS"))
+        app = next(c for c in calls if c["method"] == "PATCH" and c["path"] == "/core/applications/immich/")
+        self.assertEqual(app["json"]["group"], "TAPPaaS")
+
+    def test_no_group_leaves_the_group_alone(self):
+        mgr, calls = _make_manager(self._update_routes([]))
+        mgr.oidc_app_ensure(OidcApp(name="immich", slug="immich",
+                                    redirect_uris=["https://immich.test/auth/login"]))
+        app = next(c for c in calls if c["method"] == "PATCH" and c["path"] == "/core/applications/immich/")
+        self.assertNotIn("group", app["json"])
 
     def test_update_never_narrows_existing_grants(self):
         wide = ["authorization_code", "hybrid", "implicit", "client_credentials", "password"]

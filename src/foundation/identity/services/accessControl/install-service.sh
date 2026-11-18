@@ -128,6 +128,7 @@ if [[ "${GATE_SLUG}" == "${MODULE}" ]]; then
     _mjson="$(normalize_module_config < "${MODULE_JSON}")"
     gate_args=(--name "$(app_tile_name "${MODULE}" "${_mjson}")" --icon "$(app_tile_icon "${MODULE}" "${_mjson}")")
 fi
+gate_args+=(--group "$(app_tile_group "${ENVIRONMENT}")")
 if [[ "${GATE_SLUG}" != "${MODULE}" ]]; then
     authentik-controller app-delete "${MODULE}" --only-proxy >/dev/null \
         || die "could not remove the old forward-auth app '${MODULE}'"

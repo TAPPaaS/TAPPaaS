@@ -128,6 +128,7 @@ def cmd_proxy_app_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int
         description=args.description,
         launch_url=args.launch_url,
         icon=_icon_arg(args.icon),
+        group=args.group,
     ))
     print(f"==> proxy app '{res.slug}': provider_pk={res.provider_pk} application_pk={res.application_pk}")
     if args.attach_outpost:
@@ -339,6 +340,7 @@ def cmd_oidc_app_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int:
         description=args.description,
         launch_url=args.launch_url,
         icon=_icon_arg(args.icon),
+        group=args.group,
     ))
     print(f"==> oidc app '{res.slug}': provider_pk={res.provider_pk} application_pk={res.application_pk}")
     if args.show_secret:
@@ -478,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="where Authentik's app list opens it (default: --external-host; blank://blank hides it)")
     pa.add_argument("--icon", default="",
                     help="the start-page tile's icon: an svg/png file, or 'auto' for a generated one")
+    pa.add_argument("--group", default=None,
+                    help="the heading the tile is listed under on the start page (the environment); default: unchanged")
     pa.add_argument("--attach-outpost", action="store_true",
                     help="also attach the new provider to the embedded outpost")
     pa.set_defaults(handler=cmd_proxy_app_ensure)
@@ -607,6 +611,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="where Authentik's app list opens the app (its SSO entry point); default: unchanged")
     oe.add_argument("--icon", default="",
                     help="the start-page tile's icon: an svg/png file, or 'auto' for a generated one")
+    oe.add_argument("--group", default=None,
+                    help="the heading the tile is listed under on the start page (the environment); default: unchanged")
     oe.add_argument("--show-secret", action="store_true", help="print the client_secret (sensitive)")
     oe.set_defaults(handler=cmd_oidc_app_ensure)
 

@@ -154,10 +154,10 @@ build-facts.sh,identity/,
 identity.nix,identity/,
 install.sh,identity/,update.sh
 test.sh,identity/,common-install-routines.sh; authentik-controller; identity-manager; site.json; environments/
-update.sh,identity/,common-install-routines.sh; ensure-authentik-creds.sh; authentik-controller; identity-manager; site.json; environments/
+update.sh,identity/,common-install-routines.sh; ensure-authentik-creds.sh; app-tile.sh; authentik-controller; identity-manager; site.json; environments/
 #
 # === identity/lib ===
-app-tile.sh,identity/lib/,
+app-tile.sh,identity/lib/,environments/
 ensure-authentik-creds.sh,identity/lib/,dns-manager; authentik-controller; opnsense-controller
 oidc-consumer.sh,identity/lib/,network-manager
 #

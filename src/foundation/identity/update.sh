@@ -36,6 +36,8 @@ set -euo pipefail
 IDENTITY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/ensure-authentik-creds.sh disable=SC1091
 . "${IDENTITY_DIR}/lib/ensure-authentik-creds.sh"
+# shellcheck source=lib/app-tile.sh disable=SC1091
+. "${IDENTITY_DIR}/lib/app-tile.sh"
 
 # authentik-controller and identity-manager are operator CLIs too: their `==>` /
 # `[ok]` progress is right when a human runs them by hand, and noise when this
@@ -177,6 +179,7 @@ debug "  registering the identity self-app..."
 authentik-controller proxy-app-ensure identity \
     --name "$(jq -r '.displayName // "identity"' "${IDENTITY_DIR}/identity.json")" \
     --icon "${IDENTITY_DIR}/icon.svg" \
+    --group "$(app_tile_group "$(get_config_value 'environment' 'mgmt')")" \
     --external-host "${IDENTITY_PUBLIC}" \
     --description "TAPPaaS identity self-app (#45)" \
     --attach-outpost | _tag debug

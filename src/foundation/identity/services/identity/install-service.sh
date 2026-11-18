@@ -248,6 +248,7 @@ fi
 # ── Step 3: OIDC provider + application ──────────────────────────────────────
 declare -a oidc_args=("oidc-app-ensure" "${SLUG}" "--name" "$(app_tile_name "${MODULE}" "${JSON}")" \
     "--icon" "$(app_tile_icon "${MODULE}" "${JSON}")" \
+    "--group" "$(app_tile_group "${ENVIRONMENT}")" \
     "--description" "TAPPaaS OIDC for ${MODULE} (ADR-006)" "--show-secret")
 for p in "${REDIRECT_PATHS[@]}"; do oidc_args+=("--redirect-uri" "https://${PROXY_DOMAIN}${p}"); done
 for s in "${OIDC_SCOPES[@]}"; do oidc_args+=("--scope" "${s}"); done

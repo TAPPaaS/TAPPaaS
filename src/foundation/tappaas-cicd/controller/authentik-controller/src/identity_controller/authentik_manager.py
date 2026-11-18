@@ -156,6 +156,10 @@ class ProxyApp:
     # The tile's icon: (content, extension), "auto" for a generated one, None to
     # leave the app's icon as it is.
     icon: tuple[bytes, str] | str | None = None
+    # The heading the tile is listed under on My applications: the module's
+    # environment, so the same app in two environments is told apart. None
+    # leaves the app's group as it is; "" ungroups it.
+    group: str | None = None
 
 
 @dataclass
@@ -178,6 +182,8 @@ class OidcApp:
     launch_url: str = ""
     # As ProxyApp.icon.
     icon: tuple[bytes, str] | str | None = None
+    # As ProxyApp.group.
+    group: str | None = None
 
 
 @dataclass
@@ -446,6 +452,8 @@ class AuthentikManager:
         }
         if app.icon is not None and (icon_name := self.app_icon_ensure(app.slug, app.name, app.icon)):
             app_body["meta_icon"] = icon_name
+        if app.group is not None:
+            app_body["group"] = app.group
         if existing_app:
             application_pk = existing_app["pk"]
             # Authentik's /core/applications/<x>/ detail endpoint routes on
@@ -1276,6 +1284,8 @@ class AuthentikManager:
             app_body["meta_launch_url"] = app.launch_url
         if app.icon is not None and (icon_name := self.app_icon_ensure(app.slug, app.name, app.icon)):
             app_body["meta_icon"] = icon_name
+        if app.group is not None:
+            app_body["group"] = app.group
         if existing_app:
             application_pk = existing_app["pk"]
             self._patch_json(f"/core/applications/{existing_app['slug']}/", app_body)
