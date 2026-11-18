@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (P1 verified on hrossen; P4 decided, being built; O8 open) |
-| **Version** | 0.5 |
+| **Status** | **Proposed** (P1 and P4 verified on hrossen; O8 open) |
+| **Version** | 0.6 |
 | **Date** | 2026-11-18 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -224,6 +224,25 @@ sync, and its loops and conflicts, are not built.
 - `test.sh` also sends a signed test event for a scratch issue and checks that its task appears,
   changes and is marked done.
 
+**Learnt in the live test (2026-11-18).**
+- Vikunja shares a project only with a team the sharer can read, so `forgejo-link` is made a
+  member of the `issueTeam` team (a row in `team_members`, beside the token row). OIDC sync
+  touches only the person signing in, so the membership stays.
+- `/user` is closed to Vikunja API tokens; the relay's signed check lists projects instead.
+- Forgejo sends label, milestone and assignee changes as events of their own (`issue_label`,
+  `issue_milestone`, `issue_assign`); the relay treats them as issue events.
+- The relay always runs: unlinked, it answers `/health` and refuses events with 503, so the
+  update's wait for every declared port does not stall a Vikunja without a link.
+- `modify --set` writes `issueOrgs`/`issueTeam` at the top of the config; the service reads them
+  in either layout.
+- The read token needs `read:user` to check itself; when one is made, the consumer's earlier ones
+  are deleted from Forgejo's database (its API deletes tokens only with a password).
+- An environment instance must name its VM after the instance (`networking.hostName` from
+  `vmname`): it registers that name with DHCP, and with the module's name instead it loses
+  `<vmname>.<zone>.internal` at its first reboot. Fixed for vikunja and forgejo.
+- A mirrored task closed by `closes task 123` reopens at the issue's next change, because the issue
+  is the source; mirrored tasks are closed by closing the issue.
+
 **The roadmap.** Today `ROADMAP.md` is written by hand from the forge's milestones. With every
 issue and every Vikunja-only task in one place, Vikunja can be the record: the roadmap is the
 tasks grouped by their `milestone:` label, in milestone order. A generated page replaces the
@@ -267,7 +286,10 @@ file move to their own page. (O8)
 - **P2** — shipped as `Development`; the next boundary carries it.
 - **P3** — (folded into P1: the `identity.teamClaim` field.)
 - **P4** — the Forgejo link (D10): Forgejo issues mirrored one way into Vikunja, `task 123`
-  references from commits and pull requests, the `forgejo:issues` service and the relay.
+  references from commits and pull requests, the `forgejo:issues` service and the relay. Live on
+  hrossen's `tappaas` environment (organisation `tappaas`, team *TAPPaaS developers*): open,
+  rename, close, reopen, labels, milestone, push and merged pull request tested end to end;
+  `test.sh` 22/22 (2026-11-18).
 - **P5** — the roadmap from Vikunja (D10, O8).
 
 ## Revisit

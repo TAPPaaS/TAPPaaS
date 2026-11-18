@@ -25,7 +25,9 @@ and links to other tasks. People sign in with the site's Authentik account.
 - **Changes from Vikunja back to Forgejo.** The link runs one way: an issue is changed in Forgejo,
   and its task follows. A task's board position, bucket, due date, priority and Vikunja-only labels
   are Vikunja's own and stay; other changes to a mirrored task are overwritten by the next change to
-  the issue. Tasks made in Vikunja stay in Vikunja.
+  the issue. Tasks made in Vikunja stay in Vikunja. To close a mirrored task, close its issue
+  (`closes #12` in a pull request does that in Forgejo); `closes task 123` is for Vikunja's own
+  tasks, since a still-open issue reopens its task at its next change.
 - **E-mail reminders.** Mail is off; reminders show in the app and in CalDAV clients.
 - **Vikunja Pro** (admin panel, time tracking, audit logs). It needs a license bought from Vikunja;
   INSTALL.md says where the key goes.
