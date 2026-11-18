@@ -254,6 +254,18 @@
       "moduleJson": "src/devops/woodpecker/woodpecker.json",
       "vmid": 351,
       "stack": "devops"
+    },
+    {
+      "moduleName": "artifact-keeper",
+      "moduleJson": "src/devops/artifact-keeper/artifact-keeper.json",
+      "vmid": 352,
+      "stack": "devops"
+    },
+    {
+      "moduleName": "nix-cache",
+      "moduleJson": "src/devops/nix-cache/nix-cache.json",
+      "vmid": 353,
+      "stack": "devops"
     }
   ]
 }

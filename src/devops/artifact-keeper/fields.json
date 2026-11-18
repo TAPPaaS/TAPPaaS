@@ -1,0 +1,20 @@
+{
+  "$schema": "../../foundation/schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the artifact-keeper module.",
+  "_note": "MODULE TIER (#567). Artifact Keeper provides no service yet; update.sh reads this field from the module's config.",
+  "fields": {
+    "artifactKeeperAdmins": {
+      "description": "Authentik usernames that are Artifact Keeper administrators: they create repositories, grant access and see every repository. They become administrators at the first update after their first sign-in. Anyone else in the site's user groups may sign in and gets what the repositories' grants give them.",
+      "type": "array",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": [],
+      "example": [
+        "lars"
+      ]
+    }
+  }
+}

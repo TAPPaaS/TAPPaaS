@@ -1,0 +1,64 @@
+{
+  "description": "Nix binary caches: Attic for the site's own builds (public or private caches, push and pull tokens) and ncps, a cache of cache.nixos.org for the site's builders.",
+  "displayName": "Nix cache",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "releaseDate": "2026-11-18",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "nix-cache",
+  "vmid": 353,
+  "vmtag": "TAPPaaS,App,Nix",
+  "zone0": null,
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos",
+    "backup:vm",
+    "network:proxy",
+    "network:rules"
+  ],
+  "integratesWith": [
+    "logging:logs"
+  ],
+  "provides": [],
+  "config": {
+    "cluster:vm": {
+      "cores": 2,
+      "coresSmallLarge": [
+        1,
+        4
+      ],
+      "memory": 2048,
+      "memorySmallLarge": [
+        1024,
+        4096
+      ],
+      "diskSize": "256G",
+      "diskSmallLarge": [
+        "64G",
+        "2048G"
+      ],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    },
+    "network:proxy": {
+      "proxyPort": 8080
+    }
+  },
+  "ports": [
+    {
+      "port": 8080,
+      "protocol": "TCP",
+      "description": "Attic: the caches (narinfo, nar) and its API (push, cache administration)"
+    },
+    {
+      "port": 8501,
+      "protocol": "TCP",
+      "description": "ncps: a cache of cache.nixos.org for the site's builders (the mothership)"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "description": "Artifact Keeper \u2014 an artifact repository: hosts the site's own container images, packages and files, and caches the public registries its builds pull from (Docker Hub, ghcr.io, PyPI, npm, Go, Maven, GitHub Releases \u2026).",
+  "displayName": "Artifact Keeper",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "releaseDate": "2026-11-18",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "artifact-keeper",
+  "vmid": 352,
+  "vmtag": "TAPPaaS,App,Artifacts",
+  "zone0": null,
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos",
+    "backup:vm",
+    "network:proxy",
+    "network:rules",
+    "identity:identity"
+  ],
+  "integratesWith": [
+    "logging:logs"
+  ],
+  "provides": [],
+  "identity": {
+    "launchPath": "/",
+    "oidcRedirectPaths": [
+      "/api/v1/auth/oidc/callback"
+    ],
+    "configureService": "artifact-keeper.service"
+  },
+  "appVersion": "1.11.14",
+  "artifactKeeperAdmins": [],
+  "config": {
+    "cluster:vm": {
+      "cores": 4,
+      "coresSmallLarge": [
+        2,
+        8
+      ],
+      "memory": 4096,
+      "memorySmallLarge": [
+        2048,
+        8192
+      ],
+      "diskSize": "256G",
+      "diskSmallLarge": [
+        "64G",
+        "2048G"
+      ],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    },
+    "network:proxy": {
+      "proxyPort": 80
+    }
+  },
+  "ports": [
+    {
+      "port": 80,
+      "protocol": "TCP",
+      "description": "Artifact Keeper: the web UI, its API and every package protocol (OCI /v2, PyPI, npm, generic \u2026)"
+    }
+  ]
+}

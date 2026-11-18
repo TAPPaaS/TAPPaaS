@@ -124,6 +124,24 @@
       "match": "meiliImage = \"getmeili/meilisearch:([^\"]+)\";",
       "tagPattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "maintainer": "@larsrossen"
+    },
+    {
+      "module": "artifact-keeper",
+      "image": "ghcr.io/artifact-keeper/artifact-keeper-backend",
+      "kind": "tag",
+      "file": "src/devops/artifact-keeper/artifact-keeper.nix",
+      "match": "backendImage = \"ghcr\\.io/artifact-keeper/artifact-keeper-backend:([^\"]+)\";",
+      "tagPattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maintainer": "@larsrossen"
+    },
+    {
+      "module": "artifact-keeper",
+      "image": "ghcr.io/artifact-keeper/artifact-keeper-web",
+      "kind": "tag",
+      "file": "src/devops/artifact-keeper/artifact-keeper.nix",
+      "match": "webImage = \"ghcr\\.io/artifact-keeper/artifact-keeper-web:([^\"]+)\";",
+      "tagPattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maintainer": "@larsrossen"
     }
   ]
 }

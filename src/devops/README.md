@@ -1,14 +1,16 @@
 # DevOps stack
 
-Development and delivery tooling: a self-hosted source forge today, with CI and registries
-to follow. The code, the issues and the pipelines of your organisation stay on your own
-hardware.
+Development and delivery tooling: a self-hosted source forge, its CI, an artifact repository
+and Nix binary caches. The code, the issues, the pipelines and what they build stay on your
+own hardware.
 
 <!-- BEGIN GENERATED MODULES -- edit the module JSONs and src/module-catalog.json, not this block -->
 
 | Module | What it is | Status |
 |---|---|---|
+| [artifact-keeper](artifact-keeper/README.md) | Artifact Keeper — an artifact repository: hosts the site's own container images, packages and files, and caches the public registries its builds pull from (Docker Hub, ghcr.io, PyPI, npm, Go, Maven, GitHub Releases …). | Development |
 | [forgejo](forgejo/README.md) | Forgejo — self-hosted Git service and DevOps platform (Gitea fork) | Testing |
+| [nix-cache](nix-cache/README.md) | Nix binary caches: Attic for the site's own builds (public or private caches, push and pull tokens) and ncps, a cache of cache.nixos.org for the site's builders. | Development |
 | [woodpecker](woodpecker/README.md) | Woodpecker CI — runs the pipelines of the site's Forgejo repositories, sign-in with Forgejo. | Testing |
 
 Install them as [INSTALL.md](INSTALL.md) says.

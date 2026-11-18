@@ -1,0 +1,72 @@
+# artifact-keeper — Artifact Keeper
+
+Primary audience: TAPPaaS admin.
+
+[Artifact Keeper](https://github.com/artifact-keeper/artifact-keeper) (MIT) is an artifact
+repository. It keeps what the site builds (container images, packages, files) and caches the
+public registries those builds and the site's machines pull from, so they keep working when an
+upstream is slow, rate-limited or down.
+
+## What you get
+
+| Capability | Access from | How |
+|------------|-------------|-----|
+| The web UI: repositories, artifacts, access, tokens | the site's zones (people in home, work and mgmt; every service zone) | `https://artifact-keeper.<domain>` — Sign in with Authentik |
+| A cache of a public registry (Docker Hub, ghcr.io, quay.io, PyPI, npm, Go, Maven, GitHub Releases …) | the same | a **remote** repository: clients use `https://artifact-keeper.<domain>/<format path>/<repo>/…` instead of the upstream |
+| Your own images, packages and files | the same | a **local** repository; push with a token |
+| One address for several repositories | the same | a **virtual** repository grouping local and remote ones |
+| Machine access (CI pipelines, other sites) | the same | an API token per user or service account, scoped (`read:artifacts`, `write:artifacts` …), with an expiry, revocable on its own |
+
+Package paths: OCI images `artifact-keeper.<domain>/<repo>/<image>:<tag>`, PyPI
+`/pypi/<repo>/simple/`, npm `/npm/<repo>/`, files `/general/<repo>/<path>`. A `github` remote
+serves release assets at their GitHub path
+(`/general/<repo>/<owner>/<project>/releases/download/<tag>/<file>`).
+
+## How it is built
+
+- A NixOS VM. The Artifact Keeper backend and its web UI run as pinned containers on the VM's
+  loopback; PostgreSQL 17 and Caddy come from nixpkgs. Caddy on port 80 sends the API and
+  every package protocol to the backend and the rest to the UI. The site's proxy publishes
+  that port.
+- **Sign in with Authentik** (`identity:identity`). Artifact Keeper gets an OAuth2 application
+  in Authentik; a person's Authentik groups appear as groups in Artifact Keeper, so a
+  repository can be granted to a group. With sign-in configured, local passwords are refused,
+  except the built-in `admin` account's break-glass login (its password is on the VM,
+  `/var/lib/artifact-keeper/secrets/admin`).
+- **Not on the internet by default.** The site's proxy lets in the site's own zones only. A
+  repository meant for the public needs `proxyAllowedZones` to include `internet`.
+- **Left out on purpose:** OpenSearch (search uses PostgreSQL's full text instead), and the
+  Trivy, Grype-adapter, OpenSCAP and Dependency-Track scanners: the site's own CVE work stays
+  the one that counts.
+- Data: artifacts in `/var/lib/artifact-keeper/storage`, metadata in PostgreSQL, both on the
+  VM's disk and in its backup. Artifact Keeper's own export (`ak` backups) is not used.
+
+### Making someone an administrator
+
+```bash
+module-manager module modify artifact-keeper --set 'artifactKeeperAdmins=["lars"]'
+```
+
+The name is their Authentik username. They become an administrator at the next update after
+their first sign-in.
+
+## What is not included
+
+- **A Nix binary cache.** Artifact Keeper has no Nix format; that is the `nix-cache` module.
+- **Vulnerability scanning and quarantine** (see above).
+- **A service for other modules** to get a repository and a push token: a later step.
+
+## Requirements
+
+- 4 cores, 4 GB RAM, 256G thin disk (grows with what is cached and kept).
+
+## Dependencies
+
+| Service | Why |
+|---|---|
+| `cluster:vm`, `templates:nixos` | the VM and its NixOS configuration |
+| `backup:vm` | the VM, the artifacts and the database, backed up |
+| `network:proxy` | `artifact-keeper.<domain>` through Caddy, for the site's zones |
+| `network:rules` | the firewall rules for port 80 |
+| `identity:identity` | Sign in with Authentik |
+| `logging:logs` (optional) | the VM's logs in Loki |
