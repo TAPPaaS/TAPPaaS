@@ -207,8 +207,11 @@ sync, and its loops and conflicts, are not built.
     (reading issues, for the first import and to catch up), `FORGEJO_WEBHOOK_SECRET` and
     `FORGEJO_ORGS`;
   - on delete, removes the webhooks and the consumer's file.
-  The token is `tappaas-sites`' (its scopes gain `read:issue`); Forgejo is reached at its
-  published name through Caddy, as `forgejo:oauth` does.
+  The read token is a separate token of `tappaas-sites` that can only read issues,
+  repositories and organisations. The relay reads Forgejo's own address (port 3000), not its
+  published name: an environment's Forgejo may be published to the internet only. Across zones,
+  that direction gets an automatic pinhole (`pinhole.json`); the webhook direction needs the two in
+  one zone or an ingress rule.
 - **The relay**, in the Vikunja module: a small service on the Vikunja VM (Python, standard library
   only, its own dynamic user) on port 3457, open to the Forgejo VM only (`ingress` from the
   `forgejo` module). It checks each event's signature, updates Vikunja on `localhost:3456`, and
