@@ -171,8 +171,9 @@ EOSH
     fi
     fsvc_api PUT "/repos/${ORG}/${REPO}/collaborators/${PUSH_USER}" '{"permission":"write"}' >/dev/null \
         || die "could not give ${PUSH_USER} write access to ${ORG}/${REPO}"
+    # Kept while it still may push here (a write:repository token cannot read /user).
     _ptok=""; [[ -s "${PUSH_TOKEN_FILE}" ]] && _ptok="$(cat "${PUSH_TOKEN_FILE}")"
-    if [[ -z "${_ptok}" ]] || [[ "$(curl -s --max-time 15 -H "Authorization: token ${_ptok}" "${API}/user" | jq -r '.login // empty' 2>/dev/null)" != "${PUSH_USER}" ]]; then
+    if [[ -z "${_ptok}" ]] || [[ "$(curl -s --max-time 15 -H "Authorization: token ${_ptok}" "${API}/repos/${ORG}/${REPO}" | jq -r '.permissions.push // false' 2>/dev/null)" != "true" ]]; then
         _ptok="$(forgejo_run <<EOSH
 sudo forgejo-admin admin user generate-access-token --username '${PUSH_USER}' --token-name "push-\$(date +%s)" --scopes 'write:repository' --raw
 EOSH
