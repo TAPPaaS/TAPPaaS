@@ -14,8 +14,6 @@
 # The service module is the pinned release's `services.vikunja`.
 #
 # What TAPPaaS adds:
-#   - the package from a pinned nixos-unstable revision while the release
-#     carries an older Vikunja (below);
 #   - Postgres on the VM over its Unix socket, peer authentication, no password;
 #     a daily pg_dump to /var/backup/vikunja, kept 14 days;
 #   - the signing secret made once and kept (/var/lib/vikunja-secrets), so a
@@ -24,24 +22,18 @@
 #     and restarts vikunja-env.service, which rebuilds Vikunja's environment and
 #     restarts Vikunja. With a client, local login is off; without one,
 #     registration is closed and nobody can sign in. Registration through
-#     Vikunja's own form is always off;
+#     Vikunja's own form is always off. Members of the Authentik group
+#     `devops` arrive in the claim vikunja_groups (scope vikunja_scope) and form
+#     the Vikunja team "devops";
 #   - Caddy (on the firewall) as the only trusted proxy for X-Forwarded-For.
 # ============================================================================
 
 { config, lib, pkgs, ... }:
 
 let
-  # Vikunja 2.8.0 comes from nixos-unstable: the pinned release (26.05) has
-  # 2.7.1, which misses 2.8.0's nineteen security fixes. Only the package is
-  # taken from it; the service module stays the pinned release's. Drop this
-  # when the pinned release carries 2.8.0 or later.
-  # Bump: new rev + `nix-prefetch-url --unpack <url>` (on the mothership).
-  unstableSrc = builtins.fetchTarball {
-    url    = "https://github.com/NixOS/nixpkgs/archive/04906337b6d53e8bb0eaf0470ae9f070a4d4eb55.tar.gz";
-    sha256 = "1ixmpdkxv55py03w9gj4qn4p90jn494a5zzx3j90c703gaa3dhcl";
-  };
-  unstable = import unstableSrc { inherit (pkgs.stdenv.hostPlatform) system; };
-  vikunjaPkg = unstable.vikunja;
+  # The release's package, like every NixOS module here: Vikunja moves when
+  # the release's nixpkgs moves.
+  vikunjaPkg = pkgs.vikunja;
 
   port = 3456;
   secretsDir = "/var/lib/vikunja-secrets";
@@ -97,7 +89,9 @@ let
         echo "VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_AUTHURL=''${dis%.well-known/openid-configuration}"
         echo "VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_CLIENTID=$cid"
         echo "VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_CLIENTSECRET=$cse"
-        echo "VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_SCOPE=openid email profile"
+        # vikunja_scope: the team claim identity:identity adds (teamClaim in
+        # vikunja.json) -- members of the Authentik group devops.
+        echo "VIKUNJA_AUTH_OPENID_PROVIDERS_AUTHENTIK_SCOPE=openid email profile vikunja_scope"
         echo "VIKUNJA_AUTH_LOCAL_ENABLED=false"
       else
         echo "VIKUNJA_AUTH_OPENID_ENABLED=false"

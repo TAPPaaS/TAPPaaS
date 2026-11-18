@@ -39,7 +39,7 @@ _pinned="$(remote "jq -r '.appVersion // empty' /etc/nixos/vikunja.json")"
     || fail "Vikunja runs ${_running:-?}, the module pins ${_pinned:-?}"
 [[ "$(remote "sudo grep -c '^VIKUNJA_SERVICE_SECRET=.\{32,\}' /run/vikunja-env/env")" == "1" ]] \
     && pass "Vikunja signs with a kept secret (a restart signs nobody out)" || fail "no VIKUNJA_SERVICE_SECRET in Vikunja's environment"
-[[ "$(jq -r '.registration_enabled' <<<"${INFO}" 2>/dev/null)" == "false" ]] \
+[[ "$(jq -r '.auth.local.registration_enabled' <<<"${INFO}" 2>/dev/null)" == "false" ]] \
     && pass "registration through Vikunja's own form is closed" || fail "Vikunja's registration form is open"
 # Postgres listens on the VM only; the firewall does not open 5432 either.
 _pg="$(remote "sudo ss -Hltn 'sport = :5432'" | awk '{print $4}' | paste -sd' ' -)"
@@ -57,15 +57,20 @@ if [[ "$(remote "test -s /etc/secrets/vikunja.env && echo yes")" != "yes" ]]; th
         || fail "no Authentik client on the VM, but Vikunja offers OpenID sign-in"
 else
     [[ "${_local}" == "false" ]] && pass "local login is off" || fail "local login is on beside Authentik"
-    _prov="$(jq -r '.auth.openid_connect.providers[]? | "\(.key) \(.auth_url)"' <<<"${INFO}" 2>/dev/null | head -1)"
-    [[ "${_oidc}" == "true" && "${_prov}" == "authentik https://"*"/application/o/"* ]] \
-        && pass "Vikunja signs in with Authentik (${_prov#authentik })" || fail "the Authentik provider is not offered (${_prov:-none})"
-    if [[ -n "${PUB}" && -n "${FW4}" ]]; then
-        # The issuer Vikunja hands to the browser must answer from outside too.
-        _disc="$(curl -sf --max-time 10 "${_prov#authentik }.well-known/openid-configuration" | jq -r '.issuer // empty' 2>/dev/null)"
-        [[ -n "${_disc}" ]] && pass "Authentik's discovery document answers (${_disc})" \
-            || fail "Authentik's discovery document does not answer at ${_prov#authentik }"
-    fi
+    _prov="$(jq -r '.auth.openid_connect.providers[]? | "\(.key) \(.auth_url) \(.scope)"' <<<"${INFO}" 2>/dev/null | head -1)"
+    read -r _pkey _purl _pscope <<<"${_prov}"
+    [[ "${_oidc}" == "true" && "${_pkey}" == "authentik" && "${_purl}" == https://*/application/o/* ]] \
+        && pass "Vikunja signs in with Authentik (${_purl})" || fail "the Authentik provider is not offered (${_prov:-none})"
+    [[ "${_prov}" == *vikunja_scope* ]] && pass "Vikunja asks for the team scope (vikunja_scope)" \
+        || fail "Vikunja does not ask for vikunja_scope: the devops team is never filled"
+    # The issuer Authentik registered must answer: Vikunja reads it at start.
+    _duri="$(remote "sudo sed -n 's/^OIDC_DISCOVERY_URI=//p' /etc/secrets/vikunja.env" | tail -1)"
+    _iss="$(curl -sf --max-time 10 "${_duri}" | jq -r '.issuer // empty' 2>/dev/null)"
+    [[ -n "${_iss}" ]] && pass "Authentik's discovery document answers (${_iss})" \
+        || fail "Authentik's discovery document does not answer at ${_duri:-?}"
+    _scopes="$(curl -sf --max-time 10 "${_duri}" | jq -r '.scopes_supported // [] | join(" ")' 2>/dev/null)"
+    [[ " ${_scopes} " == *" vikunja_scope "* ]] && pass "Authentik offers vikunja_scope (the devops team claim)" \
+        || fail "Authentik does not offer vikunja_scope (${_scopes:-no scopes})"
 fi
 
 # 4. Through the published name.

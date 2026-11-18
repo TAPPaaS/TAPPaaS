@@ -21,7 +21,9 @@ This creates the VM, applies its NixOS configuration (Postgres and Vikunja), pub
 
 1. Open `https://vikunja.<domain>`, or the Vikunja tile in Authentik, and sign in with Authentik.
    An account is made at the first sign-in. Only members of the Authentik group `users` are let in.
-2. Make the team's projects and teams in Vikunja, and share the projects with the teams.
+2. Put the people of the development team in the Authentik group `devops` (made by the install).
+   At their next sign-in they are in the Vikunja team *devops*, and leave it when they leave the
+   group. Share the team's projects with *devops*. Other teams are made in Vikunja.
 3. For **CalDAV**: Settings → CalDAV, make a token, and use `https://vikunja.<domain>/dav/` with
    your user name and that token.
 
@@ -67,13 +69,16 @@ panel, make a user an instance admin with `sudo vikunja-admin user set-admin <na
 | signing secret | kept on the VM |
 | registration form | closed |
 | Postgres | loopback only |
-| sign-in | Authentik only, local login off |
+| sign-in | Authentik only, local login off; the team scope asked for and offered |
 | `https://vikunja.<domain>` | answers through the proxy, links built from that name |
 
 ## Troubleshooting
 
 **Sign in with Authentik says the user may not use the application.** Vikunja's Authentik
 application admits the group `users`; add the person there.
+
+**Someone in `devops` is not in the Vikunja team.** The team is filled at sign-in: sign out and in
+again. `journalctl -u vikunja | grep -i oidc` on the VM shows a claim Vikunja could not read.
 
 **The login page shows a user name and password form, no Authentik button.** The Authentik client
 is missing: `sudo test -s /etc/secrets/vikunja.env && echo present` on the VM. Run the module's
