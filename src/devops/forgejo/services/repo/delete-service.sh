@@ -13,6 +13,8 @@ set -euo pipefail
 
 # shellcheck source=/home/tappaas/bin/common-install-routines.sh
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh"
+# shellcheck source=../../service-lib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../service-lib.sh"
 
 DRY_RUN=0
 CONSUMING_MODULE=""
@@ -33,7 +35,6 @@ CONSUMING_HOST="${CONSUMING_VMNAME}.$(jq -r '.zone0' "${CONSUMING_JSON}").intern
 PROVIDER_MODULE="$(resolve_provider_module "forgejo" "$(jq -r '.environment // ""' "${CONSUMING_JSON}")")"
 PROVIDER_JSON="${CONFIG_DIR}/${PROVIDER_MODULE}.json"
 ORG="websites"; REPO="${CONSUMING_VMNAME}"; KEY_TITLE="tappaas-${CONSUMING_VMNAME}"
-TOKEN_FILE="/home/tappaas/secrets/forgejo-sites.token"
 
 info "${BOLD}forgejo:repo delete-service${CL}: unwiring ${BL}${CONSUMING_MODULE}${CL} (the repository ${ORG}/${REPO} is kept)"
 if [[ "${DRY_RUN}" -eq 1 ]]; then
@@ -41,9 +42,9 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
     exit 0
 fi
 
-if [[ -f "${PROVIDER_JSON}" && -s "${TOKEN_FILE}" ]]; then
+if [[ -f "${PROVIDER_JSON}" ]] && fsvc_saved_token "${PROVIDER_MODULE}"; then
     API="http://$(jq -r '.vmname' "${PROVIDER_JSON}").$(jq -r '.zone0' "${PROVIDER_JSON}").internal:3000/api/v1"
-    AUTH="Authorization: token $(cat "${TOKEN_FILE}")"
+    AUTH="Authorization: token ${TOKEN}"
     for id in $(curl -sf --max-time 20 -H "${AUTH}" "${API}/repos/${ORG}/${REPO}/keys" \
                 | jq -r --arg t "${KEY_TITLE}" '.[] | select(.title == $t or (.title | startswith("tappaas-push-"))) | .id' 2>/dev/null); do
         curl -sf --max-time 20 -X DELETE -H "${AUTH}" "${API}/repos/${ORG}/${REPO}/keys/${id}" >/dev/null \

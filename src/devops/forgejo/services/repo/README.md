@@ -7,7 +7,8 @@ A Forgejo repository a module's content lives in, readable from the module's VM.
 - **Its repository**, `websites/<vmname>`, private. Install creates it the first time,
   with a starter `index.md`, and never writes into it again. The organisation `websites`
   and its repositories belong to a local Forgejo user, `tappaas-sites`, which has no admin
-  rights; its API token stays on tappaas-cicd (`/home/tappaas/secrets/forgejo-sites.token`).
+  rights; its API token stays on tappaas-cicd, one file per Forgejo instance
+  (`/home/tappaas/secrets/forgejo-sites.<instance>.token`).
 - **A read-only deploy key.** The key pair is made on the consumer's VM
   (`/etc/secrets/forgejo-repo.key`); only its public half is given to Forgejo.
 - **What it needs to pull**, on the consumer's VM: `/etc/secrets/forgejo-repo.env`

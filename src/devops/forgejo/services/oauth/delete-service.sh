@@ -37,8 +37,7 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
     exit 0
 fi
 
-if [[ -s "${FSVC_TOKEN_FILE}" ]]; then
-    TOKEN="$(cat "${FSVC_TOKEN_FILE}")"
+if fsvc_saved_token; then
     for id in $(fsvc_api GET "/user/applications/oauth2?limit=50" 2>/dev/null | jq -r --arg n "${APP}" '.[] | select(.name == $n) | .id' 2>/dev/null); do
         fsvc_api DELETE "/user/applications/oauth2/${id}" >/dev/null \
             && info "  ${GN}✓${CL} OAuth2 application ${APP} deleted" || warn "  could not delete the OAuth2 application ${id}"
