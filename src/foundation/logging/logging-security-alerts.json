@@ -12,7 +12,7 @@
         "network"
       ],
       "_comment": "Sigma 7745c2ea-24a5-4290-b680-04359cb84b35 (rules/web/webserver_generic/web_path_traversal_exploitation_attempt.yml), by Subhash Popuri (@pbssubhash), Florian Roth (Nextron Systems), Thurein Oo, Nasreddine Bencherchali (Nextron Systems); Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" | json | request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./\\.\\./\\.\\./lib/password.*` or request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./\\.\\./windows/.*` or request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./etc/.*` or request_uri=~`(?i).*\\.\\.%252f\\.\\.%252f\\.\\.%252fetc%252f.*` or request_uri=~`(?i).*\\.\\.%c0%af\\.\\.%c0%af\\.\\.%c0%afetc%c0%af.*` or request_uri=~`(?i).*%252e%252e%252fetc%252f.*` [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" | json | request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./\\.\\./\\.\\./lib/password.*` or request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./\\.\\./windows/.*` or request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./etc/.*` or request_uri=~`(?i).*\\.\\.%252f\\.\\.%252f\\.\\.%252fetc%252f.*` or request_uri=~`(?i).*\\.\\.%c0%af\\.\\.%c0%af\\.\\.%c0%afetc%c0%af.*` or request_uri=~`(?i).*%252e%252e%252fetc%252f.*` [300s]))",
       "summary": "Detects path traversal exploitation attempts",
       "query": "__SELECTOR__ | unit=\"caddy-access\" | json | request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./\\.\\./\\.\\./lib/password.*` or request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./\\.\\./windows/.*` or request_uri=~`(?i).*\\.\\./\\.\\./\\.\\./etc/.*` or request_uri=~`(?i).*\\.\\.%252f\\.\\.%252f\\.\\.%252fetc%252f.*` or request_uri=~`(?i).*\\.\\.%c0%af\\.\\.%c0%af\\.\\.%c0%afetc%c0%af.*` or request_uri=~`(?i).*%252e%252e%252fetc%252f.*`"
     },
@@ -27,9 +27,9 @@
         "network"
       ],
       "_comment": "Sigma 5513deaf-f49a-46c2-a6c8-3f111b5cb453 (rules/web/webserver_generic/web_sql_injection_in_access_logs.yml), by Saw Win Naung, Nasreddine Bencherchali (Nextron Systems), Thurein Oo (Yoma Bank); Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)@@version|%271%27%3D%271|=select\\ |=select\\(|=select%20|concat_ws\\(|CONCAT\\(0x|from\\ mysql\\.innodb_table_stats|from%20mysql\\.innodb_table_stats|group_concat\\(|information_schema\\.tables|json_arrayagg\\(|or\\ 1=1\\#|or%201=1\\#|order\\ by\\ |order%20by%20|select\\ .*\\ |select\\ database\\(\\)|select\\ version\\(\\)|select%20.*%20|select%20database\\(\\)|select%20version\\(\\)|select%28sleep%2810%29|SELECTCHAR\\(|table_schema|UNION\\ ALL\\ SELECT|UNION\\ SELECT|UNION%20ALL%20SELECT|UNION%20SELECT|'1'='1` | json | request_method=~`(?i)^GET$` and status!=404 [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)@@version|%271%27%3D%271|=select\\ |=select\\(|=select%20|concat_ws\\(|CONCAT\\(0x|from\\ mysql\\.innodb_table_stats|from%20mysql\\.innodb_table_stats|group_concat\\(|information_schema\\.tables|json_arrayagg\\(|or\\ 1=1\\#|or%201=1\\#|order\\ by\\ |order%20by%20|select\\ .*\\ |select\\ database\\(\\)|select\\ version\\(\\)|select%20.*%20|select%20database\\(\\)|select%20version\\(\\)|select%28sleep%2810%29|SELECTCHAR\\(|table_schema|UNION\\ ALL\\ SELECT|UNION\\ SELECT|UNION%20ALL%20SELECT|UNION%20SELECT|'1'='1` | logfmt | request_method=~`(?i)^GET$` and status!=404 | json request_host=\"request.host\", request_client_ip=\"request.client_ip\" [300s]))",
       "summary": "Detects potential SQL injection attempts via GET requests in access logs.",
-      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)@@version|%271%27%3D%271|=select\\ |=select\\(|=select%20|concat_ws\\(|CONCAT\\(0x|from\\ mysql\\.innodb_table_stats|from%20mysql\\.innodb_table_stats|group_concat\\(|information_schema\\.tables|json_arrayagg\\(|or\\ 1=1\\#|or%201=1\\#|order\\ by\\ |order%20by%20|select\\ .*\\ |select\\ database\\(\\)|select\\ version\\(\\)|select%20.*%20|select%20database\\(\\)|select%20version\\(\\)|select%28sleep%2810%29|SELECTCHAR\\(|table_schema|UNION\\ ALL\\ SELECT|UNION\\ SELECT|UNION%20ALL%20SELECT|UNION%20SELECT|'1'='1` | json | request_method=~`(?i)^GET$` and status!=404"
+      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)@@version|%271%27%3D%271|=select\\ |=select\\(|=select%20|concat_ws\\(|CONCAT\\(0x|from\\ mysql\\.innodb_table_stats|from%20mysql\\.innodb_table_stats|group_concat\\(|information_schema\\.tables|json_arrayagg\\(|or\\ 1=1\\#|or%201=1\\#|order\\ by\\ |order%20by%20|select\\ .*\\ |select\\ database\\(\\)|select\\ version\\(\\)|select%20.*%20|select%20database\\(\\)|select%20version\\(\\)|select%28sleep%2810%29|SELECTCHAR\\(|table_schema|UNION\\ ALL\\ SELECT|UNION\\ SELECT|UNION%20ALL%20SELECT|UNION%20SELECT|'1'='1` | logfmt | request_method=~`(?i)^GET$` and status!=404 | json request_host=\"request.host\", request_client_ip=\"request.client_ip\""
     },
     {
       "name": "sigma-web-xss",
@@ -42,9 +42,9 @@
         "network"
       ],
       "_comment": "Sigma 65354b83-a2ea-4ea6-8414-3ab38be0d409 (rules/web/webserver_generic/web_xss_in_access_logs.yml), by Saw Win Naung, Nasreddine Bencherchali; Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=<script>|=%3Cscript%3E|=%253Cscript%253E|<iframe\\ |%3Ciframe\\ |<svg\\ |%3Csvg\\ |document\\.cookie|document\\.domain|\\ onerror=|\\ onresize=|\\ onload=\"|onmouseover=|\\$\\{alert|javascript:alert|javascript%3Aalert` | json | request_method=~`(?i)^GET$` and status!=404 [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=<script>|=%3Cscript%3E|=%253Cscript%253E|<iframe\\ |%3Ciframe\\ |<svg\\ |%3Csvg\\ |document\\.cookie|document\\.domain|\\ onerror=|\\ onresize=|\\ onload=\"|onmouseover=|\\$\\{alert|javascript:alert|javascript%3Aalert` | logfmt | request_method=~`(?i)^GET$` and status!=404 | json request_host=\"request.host\", request_client_ip=\"request.client_ip\" [300s]))",
       "summary": "Detects XSS attempts injected via GET requests in access logs",
-      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=<script>|=%3Cscript%3E|=%253Cscript%253E|<iframe\\ |%3Ciframe\\ |<svg\\ |%3Csvg\\ |document\\.cookie|document\\.domain|\\ onerror=|\\ onresize=|\\ onload=\"|onmouseover=|\\$\\{alert|javascript:alert|javascript%3Aalert` | json | request_method=~`(?i)^GET$` and status!=404"
+      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=<script>|=%3Cscript%3E|=%253Cscript%253E|<iframe\\ |%3Ciframe\\ |<svg\\ |%3Csvg\\ |document\\.cookie|document\\.domain|\\ onerror=|\\ onresize=|\\ onload=\"|onmouseover=|\\$\\{alert|javascript:alert|javascript%3Aalert` | logfmt | request_method=~`(?i)^GET$` and status!=404 | json request_host=\"request.host\", request_client_ip=\"request.client_ip\""
     },
     {
       "name": "sigma-web-ssti",
@@ -57,9 +57,9 @@
         "network"
       ],
       "_comment": "Sigma ada3bc4f-f0fd-42b9-ba91-e105e8af7342 (rules/web/webserver_generic/web_ssti_in_access_logs.yml), by Nasreddine Bencherchali (Nextron Systems); Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=\\{\\{|=%7B%7B|=\\$\\{|=\\$%7B|=<%=|=%3C%25=|=@\\(|freemarker\\.template\\.utility\\.Execute|\\.getClass\\(\\)\\.forName\\('javax\\.script\\.ScriptEngineManager'\\)|T\\(org\\.apache\\.commons\\.io\\.IOUtils\\)` | json | request_method=~`(?i)^GET$` and status!=404 [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=\\{\\{|=%7B%7B|=\\$\\{|=\\$%7B|=<%=|=%3C%25=|=@\\(|freemarker\\.template\\.utility\\.Execute|\\.getClass\\(\\)\\.forName\\('javax\\.script\\.ScriptEngineManager'\\)|T\\(org\\.apache\\.commons\\.io\\.IOUtils\\)` | logfmt | request_method=~`(?i)^GET$` and status!=404 | json request_host=\"request.host\", request_client_ip=\"request.client_ip\" [300s]))",
       "summary": "Detects SSTI attempts sent via GET requests in access logs",
-      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=\\{\\{|=%7B%7B|=\\$\\{|=\\$%7B|=<%=|=%3C%25=|=@\\(|freemarker\\.template\\.utility\\.Execute|\\.getClass\\(\\)\\.forName\\('javax\\.script\\.ScriptEngineManager'\\)|T\\(org\\.apache\\.commons\\.io\\.IOUtils\\)` | json | request_method=~`(?i)^GET$` and status!=404"
+      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)=\\{\\{|=%7B%7B|=\\$\\{|=\\$%7B|=<%=|=%3C%25=|=@\\(|freemarker\\.template\\.utility\\.Execute|\\.getClass\\(\\)\\.forName\\('javax\\.script\\.ScriptEngineManager'\\)|T\\(org\\.apache\\.commons\\.io\\.IOUtils\\)` | logfmt | request_method=~`(?i)^GET$` and status!=404 | json request_host=\"request.host\", request_client_ip=\"request.client_ip\""
     },
     {
       "name": "sigma-web-jndi",
@@ -72,9 +72,9 @@
         "network"
       ],
       "_comment": "Sigma 412d55bc-7737-4d25-9542-5b396867ce55 (rules/web/webserver_generic/web_jndi_exploit.yml), by Florian Roth (Nextron Systems); Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)/Basic/Command/Base64/|/Basic/ReverseShell/|/Basic/TomcatMemshell|/Basic/JettyMemshell|/Basic/WeblogicMemshell|/Basic/JBossMemshell|/Basic/WebsphereMemshell|/Basic/SpringMemshell|/Deserialization/URLDNS/|/Deserialization/CommonsCollections1/Dnslog/|/Deserialization/CommonsCollections2/Command/Base64/|/Deserialization/CommonsBeanutils1/ReverseShell/|/Deserialization/Jre8u20/TomcatMemshell|/TomcatBypass/Dnslog/|/TomcatBypass/Command/|/TomcatBypass/ReverseShell/|/TomcatBypass/TomcatMemshell|/TomcatBypass/SpringMemshell|/GroovyBypass/Command/|/WebsphereBypass/Upload/` [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)/Basic/Command/Base64/|/Basic/ReverseShell/|/Basic/TomcatMemshell|/Basic/JettyMemshell|/Basic/WeblogicMemshell|/Basic/JBossMemshell|/Basic/WebsphereMemshell|/Basic/SpringMemshell|/Deserialization/URLDNS/|/Deserialization/CommonsCollections1/Dnslog/|/Deserialization/CommonsCollections2/Command/Base64/|/Deserialization/CommonsBeanutils1/ReverseShell/|/Deserialization/Jre8u20/TomcatMemshell|/TomcatBypass/Dnslog/|/TomcatBypass/Command/|/TomcatBypass/ReverseShell/|/TomcatBypass/TomcatMemshell|/TomcatBypass/SpringMemshell|/GroovyBypass/Command/|/WebsphereBypass/Upload/` | json request_host=\"request.host\", request_client_ip=\"request.client_ip\" [300s]))",
       "summary": "Detects exploitation attempt using the JNDI-Exploit-Kit",
-      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)/Basic/Command/Base64/|/Basic/ReverseShell/|/Basic/TomcatMemshell|/Basic/JettyMemshell|/Basic/WeblogicMemshell|/Basic/JBossMemshell|/Basic/WebsphereMemshell|/Basic/SpringMemshell|/Deserialization/URLDNS/|/Deserialization/CommonsCollections1/Dnslog/|/Deserialization/CommonsCollections2/Command/Base64/|/Deserialization/CommonsBeanutils1/ReverseShell/|/Deserialization/Jre8u20/TomcatMemshell|/TomcatBypass/Dnslog/|/TomcatBypass/Command/|/TomcatBypass/ReverseShell/|/TomcatBypass/TomcatMemshell|/TomcatBypass/SpringMemshell|/GroovyBypass/Command/|/WebsphereBypass/Upload/`"
+      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)/Basic/Command/Base64/|/Basic/ReverseShell/|/Basic/TomcatMemshell|/Basic/JettyMemshell|/Basic/WeblogicMemshell|/Basic/JBossMemshell|/Basic/WebsphereMemshell|/Basic/SpringMemshell|/Deserialization/URLDNS/|/Deserialization/CommonsCollections1/Dnslog/|/Deserialization/CommonsCollections2/Command/Base64/|/Deserialization/CommonsBeanutils1/ReverseShell/|/Deserialization/Jre8u20/TomcatMemshell|/TomcatBypass/Dnslog/|/TomcatBypass/Command/|/TomcatBypass/ReverseShell/|/TomcatBypass/TomcatMemshell|/TomcatBypass/SpringMemshell|/GroovyBypass/Command/|/WebsphereBypass/Upload/` | json request_host=\"request.host\", request_client_ip=\"request.client_ip\""
     },
     {
       "name": "sigma-web-java-payload",
@@ -87,9 +87,9 @@
         "network"
       ],
       "_comment": "Sigma 583aa0a2-30b1-4d62-8bf3-ab73689efe6c (rules/web/webserver_generic/web_java_payload_in_access_logs.yml), by frack113, Harjot Singh, \"@cyb3rjy0t\" (update); Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)%24%7B%28%23a%3D%40|\\$\\{\\(\\#a=@|%24%7B%40java|\\$\\{@java|u0022java|%2F%24%7B%23|/\\$\\{\\#|new\\+java\\.|getRuntime\\(\\)\\.exec\\(|getRuntime%28%29\\.exec%28` [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)%24%7B%28%23a%3D%40|\\$\\{\\(\\#a=@|%24%7B%40java|\\$\\{@java|u0022java|%2F%24%7B%23|/\\$\\{\\#|new\\+java\\.|getRuntime\\(\\)\\.exec\\(|getRuntime%28%29\\.exec%28` | json request_host=\"request.host\", request_client_ip=\"request.client_ip\" [300s]))",
       "summary": "Detects possible Java payloads in web access logs",
-      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)%24%7B%28%23a%3D%40|\\$\\{\\(\\#a=@|%24%7B%40java|\\$\\{@java|u0022java|%2F%24%7B%23|/\\$\\{\\#|new\\+java\\.|getRuntime\\(\\)\\.exec\\(|getRuntime%28%29\\.exec%28`"
+      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)%24%7B%28%23a%3D%40|\\$\\{\\(\\#a=@|%24%7B%40java|\\$\\{@java|u0022java|%2F%24%7B%23|/\\$\\{\\#|new\\+java\\.|getRuntime\\(\\)\\.exec\\(|getRuntime%28%29\\.exec%28` | json request_host=\"request.host\", request_client_ip=\"request.client_ip\""
     },
     {
       "name": "sigma-web-source-enum",
@@ -102,9 +102,9 @@
         "network"
       ],
       "_comment": "Sigma 953d460b-f810-420a-97a2-cfca4c98e602 (rules/web/webserver_generic/web_source_code_enumeration.yml), by James Ahearn; Detection Rule License 1.1. Converted by sigma/convert.py: do not edit here.",
-      "expr": "sum by (host, tappaas_ci_id, request_host) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)\\.git/` [300s]))",
+      "expr": "sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time(__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)\\.git/` | json request_host=\"request.host\", request_client_ip=\"request.client_ip\" [300s]))",
       "summary": "Detects source code enumeration that use GET requests by keyword searches in URL strings",
-      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)\\.git/`"
+      "query": "__SELECTOR__ | unit=\"caddy-access\" |~ `(?i)\\.git/` | json request_host=\"request.host\", request_client_ip=\"request.client_ip\""
     },
     {
       "name": "sigma-dev-tcp",

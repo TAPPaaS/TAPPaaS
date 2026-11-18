@@ -82,8 +82,14 @@ def rule_for(pick, sr, query):
     src = pick["source"]
     b = body(query)
     if src == "caddy":
-        b = '| unit="caddy-access" ' + b.replace("| logfmt |", '| json |', 1)
-        by = "host, tappaas_ci_id, request_host"
+        if b.startswith("| logfmt"):
+            b = b.replace("| logfmt |", "| json |", 1)
+        else:
+            # A keyword rule: its line filter first, then the two fields its
+            # finding names (which published name, which client).
+            b = b + ' | json request_host="request.host", request_client_ip="request.client_ip"'
+        b = '| unit="caddy-access" ' + b
+        by = "host, tappaas_ci_id, request_host, request_client_ip"
         extra = {"scope": ["network"]}
         explore = "__SELECTOR__ " + b
     elif src == "journal":

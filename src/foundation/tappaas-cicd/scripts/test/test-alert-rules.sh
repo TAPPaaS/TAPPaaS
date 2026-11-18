@@ -201,7 +201,7 @@ ck(errs == [] and len(merged["rules"]) == len(json.load(open(lp))["rules"]) + le
 ck(ar.with_security_file(json.load(open(lp)), lp, False)[0]["rules"] == json.load(open(lp))["rules"], "…only for a foundation module")
 g = ar.render_group("logging", merged, lambda x: {"network": ["network"]}.get(x, ["logging", "tappaas-cicd"]))
 by = {r["uid"]: r for r in g["rules"]}
-ck(by["logging-sigma-web-jndi"]["data"][0]["model"]["expr"].startswith('sum by (host, tappaas_ci_id, request_host) (count_over_time({host=~"^(network)$"} | unit="caddy-access" '),
+ck(by["logging-sigma-web-jndi"]["data"][0]["model"]["expr"].startswith('sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time({host=~"^(network)$"} | unit="caddy-access" '),
    "a web rule reads the firewall's Caddy lines")
 ck('| unit !~ "(loki|grafana|alloy|crowdsec)\\\\.service"' in by["logging-sigma-reverse-shell"]["data"][0]["model"]["expr"], "a keyword rule leaves out the lines that log queries")
 ck(by["logging-sigma-ld-preload"]["data"][0]["model"]["expr"].count('|~ "^(type=)?PATH " | logfmt | name=~') == 1, "an audit rule selects the record type, then its fields")
