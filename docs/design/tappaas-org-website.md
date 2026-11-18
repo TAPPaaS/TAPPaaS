@@ -290,7 +290,7 @@ renders the Kroki diagrams.
 Next: the Documentation repository mirrored into `forgejo-tappaas` and the pipeline on
 `woodpecker-tappaas` (§6); then tappaas.org's DNS (§9 step 4).
 
-### 12.1 The pipeline on woodpecker-tappaas (2026-11-18, set up, not yet run)
+### 12.1 The pipeline on woodpecker-tappaas (2026-11-18, running)
 
 Woodpecker's pipelines reach Forgejo only through the proxy (the fence refuses the Forgejo VM, by
 design), so they cannot push over SSH and `repoPushKeys` does not serve them. Decided (operator):
@@ -309,3 +309,18 @@ The pipeline (`lazysite-layout/woodpecker-lazysite.yml`, Documentation 2d4034fa)
 and `spike-lazysite`, builds with a Kroki service, and pushes to `live` as the push user. The
 operator's one-time steps: the repository and the mirror, Woodpecker activation with the config
 path, and the secret `site_push_token`.
+
+**First run (pipeline #2, 2026-11-18):** Codeberg's push mirror delivered `spike-lazysite` to
+`tappaas/Documentation`; Woodpecker built and published in 44 s (clone 2 s, build with Kroki 18 s,
+publish 3 s), the site deployed it within a second, and the published site checks clean (169
+pages, 650 links, the Kroki diagrams rendered by the pipeline's own service). The Kroki service
+ends with exit 143 when the pipeline stops it: normal, as on Codeberg. The source repository can
+stay private: the pipeline needs no anonymous read (the site records the published source commit
+in `.tappaas-published`, which lazysite never serves).
+
+Learned on the way: Woodpecker offers only repositories where the user's own account has admin
+rights (a Forgejo site admin outside the organisation sees none: join its Owners team); a
+Woodpecker secret cannot be renamed, only deleted and added again.
+
+Next: merge `spike-lazysite` into the Documentation `main` (the pipeline runs on both); rebuild
+on TAPPaaS changes once TAPPaaS is in the tappaas Forgejo; tappaas.org's DNS (§9 step 4).
