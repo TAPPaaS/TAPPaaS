@@ -97,6 +97,17 @@ const writeWait = (min: number, max: number): { has: string; samples: Sample[] }
   down.down = true;
   const fd = fromPerformance(idx(b.items, b.rels), down, []);
   check(!fd.looked && fd.findings.length === 0, "the store down: nothing judged, nothing looked");
+  // A recovery names the signal that had fired, not the machine's first signal.
+  const psi = (memory: number, io: number): { has: string; samples: Sample[] }[] => [
+    { has: 'resource="memory"', samples: [s({ tappaas_ci_id: m1.id }, memory)] },
+    { has: 'resource="io"', samples: [s({ tappaas_ci_id: m1.id }, io)] },
+  ];
+  const ioWas = base();
+  ioWas.items.find((o) => o.id === m1.id)!.attributes.conditions = [cond("performance", "warning", "perf-node-io-pressure-percent")];
+  const rec = fromPerformance(idx(ioWas.items, ioWas.rels), new FakeStore(psi(0, 4)), []).findings.filter((x) => x.object === m1.id);
+  check(rec.length === 2 && rec.every((x) => x.status === "ok") && /tappaas3: I\/O pressure 4/.test(rec[0].message), `the I/O pressure recovery says I/O pressure first (${rec[0]?.message})`);
+  const calm = fromPerformance(idx(b.items, b.rels), new FakeStore(psi(0, 4)), []).findings.filter((x) => x.object === m1.id);
+  check(/memory pressure/.test(calm[0].message), "with nothing fired before, the signals keep their order");
   // A route, by its module's declared threshold.
   const st = new FakeStore([
     { has: "min_over_time(((histogram_quantile", samples: [s({ tappaas_ci_id: route.id }, 0.8)] },

@@ -116,6 +116,7 @@ export function fromPerformance(idx: SiteIndex, reader: MetricsReader, declared:
     const o = idx.byId.get(id)!;
     const prior = conditionsOf(o).find((c: Condition) => c.type === "performance");
     let seen = false;
+    const mine: Finding[] = [];
     for (const t of ts) {
       const a = answers.get(`${t.signal.name}|${t.forS}`);
       const lo = a?.min.get(id);
@@ -133,8 +134,11 @@ export function fromPerformance(idx: SiteIndex, reader: MetricsReader, declared:
       const line = status === "ok"
         ? `${o.name}: ${t.signal.label} ${signalValue(t.signal, hi)} at most in ${mins} min`
         : `${o.name}: ${t.signal.label} ${signalValue(t.signal, lo)}, over ${signalValue(t.signal, status === "critical" ? t.critical : t.warning)} for ${mins} min${t.declared ? ` (${t.declared}'s threshold)` : ""}`;
-      findings.push({ object: id, type: "performance", status, reason: status === "ok" ? "ok" : reasonOf(t.signal), message: line, owner: PERF_OWNER });
+      const f: Finding = { object: id, type: "performance", status, reason: status === "ok" ? "ok" : reasonOf(t.signal), message: line, owner: PERF_OWNER };
+      // A recovery names the signal that had fired: assess keeps the first of equal findings.
+      if (prior && prior.reason === reasonOf(t.signal)) mine.unshift(f); else mine.push(f);
     }
+    findings.push(...mine);
     // Measured before, no numbers now: unknown, never critical.
     if (!seen && prior) findings.push({ object: id, type: "performance", status: "unknown", reason: "perf-no-numbers", message: `${o.name}: no numbers in the metrics store`, owner: PERF_OWNER });
   }
