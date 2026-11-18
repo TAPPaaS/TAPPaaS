@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (operator's answers in, no question open; P1 on hrossen) |
-| **Version** | 0.2 |
+| **Status** | **Proposed** (no question open; P1 verified on hrossen, operator signed in) |
+| **Version** | 0.3 |
 | **Date** | 2026-11-18 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -72,8 +72,8 @@ Code-linked work (issues, pull requests, milestones) stays in Forgejo.
 
 ### D2. A NixOS VM from the nixpkgs module
 
-- `kind: vm`, `templates:nixos`, zone `srvWork`, VMID **352** (the devops block 350–359:
-  forgejo 350, woodpecker 351).
+- `kind: vm`, `templates:nixos`, zone `srvWork`, VMID **354** (the devops block 350–359:
+  forgejo 350, woodpecker 351, artifact-keeper 352, nix-cache 353).
 - `services.vikunja` and its package from the pinned release (2.7.1 on `nixos-26.05`), like
   every other NixOS module: no second nixpkgs. Vikunja moves when the release's nixpkgs moves.
 - Port 3456, published by `network:proxy` as `vikunja.<domain>`, to the home, work, mgmt and
@@ -124,7 +124,7 @@ to `devops` in `config/identities/`, as for any group. Other teams are made in V
 
 The mapping is named per instance (`TAPPaaS OAuth Mapping: <instance> teams`), so each
 environment's Vikunja may name its own groups. An environment owned by another organisation also
-sets `identity.gateGroups`, which binds exactly the named groups instead of `users`. hrossen's
+sets the module's `gateGroups` (the field identity:accessControl already has), which binds exactly the named groups instead of `users`. hrossen's
 `tappaas` environment uses both with the group `tappaas-developers`: its members, and only they,
 may sign in, and they form the team *TAPPaaS developers*.
 
@@ -194,7 +194,8 @@ limited to 20 MB each by default.
 - **P0** — this ADR reviewed and accepted.
 - **P1** — the module (`src/devops/vikunja`): VM, NixOS configuration, Authentik sign-in, the
   `devops` team, backup, tests. Installed on hrossen as `vikunja-tappaas` in the `tappaas`
-  environment (`https://vikunja.tappaas.hrossen.dk`), `test.sh` 16/16 (2026-11-18).
+  environment (`https://vikunja.tappaas.hrossen.dk`), `test.sh` 16/16; the operator signed in and
+  found the team *TAPPaaS developers* (2026-11-18).
 - **P2** — shipped as `Development`; the next boundary carries it.
 - **P3** — (folded into P1: the `identity.teamClaim` field.)
 - **P4** — the Forgejo link: Forgejo issues and Vikunja tasks connected through webhooks (n8n or
