@@ -1,6 +1,7 @@
 # Publishing tappaas.org (and tappaas.biz) from TAPPaaS
 
-**Status:** DRAFT 0.4 (2026-11-18). For the operator's review. 0.4: §9 step 2 built and
+**Status:** DRAFT 0.5 (2026-11-18). For the operator's review. 0.5: §9 step 3, the docs live at
+docs.tappaas.hrossen.dk (§12). 0.4: §9 step 2 built and
 live-tested (§11). 0.3 added the spike's results (§10): the
 whole site rendered by lazysite on hrossen with no broken link or anchor. 0.2 answered the operator's
 question whether lazysite's own Markdown renderer can serve the documentation instead of HTML
@@ -177,7 +178,7 @@ Unchanged from draft 0.1:
 2. ~~The module additions of §7; the full layout and theme; the hand pages' MkDocs syntax replaced.~~
    Done 2026-11-18 (§11); the hand pages keep their MkDocs syntax, the converter translates it.
 3. `lazysite-tappaas` at `docs.tappaas.hrossen.dk`, fed by the pipeline; a period side by side
-   with tappaas.org.
+   with tappaas.org. **Running since 2026-11-18 (§12)**, published by hand until the pipeline runs.
 4. tappaas.org's DNS to a provider with an API; `staging.tappaas.org`, then `tappaas.org` and
    `www` to hrossen. The MkDocs build and Codeberg pages retired (or kept as a static copy by
    `build-static.sh`).
@@ -265,3 +266,26 @@ interpolation), caught on this install before any site was touched.
 Left: the repository `websites/lazysite-test` (kept by `forgejo:repo` on delete, now with a `live`
 branch). Next: §9 step 3, which needs the public record `docs.tappaas.hrossen.dk` (and one for an
 alias such as `www.docs.tappaas.hrossen.dk`, to prove `proxyAliases` end to end).
+
+## 12. Step 3: docs.tappaas.hrossen.dk (2026-11-18)
+
+`lazysite-tappaas` (VMID 381) in the `tappaas` environment, `zone0: dmz`, repository
+`websites/lazysite-tappaas` in `forgejo-tappaas`, `repoBranch: live`, `proxyDomain:
+docs.tappaas.hrossen.dk`, `proxyAliases: ["www.docs.tappaas.hrossen.dk"]`, and the docs pipeline's
+key in `repoPushKeys` (private half on the operator's Mac, `~/.tappaas/docs-pipeline/key`, until it
+becomes a Woodpecker secret). Open to the internet, no sign-in.
+
+| Check | Result |
+|---|---|
+| `https://docs.tappaas.hrossen.dk/` | 200, Let's Encrypt certificate (HTTP-01) |
+| `https://www.docs.tappaas.hrossen.dk/generated/zones?x=1` | its own certificate; 302 to `https://docs.tappaas.hrossen.dk/generated/zones?x=1` (path and query kept): **`proxyAliases` proven end to end** |
+| module test; `network:proxy` test | all passed; the proxy test's alias checks 2/2 |
+| crawl over the internet | 169 pages, 650 links, none broken; median 65 ms per page through Caddy |
+
+**Publishing, until the pipeline runs:** `scripts/lazysite-publish.sh` in the Documentation
+repository (branch `spike-lazysite`): syncs from a TAPPaaS checkout, builds, and pushes to `live`
+through the mothership with the pipeline key; nothing is left on the mothership. `KROKI_URL`
+renders the Kroki diagrams.
+
+Next: the Documentation repository mirrored into `forgejo-tappaas` and the pipeline on
+`woodpecker-tappaas` (§6); then tappaas.org's DNS (§9 step 4).
