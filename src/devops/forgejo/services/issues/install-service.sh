@@ -70,7 +70,7 @@ fi
 
 fsvc_wait
 fsvc_token
-storevar() { sed -n "s/^$1=//p" "${STORE}" 2>/dev/null | tail -1; }
+storevar() { [[ -r "${STORE}" ]] || return 0; sed -n "s/^$1=//p" "${STORE}" | tail -1; }
 
 # The webhook of one organisation pointing at this relay, if any: its id.
 hook_id() {
@@ -105,7 +105,7 @@ fi
 
 # ── The webhook secret and the read token ────────────────────────────────────
 SECRET="$(storevar FORGEJO_WEBHOOK_SECRET)"
-[[ -n "${SECRET}" ]] || SECRET="$(openssl rand -hex 32)"
+[[ -n "${SECRET}" ]] || SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 READ_TOKEN="$(storevar FORGEJO_TOKEN)"
 if [[ -z "${READ_TOKEN}" ]] || ! curl -sf --max-time 10 -H "Authorization: token ${READ_TOKEN}" "${API}/user" >/dev/null; then
     READ_TOKEN="$(forgejo_run <<EOSH

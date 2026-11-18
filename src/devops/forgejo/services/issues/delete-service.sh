@@ -42,7 +42,8 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
     exit 0
 fi
 
-read -ra ORGS <<<"$(sed -n 's/^HOOK_ORGS=//p' "${STORE}" 2>/dev/null | tail -1)"
+ORGS=()
+[[ -r "${STORE}" ]] && read -ra ORGS <<<"$(sed -n 's/^HOOK_ORGS=//p' "${STORE}" | tail -1)"
 if [[ ${#ORGS[@]} -gt 0 && -s "${FSVC_TOKEN_FILE}" ]]; then
     # shellcheck disable=SC2034  # read by fsvc_api
     TOKEN="$(cat "${FSVC_TOKEN_FILE}")"
