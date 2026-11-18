@@ -44,7 +44,8 @@
       "match": "\"event_type\":\"alert\"",
       "capture": {
         "src_ip": "\"src_ip\":\"(?P<src_ip>[^\"]+)\"",
-        "sid": "\"signature_id\":(?P<sid>[0-9]+)"
+        "sid": "\"signature_id\":(?P<sid>[0-9]+)",
+        "cve": "\"cve\":\\[\"(?P<cve>CVE[_-][0-9]{4}[_-][0-9]+)\""
       },
       "summary": "Suricata on the firewall's WAN raised an alert. Recorded, not raised: on a WAN most alerts are the internet's background.",
       "query": "{host=\"<host>\", unit=\"suricata\"} |= \"\\\"event_type\\\":\\\"alert\\\"\" | json"
@@ -61,7 +62,8 @@
       "match": "\"event_type\":\"alert\".*\"severity\":1[,}]",
       "capture": {
         "src_ip": "\"src_ip\":\"(?P<src_ip>[^\"]+)\"",
-        "sid": "\"signature_id\":(?P<sid>[0-9]+)"
+        "sid": "\"signature_id\":(?P<sid>[0-9]+)",
+        "cve": "\"cve\":\\[\"(?P<cve>CVE[_-][0-9]{4}[_-][0-9]+)\""
       },
       "summary": "Suricata raised a high-severity alert on the WAN: an exploit attempt, or traffic to or from a known-bad host. The alert names the signature and the addresses.",
       "query": "{host=\"<host>\", unit=\"suricata\"} |= \"\\\"severity\\\":1\" | json"

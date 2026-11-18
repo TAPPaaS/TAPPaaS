@@ -835,6 +835,7 @@ span.ht-caret { cursor: default; }
 .thr-on > span { background: var(--accent-a07); }
 .thr-object, .thr-what { overflow-wrap: anywhere; }
 .thr-acts { display: flex; gap: var(--sp-8); align-items: center; white-space: nowrap; }
+.thr-findings { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; gap: var(--sp-4); }
 .thr-silenced { margin-top: var(--sp-12); }
 @media (max-width: var(--bp-md)) {
   .thr-table { grid-template-columns: auto minmax(0, 1fr); }

@@ -32,6 +32,10 @@ function Rows({ rows, pick, selected, canAck }: { rows: ThreatRow[]; pick: (id: 
       </div>
       {rows.map((r) => {
         const logs = r.logs?.rules[0]?.url ?? r.logs?.url ?? null;
+        // Each held finding is acknowledged on its own (ADR-050 D12): several
+        // are listed with an Ack each, one is the row's Ack.
+        const findings = r.hits?.findings ?? [];
+        const many = findings.length > 1;
         return (
           <div key={`${r.id}-${r.reason}`} className={`thr-row${r.cve?.open ? " thr-cve" : ""}${selected === r.id ? " thr-on" : ""}`}>
             <span>{r.acknowledged ? <span className="tag tag-ack" title="acknowledged">{r.status.toUpperCase()}</span> : <Tag level={r.status} />}</span>
@@ -39,14 +43,26 @@ function Rows({ rows, pick, selected, canAck }: { rows: ThreatRow[]; pick: (id: 
               <button className="hlink" onClick={() => pick(r.id)} title="Open its panel"><b>{r.label}</b></button>
               <span className="muted small"> {r.class}{r.module && r.module !== r.name ? ` · ${r.module}` : ""}{r.environment ? ` · ${r.environment}` : ""}</span>
             </span>
-            <span className="thr-what">{r.message ?? r.reason ?? r.status}{r.maintenance ? <span className="muted" title="in a maintenance window: a critical stays listed"> ⏸</span> : null}</span>
+            <span className="thr-what">
+              {r.message ?? r.reason ?? r.status}{r.maintenance ? <span className="muted" title="in a maintenance window: a critical stays listed"> ⏸</span> : null}
+              {many ? (
+                <ul className="thr-findings">
+                  {findings.map((f) => (
+                    <li key={f.alert}>
+                      <Tag level={f.status} /> {f.alert} <span className="muted small">{hitsCount(f)}, last {since(f.last)}, held {holdText(f.heldUntil)}</span>{" "}
+                      {!r.acknowledged ? <OperateButton label="Ack…" disabled={!canAck} hint={canAck ? undefined : "health-manager on this site has no ack verb"} title={`Acknowledge ${f.alert} on ${r.label}`} steps={[ackStep(r, { type: "threat", heldUntil: f.heldUntil, heldBy: r.heldBy, finding: f.alert })]} /> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </span>
             <span className="nowrap">{r.hits ? hitsCount(r.hits) : "—"}</span>
             <span className="nowrap small" data-label="first">{r.hits ? when(r.hits.first) : r.since ? when(r.since) : "—"}</span>
             <span className="nowrap small" data-label="last">{r.hits ? since(r.hits.last) : "—"}</span>
             <span className="nowrap small" data-label="hold">{holdText(r.heldUntil) || "—"}</span>
             <span><CveState c={r.cve} /></span>
             <span className="thr-acts">
-              {!r.acknowledged ? <OperateButton label="Ack…" disabled={!canAck} hint={canAck ? undefined : "health-manager on this site has no ack verb"} title={`Acknowledge threat on ${r.label}`} steps={[ackStep(r, { type: "threat", heldUntil: r.heldUntil, heldBy: r.heldBy })]} /> : null}
+              {!r.acknowledged && !many ? <OperateButton label="Ack…" disabled={!canAck} hint={canAck ? undefined : "health-manager on this site has no ack verb"} title={`Acknowledge threat on ${r.label}`} steps={[ackStep(r, { type: "threat", heldUntil: r.heldUntil, heldBy: r.heldBy, ...(findings.length === 1 ? { finding: findings[0].alert } : {}) })]} /> : null}
               {logs ? <a className="hlink" href={logs} target="_blank" rel="noreferrer" title={r.logs?.rules.length ? "Grafana Explore: the query of the rule that raised it, as its mail has it" : "Grafana Explore: the object's lines"}>Logs</a> : null}
             </span>
           </div>

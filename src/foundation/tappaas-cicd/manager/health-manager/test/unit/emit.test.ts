@@ -334,6 +334,35 @@ console.log("flapping");
   check(!end.objects[0].attributes.flapping?.operational && end.writes.has("sw1"), "and the flag goes");
 }
 
+console.log("ack of a threat's findings (ADR-050 D12)");
+{
+  const two = (): Stub => new Stub([object("web", "vm", [cond("threat", "critical", T(-30), { owner: "siem", hits: { findings: [{ alert: "StoreVerifyFailed", status: "critical" }, { alert: "SecurityFileEditedByHand", status: "warning" }] } })])]);
+  const s = two();
+  const ctx = { cmdb: s, journal: () => undefined, now: NOW, actor: "lars" };
+  let why = "";
+  try { ack(ctx, { ref: "web", type: "threat", note: "x", sticky: false }); } catch (e) { why = (e as Error).message; }
+  check(why.includes("2 threat findings") && why.includes("StoreVerifyFailed, SecurityFileEditedByHand"), "two findings and no name: refused, naming them");
+  const es = ack(ctx, { ref: "web", type: "threat", finding: "StoreVerifyFailed", note: "rebuilt it", sticky: false });
+  const w = s.all[0].attributes.acknowledgements ?? {};
+  check(!!w["threat:StoreVerifyFailed"]?.ack && !w.threat && !w["threat:SecurityFileEditedByHand"], "the named finding's word only, not the type's");
+  check(es.length === 1 && (es[0] as AckEvent).finding === "StoreVerifyFailed", "the event names the finding");
+  why = "";
+  try { ack(ctx, { ref: "web", type: "threat", finding: "Nope", note: "x", sticky: false }); } catch (e) { why = (e as Error).message; }
+  check(why.includes("holds no threat finding Nope"), "a finding it does not hold is refused");
+  const s2 = two();
+  ack({ ...ctx, cmdb: s2 }, { ref: "web", type: "threat", finding: "all", note: "pen test", sticky: false });
+  check(Object.keys(s2.all[0].attributes.acknowledgements ?? {}).sort().join() === "threat:SecurityFileEditedByHand,threat:StoreVerifyFailed", "--finding all: a word for each");
+  unack({ ...ctx, cmdb: s2 }, "web", "threat", "StoreVerifyFailed");
+  check(s2.all[0].attributes.acknowledgements?.["threat:StoreVerifyFailed"]?.ack === null && !!s2.all[0].attributes.acknowledgements?.["threat:SecurityFileEditedByHand"]?.ack, "unack --finding takes back that one");
+  const one = new Stub([object("db", "vm", [cond("threat", "warning", T(-30), { owner: "siem", hits: { findings: [{ alert: "SudoRefused", status: "warning" }] } }), cond("operational", "warning", T(-5))])]);
+  ack({ ...ctx, cmdb: one }, { ref: "db", note: "me", sticky: false });
+  const w1 = one.all[0].attributes.acknowledgements ?? {};
+  check(!!w1["threat:SudoRefused"]?.ack && !!w1.operational?.ack && !w1.threat, "one finding needs no name; other types keep their per-type word");
+  const old = new Stub([object("x", "vm", [cond("threat", "critical", T(-30))])]);
+  ack({ ...ctx, cmdb: old }, { ref: "x", type: "threat", note: "old", sticky: false });
+  check(!!old.all[0].attributes.acknowledgements?.threat?.ack, "a threat condition listing no findings is acknowledged as a whole");
+}
+
 console.log("ack and unack");
 {
   const s = nodeDown();

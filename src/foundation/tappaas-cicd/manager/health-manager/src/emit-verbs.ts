@@ -44,9 +44,10 @@ export const EMIT_HELP: HelpVerb[] = [
       "assess (health-assess.timer). The cursor is config/.health-emit-cursor.",
   },
   {
-    usage: "ack <ci> [--type <t>] --note <n> [--until <time>] [--sticky]", effect: { noPreview: "acknowledges conditions in the CMDB" },
+    usage: "ack <ci> [--type <t>] [--finding <f>] --note <n> [--until <time>] [--sticky]", effect: { noPreview: "acknowledges conditions in the CMDB" },
     options: [
       ["--type <t>", "This condition only (default: every one that is not ok)."],
+      ["--finding <f>", "A threat's finding (the rule that holds it, e.g. StoreVerifyFailed), or all. Each finding is acknowledged on its own; one needs no name."],
       ["--note <n>", "Why (required)."],
       ["--until <time>", `When it ends (default: when the condition recovers). ${WHEN}`],
       ["--sticky", "Keep it through status changes, until the condition is ok; without this the next status change ends it."],
@@ -54,8 +55,8 @@ export const EMIT_HELP: HelpVerb[] = [
     details: "The condition keeps its status and stops counting for validate, mails and the Overview. On a\nroot cause its impact conditions are silenced with it, while the root's ack holds. Written to the\nobject's acknowledgements; the conditions show it from the next assess.",
   },
   {
-    usage: "unack <ci> [--type <t>]", effect: { noPreview: "ends acknowledgements in the CMDB" },
-    options: [["--type <t>", "This condition only (default: all of the object's)."]],
+    usage: "unack <ci> [--type <t>] [--finding <f>]", effect: { noPreview: "ends acknowledgements in the CMDB" },
+    options: [["--type <t>", "This condition only (default: all of the object's)."], ["--finding <f>", "A threat finding's acknowledgement, or all of them."]],
   },
   {
     usage: "maintenance <ci> --until <time> --note <n>", effect: { noPreview: "opens a maintenance window (a file the alert receiver reads too)" },
@@ -178,7 +179,7 @@ export function parseWhen(v: string, now: Date, sign: 1 | -1): string {
 }
 
 function args(rest: string[]): { val: (f: string) => string | undefined; has: (f: string) => boolean; positional: string[] } {
-  const takes = new Set(["--type", "--note", "--until", "--since", "--status", "--class", "--level", "--resolution"]);
+  const takes = new Set(["--type", "--finding", "--note", "--until", "--since", "--status", "--class", "--level", "--resolution"]);
   const positional: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     if (takes.has(rest[i])) i++;
@@ -407,10 +408,11 @@ export function runEmitVerb(cmd: string, rest: string[], ctx: EmitContext): numb
       const note = a.val("--note");
       if (!note) die("ack: --note is required");
       const until = a.val("--until");
-      return told(ack(v, { ref: one(), type: a.val("--type"), note, until: until ? parseWhen(until, ctx.now, 1) : undefined, sticky: a.has("--sticky") }));
+      const finding = a.val("--finding");
+      return told(ack(v, { ref: one(), type: a.val("--type"), note, until: until ? parseWhen(until, ctx.now, 1) : undefined, sticky: a.has("--sticky"), ...(finding ? { finding } : {}) }));
     }
     case "unack":
-      return told(unack(v, one(), a.val("--type")));
+      return told(unack(v, one(), a.val("--type"), a.val("--finding")));
     case "maintenance":
       return cmdMaintenance(v, rest);
     case "perf":

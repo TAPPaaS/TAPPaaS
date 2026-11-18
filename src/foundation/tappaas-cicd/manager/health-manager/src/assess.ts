@@ -19,7 +19,7 @@ import { SWEEP_MAX_AGE_MS, SweepRecord } from "./cmdbsweep";
 import { derive } from "./derive";
 import { Classified, classify } from "./classify";
 import { RulesDoc } from "./rules";
-import { STALE_DAYS, ScanStatus } from "./security";
+import { STALE_DAYS, ScanStatus, targetSubject } from "./security";
 import { SiteSecurity, siteSecurity } from "./site-score";
 import { CheckResult } from "./types";
 import { CmdbReport } from "../../../lib/ts/src/cmdb";
@@ -29,7 +29,7 @@ import { levelChanged } from "./events";
 import { Declared, PERF_OWNER, fromPerformance, fromTrends } from "./assess-performance";
 import { MetricsReader } from "./metrics-read";
 import { Covered, Window, asMaintenance, coveredBy, named, windowOf, isOpen } from "./windows";
-import { SIEM_OWNER, SiemItem, fromSiem } from "./siem";
+import { CveTargets, SIEM_OWNER, SiemItem, fromSiem } from "./siem";
 
 /** Everything assess reads and writes; tests stub it. */
 export interface AssessIO {
@@ -134,7 +134,11 @@ function worstOf(fs: Classified[]): Classified {
   // The hits of every finding at its status from the same source add up; the
   // longest hold wins ("ack" over any time).
   const counted = fs.filter((f) => f.status === top.status && f.owner === top.owner && f.hits);
-  const hits = counted.length > 1 ? counted.map((f) => f.hits!).reduce((a, b) => ({ count: a.count + b.count, first: a.first < b.first ? a.first : b.first, last: a.last > b.last ? a.last : b.last, alerts: [...new Set([...(a.alerts ?? []), ...(b.alerts ?? [])])], ...(a.query || b.query ? { query: a.query ?? b.query } : {}) })) : top.hits;
+  const summed = counted.length > 1 ? counted.map((f) => f.hits!).reduce((a, b) => ({ count: a.count + b.count, first: a.first < b.first ? a.first : b.first, last: a.last > b.last ? a.last : b.last, alerts: [...new Set([...(a.alerts ?? []), ...(b.alerts ?? [])])], ...(a.query || b.query ? { query: a.query ?? b.query } : {}) })) : top.hits;
+  // Every finding the source holds on the object, at any status (D12: each is
+  // acknowledged on its own), the worst first.
+  const held = fs.filter((f) => f.owner === top.owner && f.status !== "ok" && f.hits?.findings?.length).flatMap((f) => f.hits!.findings!);
+  const hits = summed && held.length ? { ...summed, findings: held.sort((a, b) => (a.status === b.status ? a.alert.localeCompare(b.alert) : a.status === "critical" ? -1 : 1)) } : summed;
   const holds = counted.map((f) => f.heldUntil).filter((h): h is string => !!h);
   const heldUntil = holds.includes("ack") ? "ack" : holds.sort().pop() ?? top.heldUntil;
   return { ...top, message: same.join("; "), ...(hits ? { hits } : {}), ...(heldUntil ? { heldUntil } : {}) };
@@ -344,7 +348,7 @@ export function assess(io: AssessIO, opts: AssessOpts, now: Date, gatesOverride?
   // Security hits (ADR-050 D12): held by the source, rated by the records.
   const hits = io.siem ? t("siem", () => io.siem!()) : null;
   if (hits) {
-    findings.push(...fromSiem(hits, idx, nowMs, (f) => classify([{ ...f, type: (currentType(f.type, f.reason, f.owner) ?? f.type) as Finding["type"] }], idx.byId, model.records, model.ancestors, priorOf, nowMs)[0]));
+    findings.push(...fromSiem(hits, idx, nowMs, (f) => classify([{ ...f, type: (currentType(f.type, f.reason, f.owner) ?? f.type) as Finding["type"] }], idx.byId, model.records, model.ancestors, priorOf, nowMs)[0], scan ? cveTargetsOf(scan, idx) : undefined));
     ran.add(SIEM_OWNER);
   }
   const looked = (owner: string, id: string): boolean => {
@@ -442,4 +446,20 @@ function siteAttributes(site: CmdbItem, rootCauses: RootCause[], checks: CheckRe
   // --only runs no gate: the table of the last full run stands.
   const gates = only ? had.gates ?? [] : checks.map(({ name, status, detail, rows, findings }) => ({ name, status, detail, rows, findings }));
   return { rootCauses, assessment: { time, gates, rules } };
+}
+
+/** Where each CVE is open (ADR-050 D8): from the last scan, the CIs of the
+ *  targets that hold it open or at risk, or known exploited and not analysed
+ *  as not affecting them. */
+export function cveTargetsOf(scan: ScanStatus, idx: SiteIndex): CveTargets {
+  return (cve: string) => {
+    const out = new Map<string, { object: CmdbItem; state: string }>();
+    for (const t of scan.targets) {
+      const i = (t.items ?? []).find((x) => x.id === cve && (x.state === "open" || x.state === "risk" || (!!x.kev && x.state !== "decided")));
+      if (!i) continue;
+      const o = idx.resolve(targetSubject(t));
+      if (o && !out.has(o.id)) out.set(o.id, { object: o, state: i.state === "risk" ? "at risk" : i.kev && i.state !== "open" ? "known exploited" : "open" });
+    }
+    return [...out.values()];
+  };
 }

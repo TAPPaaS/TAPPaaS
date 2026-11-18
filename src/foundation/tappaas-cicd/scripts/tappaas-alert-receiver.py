@@ -886,6 +886,21 @@ def record(args, payload):
 
 
 # ── security hits (ADR-050 D12) ──────────────────────────────────────────
+CVE_RE = re.compile(r"cve[-_](\d{4})[-_](\d{4,})", re.I)
+
+
+def hit_cve(labels):
+    """The CVE a hit names, as CVE-YYYY-N: CrowdSec's scenario
+    (crowdsecurity/http-cve-2021-41773) or Suricata's metadata (CVE_2021_44228).
+    An exploit of another CVE is another finding (health-manager rates it by the
+    CVE's state on the site's modules)."""
+    for k in ("cve", "scenario", "signature"):
+        m = CVE_RE.search(str(labels.get(k) or ""))
+        if m:
+            return f"CVE-{m.group(1)}-{m.group(2)}"
+    return ""
+
+
 def siem_record(args, payload, now=None):
     """Fold every firing alert of a security rule (labels type=security) into one
     entry per rule and CI: first and last hit and their count, and the rule's
@@ -915,11 +930,14 @@ def siem_record(args, payload, now=None):
         name, host = labels.get("alertname", ""), labels.get("host", "")
         ci = labels.get("tappaas_ci_id", "")
         level = labels.get("level") if labels.get("level") in SIEM_LEVELS else "warning"
-        key = f"{name}|{host}|{ci}"
+        cve = hit_cve(labels)
+        key = f"{name}|{host}|{ci}" + (f"|{cve}" if cve else "")
         e = findings.get(key) or {"alertname": name, "host": host, "module": labels.get("module", ""),
                                   "first": stamp, "count": 0}
         e.update({"level": level, "last": stamp, "count": int(e.get("count", 0)) + 1,
                   "labels": {k: v for k, v in extra_labels(labels).items() if k not in ("type", "level", "tappaas_ci_id")}})
+        if cve:
+            e["labels"]["cve"] = cve
         if ci:
             e["ci"] = ci
         if query:

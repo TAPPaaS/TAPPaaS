@@ -90,6 +90,60 @@ console.log("== critical: until acknowledged ==");
   check(c?.status === "critical" && !c.acknowledged, "a new hit after the ack opens it again, unacknowledged");
 }
 
+console.log("== acks per finding (D12) ==");
+{
+  const io = fresh();
+  io.hits = [hit("StoreVerifyFailed", "critical", T), hit("LoginAfterBruteForce", "critical", T + H)];
+  let c = run(io, T + 2 * H);
+  check(c?.status === "critical" && c.hits?.findings?.map((f) => f.alert).join() === "LoginAfterBruteForce,StoreVerifyFailed", "two rules' hits: one condition listing both findings");
+  const o = io.items.find((x) => x.id === nc.id)!;
+  const word = (at: number) => ({ ack: { by: "lars", note: "n", until: null, sticky: false, at: iso(at) }, at: iso(at) });
+  o.attributes.acknowledgements = { "threat:StoreVerifyFailed": word(T + 3 * H) };
+  c = run(io, T + 4 * H);
+  check(c?.status === "critical" && c.hits?.findings?.map((f) => f.alert).join() === "LoginAfterBruteForce", "an ack of one finding leaves the other holding");
+  o.attributes.acknowledgements = { ...o.attributes.acknowledgements as object, "threat:LoginAfterBruteForce": word(T + 5 * H) };
+  c = run(io, T + 6 * H);
+  check(c?.status === "ok", "both acknowledged: ok");
+  io.hits = [hit("StoreVerifyFailed", "critical", T + 7 * H), hit("LoginAfterBruteForce", "critical", T + H)];
+  c = run(io, T + 8 * H);
+  check(c?.status === "critical" && c.hits?.findings?.map((f) => f.alert).join() === "StoreVerifyFailed", "a new hit opens only its own finding again");
+}
+{
+  const io = fresh();
+  io.hits = [hit("SshPasswordLogin", "warning", T), hit("StoreVerifyFailed", "critical", T)];
+  const c = run(io, T + H);
+  check(c?.status === "critical" && c.hits?.findings?.length === 2 && c.hits.findings[0].status === "critical" && c.hits.findings[1].heldUntil === iso(T + 24 * H), "a warning under a critical is listed too, with its own hold");
+}
+
+console.log("== an exploit attempt against an open CVE (D8, P4) ==");
+{
+  const scan = (state: string, kev?: string) => ({ schema: 1, generated: iso(T), sweep: null, scanners: {}, notes: [], targets: [{ id: "nextcloud", name: "nextcloud", module: "nextcloud", layer: "nix", host: "nextcloud", coverage: "ok", note: "", seen: 1, findings: 1, critical: 1, high: 0, fixable: null, critHighFixable: null, suppressed: 0, verdict: "act", act: [], critHighKeys: [], new: [], items: [{ id: "CVE-2021-41773", state, severity: "critical", pkg: "apache", version: "2.4.49", ...(kev ? { kev } : {}) }] }] });
+  const ban = hit("CrowdSecBan", "info", T, { host: "network", module: "network", labels: { scenario: "crowdsecurity/http-cve-2021-41773", src_ip: "198.51.100.7" }, subject: { kind: "module", name: "network" } });
+  const io = fresh();
+  io.scan = scan("open") as never;
+  io.hits = [ban];
+  let c = run(io, T + H);
+  check(c?.status === "critical" && c.reason === "siem-exploit-open-cve" && c.heldUntil === "ack" && c.message.includes("CVE-2021-41773") && c.message.includes("198.51.100.7"), "an info ban for an open CVE is a critical on the module that has it, until acknowledged");
+  check(c?.hits?.findings?.[0].alert === "ExploitAttempt/CVE-2021-41773", "the finding an ack names is ExploitAttempt/<CVE>");
+  const o = io.items.find((x) => x.id === nc.id)!;
+  o.attributes.acknowledgements = { "threat:ExploitAttempt/CVE-2021-41773": { ack: { by: "lars", note: "patched", until: null, sticky: false, at: iso(T + 2 * H) }, at: iso(T + 2 * H) } };
+  c = run(io, T + 3 * H);
+  check(c?.status === "ok", "acknowledged: over");
+  const io2 = fresh();
+  io2.scan = scan("decided") as never;
+  io2.hits = [ban];
+  c = run(io2, T + H);
+  check(!c || c.status === "ok", "a CVE analysed as not affecting it raises nothing");
+  const io3 = fresh();
+  io3.scan = scan("carried", "2021-11-03") as never;
+  io3.hits = [ban];
+  check(run(io3, T + H)?.status === "critical", "known exploited and not decided: critical");
+  const io4 = fresh();
+  io4.scan = scan("open") as never;
+  io4.hits = [hit("IdsAlert", "info", T, { host: "network", module: "network", labels: { cve: "CVE_2021_41773", sid: "1" }, subject: { kind: "module", name: "network" } })];
+  check(run(io4, T + H)?.status === "critical", "Suricata's CVE_2021_41773 is read as CVE-2021-41773");
+}
+
 console.log("== info, records, alerts ==");
 {
   const io = fresh();
