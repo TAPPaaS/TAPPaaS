@@ -17,7 +17,7 @@
 // decided here, by the source, because a record never makes a failure ok.
 
 import { existsSync, readFileSync } from "fs";
-import { CmdbItem, SiteIndex } from "./assess-model";
+import { CmdbItem, HeldFinding, SiteIndex } from "./assess-model";
 import { Finding } from "./assess-sources";
 import { CheckSubject } from "./types";
 import { durationMs } from "../../../lib/ts/src/health-records";
@@ -79,19 +79,48 @@ export function readSiem(path: string, place: (host: string, module: string) => 
   return out;
 }
 
-/** When the operator last acknowledged the object's threat condition, in ms;
- *  null without a live ack. */
-export function securityAckAt(o: CmdbItem): number | null {
+/** The word an ack of one finding is kept under, in the object's
+ *  acknowledgements beside the per-type words (ack.ts writes it). */
+export const findingKey = (alert: string): string => `threat:${alert}`;
+
+/** What an ack names: the rule, and the CVE when the hit is an exploit of one. */
+export const findingId = (e: { alertname: string; labels: Record<string, string> }): string =>
+  e.labels.cve ? `${e.alertname}/${e.labels.cve}` : e.alertname;
+
+/** When the operator last acknowledged this finding on the object, in ms; null
+ *  without a live ack. An ack of the object's whole threat condition from
+ *  before acks were per finding still covers what it covered then. */
+export function securityAckAt(o: CmdbItem, alert?: string): number | null {
   const words = (o.attributes.acknowledgements ?? {}) as Record<string, { ack: unknown; at: string } | undefined>;
-  const w = words.threat ?? words.security; // security: an ack written before the split
-  if (!w || !w.ack) return null;
-  const t = Date.parse(w.at);
-  return Number.isNaN(t) ? null : t;
+  const at = (w: { ack: unknown; at: string } | undefined): number | null => {
+    if (!w || !w.ack) return null;
+    const t = Date.parse(w.at);
+    return Number.isNaN(t) ? null : t;
+  };
+  const own = alert ? at(words[findingKey(alert)]) : null;
+  const all = at(words.threat ?? words.security); // security: an ack written before the split
+  return own === null ? all : all === null ? own : Math.max(own, all);
 }
 
-/** Is a finding with this hold and this last hit still held? */
+/** A CVE id in the hit's words: CrowdSec's scenario (crowdsecurity/CVE-2022-26134,
+ *  http-cve-2021-41773) or Suricata's metadata (CVE_2021_44228). */
+export function cveOf(labels: Record<string, string>): string | null {
+  for (const v of [labels.cve, labels.scenario, labels.signature]) {
+    const m = /cve[-_](\d{4})[-_](\d{4,})/i.exec(v ?? "");
+    if (m) return `CVE-${m[1]}-${m[2]}`;
+  }
+  return null;
+}
+
+/** Where a CVE is open: the CIs whose scan holds it open or at risk, or on the
+ *  known-exploited list unless analysed as not affecting them (ADR-050 D8). */
+export type CveTargets = (cve: string) => { object: CmdbItem; state: string }[];
+
+/** Is a finding with this hold and this last hit still held? An ack after
+ *  the last hit ends any hold: it covers the finding (D12). */
 export function held(hold: string, lastMs: number, nowMs: number, ackAt: number | null): boolean {
-  if (hold === "until-ack") return ackAt === null || ackAt < lastMs;
+  if (ackAt !== null && ackAt >= lastMs) return false;
+  if (hold === "until-ack") return true;
   const d = durationMs(hold);
   return Number.isFinite(d) && nowMs - lastMs <= d;
 }
@@ -99,12 +128,16 @@ export function held(hold: string, lastMs: number, nowMs: number, ackAt: number 
 /** One finding per entry: held at its status, or ok once its hold is over.
  *  `rate` applies the classify records to a finding (classify.ts) and returns
  *  what it became, with the record's hold if it gave one. */
-export function fromSiem(items: SiemItem[], idx: SiteIndex, nowMs: number, rate: (f: Finding) => Finding & { hold?: string; quieted?: string }): Finding[] {
+export function fromSiem(items: SiemItem[], idx: SiteIndex, nowMs: number, rate: (f: Finding) => Finding & { hold?: string; quieted?: string }, cveTargets?: CveTargets): Finding[] {
   const out: Finding[] = [];
   for (const e of [...items].sort((a, b) => a.alertname.localeCompare(b.alertname) || a.host.localeCompare(b.host))) {
-    if (e.level === "info") continue;
     const lastMs = Date.parse(e.last);
     if (Number.isNaN(lastMs) || nowMs - lastMs > SIEM_MAX_AGE_MS) continue;
+    // An exploit attempt for a CVE that is open where it may land is a
+    // critical there, whatever the hit's own level (ADR-050 D8, P4).
+    const cve = cveTargets ? cveOf(e.labels) : null;
+    if (cve) out.push(...exploitFindings(e, cve, cveTargets!(cve), lastMs, nowMs));
+    if (e.level === "info") continue;
     const o = (e.ci ? idx.byId.get(e.ci) : undefined) ?? (e.subject ? idx.resolve(e.subject) : null) ?? idx.site;
     if (!o) continue;
     const extra = Object.entries(e.labels).filter(([k]) => k !== "type" && k !== "level").map(([k, v]) => `${k} ${v}`).join(", ");
@@ -121,11 +154,31 @@ export function fromSiem(items: SiemItem[], idx: SiteIndex, nowMs: number, rate:
     const r = rate(base);
     const status = r.status === "critical" || r.status === "warning" ? r.status : null;
     const hold = r.hold ?? (status ? DEFAULT_HOLD[status] : DEFAULT_HOLD.warning);
-    const still = held(hold, lastMs, nowMs, securityAckAt(o));
+    const id = findingId(e);
+    const still = held(hold, lastMs, nowMs, securityAckAt(o, id));
     // The hits and the hold as fields: the message keeps what it said when the
     // condition opened, these move with every hit.
     const heldUntil = hold === "until-ack" ? "ack" : new Date(lastMs + durationMs(hold)).toISOString();
-    out.push(still ? { ...base, hits: { count: e.count, first: e.first, last: e.last, alerts: [e.alertname], ...(e.query ? { query: e.query } : {}) }, heldUntil } : { ...base, status: "ok", reason: "ok", message: "" });
+    const finding: HeldFinding = { alert: id, status: status ?? "warning", count: e.count, first: e.first, last: e.last, heldUntil, ...(e.query ? { query: e.query } : {}), ...(e.labels.cve ? { cve: e.labels.cve } : {}) };
+    out.push(still ? { ...base, hits: { count: e.count, first: e.first, last: e.last, alerts: [e.alertname], ...(e.query ? { query: e.query } : {}), findings: [finding] }, heldUntil } : { ...base, status: "ok", reason: "ok", message: "" });
   }
   return out;
+}
+
+/** The criticals an exploit attempt raises: one on each CI where its CVE is
+ *  open, held until acknowledged there (the ack names ExploitAttempt/<CVE>). */
+function exploitFindings(e: SiemItem, cve: string, targets: { object: CmdbItem; state: string }[], lastMs: number, nowMs: number): Finding[] {
+  const alert = `ExploitAttempt/${cve}`;
+  const how = `${e.alertname}${e.labels.src_ip ? ` from ${e.labels.src_ip}` : ""}`;
+  return targets.map(({ object, state }) => {
+    const base: Finding = {
+      object: object.id, type: "threat", status: "critical", reason: "siem-exploit-open-cve",
+      message: `an exploit attempt for ${cve} (${how}); ${cve} is ${state} on ${object.name}`,
+      owner: SIEM_OWNER,
+      labels: { alertname: alert, level: "critical", cve, count: String(e.count), first: e.first, last: e.last },
+    };
+    if (!held("until-ack", lastMs, nowMs, securityAckAt(object, alert))) return { ...base, status: "ok" as const, reason: "ok", message: "" };
+    const finding: HeldFinding = { alert, status: "critical", count: e.count, first: e.first, last: e.last, heldUntil: "ack", cve, ...(e.query ? { query: e.query } : {}) };
+    return { ...base, hits: { count: e.count, first: e.first, last: e.last, alerts: [alert], ...(e.query ? { query: e.query } : {}), findings: [finding] }, heldUntil: "ack" };
+  });
 }

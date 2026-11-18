@@ -212,6 +212,27 @@ security_monitoring() {
     [[ "${s}" == small ]] && echo off || echo on
 }
 
+# The hardening a NixOS guest's system must have (ADR-050 D6), read from the
+# system as built, before it is activated: SSH takes keys only and no root
+# password login, and the firewall runs. One finding per line; none: nothing
+# printed. update-os.sh refuses to activate a system with findings while
+# security monitoring is on. The bare template keeps password SSH on purpose;
+# it is not deployed through update-os.sh.
+nixos_hardening_findings() {
+    local sys="$1" cfg="$1/etc/ssh/sshd_config"
+    if [[ -e "${cfg}" ]]; then
+        grep -qiE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' "${cfg}" \
+            && echo "SSH accepts passwords (services.openssh.settings.PasswordAuthentication)"
+        grep -qiE '^[[:space:]]*KbdInteractiveAuthentication[[:space:]]+yes' "${cfg}" \
+            && echo "SSH accepts keyboard-interactive logins (services.openssh.settings.KbdInteractiveAuthentication)"
+        grep -qiE '^[[:space:]]*PermitRootLogin[[:space:]]+yes' "${cfg}" \
+            && echo "SSH lets root log in with a password (services.openssh.settings.PermitRootLogin)"
+    fi
+    [[ -e "${sys}/etc/systemd/system/firewall.service" || -e "${sys}/etc/systemd/system/nftables.service" ]] \
+        || echo "the firewall is off (networking.firewall.enable)"
+    return 0
+}
+
 # The paths a module asks to have watched beside the platform's (its
 # config."logging:logs".securityPaths): absolute, plain characters only.
 log_shipping_security_paths() {
@@ -378,6 +399,10 @@ EOF
 
 render_logging_nix() {
     local host="$1" zone="${2:-}" drop="${3:-${LOG_SHIPPING_BASE_DROP}}" security="${4:-off}" paths="${5:-}" p
+    # The key of the secrets watch: the mothership's tools write its /etc/secrets
+    # from the operator's terminal, so there its writes are kept but raise nothing.
+    local skey="${6:-tappaas-secrets}"
+    [[ "${skey}" =~ ^[a-z-]+$ ]] || skey=tappaas-secrets
     [[ "${host}" =~ ^[A-Za-z0-9-]+$ ]] || { echo "render_logging_nix: bad host '${host}'" >&2; return 1; }
     [[ -z "${zone}" || "${zone}" =~ ^[A-Za-z0-9-]+$ ]] || { echo "render_logging_nix: bad zone '${zone}'" >&2; return 1; }
     cat <<EOF
@@ -431,17 +456,22 @@ EOF
         cat <<'EOF'
   # Security monitoring (ADR-050 P2): the kernel's audit records go to the
   # journal (journald's audit socket, no auditd), and with it to Loki, labelled
-  # transport="audit". Changes to secrets and SSH keys, and kernel modules
-  # loaded or removed from a login session (boot's own loads have no auid).
+  # transport="audit". Changes to secrets and SSH keys (root's, tappaas's and
+  # sshd's), to /etc/ld.so.preload, and kernel modules loaded or removed from a
+  # login session (boot's own loads have no auid).
   # A watched path must exist when the rules load: the platform's directories
   # are made here, a module's paths are only those the guest already has.
   services.journald.audit = true;
   security.audit = {
     enable = true;
     rules = [
-      "-w /etc/secrets -p wa -k tappaas-secrets"
+EOF
+        printf '      "-w /etc/secrets -p wa -k %s"\n' "${skey}"
+        cat <<'EOF'
       "-w /root/.ssh -p wa -k tappaas-ssh"
       "-w /etc/ssh -p wa -k tappaas-ssh"
+      "-w /home/tappaas/.ssh -p wa -k tappaas-ssh"
+      "-a always,exit -F arch=b64 -F path=/etc/ld.so.preload -F perm=wa -k tappaas-preload"
       "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F auid!=unset -k tappaas-module"
 EOF
         while IFS= read -r p; do
@@ -453,10 +483,36 @@ EOF
   systemd.tmpfiles.rules = [
     "d /etc/secrets - - - -"
     "d /root/.ssh 0700 root root -"
+    "d /home/tappaas/.ssh 0700 tappaas users -"
   ];
   # The rules load early in boot (audit-rules-nixos, before sysinit.target):
   # after tmpfiles, so the directories above exist on a guest's first boot.
   systemd.services.audit-rules-nixos.after = [ "systemd-tmpfiles-setup.service" ];
+
+  # The store check (ADR-050 D6): once a week, at a time spread over the week
+  # and at idle priority, every path of the running system is hashed against
+  # what the Nix database recorded when it arrived. A changed file is
+  # tampering: "tappaas-store-verify: FAILED" raises StoreVerifyFailed.
+  systemd.services.tappaas-store-verify = {
+    description = "TAPPaaS: verify the running system's store paths";
+    path = [ pkgs.nix pkgs.coreutils pkgs.gnugrep ];
+    serviceConfig = { Type = "oneshot"; Nice = 19; IOSchedulingClass = "idle"; };
+    script = ''
+      paths=$(nix-store -qR /run/current-system)
+      n=$(printf '%s\n' "$paths" | wc -l)
+      if out=$(nix-store --verify-path $paths 2>&1); then
+        echo "tappaas-store-verify: ok, $n paths"
+      else
+        printf '%s\n' "$out" | grep -m 20 'was modified' || true
+        echo "tappaas-store-verify: FAILED, $(printf '%s\n' "$out" | grep -c 'was modified') of $n paths changed"
+        exit 1
+      fi
+    '';
+  };
+  systemd.timers.tappaas-store-verify = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnCalendar = "weekly"; RandomizedDelaySec = "6d"; Persistent = true; };
+  };
 
 EOF
     fi
@@ -756,14 +812,73 @@ apply_log_shipping_opnsense() {
     out="$(syslog-manager add-destination --hostname "${target}" --port "${port}" --transport "${transport}" "${cert[@]}" --rfc5424 \
             --description "${LOG_SHIPPING_OPNSENSE_DESC}" --no-ssl-verify 2>&1)" && rc=0 || rc=$?
     [[ ${rc} -eq 0 ]] || { echo "${out}" >&2; return 1; }
+    local sec=off; [[ "$(security_monitoring)" == on ]] && sec=on
+    _ls_opnsense_security_files "${sec}" || return 1
     out="$(syslog-manager reconfigure --no-ssl-verify 2>&1)" || { echo "${out}" >&2; return 1; }
-    echo "OPNsense forwards syslog to ${target}:${port} (${transport})"
+    echo "OPNsense forwards syslog to ${target}:${port} (${transport})$([[ ${sec} == on ]] && printf ', with Caddy'"'"'s access logs and CrowdSec'"'"'s log')"
 }
 
 remove_log_shipping_opnsense() {
     command -v syslog-manager >/dev/null 2>&1 || return 0
+    _ls_opnsense_security_files off || return 1
     syslog-manager delete-destination --description "${LOG_SHIPPING_OPNSENSE_DESC}" --no-ssl-verify >/dev/null 2>&1 || return 1
     syslog-manager reconfigure --no-ssl-verify >/dev/null 2>&1
+}
+
+# Caddy's access logs and CrowdSec's own log are files on the firewall, not
+# syslog (ADR-050 D2). With security monitoring on, a syslog-ng file of our own
+# reads them and hands each line back to the firewall's syslog socket, as
+# program caddy-access or crowdsec at level info: the remote destination above
+# forwards everything on that socket, and no local log file takes info lines of
+# an unknown program, so the firewall's RAM disk does not hold them twice. The
+# file names no destination of OPNsense's, whose generated name changes with
+# the destination. Only new lines are read (read-old-records(no)). A line over
+# the socket's 8 KiB datagram limit is dropped by syslog-ng.
+LOG_SHIPPING_OPNSENSE_SECURITY_CONF="/usr/local/etc/syslog-ng.conf.d/tappaas-security.conf"
+LOG_SHIPPING_FIREWALL_SSH="${LOG_SHIPPING_FIREWALL_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=10}"
+
+render_opnsense_security_syslog() {
+    cat <<'CONF'
+# TAPPaaS-managed (logging:logs, lib/log-shipping.sh): Caddy's access logs and
+# CrowdSec's log to the syslog socket, so the remote destination forwards them.
+# Do not edit by hand; removed when security monitoring is off.
+source s_tappaas_caddy_access {
+    wildcard-file(base-dir("/var/log/caddy/access") filename-pattern("*.log") recursive(no)
+        follow-freq(1) flags(no-parse) program-override("caddy-access")
+        default-priority(info) default-facility(local4) read-old-records(no));
+};
+source s_tappaas_crowdsec {
+    file("/var/log/crowdsec/crowdsec.log" follow-freq(1) flags(no-parse)
+        program-override("crowdsec") default-priority(info) default-facility(local4) read-old-records(no));
+};
+destination d_tappaas_loopback { unix-dgram("/var/run/log" flags(syslog-protocol)); };
+log { source(s_tappaas_caddy_access); source(s_tappaas_crowdsec); destination(d_tappaas_loopback); };
+CONF
+}
+
+# _ls_opnsense_security_files on|off — write (checked by syslog-ng first) or
+# remove the file on the firewall; the caller's reconfigure loads it. The
+# firewall's login shell is csh, so the work is a script fed to sh.
+_ls_opnsense_security_files() {
+    local want="$1" fw="root@${FIREWALL_FQDN:-firewall.mgmt.internal}"
+    {
+        printf 'f=%s\n' "${LOG_SHIPPING_OPNSENSE_SECURITY_CONF}"
+        if [[ "${want}" == on ]]; then
+            echo 't=/tmp/tappaas-security.$$'
+            echo "cat > \"\$t\" <<'TAPPAAS_CONF'"
+            render_opnsense_security_syslog
+            echo 'TAPPAAS_CONF'
+            cat <<'SH'
+{ head -1 /usr/local/etc/syslog-ng.conf; printf '@include "%s"\n' "$t"; } > "$t.chk"
+if ! syslog-ng --syntax-only -f "$t.chk" >/dev/null 2>&1; then rm -f "$t" "$t.chk"; exit 3; fi
+rm -f "$t.chk"
+if cmp -s "$t" "$f"; then rm -f "$t"; else install -m 0644 "$t" "$f" && rm -f "$t"; fi
+SH
+        else
+            echo 'rm -f "$f"'
+        fi
+    } | ${LOG_SHIPPING_FIREWALL_SSH} "${fw}" sh -s \
+        || { echo "could not $([[ "${want}" == on ]] && echo put || echo remove) the security log sources on the firewall" >&2; return 1; }
 }
 
 LOG_SHIPPING_RSYSLOG_CONF="/etc/rsyslog.d/99-tappaas-loki.conf"

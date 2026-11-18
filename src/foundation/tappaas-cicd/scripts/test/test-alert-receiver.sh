@@ -116,6 +116,15 @@ ck "…recorded" "info" "$(jq -r '.findings[] | select(.host == "jellyfin") | .l
 ck "…and not mailed" "${n}" "$(sent)"
 ck "a warning hit is mailed" "200" "$(post sekret "$(sec firing warning jellyfin)")"
 ck "…as any alert" "$((n + 1))" "$(sent)"
+# An exploit attempt names its CVE (P4): one entry per CVE, the CVE normalised.
+ban() {  # ban <scenario>
+    printf '{"status":"firing","alerts":[{"status":"firing","labels":{"alertname":"CrowdSecBan","host":"network","kind":"event","module":"network","type":"security","level":"info","scenario":"%s","src_ip":"198.51.100.7"},"annotations":{"summary":"ban"},"startsAt":"2026-11-12T08:00:00Z"}]}' "$1"
+}
+post sekret "$(ban crowdsecurity/http-cve-2021-41773)" >/dev/null
+post sekret "$(ban crowdsecurity/CVE-2022-26134)" >/dev/null
+post sekret "$(ban crowdsecurity/ssh-bf)" >/dev/null
+ck "a ban for each CVE is its own entry, a ban for none one more" "3" "$(jq '[.findings[] | select(.alertname == "CrowdSecBan")] | length' "${TMP}/siem.json")"
+ck "…the CVE read from the scenario" "CVE-2021-41773,CVE-2022-26134" "$(jq -r '[.findings[] | select(.alertname == "CrowdSecBan") | .labels.cve // empty] | sort | join(",")' "${TMP}/siem.json")"
 
 n="$(sent)"
 ck "an event rule's resolve is accepted" "200" "$(post sekret "$(wh resolved event QuorumLost tappaas1)")"

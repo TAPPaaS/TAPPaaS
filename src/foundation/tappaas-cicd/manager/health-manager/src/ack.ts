@@ -84,6 +84,32 @@ export interface AckRequest {
   note: string;
   until?: string;
   sticky: boolean;
+  finding?: string; // a threat's finding, or "all" (ADR-050 D12)
+}
+
+// The word an ack of one threat finding is kept under (siem.ts reads it).
+const findingWord = (alert: string): string => `threat:${alert}`;
+
+/** The findings a threat condition holds, from its last assess. */
+const heldFindings = (c: Condition): string[] => (c.hits?.findings ?? []).map((f) => f.alert);
+
+/** Which findings of a threat condition an ack covers (ADR-050 D12: each
+ *  finding is acknowledged on its own). One held finding needs no name;
+ *  several need --finding <one of them> or --finding all. A condition from
+ *  before findings were listed is acknowledged as a whole. */
+function findingsToAck(target: HealthObject, c: Condition, finding: string | undefined): string[] | null {
+  const held = heldFindings(c);
+  if (!held.length) {
+    if (finding && finding !== "all") throw new Error(`${target.name}'s threat condition lists no findings to name — acknowledge it without --finding`);
+    return null;
+  }
+  if (finding === "all") return held;
+  if (finding) {
+    if (!held.includes(finding)) throw new Error(`${target.name} holds no threat finding ${finding}; it holds ${held.join(", ")}`);
+    return [finding];
+  }
+  if (held.length === 1) return held;
+  throw new Error(`${target.name} holds ${held.length} threat findings (${held.join(", ")}): each is acknowledged on its own — name one with --finding, or --finding all`);
 }
 
 /** Without a type: every condition of the object that is not ok. */
@@ -92,21 +118,43 @@ export function ack(ctx: VerbContext, q: AckRequest): HealthEvent[] {
   const at = ctx.now.toISOString();
   const conds = conditionsOf(target).filter((c) => (q.type ? ofType(q.type)(c) : c.status !== "ok"));
   if (!conds.length) throw new Error(`${target.name} has no ${q.type ? `${q.type} condition` : "condition that is not ok"} to acknowledge`);
+  if (q.finding && !conds.some((c) => c.type === "threat")) throw new Error("--finding names a threat's finding: use it with --type threat");
   const words = { ...(target.attributes.acknowledgements ?? {}) };
   const a: Ack = { by: ctx.actor, note: q.note, until: q.until ?? null, sticky: q.sticky, at };
-  for (const c of conds) words[c.type] = { ack: a, at };
   const symptoms = symptomsOf(ctx.cmdb.objects(), target.id);
-  const events: HealthEvent[] = conds.map((c) => ackEvent("ack", target, c.type, a, at, "operator", symptoms));
+  const events: HealthEvent[] = [];
+  for (const c of conds) {
+    const fs = c.type === "threat" ? findingsToAck(target, c, q.finding) : null;
+    if (fs) {
+      // Per finding: the hold of each named one ends; the others keep holding.
+      for (const f of fs) {
+        words[findingWord(f)] = { ack: a, at };
+        events.push({ ...ackEvent("ack", target, c.type, a, at, "operator", symptoms), finding: f });
+      }
+    } else {
+      words[c.type] = { ack: a, at };
+      events.push(ackEvent("ack", target, c.type, a, at, "operator", symptoms));
+    }
+  }
   say(ctx, target, words, "ack", events);
   return events;
 }
 
-export function unack(ctx: VerbContext, ref: string, type?: string): HealthEvent[] {
+export function unack(ctx: VerbContext, ref: string, type?: string, finding?: string): HealthEvent[] {
   const target = ctx.cmdb.resolve(ref);
   const at = ctx.now.toISOString();
+  const words = { ...(target.attributes.acknowledgements ?? {}) };
+  if (finding) {
+    // A finding's ack, while the finding is still within its age (siem.ts).
+    const keys = Object.keys(words).filter((k) => words[k]?.ack && (finding === "all" ? k.startsWith("threat:") : k === findingWord(finding)));
+    if (!keys.length) throw new Error(`${target.name} has no acknowledged threat finding ${finding === "all" ? "" : finding}`.trimEnd());
+    const events: HealthEvent[] = keys.map((k) => ({ ...ackEvent("unack", target, "threat", words[k]!.ack!, at, "operator"), finding: k.slice("threat:".length) }));
+    for (const k of keys) words[k] = { ack: null, at };
+    say(ctx, target, words, "unack", events);
+    return events;
+  }
   const conds = conditionsOf(target).filter((c) => c.acknowledged && !c.acknowledged.via && ofType(type)(c));
   if (!conds.length) throw new Error(`${target.name} has no acknowledged ${type ? `${type} ` : ""}condition`);
-  const words = { ...(target.attributes.acknowledgements ?? {}) };
   for (const c of conds) words[c.type] = { ack: null, at };
   const symptoms = symptomsOf(ctx.cmdb.objects(), target.id);
   const events: HealthEvent[] = conds.map((c) => ackEvent("unack", target, c.type, c.acknowledged!, at, "operator", symptoms));

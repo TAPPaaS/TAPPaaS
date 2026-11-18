@@ -1074,6 +1074,95 @@ in
     };
   };
 
+  # check-egress-baseline — a guest using a port to the internet it has not
+  # used in 7 days (ADR-050 P3). Reads the firewall's log in Loki; logs a line
+  # per new port, which logging raises on the guest (NewEgressPort). Does
+  # nothing while the site's security monitoring is off.
+  systemd.services.check-egress-baseline = {
+    description = "TAPPaaS: guests using a new port to the internet";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/check-egress-baseline.sh";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/var/lib/tappaas" ];
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.check-egress-baseline = {
+    description = "Hourly trigger for check-egress-baseline";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "20min";
+      OnUnitActiveSec = "1h";
+      RandomizedDelaySec = "120s";
+    };
+  };
+
+  # check-pve-unmanaged — a VM or container no instance declares (ADR-050 P4).
+  # Logs a line per guest, once; logging raises it on its node (HandMadeGuest).
+  systemd.services.check-pve-unmanaged = {
+    description = "TAPPaaS: guests on the cluster that TAPPaaS did not make";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/check-pve-unmanaged.sh";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/var/lib/tappaas" ];
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.check-pve-unmanaged = {
+    description = "Trigger for check-pve-unmanaged";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "25min";
+      OnUnitActiveSec = "10min";
+      RandomizedDelaySec = "120s";
+    };
+  };
+
+  # check-siem-coverage — the security monitoring's coverage report (ADR-050 D9):
+  # /var/lib/tappaas/siem-coverage.json, and a line per host it misses (UnmonitoredHost).
+  systemd.services.check-siem-coverage = {
+    description = "TAPPaaS: what the security monitoring does not cover";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/check-siem-coverage.sh";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/var/lib/tappaas" ];
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.check-siem-coverage = {
+    description = "Trigger for check-siem-coverage";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "40min";
+      OnUnitActiveSec = "1d";
+      RandomizedDelaySec = "120s";
+    };
+  };
+
   systemd.timers.check-ha-health = {
     description = "Periodic trigger for check-ha-health";
     wantedBy = [ "timers.target" ];

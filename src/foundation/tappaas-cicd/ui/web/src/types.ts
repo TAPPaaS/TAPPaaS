@@ -747,7 +747,9 @@ export interface HealthIssue {
 
 /** What a source that counts events saw: how many, the first and the last, the
  *  alert rules and the query of their log lines. */
-export interface HealthHits { count: number; first: string; last: string; alerts?: string[]; query?: string }
+// A threat's held findings (ADR-050 D12): each is acknowledged on its own.
+export interface HeldFinding { alert: string; status: HealthStatus; count: number; first: string; last: string; heldUntil: string; query?: string; cve?: string }
+export interface HealthHits { count: number; first: string; last: string; alerts?: string[]; query?: string; findings?: HeldFinding[] }
 
 export interface HealthView {
   status: HealthStatus;

@@ -40,8 +40,8 @@ const DAY_MS = 86_400_000;
 /** The Ack… step for one condition: the type fixed, the note required, and what
  *  the acknowledgement does said from the rule that holds it. Shared with the
  *  Security page's Threats. */
-export function ackStep(target: { id: string; label: string }, c: { type: string; heldUntil?: string; heldBy?: string }): Step {
-  return hm(`health-manager ack ${target.label} --type ${c.type}`, "ack", target.id, { initial: { "--type": c.type }, hide: ["--type"], kinds: { "--until": "future-date" }, placeholders: { "--note": WHY, "--until": "when the condition recovers" }, labels: { "--note": "note", "--until": "until", "--sticky": "keep it when the status changes (a warning turning critical); it still ends when the condition recovers. Without it, the next status change ends it." }, descriptions: { "--note": "Required.", "--until": UNTIL, "--sticky": "" /* the label says it all; "" hides the verb's own help */ }, note: ackEffect(c) });
+export function ackStep(target: { id: string; label: string }, c: { type: string; heldUntil?: string; heldBy?: string; finding?: string }): Step {
+  return hm(`health-manager ack ${target.label} --type ${c.type}${c.finding ? ` --finding ${c.finding}` : ""}`, "ack", target.id, { initial: { "--type": c.type, ...(c.finding ? { "--finding": c.finding } : {}) }, hide: ["--type", "--finding"], kinds: { "--until": "future-date" }, placeholders: { "--note": WHY, "--until": "when the condition recovers" }, labels: { "--note": "note", "--until": "until", "--sticky": "keep it when the status changes (a warning turning critical); it still ends when the condition recovers. Without it, the next status change ends it." }, descriptions: { "--note": "Required.", "--until": UNTIL, "--sticky": "" /* the label says it all; "" hides the verb's own help */ }, note: ackEffect(c) });
 }
 
 // The order of a list of conditions: what needs a look, then what is

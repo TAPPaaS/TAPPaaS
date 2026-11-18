@@ -78,6 +78,7 @@ export interface AckEvent {
   why?: "operator" | "expired" | "recovered" | "changed";
   symptoms: string[];
   at: string;
+  finding?: string; // a threat's finding the ack named (ADR-050 D12)
 }
 
 export interface MaintenanceEvent {

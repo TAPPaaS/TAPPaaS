@@ -1030,6 +1030,16 @@ update_nixos() {
             _built="$(guest_build_on_cicd "${vmname}" "${vm_ip}" "${nix_basename}" "${_src}")" || _brc=$?
             if [[ "${_brc}" -eq 0 ]]; then
                 info "  ${GN}✓${CL} built on the mothership and copied: ${_built##*/}"
+                # The hardening, checked on the system as built (ADR-050 D6):
+                # copied, not activated, so nothing on the guest changed.
+                local _hard=""
+                if declare -F nixos_hardening_findings >/dev/null && [[ "$(security_monitoring 2>/dev/null)" == on ]]; then
+                    _hard="$(nixos_hardening_findings "${_built}")"
+                fi
+                if [[ -n "${_hard}" ]]; then
+                    guest_build_promote "${vmname}" 0
+                    die "${vmname}'s system lacks the platform's hardening, so it is not activated: ${_hard//$'\n'/; } — fix the module's NixOS configuration; nothing on ${vmname} was changed"
+                fi
                 _rebuild_cmd="$(guest_activate_cmd "${_built}" switch)"
             else
                 _built=""

@@ -60,7 +60,9 @@ export interface Condition {
   heldBy?: string | null; // the health rule that set the hold
 }
 
-export interface Hits { count: number; first: string; last: string; alerts?: string[]; query?: string }
+// A threat's held findings (ADR-050 D12): each is acknowledged on its own.
+export interface HeldFinding { alert: string; status: "ok" | "warning" | "critical" | "unknown"; count: number; first: string; last: string; heldUntil: string; query?: string; cve?: string }
+export interface Hits { count: number; first: string; last: string; alerts?: string[]; query?: string; findings?: HeldFinding[] }
 
 // What a page shows of a condition.
 export interface Issue {

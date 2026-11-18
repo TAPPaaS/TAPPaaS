@@ -363,4 +363,64 @@ else
     fi
 fi
 
+echo ""
+echo "== check-egress-baseline: the flow baseline (offline, ADR-050 P3) =="
+(
+    METRICS_SHIPPING_LIB="${here}/../../lib/metrics-shipping.sh"
+    # shellcheck source=check-egress-baseline.sh
+    . "${here}/check-egress-baseline.sh"
+    G='{"10.2.0.5":{"host":"web","ci":"c1"},"10.2.0.6":{"host":"db","ci":"c2"}}'
+    R='[{"metric":{"src":"10.2.0.5","proto":"tcp","dport":"443"},"value":[0,"7"]},
+        {"metric":{"src":"10.2.0.6","proto":"tcp","dport":"25"},"value":[0,"2"]},
+        {"metric":{"src":"10.9.9.9","proto":"tcp","dport":"22"},"value":[0,"1"]}]'
+    now=1800000000
+    o="$(egress_compare '{}' "${R}" "${G}" "${now}")"
+    [[ "$(jq '.new | length' <<<"${o}")" == 0 && "$(jq -r '.state.started' <<<"${o}")" == "${now}" ]] \
+        && ok "the first run only learns" || bad "the first run raised: ${o}"
+    [[ "$(jq '.state.seen | length' <<<"${o}")" == 2 ]] && ok "an address that is no guest is left out" || bad "seen: ${o}"
+    st="$(jq -c '.state | .started -= 8*86400 | .seen = {"c1|tcp/443": 1800000000}' <<<"${o}")"
+    o2="$(egress_compare "${st}" "${R}" "${G}" "${now}")"
+    [[ "$(jq -r '[.new[] | .host + " " + .port + " " + (.count|tostring)] | join(",")' <<<"${o2}")" == "db tcp/25 2" ]] \
+        && ok "after the learning days, only the pair not seen in 7 days is new" || bad "new: ${o2}"
+    st3="$(jq -c '.state.seen["c2|tcp/25"] = (1800000000 - 8*86400) | .state' <<<"${o2}")"
+    o3="$(egress_compare "${st3}" "[]" "${G}" "${now}")"
+    [[ "$(jq -r '.state.seen | has("c2|tcp/25")' <<<"${o3}")" == false ]] && ok "a pair unused for 7 days is forgotten" || bad "kept: ${o3}"
+    q="$(egress_query "${G}")"
+    grep -qF 'src =~ `^(10\.2\.0\.5|10\.2\.0\.6)$`' <<<"${q}" && grep -qF '|= ",pass,in,4,"' <<<"${q}" && ok "the query reads the guests' egress passes" || bad "query: ${q}"
+    grep -qE 'dst !~ `\^\(10\\\..*\)\.\*`' <<<"${q}" && ok "the private destinations are left out by the whole address (.* after the prefixes)" || bad "dst filter: ${q}"
+    exit "${rc}"
+) || rc=1
+
+echo ""
+echo "== check-pve-unmanaged and check-siem-coverage (offline, ADR-050 P4, D9) =="
+(
+    TAPPAAS_BIN="${here}/../../lib" LOG_SHIPPING_LIB="${here}/../../lib/log-shipping.sh"
+    # shellcheck source=check-pve-unmanaged.sh
+    . "${here}/check-pve-unmanaged.sh"
+    R='[{"vmid":110,"name":"network","node":"tappaas1","type":"qemu"},{"vmid":8080,"name":"tpl","template":1,"node":"tappaas1","type":"qemu"},{"vmid":999,"name":"handmade","node":"tappaas2","type":"qemu"}]'
+    T='[{"type":"qmcreate","id":"999","user":"root@pam"}]'
+    o="$(pve_compare '{}' "${R}" "${T}" " 110 " 1000)"
+    [[ "$(jq '.tell | length' <<<"${o}")" == 0 && "$(jq -c '.state.seen | keys' <<<"${o}")" == '["999"]' ]] && ok "an undeclared guest waits out the grace; declared and templates are left alone" || bad "first: ${o}"
+    o2="$(pve_compare "$(jq -c .state <<<"${o}")" "${R}" "${T}" " 110 " 2000)"
+    [[ "$(jq -r '.tell[0] | "\(.vmid) \(.node) \(.made)"' <<<"${o2}")" == "999 tappaas2 qmcreate by root@pam" ]] && ok "after it: told, with the task that made it" || bad "second: ${o2}"
+    o3="$(pve_compare "$(jq -c .state <<<"${o2}")" "${R}" "${T}" " 110 " 3000)"
+    [[ "$(jq '.tell | length' <<<"${o3}")" == 0 ]] && ok "told once" || bad "third: ${o3}"
+    o4="$(pve_compare "$(jq -c .state <<<"${o3}")" "[]" "[]" " 110 " 4000)"
+    [[ "$(jq -c '.state.seen' <<<"${o4}")" == '{}' ]] && ok "a guest gone is forgotten" || bad "fourth: ${o4}"
+    exit "${rc}"
+) || rc=1
+(
+    # shellcheck source=check-siem-coverage.sh
+    METRICS_SHIPPING_LIB="${here}/../../lib/metrics-shipping.sh" . "${here}/check-siem-coverage.sh"
+    E='{"web":{"module":"web","kind":"nixos","fqdn":"web.dmz.internal"},"db":{"module":"db","kind":"nixos","fqdn":"db.dmz.internal"},"network":{"module":"network","kind":"opnsense","fqdn":"network.mgmt.internal"}}'
+    M='{"hosts":{"web":"c1","db":"c2","network":"c3"}}'
+    o="$(siem_report "${E}" '["web","network","ghost"]' "${M}" '{"web":true}' "2026-11-18T00:00:00Z")"
+    [[ "$(jq -r '.lines | join(",")' <<<"${o}")" == "tappaas-siem-unmonitored: host=db ci=c2 why=no-logs" ]] && ok "a host that wrote nothing is unmonitored" || bad "lines: ${o}"
+    o="$(siem_report "${E}" '["web","network","db"]' "${M}" '{"web":true}' "2026-11-18T00:00:00Z")"
+    [[ "$(jq -r '.lines | join(",")' <<<"${o}")" == "tappaas-siem-unmonitored: host=db ci=c2 why=no-audit-rules" ]] && ok "a NixOS guest without its audit rules is unmonitored; the firewall needs none" || bad "lines: ${o}"
+    o="$(siem_report "${E}" '["web","network","db","ghost"]' "${M}" '{"web":true,"db":true}' "2026-11-18T00:00:00Z")"
+    [[ "$(jq -c '.lines' <<<"${o}")" == '[]' && "$(jq -c '.report.unknown' <<<"${o}")" == '["ghost"]' ]] && ok "covered: no line; a host without a CI is in the report" || bad "report: ${o}"
+    exit "${rc}"
+) || rc=1
+
 exit "${rc}"

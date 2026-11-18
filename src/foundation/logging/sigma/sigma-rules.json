@@ -1,0 +1,24 @@
+{
+  "_comment": "The SigmaHQ rules TAPPaaS converts (ADR-050 D3): the generic Linux and web-attack rules that match what reaches Loki. source: caddy (Caddy's access logs), journal (keyword rules over every journal and syslog), audit (audit records). security overrides the level Sigma gives (low info, medium and high warning). Web attacks are info: on a published name they are the internet's background, CrowdSec bans the address, and P4 raises the one against an open CVE.",
+  "release": "r2026-07-01",
+  "sha256": "c9be92eecb216941f681504eb5cf917598377bee665b344a0456e90093f8023d",
+  "rules": [
+    {"name": "sigma-web-path-traversal", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_path_traversal_exploitation_attempt.yml"},
+    {"name": "sigma-web-sql-injection", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_sql_injection_in_access_logs.yml"},
+    {"name": "sigma-web-xss", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_xss_in_access_logs.yml"},
+    {"name": "sigma-web-ssti", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_ssti_in_access_logs.yml"},
+    {"name": "sigma-web-jndi", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_jndi_exploit.yml"},
+    {"name": "sigma-web-java-payload", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_java_payload_in_access_logs.yml"},
+    {"name": "sigma-web-source-enum", "source": "caddy", "security": "info", "path": "rules/web/webserver_generic/web_source_code_enumeration.yml"},
+    {"name": "sigma-dev-tcp", "source": "journal", "path": "rules/linux/builtin/lnx_susp_dev_tcp.yml"},
+    {"name": "sigma-reverse-shell", "source": "journal", "path": "rules/linux/builtin/lnx_shell_susp_rev_shells.yml"},
+    {"name": "sigma-shellshock", "source": "journal", "path": "rules/linux/builtin/lnx_shellshock.yml"},
+    {"name": "sigma-clear-syslog", "source": "journal", "path": "rules/linux/builtin/lnx_clear_syslog.yml"},
+    {"name": "sigma-privileged-user", "source": "journal", "path": "rules/linux/builtin/lnx_privileged_user_creation.yml"},
+    {"name": "sigma-sshd-exploit", "source": "journal", "path": "rules/linux/builtin/sshd/lnx_sshd_susp_ssh.yml"},
+    {"name": "sigma-syslog-disabled", "source": "journal", "path": "rules/linux/builtin/syslog/lnx_syslog_security_tools_disabling_syslog.yml"},
+    {"name": "sigma-ld-preload", "source": "audit", "path": "rules/linux/auditd/path/lnx_auditd_ld_so_preload_mod.yml"},
+    {"name": "sigma-audit-config", "source": "audit", "path": "rules/linux/auditd/path/lnx_auditd_auditing_config_change.yml"},
+    {"name": "sigma-logging-config", "source": "audit", "path": "rules/linux/auditd/path/lnx_auditd_logging_config_change.yml"}
+  ]
+}

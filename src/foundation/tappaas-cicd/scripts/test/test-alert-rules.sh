@@ -91,14 +91,14 @@ ck(ar.validate(rules(*[{**ok, "name": f"r{i}"} for i in range(21)])) != [], "mor
 
 # ── the query: the platform's host list, the module's text kept inside its string ──
 e = ar.expression(["site2", "site1"], ok)
-ck(e == 'sum by (host) (count_over_time({host=~"^(site1|site2)$"} |~ "tappaas-site: signature rejected" [300s]))', f"plain rule expression ({e})")
+ck(e == 'sum by (host, tappaas_ci_id) (count_over_time({host=~"^(site1|site2)$"} |~ "tappaas-site: signature rejected" [300s]))', f"plain rule expression ({e})")
 hostile = {**ok, "match": 'x"} or {host=~".+"} |= "', "unit": 'a"}|{b'}
 e = ar.expression(["site1"], hostile)
-ck(e.startswith('sum by (host) (count_over_time({host=~"^(site1)$", unit=~"a\\"}|{b"} |~ "x\\"} or {host=~\\".+\\"} |= \\"" [300s]))'),
+ck(e.startswith('sum by (host, tappaas_ci_id) (count_over_time({host=~"^(site1)$", unit=~"a\\"}|{b"} |~ "x\\"} or {host=~\\".+\\"} |= \\"" [300s]))'),
    f"a hostile match and unit stay inside their string literals ({e})")
 ck(f"|~ {ar._q(hostile['match'])} [" in e and e.count('{host=~"^(') == 1, "a hostile match is one quoted literal: no second stream selector")
 e = ar.expression(["site1"], {**ok, "capture": {"site": "site=(?P<site>[a-z]+)"}, "above": 1})
-ck(e == 'sum by (host, site) (count_over_time({host=~"^(site1)$"} |~ "tappaas-site: signature rejected" | regexp "site=(?P<site>[a-z]+)" [300s])) > 1', f"captures and above ({e})")
+ck(e == 'sum by (host, tappaas_ci_id, site) (count_over_time({host=~"^(site1)$"} |~ "tappaas-site: signature rejected" | regexp "site=(?P<site>[a-z]+)" [300s])) > 1', f"captures and above ({e})")
 e = ar.expression(["site1"], {**ok, "absent": True, "window": 900, "unit": "agent\\.service"})
 ck(e == 'count by (host) (count_over_time({host=~"^(site1)$", unit=~"agent\\\\.service"} |~ "tappaas-site: signature rejected" [1h] offset 900s)) unless count by (host) (count_over_time({host=~"^(site1)$", unit=~"agent\\\\.service"} |~ "tappaas-site: signature rejected" [900s]))', f"absent form ({e})")
 try: ar.selector(["bad host"], ok); ck(False, "a bad host name is refused")
@@ -189,6 +189,31 @@ for m in ("pvehost", "cluster", "network", "backup", "logging"):
         for k in g:
             ck(got[k] == g[k], f"{r['title']}.{k}: {got[k]!r} != {g[k]!r}")
 ck(seen == set(gold), f"every core rule is in a module file ({sorted(set(gold) - seen)})")
+
+# ── the Sigma part of the rule pack (ADR-050 D3) ───────────────────
+lp = os.path.join(root, "logging", "logging-alerts.json")
+sp = os.path.join(root, "logging", "logging-security-alerts.json")
+sdoc = json.load(open(sp))
+ck(ar.validate(sdoc, True) == [], f"logging-security-alerts.json validates ({ar.validate(sdoc, True)[:3]})")
+ck(all(r["name"].startswith("sigma-") and "Detection Rule License" in r["_comment"] for r in sdoc["rules"]), "every converted rule names its Sigma origin and licence")
+merged, errs = ar.with_security_file(json.load(open(lp)), lp, True)
+ck(errs == [] and len(merged["rules"]) == len(json.load(open(lp))["rules"]) + len(sdoc["rules"]), f"the security file joins logging's group ({errs})")
+ck(ar.with_security_file(json.load(open(lp)), lp, False)[0]["rules"] == json.load(open(lp))["rules"], "…only for a foundation module")
+g = ar.render_group("logging", merged, lambda x: {"network": ["network"]}.get(x, ["logging", "tappaas-cicd"]))
+by = {r["uid"]: r for r in g["rules"]}
+ck(by["logging-sigma-web-jndi"]["data"][0]["model"]["expr"].startswith('sum by (host, tappaas_ci_id, request_host, request_client_ip) (count_over_time({host=~"^(network)$"} | unit="caddy-access" '),
+   "a web rule reads the firewall's Caddy lines")
+ck('| unit !~ "(loki|grafana|alloy|crowdsec)\\\\.service"' in by["logging-sigma-reverse-shell"]["data"][0]["model"]["expr"], "a keyword rule leaves out the lines that log queries")
+ck(by["logging-sigma-ld-preload"]["data"][0]["model"]["expr"].count('|~ "^(type=)?PATH " | logfmt | name=~') == 1, "an audit rule selects the record type, then its fields")
+ck(all(r["labels"].get("type") == "security" for u, r in by.items() if "-sigma-" in u), "converted rules are security rules")
+dup = {"rules": [dict(sdoc["rules"][0])]}
+ck(ar.with_security_file(dup, lp, True)[1] != [], "a rule name in both files is refused")
+ck(ar.validate({"rules": [{"name": "x", "title": "X", "kind": "event", "window": 300, "summary": "s", "scope": "all",
+                           "expr": 'sum(count_over_time(__SELECTOR__ |~ `a\\{b` {host="evil"} [5m]))'}]}, True) != [],
+   "a selector of its own outside the literals is still refused")
+ck(ar.validate({"rules": [{"name": "x", "title": "X", "kind": "event", "window": 300, "summary": "s", "scope": "all",
+                           "expr": 'sum(count_over_time(__SELECTOR__ |~ `a\\{b` [5m]))', "query": "__SELECTOR__"}]}, True) == [],
+   "a brace inside a regex literal is no selector")
 
 # ── source: metrics (ADR-046 D6) ────────────────────────────────────
 mr = {"name": "slow-logins", "title": "Logins slow", "kind": "state", "source": "metrics", "signal": "http_p95_seconds",

@@ -57,7 +57,7 @@
       "window": 600,
       "scope": "all",
       "_comment": "Anchored: Loki and Grafana log every rule's query text on the logging VM, which is in scope all, so an unanchored rule would match its own query. A success from an address that failed more than five times in ten minutes, on the same host.",
-      "expr": "sum by (host, src_ip) (count_over_time(__SELECTOR__ |~ \"^(Failed password for|Invalid user)\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [10m])) > 5 and on (host, src_ip) sum by (host, src_ip) (count_over_time(__SELECTOR__ |~ \"^Accepted (password|publickey|keyboard-interactive)\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [10m])) > 0",
+      "expr": "sum by (host, tappaas_ci_id, src_ip) (count_over_time(__SELECTOR__ |~ \"^(Failed password for|Invalid user)\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [10m])) > 5 and on (host, src_ip) sum by (host, tappaas_ci_id, src_ip) (count_over_time(__SELECTOR__ |~ \"^Accepted (password|publickey|keyboard-interactive)\" | regexp \"from (?P<src_ip>[0-9a-fA-F:.]+)\" [10m])) > 0",
       "summary": "An SSH login succeeded from an address that had just failed many times on the same host. Check who logged in, and acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
       "query": "{host=\"<host>\"} |~ \"^(Accepted|Failed password)\""
     },
@@ -116,6 +116,91 @@
       "match": "^SYSCALL .*key=\"tappaas-module\"",
       "summary": "A kernel module was loaded or removed from a login session, not by the system at boot. Expected only while someone is debugging hardware; otherwise a sign of tampering.",
       "query": "{host=\"<host>\", transport=\"audit\"} |= \"tappaas-module\""
+    },
+    {
+      "name": "fim-interactive",
+      "title": "SecurityFileEditedByHand",
+      "headline": "Secrets or SSH keys edited by hand",
+      "security": "warning",
+      "kind": "event",
+      "window": 300,
+      "scope": "all",
+      "query": "{host=\"<host>\", transport=\"audit\"} |~ \"tty=pts\" |~ \"tappaas-(ssh|secrets|preload)\"",
+      "_comment": "Audit records (ADR-050 P2): a write to the watched secrets, SSH keys or ld.so.preload from an interactive terminal (tty=pts*). The mothership's own writes come over ssh without a terminal and stay records. Anchored on the record type, so the rule never matches its own query text. On a mgmt host it is FimByHandTier0, a critical.",
+      "expr": "sum by (host, tappaas_ci_id) (count_over_time(__SELECTOR__ | zone!=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
+      "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on this host. TAPPaaS writes them without a terminal, so this was done by hand: check who, and why."
+    },
+    {
+      "name": "fim-interactive-tier0",
+      "title": "SecurityFileEditedByHandTier0",
+      "headline": "Secrets or SSH keys edited by hand on a mgmt host",
+      "security": "critical",
+      "kind": "event",
+      "window": 300,
+      "scope": "all",
+      "query": "{host=\"<host>\", transport=\"audit\"} |~ \"tty=pts\" |~ \"tappaas-(ssh|secrets|preload)\"",
+      "_comment": "As SecurityFileEditedByHand, on a host in the mgmt zone (tier 0): a critical, held until acknowledged.",
+      "expr": "sum by (host, tappaas_ci_id) (count_over_time(__SELECTOR__ | zone=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
+      "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on a management host. TAPPaaS writes them without a terminal. Check who and why, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...)."
+    },
+    {
+      "name": "store-verify-failed",
+      "title": "StoreVerifyFailed",
+      "headline": "Nix store tampered with",
+      "kind": "event",
+      "security": "critical",
+      "window": 300,
+      "scope": "all",
+      "unit": "tappaas-store-verify\\.service",
+      "_comment": "The weekly store check on NixOS guests with security monitoring on (ADR-050 D6, lib/log-shipping.sh). Anchored on the line's own prefix.",
+      "match": "^tappaas-store-verify: FAILED",
+      "summary": "A file of this host's running system no longer matches the hash Nix recorded for it: the system was changed outside Nix. Rebuild the host from the mothership (module-manager module update), find how it was changed, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
+      "query": "{host=\"<host>\", unit=\"tappaas-store-verify.service\"}"
+    },
+    {
+      "name": "egress-new-port",
+      "title": "NewEgressPort",
+      "headline": "Guest uses a new port to the internet",
+      "kind": "event",
+      "security": "warning",
+      "window": 600,
+      "scope": [
+        "tappaas-cicd"
+      ],
+      "_comment": "The flow baseline (ADR-050 P3): check-egress-baseline.sh on the mothership logs, hourly, each guest that opened a protocol and port to the internet it had not used in 7 days. The line names the guest, so the hit is the guest's: host and tappaas_ci_id are set from it.",
+      "expr": "sum by (host, tappaas_ci_id, port) (count_over_time(__SELECTOR__ |~ \"^tappaas-egress-new: \" | regexp \"host=(?P<guest>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) port=(?P<port>[a-z]+/[0-9]+)\" | label_format host=\"{{.guest}}\", tappaas_ci_id=\"{{.ci}}\" [600s]))",
+      "summary": "This guest opened connections to the internet on a protocol and port it had not used in the last 7 days. Expected after an update that added a feature; otherwise a sign that something on it calls out. The firewall's log shows where to.",
+      "query": "{source=\"opnsense\", unit=\"filterlog\"} |= \",pass,in,4,\""
+    },
+    {
+      "name": "pve-unmanaged-guest",
+      "title": "HandMadeGuest",
+      "headline": "A guest TAPPaaS did not make",
+      "kind": "event",
+      "security": "warning",
+      "window": 1200,
+      "scope": [
+        "tappaas-cicd"
+      ],
+      "_comment": "check-pve-unmanaged.sh on the mothership (ADR-050 P4), every 10 minutes: a VM or container on the cluster that no instance declares. Raised on its node: host is set from the line, its CI follows from it.",
+      "expr": "sum by (host, tappaas_ci_id, vmid, made) (count_over_time(__SELECTOR__ |~ \"^tappaas-pve-unmanaged: \" | regexp \"node=(?P<node>[A-Za-z0-9-]+) vmid=(?P<vmid>[0-9]+) .*made=(?P<made>\\\\S+)\" | label_format host=\"{{.node}}\", tappaas_ci_id=\"\" [1200s]))",
+      "summary": "A VM or container runs on this node that no TAPPaaS instance declares: it was made by hand, in Proxmox's interface or its shell. Adopt it (module-manager module adopt) if it is meant to stay, otherwise find who made it and remove it.",
+      "query": "{host=~\"tappaas-cicd\"} |= \"tappaas-pve-unmanaged\""
+    },
+    {
+      "name": "siem-unmonitored",
+      "title": "UnmonitoredHost",
+      "headline": "Security monitoring does not cover a host",
+      "kind": "event",
+      "security": "warning",
+      "window": 1200,
+      "scope": [
+        "tappaas-cicd"
+      ],
+      "_comment": "check-siem-coverage.sh on the mothership, daily (ADR-050 D9, the coverage report): an instance that should ship its logs wrote none in 6 hours, or a NixOS guest has no audit rules. Raised on that instance: host and tappaas_ci_id are set from the line.",
+      "expr": "sum by (host, tappaas_ci_id, why) (count_over_time(__SELECTOR__ |~ \"^tappaas-siem-unmonitored: \" | regexp \"host=(?P<h>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) why=(?P<why>[a-z-]+)\" | label_format host=\"{{.h}}\", tappaas_ci_id=\"{{.ci}}\" [1200s]))",
+      "summary": "This host should be watched by the security monitoring but is not: it sent no log lines in six hours, or its audit rules are not loaded. Update it (module-manager module update) and check its log forwarder; the report is /var/lib/tappaas/siem-coverage.json on the mothership.",
+      "query": "{host=~\"tappaas-cicd\"} |= \"tappaas-siem-unmonitored\""
     }
   ]
 }

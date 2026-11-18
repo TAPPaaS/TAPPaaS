@@ -32,6 +32,9 @@ grep -q '"-w /var/lib/web/config -p wa -k tappaas-module-path"' "${T}/sec.nix" &
 grep -q '"d /var/lib/web/config' "${T}/sec.nix" && no "a module's path is never created" || ok
 grep -q 'audit-rules-nixos.after = \[ "systemd-tmpfiles-setup.service" \]' "${T}/sec.nix" && ok || no "the rules do not wait for tmpfiles"
 grep -q 'source_labels = \["__journal__transport"\]' "${T}/sec.nix" && ok || no "the audit transport is not labelled"
+grep -q '"-w /home/tappaas/.ssh -p wa -k tappaas-ssh"' "${T}/sec.nix" && grep -q 'path=/etc/ld.so.preload -F perm=wa' "${T}/sec.nix" && ok || no "on: tappaas's keys or ld.so.preload are not watched"
+grep -q 'systemd.timers.tappaas-store-verify' "${T}/sec.nix" && grep -q 'nix-store --verify-path' "${T}/sec.nix" && grep -q 'echo "tappaas-store-verify: FAILED' "${T}/sec.nix" && ok || no "on: no weekly store check"
+grep -q 'tappaas-store-verify' "${T}/plain.nix" && no "off: the fragment carries the store check" || ok
 command -v nix-instantiate >/dev/null && { nix-instantiate --parse "${T}/sec.nix" >/dev/null 2>&1 && ok || no "the fragment does not parse"; }
 CONFIG_DIR="${T}/cfg"; export CONFIG_DIR; mkdir -p "${CONFIG_DIR}"
 echo '{"size":"small"}' > "${CONFIG_DIR}/site.json"
@@ -112,6 +115,48 @@ _ls_guest_root 'ftp:host' </dev/null >/dev/null 2>&1 && no "an unknown transport
 _ls_rsyslog_conf logging.mgmt.internal tls | grep -c 'port="6515"' >/dev/null && _ls_rsyslog_conf logging.mgmt.internal tls | grep -c 'StreamDriverPermittedPeers="logging.mgmt.internal"' >/dev/null && ok || no "a node's TLS forwarder: :6515, logging's name checked"
 _ls_rsyslog_conf logging.mgmt.internal | grep -c 'port="1515"' >/dev/null && ! _ls_rsyslog_conf logging.mgmt.internal | grep -c StreamDriver >/dev/null && ok || no "…and the plain one unchanged"
 _LS_TLS=1 render_logging_alloy web dmz "x" | grep -c 'url = "https://logging.mgmt.internal:3111/loki/api/v1/push"' >/dev/null && ok || no "the rendered client pushes over TLS once it is ready"
+
+# ── the firewall's security log sources (ADR-050 D2) ──────────────────
+R="$(render_opnsense_security_syslog)"
+grep -q 'base-dir("/var/log/caddy/access")' <<<"${R}" && grep -q 'program-override("caddy-access")' <<<"${R}" && ok || no "Caddy's access logs are not read"
+grep -q 'file("/var/log/crowdsec/crowdsec.log"' <<<"${R}" && grep -q 'program-override("crowdsec")' <<<"${R}" && ok || no "CrowdSec's log is not read"
+[[ "$(grep -c 'read-old-records(no)' <<<"${R}")" -eq 2 ]] && ok || no "old lines would be read again at a start"
+grep -q 'unix-dgram("/var/run/log"' <<<"${R}" && ! grep -q 'destination(d_[0-9a-f]' <<<"${R}" && ok || no "the lines do not go back to the syslog socket, or name OPNsense's destination"
+[[ "$(grep -c 'default-priority(info)' <<<"${R}")" -eq 2 ]] && ok || no "the lines are not info (the firewall's own system log would keep them)"
+[[ "$(tr -cd '{' <<<"${R}" | wc -c)" -eq "$(tr -cd '}' <<<"${R}" | wc -c)" ]] && ok || no "the syslog-ng file's braces do not balance"
+# What goes to the firewall: a script for sh, the file checked before it is installed.
+cat > "${T}/fwssh" <<'SSH'
+#!/usr/bin/env bash
+cat > "${FWSSH_OUT}"
+SSH
+chmod +x "${T}/fwssh"
+FWSSH_OUT="${T}/fw-on.sh" LOG_SHIPPING_FIREWALL_SSH="${T}/fwssh" _ls_opnsense_security_files on && ok || no "on: the firewall call failed"
+grep -q "^cat > \"\$t\" <<'TAPPAAS_CONF'" "${T}/fw-on.sh" && grep -q 'syslog-ng --syntax-only' "${T}/fw-on.sh" && ok || no "on: the file is not checked before it is installed"
+[[ "$(grep -n 'syntax-only' "${T}/fw-on.sh" | cut -d: -f1)" -lt "$(grep -n 'install -m 0644' "${T}/fw-on.sh" | cut -d: -f1)" ]] && ok || no "on: installed before the check"
+FWSSH_OUT="${T}/fw-off.sh" LOG_SHIPPING_FIREWALL_SSH="${T}/fwssh" _ls_opnsense_security_files off && grep -q 'rm -f "$f"' "${T}/fw-off.sh" \
+    && grep -q '^f=/usr/local/etc/syslog-ng.conf.d/tappaas-security.conf$' "${T}/fw-off.sh" && ok || no "off: the file is not removed"
+# The script runs as written under sh (a stand-in for syslog-ng that accepts).
+mkdir -p "${T}/fwbin" "${T}/fwroot"
+printf '#!/bin/sh\nexit 0\n' > "${T}/fwbin/syslog-ng"; chmod +x "${T}/fwbin/syslog-ng"
+sed -e "s#^f=.*#f=${T}/fwroot/tappaas-security.conf#" -e "s#/usr/local/etc/syslog-ng.conf#${T}/fwroot/main.conf#" "${T}/fw-on.sh" > "${T}/fw-run.sh"
+echo '@version:4.12' > "${T}/fwroot/main.conf"
+PATH="${T}/fwbin:${PATH}" sh "${T}/fw-run.sh" && cmp -s <(render_opnsense_security_syslog) "${T}/fwroot/tappaas-security.conf" && ok || no "the script does not install the file"
+printf '#!/bin/sh\nexit 1\n' > "${T}/fwbin/syslog-ng"; rm -f "${T}/fwroot/tappaas-security.conf"
+PATH="${T}/fwbin:${PATH}" sh "${T}/fw-run.sh"; [[ $? -eq 3 && ! -e "${T}/fwroot/tappaas-security.conf" ]] && ok || no "a file syslog-ng refuses is installed"
+
+# ── the hardening of a built NixOS system (ADR-050 D6) ────────────────
+S="${T}/sys"; mkdir -p "${S}/etc/ssh" "${S}/etc/systemd/system"
+printf 'UsePAM yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' > "${S}/etc/ssh/sshd_config"
+touch "${S}/etc/systemd/system/firewall.service"
+[[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "a hardened system has findings: $(nixos_hardening_findings "${S}")"
+printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPermitRootLogin yes\n' > "${S}/etc/ssh/sshd_config"
+[[ "$(nixos_hardening_findings "${S}" | wc -l)" -eq 3 ]] && ok || no "password, keyboard-interactive and root logins are not all found"
+printf 'PermitRootLogin prohibit-password\n' > "${S}/etc/ssh/sshd_config"
+[[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "root by key only is a finding"
+rm "${S}/etc/systemd/system/firewall.service"
+nixos_hardening_findings "${S}" | grep -q 'firewall is off' && ok || no "a system without a firewall is not found"
+touch "${S}/etc/systemd/system/nftables.service"
+[[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "the nftables firewall is not taken as a firewall"
 
 echo "Results: ${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

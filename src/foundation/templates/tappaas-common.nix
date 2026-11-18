@@ -247,6 +247,10 @@
         settings = {
                 PasswordAuthentication = lib.mkDefault true;
                 PermitRootLogin = lib.mkDefault "yes";
+                # Keyboard-interactive through PAM is a password login by
+                # another name: off, as on the nodes and the mothership. The
+                # template's own password login is PasswordAuthentication.
+                KbdInteractiveAuthentication = lib.mkDefault false;
         };
   };
   programs.ssh.startAgent = true;

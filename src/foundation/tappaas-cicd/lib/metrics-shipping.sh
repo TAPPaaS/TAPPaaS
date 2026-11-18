@@ -34,7 +34,8 @@
 #   metrics_push_url / metrics_query_url
 #   metrics_curl_admin <curl args>     curl against the query port as admin
 #   metrics_identity_json              the identity map (CMDB + config/), cached
-#   render_metrics_identity <json>     the Alloy module, on stdout
+#   render_metrics_identity <json>     the Alloy module, on stdout: series, spans
+#                                      and log lines (stamp, stamp_traces, stamp_logs)
 #   metrics_sync_logging               identity module, InfluxDB tokens and
 #                                      retention onto the logging VM
 #   metrics_annotations_credential     Grafana's annotation token for the
@@ -269,6 +270,40 @@ EOF
 }
 EOF
     render_traces_identity "${map}"
+    render_logs_identity "${map}"
+}
+
+# The log lines' half (ADR-040 step 5, ADR-050 D2): the tappaas_ci_id label a
+# sender wrote goes, then each line gets its host's CI. `host` is already the
+# authenticated name (a guest's push credential) or the syslog sender's first
+# label, so a line can only ever carry its own host's CI.
+render_logs_identity() {
+    local map="$1" n id
+    cat <<'EOF'
+
+declare "stamp_logs" {
+  argument "forward_to" { }
+
+  loki.relabel "stamp" {
+    forward_to = argument.forward_to.value
+
+    rule {
+      action = "labeldrop"
+      regex  = "tappaas_ci_id"
+    }
+EOF
+    while IFS=$'\t' read -r n id; do
+        _ms_name_ok "${n}" && _ms_id_ok "${id}" || continue
+        printf '    rule {\n      source_labels = ["host"]\n      regex         = "%s"\n      target_label  = "tappaas_ci_id"\n      replacement   = "%s"\n    }\n' "${n}" "${id}"
+    done < <(jq -r '.hosts // {} | to_entries[] | [.key, .value] | @tsv' <<<"${map}")
+    cat <<'EOF'
+  }
+
+  export "receiver" {
+    value = loki.relabel.stamp.receiver
+  }
+}
+EOF
 }
 
 # The spans' half (ADR-046 P6): the resource attributes a sender wrote about

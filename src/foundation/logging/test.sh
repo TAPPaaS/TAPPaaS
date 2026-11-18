@@ -288,9 +288,15 @@ check_alert_rules() {
     # "tappaas-" too: the core count is by uid outside the modules' folder.
     local here mods="" n_mod=0 m
     here="$(dirname "${BASH_SOURCE[0]}")"
+    # As many as the applier renders: a security rule only while monitoring is
+    # on, a rule with no host in scope not at all, and the module's generated
+    # security file (logging-security-alerts.json) with it.
+    local ar="${here}/../tappaas-cicd/scripts/tappaas-alert-rules.py" k
     for m in pvehost cluster network backup logging tappaas-cicd; do
         [[ -f "${here}/../${m}/${m}-alerts.json" ]] || continue
-        n_mod=$((n_mod + $(jq '.rules | length' "${here}/../${m}/${m}-alerts.json")))
+        k="$(python3 "${ar}" render "${m}" 2>/dev/null | jq '.rules | length' 2>/dev/null)" \
+            || k="$(jq '.rules | length' "${here}/../${m}/${m}-alerts.json")"
+        n_mod=$((n_mod + ${k:-0}))
         mods+="${mods:+,}\\\"${m}\\\""
     done
     want="$(grep -c 'alertRule {' "${here}/logging.nix") ${n_mod} 1 0"

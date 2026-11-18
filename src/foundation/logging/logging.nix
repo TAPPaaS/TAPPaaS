@@ -101,7 +101,7 @@ let
 
   # Until the mothership writes the real one (metrics_sync_logging): no
   # identities, the cluster's pushes dropped, sender identity labels dropped.
-  defaultIdentity = pkgs.writeText "identity.alloy" ''
+  defaultIdentity = pkgs.writeText "identity.alloy" (''
     declare "stamp" {
       argument "forward_to" { }
       prometheus.relabel "stamp" {
@@ -143,7 +143,28 @@ let
         value = otelcol.processor.transform.stamp.input
       }
     }
+  '' + defaultStampLogs);
+
+  # Log lines: what a sender says about its CI never counts; none is set. Also
+  # added to an identity module the mothership wrote before log lines had one,
+  # so Alloy starts on it until the next logging update rewrites it.
+  defaultStampLogs = ''
+
+    declare "stamp_logs" {
+      argument "forward_to" { }
+      loki.relabel "stamp" {
+        forward_to = argument.forward_to.value
+        rule {
+          action = "labeldrop"
+          regex  = "tappaas_ci_id"
+        }
+      }
+      export "receiver" {
+        value = loki.relabel.stamp.receiver
+      }
+    }
   '';
+  defaultStampLogsFile = pkgs.writeText "stamp-logs.alloy" defaultStampLogs;
 
   # Until the mothership writes logging's own scrapes (lib/service-metrics.sh):
   # none.
@@ -556,7 +577,7 @@ in
     // unit no longer prints the password, but the drop rule means future
     // regressions still won't leak.
     loki.process "journal" {
-      forward_to = [loki.write.default.receiver]
+      forward_to = [identity.stamp_logs.lines.receiver]
 
       stage.match {
         selector = "{unit=~\"generate-.*-secrets.*\"}"
@@ -616,6 +637,18 @@ in
       }
     }
 
+    // The firewall's and the nodes' syslog. Caddy's access logs come this way
+    // (unit caddy-access): a secret in a request's query string (Jellyfin's
+    // api_key, a token) is replaced, the parameter's name stays readable.
+    loki.process "syslog" {
+      forward_to = [identity.stamp_logs.lines.receiver]
+
+      stage.replace {
+        expression = "(?i)[?&](?:api[_-]?key|access[_-]?token|token|password|secret|sig|signature|code)=([^&\\s\"]+)"
+        replace    = "***REDACTED***"
+      }
+    }
+
     discovery.relabel "syslog_opnsense" {
       targets = []
 
@@ -655,7 +688,7 @@ in
           source = "opnsense",
         }
       }
-      forward_to    = [loki.write.default.receiver]
+      forward_to    = [loki.process.syslog.receiver]
       relabel_rules = discovery.relabel.syslog_opnsense.rules
     }
 
@@ -674,7 +707,7 @@ in
           source = "opnsense",
         }
       }
-      forward_to    = [loki.write.default.receiver]
+      forward_to    = [loki.process.syslog.receiver]
       relabel_rules = discovery.relabel.syslog_opnsense.rules
     }
 
@@ -714,7 +747,7 @@ in
           source = "proxmox",
         }
       }
-      forward_to    = [loki.write.default.receiver]
+      forward_to    = [loki.process.syslog.receiver]
       relabel_rules = discovery.relabel.syslog_proxmox.rules
     }
 
@@ -733,7 +766,7 @@ in
           source = "proxmox",
         }
       }
-      forward_to    = [loki.write.default.receiver]
+      forward_to    = [loki.process.syslog.receiver]
       relabel_rules = discovery.relabel.syslog_proxmox.rules
     }
 
@@ -757,7 +790,7 @@ in
     // authenticated username, whatever the line claimed. The tenant label goes
     // after use — Loki here is single-tenant.
     loki.relabel "pushed_by" {
-      forward_to = [loki.write.default.receiver]
+      forward_to = [identity.stamp_logs.lines.receiver]
       rule {
         source_labels = ["__tenant_id__"]
         target_label  = "host"
@@ -766,6 +799,12 @@ in
         action = "labeldrop"
         regex  = "__tenant_id__"
       }
+    }
+
+    // Every line's CI (tappaas_ci_id) from its host, by the module the
+    // mothership renders from the CMDB (ADR-040 step 5).
+    identity.stamp_logs "lines" {
+      forward_to = [loki.write.default.receiver]
     }
 
     loki.write "default" {
@@ -1003,6 +1042,7 @@ in
     "+${pkgs.writeShellScript "alloy-identity-default" ''
       ${pkgs.coreutils}/bin/install -d -m 0755 /etc/alloy-identity
       [ -s ${identityFile} ] || ${pkgs.coreutils}/bin/install -m 0644 ${defaultIdentity} ${identityFile}
+      ${pkgs.gnugrep}/bin/grep -q '^declare "stamp_logs"' ${identityFile} || ${pkgs.coreutils}/bin/cat ${defaultStampLogsFile} >> ${identityFile}
       [ -s ${selfFile} ] || ${pkgs.coreutils}/bin/install -m 0644 ${defaultSelf} ${selfFile}
     ''}"
   ];

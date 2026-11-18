@@ -26,8 +26,8 @@ health-manager capacity [--install <instance>] [--memory-threshold PCT] [--json]
 health-manager update-os <name> <vmid> <node>
 health-manager reboot <module>
 health-manager emit [--since <time>] [--json]
-health-manager ack <ci> [--type <t>] --note <n> [--until <time>] [--sticky]
-health-manager unack <ci> [--type <t>]
+health-manager ack <ci> [--type <t>] [--finding <f>] --note <n> [--until <time>] [--sticky]
+health-manager unack <ci> [--type <t>] [--finding <f>]
 health-manager maintenance <ci> --until <time> --note <n>
 health-manager maintenance end|cancel <ci>
 health-manager show <ci> [--json]
@@ -586,6 +586,13 @@ every `impact` condition naming that root, as an ack with `via: [<root ids>]`, w
 holds; `unack` restores them. A critical root that is acknowledged closes its notice
 (`acknowledged`); one whose ack ends while the fault holds opens a new one. Written as a change,
 with the console's job id. Like any change on an object, it clears the object's drift mark.
+
+A `threat` condition is held by findings, one per security rule that hit the object (ADR-050
+D12), listed in its `hits.findings`. Each is acknowledged on its own: `--finding <rule>` (an
+exploit attempt is `ExploitAttempt/<CVE>`), or `--finding all`. An object holding one finding
+needs no name; one holding several refuses an ack without it. The word is kept under
+`threat:<finding>`; the finding's hold ends at the next assess, the others keep holding, and a
+new hit of the rule opens it again. `unack --finding` takes it back.
 
 ### `maintenance`
 

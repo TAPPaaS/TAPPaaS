@@ -12,7 +12,7 @@
       "_comment": "check-firewall-cert runs on the mothership and logs there.",
       "unit": "check-firewall-cert\\.service",
       "match": "tappaas-firewall-cert-(changed|expiring):",
-      "summary": "The firewall's API certificate changed (expected after a firewall rebuild or a certificate renewal — otherwise something answers as the firewall), or expires within 30 days. The line names the old and new fingerprints.",
+      "summary": "The firewall's API certificate changed (expected after a firewall rebuild or a certificate renewal \u2014 otherwise something answers as the firewall), or expires within 30 days. The line names the old and new fingerprints.",
       "query": "__SELECTOR__ |= \"tappaas-firewall-cert\""
     },
     {
@@ -44,7 +44,8 @@
       "match": "\"event_type\":\"alert\"",
       "capture": {
         "src_ip": "\"src_ip\":\"(?P<src_ip>[^\"]+)\"",
-        "sid": "\"signature_id\":(?P<sid>[0-9]+)"
+        "sid": "\"signature_id\":(?P<sid>[0-9]+)",
+        "cve": "\"cve\":\\[\"(?P<cve>CVE[_-][0-9]{4}[_-][0-9]+)\""
       },
       "summary": "Suricata on the firewall's WAN raised an alert. Recorded, not raised: on a WAN most alerts are the internet's background.",
       "query": "{host=\"<host>\", unit=\"suricata\"} |= \"\\\"event_type\\\":\\\"alert\\\"\" | json"
@@ -61,10 +62,28 @@
       "match": "\"event_type\":\"alert\".*\"severity\":1[,}]",
       "capture": {
         "src_ip": "\"src_ip\":\"(?P<src_ip>[^\"]+)\"",
-        "sid": "\"signature_id\":(?P<sid>[0-9]+)"
+        "sid": "\"signature_id\":(?P<sid>[0-9]+)",
+        "cve": "\"cve\":\\[\"(?P<cve>CVE[_-][0-9]{4}[_-][0-9]+)\""
       },
       "summary": "Suricata raised a high-severity alert on the WAN: an exploit attempt, or traffic to or from a known-bad host. The alert names the signature and the addresses.",
       "query": "{host=\"<host>\", unit=\"suricata\"} |= \"\\\"severity\\\":1\" | json"
+    },
+    {
+      "name": "crowdsec-ban",
+      "title": "CrowdSecBan",
+      "headline": "CrowdSec ban",
+      "kind": "event",
+      "security": "info",
+      "window": 300,
+      "unit": "crowdsec",
+      "_comment": "CrowdSec's own log on the firewall, shipped by logging:logs while security monitoring is on (unit crowdsec). Every decision: the firewall's engine (Caddy's access logs) and the logging VM's processor (sshd, Authentik, Proxmox).",
+      "match": " by ip \\S+ : \\S+ ban on ",
+      "capture": {
+        "scenario": "\\) (?P<scenario>[A-Za-z0-9_./-]+) by ip",
+        "src_ip": "by ip (?P<src_ip>[0-9a-fA-F:.]+)"
+      },
+      "summary": "CrowdSec banned an address at the firewall. Recorded, not raised: a ban is the response working. The scenario names what the address did.",
+      "query": "{host=\"<host>\", unit=\"crowdsec\"} |= \"ban on\""
     }
   ]
 }

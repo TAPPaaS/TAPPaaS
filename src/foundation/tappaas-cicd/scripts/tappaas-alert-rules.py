@@ -95,6 +95,15 @@ def _regex_ok(v, n):
     return isinstance(v, str) and 0 < len(v) <= n and "\n" not in v and "\r" not in v
 
 
+_LITERAL = re.compile(r'`[^`]*`|"(?:\\.|[^"\\])*"')
+
+
+def _outside_literals(expr):
+    """The expression without its string literals: a brace inside a regex
+    (a Sigma rule's \\{) is not a stream selector."""
+    return _LITERAL.sub("", expr)
+
+
 def validate(doc, foundation=False):
     """Every finding in a parsed <module>-alerts.json, as strings; [] is valid."""
     errs = []
@@ -170,7 +179,7 @@ def validate(doc, foundation=False):
         if expr is not None:
             if not (isinstance(expr, str) and 0 < len(expr) <= 4000):
                 errs.append(f"{where}: 'expr' must be a LogQL expression, at most 4000 characters")
-            elif "__SELECTOR__" not in expr or "{" in expr.replace("__SELECTOR__", ""):
+            elif "__SELECTOR__" not in expr or "{" in _outside_literals(expr.replace("__SELECTOR__", "")):
                 errs.append(f"{where}: 'expr' selects streams only through __SELECTOR__ (the computed host list), never a {{…}} of its own")
             for k in ("match", "unit", "capture", "above", "absent"):
                 if k in r:
@@ -276,7 +285,9 @@ def expression(hosts, rule):
     caps = rule.get("capture", {})
     for lbl in sorted(caps):
         flt += f" | regexp {_q(caps[lbl])}"
-    by = ", ".join(["host"] + sorted(caps))
+    # tappaas_ci_id: the CI the logging VM stamped on the line (ADR-040 step 5);
+    # empty on a line from before the stamp, and the receiver places by host.
+    by = ", ".join(["host", "tappaas_ci_id"] + sorted(caps))
     e = f"sum by ({by}) (count_over_time({sel}{flt} [{w}s]))"
     if rule.get("above"):
         e += f" > {rule['above']}"
@@ -504,6 +515,26 @@ def alerts_file(src, module):
     return os.path.join(src, f"{module}-alerts.json") if src else None
 
 
+def with_security_file(doc, path, foundation):
+    """A foundation module's generated security rules (ADR-050 D3: the Sigma
+    part, <module>-security-alerts.json beside <module>-alerts.json) join its
+    group. Returns (doc, errors); each file is validated on its own."""
+    extra = path[: -len("-alerts.json")] + "-security-alerts.json" if path else None
+    if not (foundation and extra and os.path.exists(extra)):
+        return doc, []
+    try:
+        sdoc = load(extra)
+    except (OSError, ValueError) as e:
+        return doc, [f"{extra}: {e}"]
+    errs = [f"{os.path.basename(extra)}: {e}" for e in validate(sdoc, True)]
+    names = {r.get("name") for r in doc.get("rules", []) if isinstance(r, dict)}
+    errs += [f"{os.path.basename(extra)}: rule '{r.get('name')}' is also in {os.path.basename(path)}"
+             for r in sdoc.get("rules", []) if isinstance(r, dict) and r.get("name") in names]
+    if errs:
+        return doc, errs
+    return {**doc, "rules": list(doc.get("rules", [])) + list(sdoc["rules"])}, []
+
+
 # ── Grafana on the logging VM ───────────────────────────────────────────
 
 def logging_vm(config_dir):
@@ -602,6 +633,8 @@ def cmd_render(a):
         return 1
     doc = load(path)
     errs = validate(doc, foundation)
+    if not errs and not getattr(a, "file", None):
+        doc, errs = with_security_file(doc, path, foundation)
     if errs:
         for e in errs:
             print(f"{path}: {e}", file=sys.stderr)
@@ -642,6 +675,8 @@ def apply_module(module, config_dir, dry_run=False, vm=None, without=()):
     except (OSError, ValueError) as e:
         return False, f"{path}: {e}"
     errs = validate(doc, foundation)
+    if not errs:
+        doc, errs = with_security_file(doc, path, foundation)
     if errs:
         return False, "; ".join(errs)
     try:
@@ -676,6 +711,8 @@ def readers_of(config_dir, module):
             doc = load(f)
         except (OSError, ValueError):
             continue
+        if isinstance(doc, dict):
+            doc = with_security_file(doc, f, True)[0]
         for r in doc.get("rules", []) if isinstance(doc, dict) else []:
             sc = r.get("scope") if isinstance(r, dict) else None
             if sc == "all" or (isinstance(sc, list) and module in sc):
