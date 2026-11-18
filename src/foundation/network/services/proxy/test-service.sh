@@ -285,6 +285,30 @@ if [[ "${VHOST_EXPECTED}" -eq 1 || "${UNPUBLISHED}" -eq 1 ]]; then
     fi
 fi
 
+# ── Test 1b: aliases (proxyAliases) ─────────────────────────────────
+# Each declared alias is a Caddy domain "(TAPPaaS: <module>@<alias>)"; one without
+# a public A record is not published on purpose. An alias route no longer
+# declared is a leftover the next update retires.
+mapfile -t _aliases < <(normalize_module_config < "${MODULE_JSON}" | jq -r '.proxyAliases // [] | .[]' 2>/dev/null)
+_declared=" "
+for _a in "${_aliases[@]+"${_aliases[@]}"}"; do
+    _a="${_a,,}"; _declared+="${_a} "
+    if grep -qE "^[[:space:]]+$(re_quote "${_a}")[[:space:]]+\[[^]]*\][[:space:]]+$(re_quote "(TAPPaaS: ${MODULE}@${_a})")" <<<"${caddy_list}"; then
+        pass "Alias ${_a} redirects to ${PROXY_DOMAIN}"
+    elif _r=0; public_a_record "${_a}" >/dev/null || _r=$?; [[ ${_r} -eq 1 ]]; then
+        pass "Alias ${_a} has no public DNS record - not published, as expected"
+    else
+        fail "Alias ${_a} is declared but Caddy has no route for it (update creates it)"
+    fi
+done
+_stale_alias="$(grep -oE "\(TAPPaaS: $(re_quote "${MODULE}")@[^)]+\)" <<<"${caddy_list}" | sed -E 's/.*@([^)]+)\)/\1/' \
+    | while read -r _x; do [[ "${_declared}" == *" ${_x} "* ]] || printf '%s ' "${_x}"; done)"
+if [[ -n "${_stale_alias}" ]]; then
+    fail "Caddy still redirects ${_stale_alias}for ${MODULE} - aliases no longer declared (update retires them)"
+elif [[ ${#_aliases[@]} -gt 0 ]]; then
+    pass "No alias route left that is no longer declared"
+fi
+
 # ── Test 2: Handler exists in Caddy ─────────────────────────────────
 
 # The handler is checked with its port AND its upstream scheme. Matching the

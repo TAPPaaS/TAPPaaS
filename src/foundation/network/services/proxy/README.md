@@ -28,7 +28,7 @@ trusted to have made config true. That is the blind spot recommendation 1 closes
 
 ## Fields
 
-`network:proxy` owns **9** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`network:proxy` owns **10** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `proxyDomain`
 
@@ -48,6 +48,24 @@ Public domain name for the reverse proxy. Caddy obtains a TLS certificate for th
 **About the field.** If not set, defaults to <vmname>.<domain> from configuration.json
 
 **Why this change class.** The public hostname. Changing it re-issues the ACME certificate and moves the handler; the module itself is untouched, so no guest downtime — though clients on the old name stop resolving as soon as DNS follows.
+
+### `proxyAliases`
+
+Other host names that redirect to proxyDomain, path and query kept: www and the bare domain of a website, or an old name kept working. Each needs a public DNS A record unless the environment's certificate covers it.
+
+| Attribute | Value |
+|---|---|
+| Type | `array` |
+| Default | *(none)* |
+| Example | `www.example.org` |
+| Required by | *(none)* |
+| Used by | `network:proxy` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** For clients outside the site: no split-horizon record is made for an alias. Inside the site, use proxyDomain.
+
+**Why this change class.** Adds or removes redirect routes in Caddy; an alias outside the environment's certificate gets its own certificate by HTTP-01. The module itself is untouched.
 
 ### `proxyPort`
 

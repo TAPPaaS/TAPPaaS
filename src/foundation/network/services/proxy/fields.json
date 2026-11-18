@@ -19,6 +19,23 @@
       "apply": "reconcile",
       "changeNote": "The public hostname. Changing it re-issues the ACME certificate and moves the handler; the module itself is untouched, so no guest downtime — though clients on the old name stop resolving as soon as DNS follows."
     },
+    "proxyAliases": {
+      "description": "Other host names that redirect to proxyDomain, path and query kept: www and the bare domain of a website, or an old name kept working. Each needs a public DNS A record unless the environment's certificate covers it.",
+      "type": "array",
+      "items": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "network:proxy"
+      ],
+      "default": [],
+      "example": [
+        "www.example.org"
+      ],
+      "note": "For clients outside the site: no split-horizon record is made for an alias. Inside the site, use proxyDomain.",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Adds or removes redirect routes in Caddy; an alias outside the environment's certificate gets its own certificate by HTTP-01. The module itself is untouched."
+    },
     "proxyPort": {
       "description": "Target port on the module VM that the reverse proxy forwards traffic to",
       "type": "integer",

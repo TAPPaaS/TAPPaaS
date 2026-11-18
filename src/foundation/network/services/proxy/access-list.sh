@@ -524,6 +524,66 @@ proxy_add_routes() {
     proxy_prune_route_lists "${MODULE}" "${keep_lists[@]+"${keep_lists[@]}"}"
 }
 
+# proxy_add_aliases <description> <canonical-fqdn> <env-domain> <dns_mode>
+#
+# Publish the module's proxyAliases: other names (www.<x>, an apex, an old name)
+# that answer with a redirect to the canonical proxyDomain, path and query kept.
+# Each alias is its own Caddy domain with description "<description>@<alias>"
+# (the '@' keeps them apart from proxyRoutes' '#' and path handles' ' '), so the
+# prefix prune at the end removes any alias no longer declared.
+#
+# TLS: the environment's certificate when it covers the alias (wildcard, local),
+# otherwise Caddy's own HTTP-01 certificate - which needs a public A record, so an
+# alias without one is not published (warned, skipped), as for the primary.
+# Aliases are for clients outside the site; no split-horizon record is made for
+# them (an apex has no host label to override), inside the site use proxyDomain.
+#
+# Reads $JSON, $VCFG and $ENVIRONMENT; sets CHANGES_MADE=true when it adds or
+# removes an alias route.
+proxy_add_aliases() {
+    local description="$1" canonical="$2" env_domain="$3" dns_mode="$4"
+    local -a keep=() tls_args=()
+    local alias refid="" rc existing out
+    mapfile -t _aliases < <(echo "${JSON}" | jq -r '.proxyAliases // [] | .[]')
+    if [[ ${#_aliases[@]} -gt 0 ]]; then
+        refid="$(jq -r '.tlsCertRefid // ""' <<<"${VCFG:-"{}"}" 2>/dev/null || true)"
+        [[ -z "${refid}" ]] && refid="$(cert_refid_for_env "${ENVIRONMENT:-$(default_environment_name)}" 2>/dev/null || true)"
+        existing="$(caddy-manager list --no-ssl-verify 2>/dev/null || true)"
+    fi
+    for alias in "${_aliases[@]+"${_aliases[@]}"}"; do
+        alias="${alias,,}"
+        [[ "${alias}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
+            || die "Invalid proxyAliases entry '${alias}' (must be a full host name, e.g. www.example.org)"
+        [[ "${alias}" == "${canonical,,}" ]] && die "proxyAliases '${alias}' is the module's own proxyDomain"
+        tls_args=()
+        if [[ "${dns_mode}" != "per-service" && -n "${refid}" ]] && proxy_wildcard_covers "${alias}" "${env_domain}"; then
+            tls_args=(--custom-certificate "${refid}")
+        else
+            rc=0; public_a_record "${alias}" >/dev/null || rc=$?
+            if [[ ${rc} -eq 1 ]]; then
+                warn "  alias ${alias} has no public DNS A record - not published (create the record, then update the module)"
+                continue
+            fi
+        fi
+        keep+=(--keep "${alias}")
+        grep -qE "^[[:space:]]+${alias//./\\.}[[:space:]]+\[" <<<"${existing}" || CHANGES_MADE=true
+        debug "  Alias: ${BL}${alias}${CL} -> https://${canonical}"
+        run_caddy add-domain "${alias}" --description "${description}@${alias}" \
+            "${tls_args[@]+"${tls_args[@]}"}" --no-ssl-verify || die "Failed to create Caddy domain ${alias}"
+        run_caddy add-handler "${alias}" --redir "https://${canonical}" \
+            --description "${description}@${alias}" --no-ssl-verify || die "Failed to create the redirect for ${alias}"
+    done
+    debug "  Pruning undeclared aliases for ${MODULE:-?} (prefix '${description}@')..."
+    out="$(caddy-manager prune-domains --description-prefix "${description}@" "${keep[@]+"${keep[@]}"}" --no-ssl-verify 2>&1)" \
+        || { warn "Could not prune undeclared aliases (non-fatal)"; return 0; }
+    while IFS= read -r alias; do
+        [[ -n "${alias}" ]] || continue
+        info "  Retired alias ${alias}"
+        CHANGES_MADE=true  # shellcheck disable=SC2034  # read by the caller
+    done < <(sed -n 's/^Deleted stale domain: //p' <<<"${out}")
+    return 0
+}
+
 # proxy_path_rules_check <rules-json> — validate a route's proxyAccess (ADR-023
 # D2). Prints the problems, one per line; empty output means valid. Pure.
 proxy_path_rules_check() {
@@ -673,6 +733,8 @@ proxy_unpublish() {
     fi
     proxy_prune_domains --description-prefix "${desc}#" --no-ssl-verify \
         || warn "Could not delete additional routes for ${module}"
+    proxy_prune_domains --description-prefix "${desc}@" --no-ssl-verify \
+        || warn "Could not delete the aliases of ${module}"
     proxy_prune_route_lists "${module}"
     if [[ -n "${json}" && -n "${env_domain}" ]]; then
         local _rname _rport

@@ -346,6 +346,9 @@ proxy_prune_domains --description "${DESCRIPTION}" --keep "${PROXY_DOMAIN}" \
 # sweep any route no longer declared. See proxy_add_routes in access-list.sh.
 proxy_add_routes "${DESCRIPTION}" "${TAPPAAS_DOMAIN}" "${UPSTREAM}" "${DNS_MODE}"
 
+# ── Aliases (proxyAliases): other names redirecting to proxyDomain ──
+proxy_add_aliases "${DESCRIPTION}" "${PROXY_DOMAIN}" "${TAPPAAS_DOMAIN}" "${DNS_MODE}"
+
 # ── Reconfigure if changes were made ────────────────────────────────
 
 if [[ "${CHANGES_MADE}" == "true" ]]; then

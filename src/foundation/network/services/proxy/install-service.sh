@@ -392,6 +392,9 @@ proxy_prune_domains --description "${DESCRIPTION}" --keep "${PROXY_DOMAIN}" \
 # "TAPPaaS: <module>#<name>" (the primary keeps the bare "TAPPaaS: <module>").
 proxy_add_routes "${DESCRIPTION}" "${TAPPAAS_DOMAIN}" "${UPSTREAM}" "${DNS_MODE}"
 
+# ── Aliases (proxyAliases): other names redirecting to proxyDomain ──
+proxy_add_aliases "${DESCRIPTION}" "${PROXY_DOMAIN}" "${TAPPAAS_DOMAIN}" "${DNS_MODE}"
+
 # ── Reconfigure Caddy ───────────────────────────────────────────────
 
 debug "  Applying Caddy configuration..."
