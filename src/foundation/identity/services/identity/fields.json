@@ -23,6 +23,11 @@
           "type": "string",
           "default": null
         },
+        "teamClaim": {
+          "description": "Optional: Authentik groups that become teams in the app. An object {scope, claim, groups}: each group in groups is ensured in Authentik, and a dedicated scope mapping under the scope named scope puts {\"name\": <group>, \"oidcID\": <group>} into the claim named claim for each of those groups the user is in, and nothing else (the shape Vikunja reads from vikunja_groups). The app must request the scope. Unset: no team mapping is added.",
+          "type": "object",
+          "default": null
+        },
         "oidcRedirectPaths": {
           "description": "OIDC callback paths, each appended to https://<proxyDomain> to form a redirect URI. Default suits Nextcloud user_oidc.",
           "type": "array",

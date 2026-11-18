@@ -209,6 +209,34 @@ return {\"groups\": [\"${ADMIN_CLAIM}\"] if \"${ADMIN_GROUP}\" in groups else []
         OIDC_SCOPES+=("${CLAIM_MAPPING}")
     fi
 fi
+# teamClaim: the named Authentik groups become teams in the app. Each is ensured,
+# and a scope mapping under teamClaim.scope puts {"name","oidcID"} for each of
+# them the user is in into teamClaim.claim -- the named groups only, never the
+# user's other groups (Vikunja would make every one a team).
+TEAM_SCOPE="$(echo "${JSON}" | jq -r '.identity.teamClaim.scope // empty')"
+TEAM_CLAIM="$(echo "${JSON}" | jq -r '.identity.teamClaim.claim // empty')"
+mapfile -t TEAM_GROUPS < <(echo "${JSON}" | jq -r '(.identity.teamClaim.groups // [])[]')
+if [[ -n "${TEAM_SCOPE}${TEAM_CLAIM}" || ${#TEAM_GROUPS[@]} -gt 0 ]]; then
+    [[ "${TEAM_SCOPE}" =~ ^[A-Za-z0-9_-]+$ && "${TEAM_CLAIM}" =~ ^[A-Za-z0-9_-]+$ && ${#TEAM_GROUPS[@]} -gt 0 ]] \
+        || die "identity.teamClaim needs a plain scope, a plain claim and at least one group (got '${TEAM_SCOPE}', '${TEAM_CLAIM}', ${#TEAM_GROUPS[@]} group(s))"
+    _team_list=""
+    for g in "${TEAM_GROUPS[@]}"; do
+        [[ "${g}" =~ ^[A-Za-z0-9_-]+$ ]] || die "identity.teamClaim.groups must be plain names (got '${g}')"
+        _team_list+="${_team_list:+, }\"${g}\""
+        [[ "${DRY_RUN}" -eq 0 ]] && ${AUTHENTIK_MANAGER} group-ensure "${g}" \
+            --attr "tappaas.role=team" --attr "tappaas.module=${MODULE_BASE}" >/dev/null
+    done
+    TEAM_MAPPING="TAPPaaS OAuth Mapping: ${MODULE_BASE} teams"
+    TEAM_EXPR="teams = [${_team_list}]
+groups = [g.name for g in request.user.groups.all()]
+return {\"${TEAM_CLAIM}\": [{\"name\": t, \"oidcID\": t} for t in teams if t in groups]}"
+    debug "  members of ${TEAM_GROUPS[*]} get their team in '${TEAM_CLAIM}' (scope ${TEAM_SCOPE}, ${TEAM_MAPPING})"
+    [[ "${DRY_RUN}" -eq 0 ]] && ${AUTHENTIK_MANAGER} scope-mapping-ensure "${TEAM_MAPPING}" \
+        --scope-name "${TEAM_SCOPE}" --expression "${TEAM_EXPR}" \
+        --description "TAPPaaS: ${TEAM_GROUPS[*]} -> ${TEAM_CLAIM} for ${MODULE_BASE}" >/dev/null
+    [[ ${#OIDC_SCOPES[@]} -gt 0 ]] || OIDC_SCOPES=(openid email profile)
+    OIDC_SCOPES+=("${TEAM_MAPPING}")
+fi
 if [[ "${DRY_RUN}" -eq 0 ]]; then
     for g in "${ALLOW_GROUPS[@]}"; do
         ${AUTHENTIK_MANAGER} group-ensure "${g}" >/dev/null 2>&1 \

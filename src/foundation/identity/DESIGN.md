@@ -157,7 +157,11 @@ after a cicd rebuild).
   Module JSON contract (object `identity`, all optional — defaults suit Nextcloud):
   `providesAdminRole` (bool), `oidcRedirectPaths` ([str], default
   `["/apps/user_oidc/code"]`), `scopes` ([str], default openid/email/profile),
-  `secretsEnv` (str, default `/etc/secrets/<base>.env`), `configureService` (str).
+  `secretsEnv` (str, default `/etc/secrets/<base>.env`), `configureService` (str),
+  `adminGroupClaim` (str: with `providesAdminRole`, the one group the `groups` claim carries for
+  members of `<module>-admins`), `teamClaim` (`{scope, claim, groups}`: each named group is
+  ensured, and a scope mapping under `scope` puts `{"name", "oidcID"}` into `claim` for each named
+  group the user is in, nothing else; Vikunja's `vikunja_groups` shape).
 
 For both hooks, `update-service.sh` re-execs `install-service.sh` (fully idempotent) and
 `delete-service.sh` removes the Authentik app/provider, leaving role groups intact.
