@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (draft for review) |
-| **Version** | 0.1 |
+| **Status** | **Proposed** (operator's answers in, no question open; P1 on hrossen) |
+| **Version** | 0.2 |
 | **Date** | 2026-11-18 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -74,9 +74,8 @@ Code-linked work (issues, pull requests, milestones) stays in Forgejo.
 
 - `kind: vm`, `templates:nixos`, zone `srvWork`, VMID **352** (the devops block 350–359:
   forgejo 350, woodpecker 351).
-- `services.vikunja` from the pinned release's NixOS module; the **package** from a pinned
-  `nixos-unstable` revision until the pinned release carries 2.8.0 or later (the jellyfin
-  idiom). The revision and its hash are bumped like any other pin.
+- `services.vikunja` and its package from the pinned release (2.7.1 on `nixos-26.05`), like
+  every other NixOS module: no second nixpkgs. Vikunja moves when the release's nixpkgs moves.
 - Port 3456, published by `network:proxy` as `vikunja.<domain>`, to the home, work, mgmt and
   netbird zones and the internet (the mobile apps and CalDAV clients need the public name).
 - Caddy is a trusted proxy: Vikunja takes the client address from `X-Forwarded-For` only from
@@ -105,12 +104,27 @@ concurrent writers from a team better than SQLite. A daily `pg_dump` goes to
 - The signing secret (`service.secret`) is made once on the VM and kept, so a restart does not
   sign everyone out.
 
-### D5. No team sync in the first version
+### D5. The Authentik group `devops` is the Vikunja team *devops*
 
-Teams are made by people in Vikunja. The `groups` scope is **not** requested: Authentik's
-default `groups` claim carries every group a user is in (`users`, `admin`, `forgejo-admins`, …),
-and Vikunja would make each one a read-only team on every sign-in. Team sync comes with a filtered
-claim (O2).
+Authentik's `groups` claim carries every group a user is in (`users`, `admin`,
+`forgejo-admins`, …); passing it through would make each one a Vikunja team. Instead the module
+names the groups that become teams:
+
+```json
+"identity": { "teamClaim": { "scope": "vikunja_scope", "claim": "vikunja_groups", "groups": ["devops"] } }
+```
+
+`identity:identity` makes sure each named group exists in Authentik and adds a scope mapping
+that, under the scope `vikunja_scope`, puts `{"name": "<group>", "oidcID": "<group>"}` into the
+claim `vikunja_groups` for each named group the user is in, and nothing else. Vikunja asks for that
+scope and creates the team *devops* (read-only in Vikunja, marked "(OIDC)"), adds people to it at
+sign-in, and removes them when they leave the group. The access gate stays `users`: everyone in
+the organisation may use Vikunja; the `devops` group decides who is in the team. Members are added
+to `devops` in `config/identities/`, as for any group. Other teams are made in Vikunja.
+
+The field is generic (any module that reads team objects from a claim can use it); its shape,
+objects with `name` and `oidcID`, is the one Vikunja reads. Vikunja 2.8.0 can also read the plain
+`groups` claim; when the release carries 2.8.0 this stays, since the claim is filtered.
 
 ### D6. Pro is the operator's choice
 
@@ -129,12 +143,12 @@ TAPPaaS, and is read last. Instance admins for Pro's admin panel are made on the
 - **Metrics.** Vikunja's `/api/v1/metrics` stays off; health comes from `test.sh` and the
   journal through `logging:logs`.
 
-### D8. The pin moves with every release
+### D8. The version follows the release's nixpkgs
 
-With a security release every few weeks, Vikunja is on every boundary's pin list: the unstable
-revision moves to one that carries the newest Vikunja, and `test.sh` checks that the running
-version is the pinned one. When the pinned release carries a current Vikunja, the unstable
-import is dropped.
+Vikunja ships a security release every few weeks; nixpkgs carries them to the release branch.
+Each boundary's nixpkgs move brings the newest Vikunja the release has, and `test.sh` checks that
+the running version is the module's `appVersion`. A security fix that is not yet on the release
+branch is a CVE decision like any other, not a reason for a second nixpkgs.
 
 ### D9. Sizes
 
@@ -172,10 +186,10 @@ limited to 20 MB each by default.
 ## Phases
 
 - **P0** — this ADR reviewed and accepted.
-- **P1** — the module (`src/devops/vikunja`): VM, NixOS configuration, Authentik sign-in,
-  backup, tests. Installed on lab2 as a scratch run.
-- **P2** — live test on hrossen, ending with an executed teardown and a check for leftovers.
-- **P3** — team sync from a filtered `groups` claim (O2), as an `identity` contract field.
+- **P1** — the module (`src/devops/vikunja`): VM, NixOS configuration, Authentik sign-in, the
+  `devops` team, backup, tests. Installed and tested on hrossen.
+- **P2** — shipped as `Development`; the next boundary carries it.
+- **P3** — (folded into P1: the `identity.teamClaim` field.)
 - **P4** — the Forgejo link: Forgejo issues and Vikunja tasks connected through webhooks (n8n or
   a small relay), with outgoing requests allowed to `srvWork` only.
 
@@ -186,16 +200,13 @@ and has more than two maintainers; or when Vikunja's single maintainer stops rel
 then means Vikunja's JSON export and Tenzu's importer, which takes Trello and Jira only on its
 roadmap.
 
+## Settled in review
+
+- **O1. The package source.** The pinned release's package (2.7.1), not a second nixpkgs (D2, D8).
+- **O2. Team sync.** An Authentik group `devops` becomes the Vikunja team *devops* (D5).
+- **O3. Internet exposure.** Published to the internet (D2).
+- **O4. Status in the catalog.** `Development`, shipped with the next release.
+
 ## Open questions
 
-- **O1. The package source.** Take Vikunja 2.8.0 from a pinned `nixos-unstable` revision (as
-  drafted), or stay on the pinned release's 2.7.1 until 26.05 gets the backport? Recommended:
-  unstable, because of 2.8.0's nineteen fixes.
-- **O2. Team sync.** Which Authentik groups become Vikunja teams: groups with a prefix
-  (`team-…`), the TAPPaaS team groups from `config/identities/`, or a list in the module's
-  config? Each needs a small `identity` contract field that writes a filtered `groups` claim, as
-  `adminGroupClaim` does today.
-- **O3. Internet exposure.** Publish to the internet by default (the mobile apps and CalDAV away
-  from home need it), or to the LAN zones and netbird only?
-- **O4. Status in the catalog.** Ship as `Development` in the next release, or keep it on the
-  branch until P2 is done?
+None.
