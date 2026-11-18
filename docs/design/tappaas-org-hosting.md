@@ -86,6 +86,7 @@ The three servers are **one TAPPaaS site, one Proxmox cluster** (915 §4, altern
 | **release images** + `SHA256SUMS(.sig)` | Woodpecker builds on hrossen's KVM runners from the signed tag; the release manager signs | the publish pipeline **pushes to every serving site's Artifact Keeper** (and to GitHub Releases while consumers still read there) | `imageSha256`, signature | the site's reconcile job reads a peer's signed release index and fetches what it lacks |
 | **Nix closures** | the build pipeline | `attic push` to **each** site's Attic | each Attic's cache key; consumers list both keys in their upstream list | reconcile: copy missing paths of the current releases' closures from the peer |
 | **container images** in `image-pins.json` | upstream registries | each site's OCI proxy in Artifact Keeper, **pre-warmed** at each boundary from `image-pins.json` | digest | pre-warm runs again on recovery |
+| **the website** (tappaas.org, later tappaas.biz) | the Documentation pipeline (MkDocs) | pushed to a lazysite instance in each site's DMZ, two A records: `docs/design/tappaas-org-website.md` | TLS | the next push |
 | **Proxmox ISO** | download.proxmox.com | each site mirrors the stock ISO and the assistant | Proxmox's checksums | the same |
 
 Push at publish time keeps both sites current without either polling; the reconcile on
@@ -178,11 +179,11 @@ on hrossen therefore run code up to four weeks newer than the primary's. Consequ
 - **Failback is a downgrade** (main → stable), which no module supports: Forgejo and Artifact
   Keeper refuse a database a newer version migrated.
 
-Three ways to deal with it, for the operator to choose:
+Three ways to deal with it. **Decided 2026-11-18 (operator): A, fail back forward.**
 
 | | How | Cost |
 |---|---|---|
-| **A. Fail back forward** (recommended to start) | After a failover, the rebuilt primary takes the forge back only once production has reached the version the standby ran, at the next boundary or two | the standby serves as primary for up to four weeks; acceptable for a rare event |
+| **A. Fail back forward** (decided) | After a failover, the rebuilt primary takes the forge back only once production has reached the version the standby ran, at the next boundary or two | the standby serves as primary for up to four weeks; acceptable for a rare event |
 | B. A production-pinned environment on hrossen | The standby environment follows `stable` while the rest of hrossen follows `main`: a **channel per environment**, which TAPPaaS does not have (the channel is per site today, ADR-028 D11) | a new feature; worth it only if A turns out too slow |
 | C. A small third site on production as the standby | e.g. a single Hetzner server, or makerfloss, on `stable` | another site to run |
 
@@ -219,7 +220,7 @@ Three ways to deal with it, for the operator to choose:
 7. **Cluster features on Hetzner**: VXLAN `lan` over the vSwitch, the public subnet, HA and
    replication (915 §7).
 8. **Identity declared in git** for the `tappaas` organisation, applied on both sites.
-9. A decision on **version skew** (§8) and on **Codeberg's role** after the forge moves.
+9. A decision on **Codeberg's role** after the forge moves.
 
 ## 11. Order of work
 
@@ -243,4 +244,4 @@ Three ways to deal with it, for the operator to choose:
 - Distribution hot-hot on both sites, pushed at publish time and reconciled on recovery from a
   signed index; consumers pick from an ordered list of per-site names.
 - Collaboration single-writer, fenced by DNS, promoted by one command; fail back forward at the
-  next boundaries (§8 A) until a channel per environment is worth building.
+  next boundaries (§8 A, decided) until a channel per environment is worth building.
