@@ -32,6 +32,9 @@ grep -q '"-w /var/lib/web/config -p wa -k tappaas-module-path"' "${T}/sec.nix" &
 grep -q '"d /var/lib/web/config' "${T}/sec.nix" && no "a module's path is never created" || ok
 grep -q 'audit-rules-nixos.after = \[ "systemd-tmpfiles-setup.service" \]' "${T}/sec.nix" && ok || no "the rules do not wait for tmpfiles"
 grep -q 'source_labels = \["__journal__transport"\]' "${T}/sec.nix" && ok || no "the audit transport is not labelled"
+grep -q '"-w /home/tappaas/.ssh -p wa -k tappaas-ssh"' "${T}/sec.nix" && grep -q 'path=/etc/ld.so.preload -F perm=wa' "${T}/sec.nix" && ok || no "on: tappaas's keys or ld.so.preload are not watched"
+grep -q 'systemd.timers.tappaas-store-verify' "${T}/sec.nix" && grep -q 'nix-store --verify-path' "${T}/sec.nix" && grep -q 'echo "tappaas-store-verify: FAILED' "${T}/sec.nix" && ok || no "on: no weekly store check"
+grep -q 'tappaas-store-verify' "${T}/plain.nix" && no "off: the fragment carries the store check" || ok
 command -v nix-instantiate >/dev/null && { nix-instantiate --parse "${T}/sec.nix" >/dev/null 2>&1 && ok || no "the fragment does not parse"; }
 CONFIG_DIR="${T}/cfg"; export CONFIG_DIR; mkdir -p "${CONFIG_DIR}"
 echo '{"size":"small"}' > "${CONFIG_DIR}/site.json"
@@ -140,6 +143,20 @@ echo '@version:4.12' > "${T}/fwroot/main.conf"
 PATH="${T}/fwbin:${PATH}" sh "${T}/fw-run.sh" && cmp -s <(render_opnsense_security_syslog) "${T}/fwroot/tappaas-security.conf" && ok || no "the script does not install the file"
 printf '#!/bin/sh\nexit 1\n' > "${T}/fwbin/syslog-ng"; rm -f "${T}/fwroot/tappaas-security.conf"
 PATH="${T}/fwbin:${PATH}" sh "${T}/fw-run.sh"; [[ $? -eq 3 && ! -e "${T}/fwroot/tappaas-security.conf" ]] && ok || no "a file syslog-ng refuses is installed"
+
+# ── the hardening of a built NixOS system (ADR-050 D6) ────────────────
+S="${T}/sys"; mkdir -p "${S}/etc/ssh" "${S}/etc/systemd/system"
+printf 'UsePAM yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' > "${S}/etc/ssh/sshd_config"
+touch "${S}/etc/systemd/system/firewall.service"
+[[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "a hardened system has findings: $(nixos_hardening_findings "${S}")"
+printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPermitRootLogin yes\n' > "${S}/etc/ssh/sshd_config"
+[[ "$(nixos_hardening_findings "${S}" | wc -l)" -eq 3 ]] && ok || no "password, keyboard-interactive and root logins are not all found"
+printf 'PermitRootLogin prohibit-password\n' > "${S}/etc/ssh/sshd_config"
+[[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "root by key only is a finding"
+rm "${S}/etc/systemd/system/firewall.service"
+nixos_hardening_findings "${S}" | grep -q 'firewall is off' && ok || no "a system without a firewall is not found"
+touch "${S}/etc/systemd/system/nftables.service"
+[[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "the nftables firewall is not taken as a firewall"
 
 echo "Results: ${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

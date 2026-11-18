@@ -218,5 +218,16 @@
     "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on a management host. TAPPaaS writes them without a terminal. Check who and why, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
     "headline": "Secrets or SSH keys edited by hand on a mgmt host",
     "repeat": null
+  },
+  "StoreVerifyFailed": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 300,
+    "expr": "sum by (host, tappaas_ci_id) (count_over_time({host=~\"^(logging|tappaas-cicd)$\", unit=~\"tappaas-store-verify\\\\.service\"} |~ \"^tappaas-store-verify: FAILED\" [300s]))",
+    "query": "{host=\"<host>\", unit=\"tappaas-store-verify.service\"}",
+    "summary": "A file of this host's running system no longer matches the hash Nix recorded for it: the system was changed outside Nix. Rebuild the host from the mothership (module-manager module update), find how it was changed, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
+    "headline": "Nix store tampered with",
+    "repeat": null
   }
 }

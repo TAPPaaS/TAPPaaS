@@ -212,6 +212,27 @@ security_monitoring() {
     [[ "${s}" == small ]] && echo off || echo on
 }
 
+# The hardening a NixOS guest's system must have (ADR-050 D6), read from the
+# system as built, before it is activated: SSH takes keys only and no root
+# password login, and the firewall runs. One finding per line; none: nothing
+# printed. update-os.sh refuses to activate a system with findings while
+# security monitoring is on. The bare template keeps password SSH on purpose;
+# it is not deployed through update-os.sh.
+nixos_hardening_findings() {
+    local sys="$1" cfg="$1/etc/ssh/sshd_config"
+    if [[ -e "${cfg}" ]]; then
+        grep -qiE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' "${cfg}" \
+            && echo "SSH accepts passwords (services.openssh.settings.PasswordAuthentication)"
+        grep -qiE '^[[:space:]]*KbdInteractiveAuthentication[[:space:]]+yes' "${cfg}" \
+            && echo "SSH accepts keyboard-interactive logins (services.openssh.settings.KbdInteractiveAuthentication)"
+        grep -qiE '^[[:space:]]*PermitRootLogin[[:space:]]+yes' "${cfg}" \
+            && echo "SSH lets root log in with a password (services.openssh.settings.PermitRootLogin)"
+    fi
+    [[ -e "${sys}/etc/systemd/system/firewall.service" || -e "${sys}/etc/systemd/system/nftables.service" ]] \
+        || echo "the firewall is off (networking.firewall.enable)"
+    return 0
+}
+
 # The paths a module asks to have watched beside the platform's (its
 # config."logging:logs".securityPaths): absolute, plain characters only.
 log_shipping_security_paths() {
@@ -461,6 +482,31 @@ EOF
   # The rules load early in boot (audit-rules-nixos, before sysinit.target):
   # after tmpfiles, so the directories above exist on a guest's first boot.
   systemd.services.audit-rules-nixos.after = [ "systemd-tmpfiles-setup.service" ];
+
+  # The store check (ADR-050 D6): once a week, at a time spread over the week
+  # and at idle priority, every path of the running system is hashed against
+  # what the Nix database recorded when it arrived. A changed file is
+  # tampering: "tappaas-store-verify: FAILED" raises StoreVerifyFailed.
+  systemd.services.tappaas-store-verify = {
+    description = "TAPPaaS: verify the running system's store paths";
+    path = [ pkgs.nix pkgs.coreutils pkgs.gnugrep ];
+    serviceConfig = { Type = "oneshot"; Nice = 19; IOSchedulingClass = "idle"; };
+    script = ''
+      paths=$(nix-store -qR /run/current-system)
+      n=$(printf '%s\n' "$paths" | wc -l)
+      if out=$(nix-store --verify-path $paths 2>&1); then
+        echo "tappaas-store-verify: ok, $n paths"
+      else
+        printf '%s\n' "$out" | grep -m 20 'was modified' || true
+        echo "tappaas-store-verify: FAILED, $(printf '%s\n' "$out" | grep -c 'was modified') of $n paths changed"
+        exit 1
+      fi
+    '';
+  };
+  systemd.timers.tappaas-store-verify = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnCalendar = "weekly"; RandomizedDelaySec = "6d"; Persistent = true; };
+  };
 
 EOF
     fi

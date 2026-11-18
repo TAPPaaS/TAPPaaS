@@ -142,6 +142,20 @@
       "_comment": "As SecurityFileEditedByHand, on a host in the mgmt zone (tier 0): a critical, held until acknowledged.",
       "expr": "sum by (host, tappaas_ci_id) (count_over_time(__SELECTOR__ | zone=\"mgmt\" |~ \"^SYSCALL .* tty=pts[0-9]+ .*key=\\\"tappaas-(ssh|secrets|preload)\\\"\" [300s]))",
       "summary": "Someone at a terminal changed secrets, SSH keys or /etc/ld.so.preload on a management host. TAPPaaS writes them without a terminal. Check who and why, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...)."
+    },
+    {
+      "name": "store-verify-failed",
+      "title": "StoreVerifyFailed",
+      "headline": "Nix store tampered with",
+      "kind": "event",
+      "security": "critical",
+      "window": 300,
+      "scope": "all",
+      "unit": "tappaas-store-verify\\.service",
+      "_comment": "The weekly store check on NixOS guests with security monitoring on (ADR-050 D6, lib/log-shipping.sh). Anchored on the line's own prefix.",
+      "match": "^tappaas-store-verify: FAILED",
+      "summary": "A file of this host's running system no longer matches the hash Nix recorded for it: the system was changed outside Nix. Rebuild the host from the mothership (module-manager module update), find how it was changed, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
+      "query": "{host=\"<host>\", unit=\"tappaas-store-verify.service\"}"
     }
   ]
 }
