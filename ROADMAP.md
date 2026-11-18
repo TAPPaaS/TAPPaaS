@@ -110,9 +110,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
 | 8 | G8.2 Module contract for many instances | M | M | – | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 1 | – | 8 |
+| 7 | G7.1 DevOps stack | H | M | 1 | 2 | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | – | 13 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | 1 | 12 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 2 | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 1 | – | 6 |
@@ -260,7 +260,7 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 8
+### G7.1 DevOps stack — Ease H · Risk M · released: 1 · done for 2.5: 2 · open: 6
 
 Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them a generic artifact repository for whatever a site develops, and on it TAPPaaS hosting its own development and distribution: an open-source channel for everyone and a paid daily-patched one beside it.
 
@@ -272,8 +272,8 @@ Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also buil
 | #931 | Self-hosting TAPPaaS: develop and distribute from a TAPPaaS site, open-source and paid daily-patched channels side by side | M | M | The `tappaas` env on hrossen runs Forgejo, Woodpecker, Artifact Keeper (2026-11-18). Design: `docs/design/tappaas-org-hosting.md`. Docs: #937; push access #938; aliases and gate #939 |
 | #935 | Switch to self-hosted TAPPaaS development: final tests and cut-over from Codeberg | M | H | Opened 2026-11-18: final tests and the cut-over checklist; rollback = Codeberg stays a mirror. Needs backup (tappaas3 PBS), Hetzner and tappaas.org DNS first; not before 2026-11-23 |
 | #937 | Docs on lazysite: tappaas.org rendered from Markdown by TAPPaaS, published by Woodpecker | M | L | Live 2026-11-18 at docs.tappaas.hrossen.dk, built by the pipeline on `woodpecker-tappaas`. Open: rebuild on TAPPaaS changes, nav out of `mkdocs.yml`, tappaas.org DNS (#935) |
-| #938 | forgejo:repo: push access for pipelines, and one service token per Forgejo instance | M | L | **Done on main 2026-11-18** (`ffb207a60`, `3b542bc12`, `8e381e3f3`), live on hrossen; to close. `repoPushKeys`, `repoPushUser`, a token file per instance |
-| #939 | network:proxy aliases and an identity group gate for published modules | M | M | **Done on main 2026-11-18** (`57ebe9873`, `b636c35b1`, `5fe2503d5`), live; to close. `www.docs.tappaas.hrossen.dk` redirects to `docs.tappaas.hrossen.dk` |
+| ✅ #938 | forgejo:repo: push access for pipelines, and one service token per Forgejo instance | M | L | **Closed 2026-11-18** (`ffb207a60`, `3b542bc12`, `8e381e3f3`), live on hrossen. `repoPushKeys`, `repoPushUser`, a token file per instance |
+| ✅ #939 | network:proxy aliases and an identity group gate for published modules | M | M | **Closed 2026-11-18** (`57ebe9873`, `b636c35b1`, `5fe2503d5`), live. `www.docs.tappaas.hrossen.dk` redirects to `docs.tappaas.hrossen.dk` |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
@@ -288,13 +288,13 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 15 · open: 13
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 15 · done for 2.5: 1 · open: 12
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
-| #940 | A new zone adopted another zone's VLAN that shared its description | L | M | **Fixed on main 2026-11-18** (`c9bf06487`): the fallback match by description only for an unowned tag; zone descriptions name the zone. To close |
+| ✅ #940 | A new zone adopted another zone's VLAN that shared its description | L | M | **Closed 2026-11-18** (`c9bf06487`): the fallback match by description only for an unowned tag; zone descriptions name the zone |
 | #383 | Keep wildcard public DNS current on dynamic WAN | M | L | |
 | #830 | `environment-manager`: no verb creates the public DNS record | M | L | **Deferred (operator, 2026-10-15).** A name under an environment's domain gets a certificate and a route only once it resolves publicly, and nothing creates that record: an environment added after bootstrap needs the A record by hand at the DNS provider. Related to #383. Reported by @ErikDaniel007 |
 | #125 | Mail relay via M365 Graph API | M | L | |
