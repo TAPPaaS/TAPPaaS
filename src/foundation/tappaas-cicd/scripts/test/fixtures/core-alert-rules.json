@@ -229,5 +229,16 @@
     "summary": "A file of this host's running system no longer matches the hash Nix recorded for it: the system was changed outside Nix. Rebuild the host from the mothership (module-manager module update), find how it was changed, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
     "headline": "Nix store tampered with",
     "repeat": null
+  },
+  "NewEgressPort": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 600,
+    "expr": "sum by (host, tappaas_ci_id, port) (count_over_time({host=~\"^(tappaas-cicd)$\"} |~ \"^tappaas-egress-new: \" | regexp \"host=(?P<guest>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) port=(?P<port>[a-z]+/[0-9]+)\" | label_format host=\"{{.guest}}\", tappaas_ci_id=\"{{.ci}}\" [600s]))",
+    "query": "{source=\"opnsense\", unit=\"filterlog\"} |= \",pass,in,4,\"",
+    "summary": "This guest opened connections to the internet on a protocol and port it had not used in the last 7 days. Expected after an update that added a feature; otherwise a sign that something on it calls out. The firewall's log shows where to.",
+    "headline": "Guest uses a new port to the internet",
+    "repeat": null
   }
 }

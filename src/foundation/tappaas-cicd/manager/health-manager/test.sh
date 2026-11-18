@@ -363,4 +363,30 @@ else
     fi
 fi
 
+echo ""
+echo "== check-egress-baseline: the flow baseline (offline, ADR-050 P3) =="
+(
+    METRICS_SHIPPING_LIB="${here}/../../lib/metrics-shipping.sh"
+    # shellcheck source=check-egress-baseline.sh
+    . "${here}/check-egress-baseline.sh"
+    G='{"10.2.0.5":{"host":"web","ci":"c1"},"10.2.0.6":{"host":"db","ci":"c2"}}'
+    R='[{"metric":{"src":"10.2.0.5","proto":"tcp","dport":"443"},"value":[0,"7"]},
+        {"metric":{"src":"10.2.0.6","proto":"tcp","dport":"25"},"value":[0,"2"]},
+        {"metric":{"src":"10.9.9.9","proto":"tcp","dport":"22"},"value":[0,"1"]}]'
+    now=1800000000
+    o="$(egress_compare '{}' "${R}" "${G}" "${now}")"
+    [[ "$(jq '.new | length' <<<"${o}")" == 0 && "$(jq -r '.state.started' <<<"${o}")" == "${now}" ]] \
+        && ok "the first run only learns" || bad "the first run raised: ${o}"
+    [[ "$(jq '.state.seen | length' <<<"${o}")" == 2 ]] && ok "an address that is no guest is left out" || bad "seen: ${o}"
+    st="$(jq -c '.state | .started -= 8*86400 | .seen = {"c1|tcp/443": 1800000000}' <<<"${o}")"
+    o2="$(egress_compare "${st}" "${R}" "${G}" "${now}")"
+    [[ "$(jq -r '[.new[] | .host + " " + .port + " " + (.count|tostring)] | join(",")' <<<"${o2}")" == "db tcp/25 2" ]] \
+        && ok "after the learning days, only the pair not seen in 7 days is new" || bad "new: ${o2}"
+    st3="$(jq -c '.state.seen["c2|tcp/25"] = (1800000000 - 8*86400) | .state' <<<"${o2}")"
+    o3="$(egress_compare "${st3}" "[]" "${G}" "${now}")"
+    [[ "$(jq -r '.state.seen | has("c2|tcp/25")' <<<"${o3}")" == false ]] && ok "a pair unused for 7 days is forgotten" || bad "kept: ${o3}"
+    q="$(egress_query "${G}")"
+    grep -qF 'src =~ `^(10\.2\.0\.5|10\.2\.0\.6)$`' <<<"${q}" && grep -qF '|= ",pass,in,4,"' <<<"${q}" && ok "the query reads the guests' egress passes" || bad "query: ${q}"
+)
+
 exit "${rc}"

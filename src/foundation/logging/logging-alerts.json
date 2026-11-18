@@ -156,6 +156,21 @@
       "match": "^tappaas-store-verify: FAILED",
       "summary": "A file of this host's running system no longer matches the hash Nix recorded for it: the system was changed outside Nix. Rebuild the host from the mothership (module-manager module update), find how it was changed, then acknowledge with the reason (health-manager ack <ci> --type threat --note ...).",
       "query": "{host=\"<host>\", unit=\"tappaas-store-verify.service\"}"
+    },
+    {
+      "name": "egress-new-port",
+      "title": "NewEgressPort",
+      "headline": "Guest uses a new port to the internet",
+      "kind": "event",
+      "security": "warning",
+      "window": 600,
+      "scope": [
+        "tappaas-cicd"
+      ],
+      "_comment": "The flow baseline (ADR-050 P3): check-egress-baseline.sh on the mothership logs, hourly, each guest that opened a protocol and port to the internet it had not used in 7 days. The line names the guest, so the hit is the guest's: host and tappaas_ci_id are set from it.",
+      "expr": "sum by (host, tappaas_ci_id, port) (count_over_time(__SELECTOR__ |~ \"^tappaas-egress-new: \" | regexp \"host=(?P<guest>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) port=(?P<port>[a-z]+/[0-9]+)\" | label_format host=\"{{.guest}}\", tappaas_ci_id=\"{{.ci}}\" [600s]))",
+      "summary": "This guest opened connections to the internet on a protocol and port it had not used in the last 7 days. Expected after an update that added a feature; otherwise a sign that something on it calls out. The firewall's log shows where to.",
+      "query": "{source=\"opnsense\", unit=\"filterlog\"} |= \",pass,in,4,\""
     }
   ]
 }

@@ -1074,6 +1074,37 @@ in
     };
   };
 
+  # check-egress-baseline — a guest using a port to the internet it has not
+  # used in 7 days (ADR-050 P3). Reads the firewall's log in Loki; logs a line
+  # per new port, which logging raises on the guest (NewEgressPort). Does
+  # nothing while the site's security monitoring is off.
+  systemd.services.check-egress-baseline = {
+    description = "TAPPaaS: guests using a new port to the internet";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/check-egress-baseline.sh";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/var/lib/tappaas" ];
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.check-egress-baseline = {
+    description = "Hourly trigger for check-egress-baseline";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "20min";
+      OnUnitActiveSec = "1h";
+      RandomizedDelaySec = "120s";
+    };
+  };
+
   systemd.timers.check-ha-health = {
     description = "Periodic trigger for check-ha-health";
     wantedBy = [ "timers.target" ];
