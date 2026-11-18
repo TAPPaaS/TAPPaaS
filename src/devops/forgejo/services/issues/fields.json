@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../../foundation/schemas/service-fields.json",
+  "service": "forgejo:issues",
+  "description": "Following Forgejo's issues from another module: which organisations, and which team sees them there.",
+  "fields": {
+    "issueOrgs": {
+      "description": "The Forgejo organisations whose issues the consumer follows (Vikunja mirrors them as tasks). Each gets a webhook to the consumer's relay. A missing organisation is made by tappaas-sites, which then owns it; one a person made needs tappaas-sites in its Owners team before it can be linked.",
+      "type": "array",
+      "items": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "forgejo:issues"
+      ],
+      "default": [],
+      "example": ["tappaas"],
+      "note": "Empty: nothing is linked, and a link made before is removed (the tasks already mirrored stay).",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Adds or removes the organisations' webhooks; the relay imports the open issues of a newly named organisation when it restarts with the new file."
+    },
+    "issueTeam": {
+      "description": "The Authentik group whose team in the consumer sees the linked organisations: Vikunja shares each organisation's project with the team made from this group.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "forgejo:issues"
+      ],
+      "default": "devops",
+      "example": "tappaas-developers",
+      "note": "The team exists in Vikunja once a member of the group has signed in; until then the projects are made but not shared, and are shared within ten minutes after.",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Projects made from then on are shared with the new team; ones already shared keep their old team as well."
+    }
+  }
+}

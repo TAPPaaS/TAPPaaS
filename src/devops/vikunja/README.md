@@ -15,12 +15,17 @@ and links to other tasks. People sign in with the site's Authentik account.
 | Mobile and desktop apps | The Vikunja apps | Enter `https://vikunja.<domain>` and sign in |
 | REST API and webhooks | Scripts and other services | `https://vikunja.<domain>/api/v1/docs`, with an API token made in Settings |
 | Import | The web app | From Trello, Todoist, Microsoft To Do, Planka, or a Vikunja export |
+| Forgejo issues as tasks | The board of each linked repository | When the site has Forgejo: every issue in the linked organisations is a task in that repository's project, kept in step with the issue (title, text, open or closed, labels, milestone as the label `milestone: <name>`, assignees) |
+| Task references from code | Commits and pull requests in Forgejo | `task 123` adds a comment with the link to task 123; a merged pull request saying `closes task 123` marks it done |
 
 ## What is not included
 
 - **Sprints, story points and epics.** Vikunja is a board and task tool, not a Scrum tool. Use
   Forgejo milestones for release planning.
-- **Links to Forgejo issues and pull requests.** Code-linked work stays in Forgejo.
+- **Changes from Vikunja back to Forgejo.** The link runs one way: an issue is changed in Forgejo,
+  and its task follows. A task's board position, bucket, due date, priority and Vikunja-only labels
+  are Vikunja's own and stay; other changes to a mirrored task are overwritten by the next change to
+  the issue. Tasks made in Vikunja stay in Vikunja.
 - **E-mail reminders.** Mail is off; reminders show in the app and in CalDAV clients.
 - **Vikunja Pro** (admin panel, time tracking, audit logs). It needs a license bought from Vikunja;
   INSTALL.md says where the key goes.

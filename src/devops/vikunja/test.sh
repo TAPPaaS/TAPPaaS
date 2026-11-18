@@ -85,6 +85,33 @@ else
     skipt "not published — checked on the VM only"
 fi
 
+# 5. The Forgejo link, when forgejo:issues has wired it.
+if [[ "$(remote "test -s /etc/secrets/forgejo-issues.env && echo yes")" != "yes" ]]; then
+    skipt "no Forgejo link (forgejo:issues not wired: no Forgejo, or no issueOrgs)"
+else
+    for u in forgejo-link-setup forgejo-link; do
+        [[ "$(remote "systemctl is-active ${u}")" == "active" ]] && pass "${u} is active" \
+            || fail "${u} is not active (journalctl -u ${u} on the VM)"
+    done
+    _h="$(remote "curl -sf --max-time 10 http://127.0.0.1:3457/health")"
+    [[ "$(jq -r '.ok // false' <<<"${_h}" 2>/dev/null)" == "true" ]] \
+        && pass "the relay follows $(jq -r '.orgs | join(", ")' <<<"${_h}") ($(jq -r .tasks <<<"${_h}") issues mirrored)" \
+        || fail "the relay does not answer /health"
+    [[ "$(jq -r '.team // empty' <<<"${_h}" 2>/dev/null)" =~ ^[0-9]+$ ]] \
+        && pass "the linked projects are shared with team $(jq -r .team <<<"${_h}")" \
+        || skipt "the team is not in Vikunja yet (a member of LINK_TEAM has not signed in)"
+    _c="$(remote 'bash -s' <<'EOSH'
+s=$(sudo sed -n 's/^FORGEJO_WEBHOOK_SECRET=//p' /etc/secrets/forgejo-issues.env)
+sig=$(printf '{}' | openssl dgst -sha256 -hmac "$s" | sed 's/^.*= //')
+curl -s --max-time 15 -H 'X-Forgejo-Event: forgejo-link-check' -H "X-Forgejo-Signature: $sig" --data-raw '{}' http://127.0.0.1:3457/forgejo
+EOSH
+)"
+    [[ "$(jq -r '.ok // false' <<<"${_c}" 2>/dev/null)" == "true" ]] \
+        && pass "the relay checks signatures and its Vikunja token works" || fail "signed check refused: ${_c:-no answer}"
+    [[ "$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Forgejo-Event: issues' --data-raw '{}' http://127.0.0.1:3457/forgejo")" == "401" ]] \
+        && pass "an unsigned event is refused" || fail "the relay takes an unsigned event"
+fi
+
 echo ""
 info "Results: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]

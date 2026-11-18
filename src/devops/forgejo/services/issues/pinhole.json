@@ -1,0 +1,6 @@
+{
+  "_comment": "Auto-pinhole for forgejo:issues. The consumer's relay reads issues from Forgejo's own address: rules-manager opens TCP 3000 from the consumer to Forgejo when the zone policy permits a pinhole and the two are in different zones.",
+  "ports": [
+    { "port": 3000, "protocol": "TCP", "description": "Forgejo's API, read by the consumer's relay (issues, repositories, organisations)" }
+  ]
+}

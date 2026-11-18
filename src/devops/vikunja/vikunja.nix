@@ -25,7 +25,14 @@
 #     Vikunja's own form is always off. Members of the Authentik group
 #     `devops` arrive in the claim vikunja_groups (scope vikunja_scope) and form
 #     the Vikunja team "devops";
-#   - Caddy (on the firewall) as the only trusted proxy for X-Forwarded-For.
+#   - Caddy (on the firewall) as the only trusted proxy for X-Forwarded-For;
+#   - the Forgejo link, when forgejo:issues has written
+#     /etc/secrets/forgejo-issues.env: the relay forgejo-link (forgejo-link.nix)
+#     on port 3457 mirrors the issues of the linked organisations into Vikunja and
+#     turns "task 123" in commits and pull requests into comments. It acts in
+#     Vikunja as the local user forgejo-link, with an API token this file's
+#     forgejo-link-setup makes and writes into Vikunja's token table (Vikunja has
+#     no CLI for tokens and keeps only their SHA-256).
 # ============================================================================
 
 { config, lib, pkgs, ... }:
@@ -62,6 +69,84 @@ let
   proxySourceV6 = moduleCfg.proxySourceV6 or "";
   trustedProxies = lib.concatStringsSep ","
     ([ "10.0.0.0/8" ] ++ lib.optional (proxySourceV6 != "") proxySourceV6);
+
+  # -- The Forgejo link -------------------------------------------------------
+  forgejoLink = import ./forgejo-link.nix { inherit pkgs; };
+  linkEnv = "/etc/secrets/forgejo-issues.env";
+  linkSecrets = "/var/lib/forgejo-link-secrets";
+  linkRun = "/run/forgejo-link";
+  psql = "${config.services.postgresql.package}/bin/psql";
+  # What the relay may do in Vikunja: make and share its projects, make and
+  # change tasks, labels and comments, look up users and itself.
+  linkPermissions = pkgs.writeText "forgejo-link-permissions.json" (builtins.toJSON {
+    projects = [ "create" "read_all" "read_one" "update" ];
+    projects_teams = [ "create" "read_all" ];
+    tasks = [ "create" "read_all" "read_one" "update" ];
+    tasks_labels = [ "create" "read_all" "delete" ];
+    tasks_comments = [ "create" "read_all" ];
+    labels = [ "create" "read_all" "read_one" ];
+    users = [ "read_all" ];
+    user = [ "read_all" ];
+  });
+
+  # The Vikunja team the linked organisations' projects are shared with: the
+  # team made from the Authentik group forgejo:issues names (issueTeam). It
+  # exists only after a member has signed in once, so it is looked up again
+  # every ten minutes until found (forgejo-link-team.timer).
+  linkTeam = pkgs.writeShellScript "forgejo-link-team" ''
+    set -euo pipefail
+    [ -r ${linkEnv} ] || exit 0
+    group="$(sed -n 's/^LINK_TEAM=//p' ${linkEnv} | tail -1)"
+    case "$group" in *[!A-Za-z0-9_-]*|"") exit 0 ;; esac
+    id="$(runuser -u postgres -- ${psql} -d vikunja -Atc "select id from teams where external_id = '$group' order by id limit 1")"
+    install -d -m 0755 ${linkRun}
+    printf '%s\n' "$id" > ${linkRun}/team-id.new
+    chmod 0644 ${linkRun}/team-id.new
+    mv ${linkRun}/team-id.new ${linkRun}/team-id
+  '';
+
+  # The relay's account in Vikunja: the local user forgejo-link (made with
+  # Vikunja's CLI) and its API token, written straight into api_tokens.
+  linkSetup = pkgs.writeShellScript "forgejo-link-setup" ''
+    set -euo pipefail
+    umask 077
+    install -d -m 0700 ${linkSecrets}
+    install -d -m 0755 ${linkRun}
+    q() { runuser -u postgres -- ${psql} -v ON_ERROR_STOP=1 -d vikunja -Atc "$1"; }
+    for _ in $(seq 1 60); do
+      curl -sf --max-time 5 http://127.0.0.1:${toString port}/api/v1/info >/dev/null && break
+      sleep 2
+    done
+
+    uid="$(q "select id from users where username = 'forgejo-link'")"
+    if [ -z "$uid" ]; then
+      systemd-run --quiet --wait --pipe --collect \
+        --property=DynamicUser=yes --property=User=vikunja --property=StateDirectory=vikunja \
+        --property=EnvironmentFile=${envDir}/env --working-directory=/var/lib/vikunja \
+        ${vikunjaPkg}/bin/vikunja user create --username forgejo-link \
+          --email forgejo-link@tappaas.invalid --password "$(openssl rand -hex 24)" >/dev/null
+      uid="$(q "select id from users where username = 'forgejo-link'")"
+      [ -n "$uid" ] || { echo "forgejo-link-setup: could not make the Vikunja user forgejo-link" >&2; exit 1; }
+      echo "forgejo-link-setup: Vikunja user forgejo-link made ($uid)"
+    fi
+
+    perms="$(cat ${linkPermissions})"
+    token=""
+    [ -s ${linkSecrets}/token ] && token="$(cat ${linkSecrets}/token)"
+    case "$token" in tk_*) ;; *) token="tk_$(openssl rand -hex 20)"; printf '%s' "$token" > ${linkSecrets}/token ;; esac
+    sha="$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
+    last8="$(printf '%s' "$token" | tail -c 8)"
+    if [ -z "$(q "select id from api_tokens where token_sha256 = '$sha' and owner_id = $uid")" ]; then
+      q "delete from api_tokens where owner_id = $uid and title = 'forgejo-link'" >/dev/null
+      q "insert into api_tokens (title, token_last_eight, token_sha256, permissions, expires_at, created, owner_id)
+         values ('forgejo-link', '$last8', '$sha', '$perms', '2099-12-31 00:00:00', now(), $uid)" >/dev/null
+      echo "forgejo-link-setup: API token of forgejo-link written"
+    else
+      q "update api_tokens set permissions = '$perms' where token_sha256 = '$sha'" >/dev/null
+    fi
+    printf 'VIKUNJA_TOKEN=%s\n' "$token" > ${linkRun}/env
+    ${linkTeam}
+  '';
 
   # Builds Vikunja's environment from the kept secret, the Authentik client
   # (when there is one) and the operator's own settings. Run before every start
@@ -118,7 +203,9 @@ in
 
   networking.firewall = {
     enable = true;
-    allowedTCPPorts = [ 22 port ];
+    # 3457: the Forgejo link's relay, which answers only signed events (and
+    # runs only once forgejo:issues has wired it).
+    allowedTCPPorts = [ 22 port 3457 ];
   };
 
   # -- SSH: keys only ----------------------------------------------------------
@@ -200,6 +287,72 @@ in
   systemd.services.vikunja-reconfigure = {
     description = "Restart Vikunja for a new sign-in or local configuration";
     serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.systemd}/bin/systemctl restart vikunja-env.service"; };
+  };
+
+  # -- The Forgejo link (forgejo:issues) ---------------------------------------
+  systemd.services.forgejo-link-setup = {
+    description = "Vikunja account and token of the Forgejo link";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "vikunja.service" ];
+    wants = [ "vikunja.service" ];
+    unitConfig.ConditionPathExists = linkEnv;
+    path = [ pkgs.coreutils pkgs.gnused pkgs.curl pkgs.openssl pkgs.systemd pkgs.util-linux ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = linkSetup;
+    };
+  };
+
+  systemd.services.forgejo-link = {
+    description = "Forgejo link: issues into Vikunja, task references from commits";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "forgejo-link-setup.service" ];
+    requires = [ "forgejo-link-setup.service" ];
+    # A new link (forgejo:issues rewrites its file) restarts setup and relay.
+    partOf = [ "forgejo-link-setup.service" ];
+    unitConfig.ConditionPathExists = linkEnv;
+    environment = {
+      VIKUNJA_URL = "http://127.0.0.1:${toString port}";
+      TEAM_ID_FILE = "${linkRun}/team-id";
+      STATE_DIR = "/var/lib/forgejo-link";
+      LISTEN = "0.0.0.0:3457";
+    };
+    serviceConfig = {
+      ExecStart = "${forgejoLink}/bin/forgejo-link";
+      EnvironmentFile = [ linkEnv "${linkRun}/env" ];
+      DynamicUser = true;
+      StateDirectory = "forgejo-link";
+      Restart = "on-failure";
+      RestartSec = 10;
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+    };
+  };
+
+  systemd.paths.forgejo-link-secrets = {
+    wantedBy = [ "multi-user.target" ];
+    pathConfig = {
+      PathChanged = [ linkEnv ];
+      Unit = "forgejo-link-reconfigure.service";
+    };
+  };
+  systemd.services.forgejo-link-reconfigure = {
+    description = "Restart the Forgejo link for a new or removed link";
+    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.systemd}/bin/systemctl restart forgejo-link-setup.service forgejo-link.service"; };
+  };
+
+  systemd.services.forgejo-link-team = {
+    description = "Find the Vikunja team the Forgejo link shares its projects with";
+    after = [ "postgresql.target" ];
+    path = [ pkgs.coreutils pkgs.gnused pkgs.util-linux ];
+    serviceConfig = { Type = "oneshot"; ExecStart = linkTeam; };
+  };
+  systemd.timers.forgejo-link-team = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "10min"; };
   };
 
   # -- Backup: daily database dump, kept 14 days --------------------------------

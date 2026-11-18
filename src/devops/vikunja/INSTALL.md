@@ -27,6 +27,28 @@ This creates the VM, applies its NixOS configuration (Postgres and Vikunja), pub
 3. For **CalDAV**: Settings → CalDAV, make a token, and use `https://vikunja.<domain>/dav/` with
    your user name and that token.
 
+## The Forgejo link
+
+With Forgejo on the site, name the organisations whose issues Vikunja shows, and the Authentik
+group whose team sees them:
+
+```bash
+module-manager module modify vikunja --set 'issueOrgs=["devops"]' --set issueTeam=devops
+module-manager module update vikunja
+```
+
+- A missing organisation is made in Forgejo, owned by the forgejo services' user `tappaas-sites`.
+  For an organisation a person made, add `tappaas-sites` to its *Owners* team first; the update
+  says which organisations it had to leave out.
+- The open issues are imported at once; from then on each change to an issue reaches its task
+  within seconds. Each repository has its project under one project per organisation, shared with
+  the team.
+- The relay acts in Vikunja as the user `forgejo-link`, made by the module.
+- Forgejo calls the relay on port 3457 of this VM; with Forgejo in the same zone that needs no
+  firewall rule.
+
+To stop the link, set `issueOrgs=[]` and update: the webhooks go, and the tasks stay.
+
 ## Settings of your own
 
 Put settings in `/var/lib/vikunja-secrets/local.env` on the VM, one `VIKUNJA_…=value` per line
@@ -71,6 +93,7 @@ panel, make a user an instance admin with `sudo vikunja-admin user set-admin <na
 | Postgres | loopback only |
 | sign-in | Authentik only, local login off; the team scope asked for and offered |
 | `https://vikunja.<domain>` | answers through the proxy, links built from that name |
+| the Forgejo link (when wired) | relay running, organisations linked, team found, signed check accepted, unsigned refused |
 
 ## Troubleshooting
 
@@ -86,6 +109,10 @@ update to register it again.
 
 **Everyone is signed out after a restart.** The kept secret is missing:
 `sudo cat /var/lib/vikunja-secrets/secret.env` should hold `VIKUNJA_SERVICE_SECRET`.
+
+**An issue has no task.** `journalctl -u forgejo-link` on the VM shows each event and what
+failed. `curl -s localhost:3457/health` shows the organisations followed. An organisation left
+out at install is missing from that list (see the update's warning).
 
 **Restore a database dump.** On the VM: `sudo systemctl stop vikunja`, then
 `zcat /var/backup/vikunja/vikunja-<date>.sql.gz | sudo -u postgres psql vikunja` into an empty
