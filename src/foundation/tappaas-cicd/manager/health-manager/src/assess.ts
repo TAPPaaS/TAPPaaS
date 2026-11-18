@@ -15,6 +15,7 @@ import { AlertItem } from "./alerts";
 import { Acknowledged, CmdbItem, Hits, CmdbRel, Condition, DERIVED, RootCause, RANK, SOURCE, SiteIndex, conditionsOf, failing, isDerivedKind } from "./assess-model";
 import { OBSERVATION_REASONS, fromObservations } from "./assess-observations";
 import { Finding, GATES, fromAlerts, fromCve, fromGates, fromSweep, fromThresholds } from "./assess-sources";
+import { BASELINE_CLASS, BASELINE_NAME } from "./baseline-ci";
 import { SWEEP_MAX_AGE_MS, SweepRecord } from "./cmdbsweep";
 import { derive } from "./derive";
 import { Classified, classify } from "./classify";
@@ -457,7 +458,9 @@ export function cveTargetsOf(scan: ScanStatus, idx: SiteIndex): CveTargets {
     for (const t of scan.targets) {
       const i = (t.items ?? []).find((x) => x.id === cve && (x.state === "open" || x.state === "risk" || (!!x.kev && x.state !== "decided")));
       if (!i) continue;
-      const o = idx.resolve(targetSubject(t));
+      // A CVE of the shared NixOS baseline is one cause, as for its level
+      // (fromCve): the baseline's CI, not every guest built on it.
+      const o = (i.component ?? "").startsWith("templates/") ? (idx.named(BASELINE_NAME, [BASELINE_CLASS]) ?? idx.site) : idx.resolve(targetSubject(t));
       if (o && !out.has(o.id)) out.set(o.id, { object: o, state: i.state === "risk" ? "at risk" : i.kev && i.state !== "open" ? "known exploited" : "open" });
     }
     return [...out.values()];

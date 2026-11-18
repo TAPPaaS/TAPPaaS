@@ -143,6 +143,15 @@ console.log("== an exploit attempt against an open CVE (D8, P4) ==");
   io4.scan = scan("open") as never;
   io4.hits = [hit("IdsAlert", "info", T, { host: "network", module: "network", labels: { cve: "CVE_2021_41773", sid: "1" }, subject: { kind: "module", name: "network" } })];
   check(run(io4, T + H)?.status === "critical", "Suricata's CVE_2021_41773 is read as CVE-2021-41773");
+  // A CVE of the shared NixOS baseline: one cause, not every guest.
+  const io5 = fresh();
+  const sc = scan("risk") as unknown as { targets: { items: { component?: string }[] }[] };
+  sc.targets[0].items[0].component = "templates/nix:glibc";
+  io5.scan = sc as never;
+  io5.hits = [ban];
+  const c5 = run(io5, T + H);
+  const s5 = (io5.items.find((x) => x.class === "site")!.attributes.conditions ?? []) as Condition[];
+  check((!c5 || c5.status === "ok") && s5.some((x) => x.type === "threat" && x.status === "critical"), "a baseline CVE raises once, on the baseline (the site until its CI exists), not on the guest");
 }
 
 console.log("== info, records, alerts ==");
