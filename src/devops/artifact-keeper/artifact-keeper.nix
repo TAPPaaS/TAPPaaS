@@ -193,8 +193,9 @@ in
       extraOptions = [ "--network=host" ];
       environmentFiles = [ "/run/artifact-keeper/backend.env" ];
       environment = {
-        HOST = "127.0.0.1";
-        PORT = "8080";
+        # Loopback only: Caddy is the one way in.
+        BIND_ADDRESS = "127.0.0.1:8080";
+        GRPC_BIND_IP = "127.0.0.1";
         STORAGE_PATH = "/data/storage";
         BACKUP_PATH = "/data/backups";
         PLUGINS_DIR = "/data/plugins";

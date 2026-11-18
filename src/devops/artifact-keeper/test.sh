@@ -33,8 +33,8 @@ _pin="$(remote "sudo docker inspect -f '{{.Config.Image}}' artifact-keeper-backe
 [[ "$(jq -r .status <<<"${_h}" 2>/dev/null)" == "healthy" ]] && pass "healthy: database and storage (${_h:0:120})" || fail "not healthy: ${_h:-no answer}"
 [[ -n "${_pin}" && "$(jq -r .version <<<"${_h}" 2>/dev/null)" == "${_pin}" ]] && pass "runs the pinned version ${_pin}" || fail "version $(jq -r .version <<<"${_h}" 2>/dev/null) is not the pinned ${_pin:-?}"
 
-# 3. Only Caddy listens beyond the VM; backend, UI and PostgreSQL on 127.0.0.1.
-for p in 8080 3000 5432; do
+# 3. Only Caddy listens beyond the VM; backend (HTTP, gRPC), UI and PostgreSQL on 127.0.0.1.
+for p in 8080 9090 3000 5432; do
     _l="$(remote "ss -Hltn 'sport = :${p}'" | awk '{print $4}' | sort -u | paste -sd' ' -)"
     [[ -n "${_l}" && "${_l}" != *"0.0.0.0"* && "${_l}" != *"[::]"* && "${_l}" != *"*:"* ]] && pass "port ${p} listens on loopback only (${_l})" || fail "port ${p} listens on ${_l:-nothing}"
 done
@@ -45,8 +45,12 @@ _c="$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localh
 _c="$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localhost/v2/")"
 [[ "${_c}" == 200 || "${_c}" == 401 ]] && pass "the OCI registry (/v2/) answers through Caddy (${_c})" || fail "/v2/ answers ${_c:-nothing}"
 
-# 5. Sign-in goes to Authentik, and local passwords are refused for others.
-if [[ "$(remote "sudo test -s /etc/secrets/artifact-keeper.env && echo yes")" == "yes" ]]; then
+# 5. Sign-in goes to Authentik. Without a published name there is no redirect
+#    URI, so identity:identity registers nothing, by design.
+PUB="$(remote "jq -r 'select(.proxyPublished != false) | .config[\"network:proxy\"].proxyDomain // .proxyDomain // empty' /etc/nixos/artifact-keeper.json")"
+if [[ -z "${PUB}" ]]; then
+    skipt "sign-in with Authentik: not published, so no OIDC client (the built-in admin only)"
+elif [[ "$(remote "sudo test -s /etc/secrets/artifact-keeper.env && echo yes")" == "yes" ]]; then
     _iss="$(remote "sudo sed -n 's/^OIDC_ISSUER=//p' /run/artifact-keeper/backend.env")"
     [[ -n "${_iss}" ]] && pass "Authentik is configured (issuer ${_iss})" || fail "the Authentik client is written but the backend has no OIDC_ISSUER"
     _prov="$(remote "curl -s --max-time 10 http://localhost/api/v1/auth/sso/providers")"
@@ -60,7 +64,6 @@ _c="$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'c
 [[ "${_c}" == 401 || "${_c}" == 403 ]] && pass "creating a repository without credentials is refused (${_c})" || fail "an anonymous repository create answers ${_c:-nothing}"
 
 # 7. Published through the firewall's Caddy.
-PUB="$(remote "jq -r 'select(.proxyPublished != false) | .config[\"network:proxy\"].proxyDomain // .proxyDomain // empty' /etc/nixos/artifact-keeper.json")"
 FW4="$(getent ahostsv4 firewall.mgmt.internal | awk '{print $1; exit}')"
 if [[ -n "${PUB}" && -n "${FW4}" ]]; then
     _c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "${PUB}:443:${FW4}" "https://${PUB}/health")"

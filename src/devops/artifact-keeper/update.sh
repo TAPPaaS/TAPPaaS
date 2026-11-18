@@ -59,4 +59,8 @@ REMOTE
 fi
 
 URL="$(vm "sudo sed -n 's/^AK_EXTERNAL_URL=//p' /run/artifact-keeper/backend.env" 2>/dev/null || true)"
-install_note "  Open ${URL:-http://${HOST}} — Sign in with Authentik"
+if [[ "$(vm "sudo grep -c '^OIDC_ISSUER=' /run/artifact-keeper/backend.env" 2>/dev/null)" == 1 ]]; then
+    install_note "  Open ${URL:-http://${HOST}} — Sign in with Authentik"
+else
+    install_note "  Open ${URL:-http://${HOST}} — not published, so no Authentik sign-in: the built-in admin (password in /var/lib/artifact-keeper/secrets/admin on the VM)"
+fi
