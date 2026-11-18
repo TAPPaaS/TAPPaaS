@@ -1,0 +1,88 @@
+# Vikunja — Installation
+
+Primary audience: TAPPaaS admin.
+
+## Prerequisites
+
+The foundation: `cluster:vm`, `templates:nixos`, `backup:vm`, `network:proxy`, `network:rules`
+and the `identity` module (Authentik).
+
+## Install
+
+```bash
+cd "${TAPPAAS_REPO:-/home/tappaas/TAPPaaS}"/src/devops/vikunja
+install-module.sh vikunja
+```
+
+This creates the VM, applies its NixOS configuration (Postgres and Vikunja), publishes
+`vikunja.<domain>`, and registers it with Authentik.
+
+## Post-install
+
+1. Open `https://vikunja.<domain>`, or the Vikunja tile in Authentik, and sign in with Authentik.
+   An account is made at the first sign-in. Only members of the Authentik group `users` are let in.
+2. Make the team's projects and teams in Vikunja, and share the projects with the teams.
+3. For **CalDAV**: Settings → CalDAV, make a token, and use `https://vikunja.<domain>/dav/` with
+   your user name and that token.
+
+## Settings of your own
+
+Put settings in `/var/lib/vikunja-secrets/local.env` on the VM, one `VIKUNJA_…=value` per line
+(the names are in Vikunja's configuration reference). They are read last, so they win, and
+TAPPaaS never writes the file. Vikunja restarts by itself when it changes. Examples:
+
+| Setting | Line |
+|---|---|
+| Vikunja Pro | `VIKUNJA_LICENSE_KEY=<key>` |
+| Larger attachments | `VIKUNJA_FILES_MAXSIZE=100MB` |
+| Mail through a relay | `VIKUNJA_MAILER_ENABLED=true`, `VIKUNJA_MAILER_HOST=…`, `VIKUNJA_MAILER_FROMEMAIL=…` |
+
+With a Pro key, Vikunja checks its license with `console.vikunja.io` once a day; without one,
+nothing leaves the site.
+
+## Local account
+
+People normally sign in with Authentik only. When Authentik cannot be used, an operator makes a
+local account on the VM:
+
+```bash
+ssh tappaas@vikunja.srvWork.internal
+sudo vikunja-admin user create --username <name> --email <email>
+```
+
+Local login is off while the Authentik sign-in is configured. To use the account, add
+`VIKUNJA_AUTH_LOCAL_ENABLED=true` to `local.env`, and remove it again afterwards. For Pro's admin
+panel, make a user an instance admin with `sudo vikunja-admin user set-admin <name>`.
+
+## Verification
+
+```bash
+./test.sh vikunja
+```
+
+| Check | Expect |
+|---|---|
+| `postgresql`, `vikunja-env`, `vikunja`, the dump timer | active |
+| `/api/v1/info` | answers, with the pinned version |
+| signing secret | kept on the VM |
+| registration form | closed |
+| Postgres | loopback only |
+| sign-in | Authentik only, local login off |
+| `https://vikunja.<domain>` | answers through the proxy, links built from that name |
+
+## Troubleshooting
+
+**Sign in with Authentik says the user may not use the application.** Vikunja's Authentik
+application admits the group `users`; add the person there.
+
+**The login page shows a user name and password form, no Authentik button.** The Authentik client
+is missing: `sudo test -s /etc/secrets/vikunja.env && echo present` on the VM. Run the module's
+update to register it again.
+
+**Everyone is signed out after a restart.** The kept secret is missing:
+`sudo cat /var/lib/vikunja-secrets/secret.env` should hold `VIKUNJA_SERVICE_SECRET`.
+
+**Restore a database dump.** On the VM: `sudo systemctl stop vikunja`, then
+`zcat /var/backup/vikunja/vikunja-<date>.sql.gz | sudo -u postgres psql vikunja` into an empty
+database (`sudo -u postgres dropdb vikunja && sudo -u postgres createdb -O vikunja vikunja`
+first), then `sudo systemctl start vikunja`.

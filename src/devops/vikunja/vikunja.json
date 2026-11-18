@@ -1,0 +1,80 @@
+{
+  "description": "Vikunja — kanban boards, backlogs and task lists for the team, with Gantt and table views, CalDAV and an API; sign-in with the site's Authentik.",
+  "displayName": "Vikunja",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "appVersion": "2.8.0",
+  "releaseDate": "2026-11-18",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "vikunja",
+  "vmid": 354,
+  "vmtag": "TAPPaaS,App,Backlog",
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos",
+    "backup:vm",
+    "network:proxy",
+    "network:rules",
+    "identity:identity"
+  ],
+  "integratesWith": [
+    "logging:logs"
+  ],
+  "provides": [],
+  "identity": {
+    "launchPath": "/",
+    "oidcRedirectPaths": [
+      "/auth/openid/authentik"
+    ],
+    "scopes": [
+      "openid",
+      "email",
+      "profile"
+    ],
+    "configureService": "vikunja-env.service"
+  },
+  "config": {
+    "cluster:vm": {
+      "cores": 2,
+      "coresSmallLarge": [1, 4],
+      "memory": 2048,
+      "memorySmallLarge": [1024, 4096],
+      "diskSize": "16G",
+      "diskSmallLarge": ["8G", "64G"],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    },
+    "network:proxy": {
+      "proxyPort": 3456,
+      "proxyAllowedZones": [
+        "home",
+        "work",
+        "mgmt",
+        "netbird",
+        "internet"
+      ]
+    }
+  },
+  "ports": [
+    {
+      "port": 3456,
+      "protocol": "TCP",
+      "description": "Vikunja: the web app, its REST API, CalDAV and the OIDC callback"
+    }
+  ],
+  "ingress": [
+    {
+      "from": "dmz",
+      "ports": [
+        3456
+      ],
+      "protocol": "TCP",
+      "description": "Caddy reverse proxy forwards HTTPS traffic to Vikunja"
+    }
+  ]
+}

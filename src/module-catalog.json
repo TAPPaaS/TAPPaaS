@@ -266,6 +266,12 @@
       "moduleJson": "src/devops/nix-cache/nix-cache.json",
       "vmid": 353,
       "stack": "devops"
+    },
+    {
+      "moduleName": "vikunja",
+      "moduleJson": "src/devops/vikunja/vikunja.json",
+      "vmid": 354,
+      "stack": "devops"
     }
   ]
 }

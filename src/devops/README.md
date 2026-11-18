@@ -11,6 +11,7 @@ own hardware.
 | [artifact-keeper](artifact-keeper/README.md) | Artifact Keeper — an artifact repository: hosts the site's own container images, packages and files, and caches the public registries its builds pull from (Docker Hub, ghcr.io, PyPI, npm, Go, Maven, GitHub Releases …). | Development |
 | [forgejo](forgejo/README.md) | Forgejo — self-hosted Git service and DevOps platform (Gitea fork) | Testing |
 | [nix-cache](nix-cache/README.md) | Nix binary caches: Attic for the site's own builds (public or private caches, push and pull tokens) and ncps, a cache of cache.nixos.org for the site's builders. | Development |
+| [vikunja](vikunja/README.md) | Vikunja — kanban boards, backlogs and task lists for the team, with Gantt and table views, CalDAV and an API; sign-in with the site's Authentik. | Development |
 | [woodpecker](woodpecker/README.md) | Woodpecker CI — runs the pipelines of the site's Forgejo repositories, sign-in with Forgejo. | Testing |
 
 Install them as [INSTALL.md](INSTALL.md) says.

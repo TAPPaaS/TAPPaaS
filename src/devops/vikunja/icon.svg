@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vikunja">
+  <rect x="4" y="8" width="16" height="48" rx="3" fill="#1973ff" opacity="0.25"/>
+  <rect x="24" y="8" width="16" height="48" rx="3" fill="#1973ff" opacity="0.25"/>
+  <rect x="44" y="8" width="16" height="48" rx="3" fill="#1973ff" opacity="0.25"/>
+  <rect x="7" y="12" width="10" height="8" rx="1.5" fill="#1973ff"/>
+  <rect x="7" y="23" width="10" height="8" rx="1.5" fill="#1973ff"/>
+  <rect x="7" y="34" width="10" height="8" rx="1.5" fill="#1973ff"/>
+  <rect x="27" y="12" width="10" height="8" rx="1.5" fill="#1973ff"/>
+  <rect x="27" y="23" width="10" height="8" rx="1.5" fill="#1973ff"/>
+  <rect x="47" y="12" width="10" height="8" rx="1.5" fill="#1973ff"/>
+</svg>
