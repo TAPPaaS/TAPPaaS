@@ -9,6 +9,8 @@ V = {"projects": {}, "tasks": {}, "labels": {}, "comments": [], "teams": [], "ne
 ISSUES = {("tappaas", "app"): [
     {"number": 1, "title": "First", "body": "hello\n\nworld", "state": "open", "labels": [{"name": "bug", "color": "ff0000"}],
      "milestone": {"title": "2.5"}, "assignees": [{"login": "lars"}], "html_url": "http://fj/tappaas/app/issues/1"},
+    {"number": 9, "title": "Old", "body": "", "state": "closed", "labels": [], "milestone": None, "assignees": [],
+     "html_url": "http://fj/tappaas/app/issues/9"},
 ]}
 
 
@@ -34,7 +36,8 @@ class Fake(BaseHTTPRequestHandler):
             return self.send(200, [{"name": "app"}] if "page=1" in p else [])
         m = re.match(r"/api/v1/repos/(\w+)/(\w+)/issues\?", p)
         if m:
-            return self.send(200, [i for i in ISSUES.get((m[1], m[2]), []) if i["state"] == "open"] if "page=1" in p else [])
+            want = "all" if "state=all" in p else "open"
+            return self.send(200, [i for i in ISSUES.get((m[1], m[2]), []) if want == "all" or i["state"] == "open"] if "page=1" in p else [])
         m = re.match(r"/api/v1/repos/(\w+)/(\w+)/issues/(\d+)$", p)
         if m:
             for i in ISSUES.get((m[1], m[2]), []):
@@ -117,12 +120,13 @@ try:
     for _ in range(50):
         try:
             h = json.loads(urllib.request.urlopen("http://127.0.0.1:34571/health").read())
-            if h["tasks"] >= 1: break
+            if h["tasks"] >= 2: break
         except Exception: pass
         time.sleep(0.1)
     tasks = list(V["tasks"].values())
-    check("import made one task", len(tasks) == 1)
-    t = tasks[0]
+    check("import made a task for the open and the closed issue", len(tasks) == 2)
+    check("the closed issue's task is done", any(x["title"] == "#9 Old" and x["done"] for x in tasks))
+    t = [x for x in tasks if x["title"].startswith("#1 ")][0]
     check("title", t["title"] == "#1 First")
     check("description links the issue", 'href="http://fj/tappaas/app/issues/1"' in t["description"] and "<p>hello</p><p>world</p>" in t["description"])
     check("labels bug + milestone", sorted(l["title"] for l in t["labels"]) == ["bug", "milestone: 2.5"])
@@ -131,12 +135,15 @@ try:
     check("repo project under org project", any(p.get("parent_project_id") for p in V["projects"].values()))
 
     tid = t["id"]
+    V["tasks"][tid]["description"] += "<p>Roadmap note: kept by Vikunja</p>"
     V["tasks"][tid]["labels"].append({"id": 999, "title": "vikunja-only"}); V["labels"][999] = "vikunja-only"
     issue = dict(ISSUES[("tappaas", "app")][0], state="closed", labels=[], milestone=None, title="First!")
     code, r = post("issues", {"action": "closed", "issue": issue, "repository": {"name": "app", "full_name": "tappaas/app", "owner": {"login": "tappaas"}}})
     t = V["tasks"][tid]
     check("issue event accepted", code == 200)
     check("closed -> done, renamed", t["done"] is True and t["title"] == "#1 First!")
+    check("the Roadmap note survives a mirror update", V["tasks"][tid]["description"].endswith("<p>Roadmap note: kept by Vikunja</p>")
+          and "#1" in V["tasks"][tid]["description"])
     check("mirrored labels removed, Vikunja-only kept", [l["title"] for l in t["labels"]] == ["vikunja-only"])
 
     code, r = post("issue_label", {"action": "label_updated", "issue": dict(issue, labels=[{"name": "wontfix", "color": "000000"}]), "repository": {"name": "app", "full_name": "tappaas/app", "owner": {"login": "tappaas"}}})

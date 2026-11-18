@@ -53,6 +53,9 @@ STATE_DIR = ENV.get("STATE_DIR", "/var/lib/forgejo-link")
 LISTEN = ENV.get("LISTEN", "0.0.0.0:3457")
 
 MILESTONE_PREFIX = "milestone: "
+# The roadmap's note for a task (ADR-053 D11) is Vikunja's own: the mirror
+# rewrites the task text above this paragraph and keeps it and what follows.
+NOTE_MARK = "<p>Roadmap note:"
 DELETED_LABEL = "deleted in Forgejo"
 REF = re.compile(r"\btask\s+#?(\d+)\b", re.IGNORECASE)
 CLOSE_REF = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+task\s+#?(\d+)\b", re.IGNORECASE)
@@ -260,13 +263,18 @@ def mirror_issue(con, owner, repo, issue, deleted=False):
         prev_labels, prev_assignees = [], []
     else:
         prev_labels, prev_assignees = json.loads(row[2]), json.loads(row[3])
+    current_desc = task.get("description") or ""
+    if NOTE_MARK in current_desc:
+        desc_full = desc + current_desc[current_desc.index(NOTE_MARK):]
+    else:
+        desc_full = desc
 
     # Assignees: the issue's, plus any added in Vikunja that the issue never had.
     want_users = [u for u in (vikunja_user(con, lg) for lg in logins) if u]
     current_users = [a["id"] for a in task.get("assignees") or []]
     keep = [u for u in current_users if u not in prev_assignees]
     task["assignees"] = [{"id": u} for u in dict.fromkeys(want_users + keep)]
-    task["title"], task["description"], task["done"], task["project_id"] = title, desc, done, pid
+    task["title"], task["description"], task["done"], task["project_id"] = title, desc_full, done, pid
     task = vk("POST", "/tasks/%d" % task["id"], task)
 
     # Labels: the issue's (and its milestone); Vikunja-only labels stay.
@@ -372,7 +380,8 @@ def import_all():
                     log("cannot list the repositories of %s: %s" % (org, e))
                     continue
                 for r in repos:
-                    for issue in fj_pages("/repos/%s/%s/issues?state=open&type=issues" % (org, r["name"])):
+                    # Closed ones too: the roadmap's done rows and releases are closed issues.
+                    for issue in fj_pages("/repos/%s/%s/issues?state=all&type=issues" % (org, r["name"])):
                         mirror_issue(con, org, r["name"], issue)
                         open_now.add(issue_key(org, r["name"], issue["number"]))
             # Issues closed or deleted while the relay was away.
@@ -391,7 +400,7 @@ def import_all():
                         mirror_issue(con, owner, repo, {"number": int(number), "title": key, "state": "closed"},
                                      deleted=True)
             share_org_projects(con)
-            log("import done: %d issues open in %s" % (len(open_now), ", ".join(ORGS)))
+            log("import done: %d issues in %s" % (len(open_now), ", ".join(ORGS)))
         finally:
             con.close()
 
