@@ -162,6 +162,20 @@ try:
     code, r = post("push", {"repository": {"full_name": "tappaas/app", "owner": {"login": "tappaas"}},
                             "commits": [{"id": "ffff", "url": "u", "message": "task 424242"}]})
     check("reference to an unknown task is harmless", code == 200)
+    env2 = dict(env, FORGEJO_WEBHOOK_SECRET="", LISTEN="127.0.0.1:34572")
+    idle = subprocess.Popen([sys.executable, script], env=env2, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                h = json.loads(urllib.request.urlopen("http://127.0.0.1:34572/health").read()); break
+            except Exception: time.sleep(0.1)
+        check("unlinked relay answers /health with linked=false", h.get("linked") is False)
+        req = urllib.request.Request("http://127.0.0.1:34572/forgejo", data=b"{}", method="POST")
+        try: urllib.request.urlopen(req); code = 200
+        except urllib.error.HTTPError as e: code = e.code
+        check("unlinked relay refuses events with 503", code == 503)
+    finally:
+        idle.terminate()
 finally:
     relay.terminate()
 print("FAILED: %s" % fails if fails else "ALL PASSED")

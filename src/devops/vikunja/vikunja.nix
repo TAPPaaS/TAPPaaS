@@ -304,14 +304,15 @@ in
     };
   };
 
+  # The relay always runs: unlinked it answers /health and refuses events, so
+  # port 3457 answers the update's readiness check either way.
   systemd.services.forgejo-link = {
     description = "Forgejo link: issues into Vikunja, task references from commits";
     wantedBy = [ "multi-user.target" ];
     after = [ "forgejo-link-setup.service" ];
-    requires = [ "forgejo-link-setup.service" ];
+    wants = [ "forgejo-link-setup.service" ];
     # A new link (forgejo:issues rewrites its file) restarts setup and relay.
     partOf = [ "forgejo-link-setup.service" ];
-    unitConfig.ConditionPathExists = linkEnv;
     environment = {
       VIKUNJA_URL = "http://127.0.0.1:${toString port}";
       TEAM_ID_FILE = "${linkRun}/team-id";
@@ -320,7 +321,7 @@ in
     };
     serviceConfig = {
       ExecStart = "${forgejoLink}/bin/forgejo-link";
-      EnvironmentFile = [ linkEnv "${linkRun}/env" ];
+      EnvironmentFile = [ "-${linkEnv}" "-${linkRun}/env" ];
       DynamicUser = true;
       StateDirectory = "forgejo-link";
       Restart = "on-failure";

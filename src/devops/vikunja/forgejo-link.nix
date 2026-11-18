@@ -60,6 +60,7 @@ CLOSE_REF = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+task\s+#?
 # Forgejo sends label, milestone and assignee changes as events of their own.
 ISSUE_EVENTS = ("issues", "issue_label", "issue_milestone", "issue_assign")
 LOCK = threading.Lock()
+LINKED = False
 
 
 def log(msg):
@@ -415,11 +416,13 @@ class Handler(BaseHTTPRequestHandler):
             mapped = con.execute("select count(*) from tasks").fetchone()[0]
         finally:
             con.close()
-        self.reply(200, {"ok": True, "orgs": ORGS, "tasks": mapped, "team": team_id()})
+        self.reply(200, {"ok": LINKED, "linked": LINKED, "orgs": ORGS, "tasks": mapped, "team": team_id()})
 
     def do_POST(self):
         if self.path != "/forgejo":
             return self.reply(404, {"error": "not found"})
+        if not LINKED:
+            return self.reply(503, {"error": "not linked: forgejo:issues has not wired this Vikunja"})
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if 0 < length <= 5 * 1024 * 1024 else b""
         sig = self.headers.get("X-Forgejo-Signature") or self.headers.get("X-Gitea-Signature") or ""
@@ -443,12 +446,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global LINKED
     missing = [n for n, v in (("FORGEJO_WEBHOOK_SECRET", SECRET), ("VIKUNJA_TOKEN", VIKUNJA_TOKEN),
                               ("FORGEJO_URL", FORGEJO_URL), ("FORGEJO_TOKEN", FORGEJO_TOKEN)) if not v]
-    if missing:
-        log("missing: " + ", ".join(missing))
-        sys.exit(1)
-    threading.Thread(target=import_all, daemon=True).start()
+    # Not wired (no Forgejo, or no organisation named): answer /health and
+    # refuse events, so the port is there for the update's readiness check.
+    LINKED = not missing
+    if LINKED:
+        threading.Thread(target=import_all, daemon=True).start()
+    else:
+        log("not linked (missing: %s)" % ", ".join(missing))
     host, port = LISTEN.rsplit(":", 1)
     log("forgejo-link listening on %s for %s" % (LISTEN, ", ".join(ORGS) or "no organisation"))
     ThreadingHTTPServer((host, int(port)), Handler).serve_forever()
