@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (P1 and P4 verified on hrossen; O8 open) |
-| **Version** | 0.6 |
+| **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 being built; no question open) |
+| **Version** | 0.7 |
 | **Date** | 2026-11-18 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -243,16 +243,46 @@ sync, and its loops and conflicts, are not built.
 - A mirrored task closed by `closes task 123` reopens at the issue's next change, because the issue
   is the source; mirrored tasks are closed by closing the issue.
 
-**The roadmap.** Today `ROADMAP.md` is written by hand from the forge's milestones. With every
-issue and every Vikunja-only task in one place, Vikunja can be the record: the roadmap is the
-tasks grouped by their `milestone:` label, in milestone order. A generated page replaces the
-hand-written file: a script reads Vikunja's API and writes `ROADMAP.md` (or the documentation's
-roadmap page), run at each boundary and on request. The release notes at the bottom of today's
-file move to their own page. (O8)
+**The roadmap** is D11.
 
-**Open question.**
-- **O8. The roadmap.** Generated from Vikunja as above (recommended: one less thing to keep in
-  step), or `ROADMAP.md` stays written by hand and Vikunja is the working view only?
+
+### D11. The roadmap comes from Vikunja (P5)
+
+`ROADMAP.md` stops being written by hand. Vikunja holds everything it says, and a generator writes
+the file, in today's layout, from Vikunja's API.
+
+**Where the issues come from.** TAPPaaS's issues are on Codeberg (99 open, 761 closed on
+2026-11-18). They move to the site's Forgejo by Forgejo's own repository migration (code, issues,
+labels, milestones; issue numbers kept): once now, for the test, into `tappaas/TAPPaaS` on hrossen's
+`tappaas` environment, and once more at go-live, after which Codeberg is locked with a link to the
+new place, as GitHub was. The Forgejo link (D10) then carries every issue into Vikunja. The relay
+imports closed issues too, since the roadmap's ✅ rows and its releases are closed issues.
+
+**What carries what, in Vikunja.**
+
+| Roadmap part | In Vikunja |
+|---|---|
+| An issue row: title, done tick | The mirrored task (D10) |
+| Its Ease and Risk | Labels `ease: H/M/L`, `risk: H/M/L` (Vikunja-only) |
+| Its two-line note | A paragraph starting `Roadmap note:` in the task text; the mirror keeps it (D10 rewrites only the part above it) |
+| A group (G7.1 …) | A label `group: G7.1 DevOps stack`; its description is the group's intro, its Ease and Risk |
+| A wave | A label `wave: 7 Enhance the stacks`; its description is the wave's intro. Waves are ordered by number, groups by their code |
+| Decisions, gates, ADRs still to write, housekeeping, parked | Tasks in a Vikunja-only project `Roadmap`, one label per section (`roadmap: decision` …); the task text holds the row's other columns |
+| Next release | The description of the label `release: next` |
+| A release section | A label `release: 2.4 — staging 2026-11-09 …` on the tasks it carried; its description is the release's summary |
+| How to read it, the scores | Fixed text in the generator |
+
+**Seeding.** A one-time script reads today's `ROADMAP.md` and writes all of the above into Vikunja:
+labels with their descriptions, each row's labels and note, the `Roadmap` project's tasks, and each
+release's label on its tasks. It runs again after the go-live pull. From then on the roadmap is
+edited in Vikunja.
+
+**Generating.** `release/roadmap-generate.py` reads Vikunja with a read-only token and writes
+`ROADMAP.md`. It runs on request and at the boundary, where the cut becomes a Vikunja step: every
+done task in a wave that has no `release:` label gets the new release's label, `release: next`'s
+description becomes the release label's, and the file is generated. `roadmap-cut.py`'s rules
+(counts, a finished group leaving the waves) move into the generator. The first check is a round
+trip: seed from today's file, generate, and compare.
 
 ## Consequences
 
@@ -290,7 +320,9 @@ file move to their own page. (O8)
   hrossen's `tappaas` environment (organisation `tappaas`, team *TAPPaaS developers*): open,
   rename, close, reopen, labels, milestone, push and merged pull request tested end to end;
   `test.sh` 22/22 (2026-11-18).
-- **P5** — the roadmap from Vikunja (D10, O8).
+- **P5** — the roadmap from Vikunja (D11): the test pull of TAPPaaS into `tappaas/TAPPaaS`, the
+  relay importing closed issues and keeping `Roadmap note:`, the seed script, the generator, and
+  the boundary's cut as a Vikunja step.
 
 ## Revisit
 
@@ -311,7 +343,9 @@ roadmap.
 - **O6. Wiring.** Through `integratesWith` and a forgejo service, `forgejo:issues`; the Vikunja
   token is the module's own job.
 - **O7. The reference syntax.** `task 123`.
+- **O8. The roadmap.** Generated from Vikunja, everything in it (D11). TAPPaaS's issues come by a
+  Forgejo migration from Codeberg: once now for the test, once at go-live, then Codeberg is locked.
 
 ## Open questions
 
-O8 in D10 (the roadmap).
+None.
