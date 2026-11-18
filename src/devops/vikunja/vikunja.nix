@@ -207,7 +207,9 @@ in
   system.stateVersion = "26.05";
 
   # -- Networking ------------------------------------------------------------
-  networking.hostName = lib.mkDefault "vikunja";
+  # The instance's own name (vikunja-<environment> in an environment): the VM
+  # registers it with DHCP, which is how <vmname>.<zone>.internal resolves.
+  networking.hostName = lib.mkDefault (moduleCfg.vmname or "vikunja");
 
   networking.firewall = {
     enable = true;
@@ -395,6 +397,7 @@ in
   # The CLI as the service runs it, for `vikunja user ...` (INSTALL.md).
   environment.systemPackages = [
     pkgs.jq
+    pkgs.openssl   # test.sh signs a check event for the Forgejo link
     (pkgs.writeShellScriptBin "vikunja-admin" ''
       exec ${pkgs.systemd}/bin/systemd-run --quiet --pty --wait --collect \
         --property=DynamicUser=yes --property=User=vikunja \

@@ -59,7 +59,9 @@ in
   system.stateVersion = "25.05";
 
   # === Networking ===
-  networking.hostName = lib.mkDefault "forgejo";
+  # The instance's own name (forgejo-<environment> in an environment): the VM
+  # registers it with DHCP, which is how <vmname>.<zone>.internal resolves.
+  networking.hostName = lib.mkDefault (moduleCfg.vmname or "forgejo");
 
   networking.firewall = {
     enable          = true;
