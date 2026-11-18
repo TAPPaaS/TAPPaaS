@@ -90,15 +90,23 @@ let
   });
 
   # The Vikunja team the linked organisations' projects are shared with: the
-  # team made from the Authentik group forgejo:issues names (issueTeam). It
-  # exists only after a member has signed in once, so it is looked up again
-  # every ten minutes until found (forgejo-link-team.timer).
+  # team made from the Authentik group forgejo:issues names (issueTeam), with
+  # forgejo-link made a member of it. It exists only after a member has signed
+  # in once, so it is looked up again every ten minutes (forgejo-link-team.timer).
   linkTeam = pkgs.writeShellScript "forgejo-link-team" ''
     set -euo pipefail
     [ -r ${linkEnv} ] || exit 0
     group="$(sed -n 's/^LINK_TEAM=//p' ${linkEnv} | tail -1)"
     case "$group" in *[!A-Za-z0-9_-]*|"") exit 0 ;; esac
     id="$(runuser -u postgres -- ${psql} -d vikunja -Atc "select id from teams where external_id = '$group' order by id limit 1")"
+    # Vikunja shares a project only with a team the sharer can read: a member.
+    # The team is synced from Authentik for each person at their sign-in;
+    # forgejo-link never signs in, so its membership stays.
+    if [ -n "$id" ]; then
+      runuser -u postgres -- ${psql} -d vikunja -Atc "insert into team_members (team_id, user_id, admin, created)
+        select $id, u.id, false, now() from users u where u.username = 'forgejo-link'
+        and not exists (select 1 from team_members m where m.team_id = $id and m.user_id = u.id)" >/dev/null
+    fi
     install -d -m 0755 ${linkRun}
     printf '%s\n' "$id" > ${linkRun}/team-id.new
     chmod 0644 ${linkRun}/team-id.new
