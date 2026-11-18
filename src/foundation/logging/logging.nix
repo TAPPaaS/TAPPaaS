@@ -1360,6 +1360,16 @@ in
           proxy_read_timeout 300s;
         '';
       };
+      # Grafana's annotation API, and nothing else of Grafana, for the
+      # mothership's change markers (ADR-046 D4.2): Grafana checks the bearer
+      # token of its annotation service account; TLS keeps it off the wire.
+      locations."/grafana/api/annotations" = {
+        proxyPass = "http://127.0.0.1:${toString grafanaPort}/api/annotations";
+        extraConfig = ''
+          auth_basic off;
+          client_max_body_size 1m;
+        '';
+      };
     };
   };
 

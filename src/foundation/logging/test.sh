@@ -466,8 +466,39 @@ check_traces() {
 
 # CrowdSec runs only while the mothership has written its credentials (the
 # site's security monitoring on); then it must be running, not restarting.
+check_change_markers() {
+    info "Check 13: CMDB changes as annotations — the dashboards ask for them, the mothership may write them (ADR-046 D4.2)"
+    # shellcheck source=../tappaas-cicd/lib/metrics-shipping.sh
+    . "${METRICS_SHIPPING_LIB:-/home/tappaas/bin/metrics-shipping.sh}"
+    declare -F metrics_annotations_credential >/dev/null || { info "  no annotation credential in this release of the library — skipped"; return 0; }
+    local uid want got code url
+    # Every shipped dashboard carries the built-in annotation query by its CI's tag.
+    for uid in tappaas-node tappaas-guest tappaas-pool tappaas-datastore tappaas-service; do
+        want='ci:$ci'; [[ "${uid}" == tappaas-pool ]] && want='ci:$node'
+        # shellcheck disable=SC2086,SC2016
+        got="$(ssh ${SSH_OPTS} "tappaas@${VM_HOST}" \
+            'P=$(sudo cat /etc/secrets/grafana-admin-password) && curl -sf --max-time 10 -u "admin:$P" http://127.0.0.1:3000/api/dashboards/uid/'"${uid}" 2>/dev/null \
+            | jq -r '[.dashboard.annotations.list[]? | select(.datasource.type == "grafana" and .target.type == "tags") | .target.tags[]] | join(",")' 2>/dev/null || true)"
+        [[ "${got}" == "${want}" ]] && check_pass "${uid} shows the annotations tagged ${want}" \
+            || check_fail "${uid} has no annotation query for ${want} (got: ${got:-none})"
+    done
+    # The mothership's token reaches the annotation API over TLS, and nothing without it does.
+    url="$(metrics_annotations_url)"
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${url}?limit=1" 2>/dev/null || true)"
+    [[ "${code}" == "401" ]] && check_pass "The annotation API without a token refused (401)" \
+        || check_fail "The annotation API without a token got ${code:-no answer}, not 401"
+    if [[ ! -s "${METRICS_ANNOTATIONS_TOKEN_FILE}" ]]; then
+        check_fail "No annotation token at ${METRICS_ANNOTATIONS_TOKEN_FILE} — re-run update-module.sh logging"
+        return
+    fi
+    code="$(printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\n' < "${METRICS_ANNOTATIONS_TOKEN_FILE}")" \
+            | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - "${url}?limit=1" 2>/dev/null || true)"
+    [[ "${code}" == "200" ]] && check_pass "The mothership's annotation token is accepted over TLS" \
+        || check_fail "The annotation token got ${code:-no answer} at ${url} — re-run update-module.sh logging"
+}
+
 check_crowdsec() {
-    info "Check 13: CrowdSec reads Loki while security monitoring is on"
+    info "Check 14: CrowdSec reads Loki while security monitoring is on"
     # shellcheck disable=SC2086
     if ! ssh ${SSH_OPTS} "tappaas@${VM_HOST}" "sudo test -e /etc/secrets/crowdsec-lapi.yaml" 2>/dev/null; then
         info "  security monitoring is off here (no credentials) — skipped"
@@ -520,6 +551,7 @@ main() {
     check_alert_delivery
     check_metrics "$@"
     check_traces "$@"
+    check_change_markers
     check_crowdsec
 
     echo ""

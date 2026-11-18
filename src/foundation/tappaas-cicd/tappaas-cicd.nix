@@ -707,6 +707,40 @@ in
     };
   };
 
+  # The CMDB's changes as Grafana annotations on the shipped dashboards
+  # (ADR-046 D4.2). A timer, not a hook after each write: many writers record
+  # changes, and a run that reads the history catches up whatever one missed.
+  # It writes only what Grafana lacks, so a run with nothing new costs reads
+  # only; without logging or its annotation credential it does nothing.
+  systemd.timers.perf-annotate = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*:4/5";
+      Unit = "perf-annotate.service";
+    };
+  };
+  systemd.services.perf-annotate = {
+    description = "Write the CMDB's changes as Grafana annotations";
+    after = [ "cmdb.service" ];
+    wants = [ "cmdb.service" ];
+    unitConfig.ConditionPathExists = [ "/home/tappaas/bin/health-manager" "/home/tappaas/.grafana-annotations-token" ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/health-manager perf annotate";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+        "CMDB_SOCKET=/run/cmdb/cmdb.sock"
+      ];
+      ProtectSystem = "strict";
+      ProtectHome = "read-only";
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+    };
+  };
+
   # What network-manager topology reads and what changes by itself: the node
   # links and run states the console's Physical view shows, and the switches'
   # actual file (ADR-040 step 4). The console's own 5-minute topology no longer

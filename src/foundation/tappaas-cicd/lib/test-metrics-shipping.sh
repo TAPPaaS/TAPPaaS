@@ -228,5 +228,41 @@ eq "$(_ms_traces_wanted)" "tempo=off grafana=off" "without logging nothing runs"
 mv "${CONFIG_DIR}/logging.json.x" "${CONFIG_DIR}/logging.json"
 rm -f "${CONFIG_DIR}/performance-raises.json"
 
+# ── the annotation credential (ADR-046 D4.2) ─────────────────────────
+# Grafana faked: what it answers the kept token, its service accounts and
+# tokens as files, every admin call logged.
+METRICS_ANNOTATIONS_TOKEN_FILE="${T}/grafana-annotations-token"
+G="${T}/grafana"; mkdir -p "${G}"
+_ms_annotations_token_code() { cat "${G}/code"; }
+_ms_grafana_admin() {
+    local body; body="$(cat)"; echo "$2 $3 ${body}" >> "${G}/calls"
+    case "$2 $3" in
+        "GET /api/serviceaccounts/search"*) [[ -f "${G}/sa" ]] && echo '{"serviceAccounts":[{"id":7,"name":"tappaas-annotations"}]}' || echo '{"serviceAccounts":[]}' ;;
+        "POST /api/serviceaccounts") touch "${G}/sa"; echo '{"id":7}' ;;
+        "GET /api/serviceaccounts/7/tokens") echo '[{"id":1},{"id":2}]' ;;
+        "DELETE /api/serviceaccounts/7/tokens/"*) echo '{}' ;;
+        "POST /api/serviceaccounts/7/tokens") echo '{"key":"glsa_new"}' ;;
+    esac
+}
+echo 200 > "${G}/code"; echo glsa_old > "${METRICS_ANNOTATIONS_TOKEN_FILE}"
+eq "$(metrics_annotations_credential)" kept "a token Grafana takes is kept"
+[[ ! -f "${G}/calls" ]] && ok || no "a kept token asks nothing of Grafana's admin"
+echo 401 > "${G}/code"
+eq "$(metrics_annotations_credential)" made "a refused token is replaced"
+eq "$(cat "${METRICS_ANNOTATIONS_TOKEN_FILE}")" glsa_new "the new token is kept"
+eq "$(stat -c %a "${METRICS_ANNOTATIONS_TOKEN_FILE}" 2>/dev/null || stat -f %Lp "${METRICS_ANNOTATIONS_TOKEN_FILE}")" 600 "only tappaas reads it"
+grep -q '^POST /api/serviceaccounts {"name":"tappaas-annotations","role":"Editor","isDisabled":false}$' "${G}/calls" && ok \
+    || no "the account is made with role Editor, no more"
+eq "$(grep -c '^DELETE /api/serviceaccounts/7/tokens/' "${G}/calls")" 2 "the account's old tokens are deleted"
+: > "${G}/calls"
+eq "$(metrics_annotations_credential)" made "a second refusal makes a token again"
+grep -q '^POST /api/serviceaccounts ' "${G}/calls" && no "an existing account is made again" || ok
+echo "" > "${G}/code"
+metrics_annotations_credential >/dev/null 2>&1 && no "a Grafana that does not answer is a failure" || ok
+eq "$(cat "${METRICS_ANNOTATIONS_TOKEN_FILE}")" glsa_new "and the kept token stays"
+mv "${CONFIG_DIR}/logging.json" "${CONFIG_DIR}/logging.json.x"
+eq "$(metrics_annotations_credential)" "" "without logging nothing is made"
+mv "${CONFIG_DIR}/logging.json.x" "${CONFIG_DIR}/logging.json"
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

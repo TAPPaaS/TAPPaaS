@@ -313,7 +313,8 @@ EOF
 # ── dashboards and the logging VM's own exporters ───────────────────────
 
 # A dashboard from a module's declaration: one panel per kept name pattern,
-# for the CI chosen in its variable (the console links with var-ci=<id>).
+# for the CI chosen in its variable (the console links with var-ci=<id>), with
+# that CI's CMDB changes as annotations (tag ci:<id>, ADR-046 D4.2).
 render_module_dashboard() {
     local module="$1" decl
     decl="$(perf_declaration_of "${module}")"
@@ -324,6 +325,8 @@ render_module_dashboard() {
       | {uid: ("tappaas-mod-" + $m), title: ($m + " — its own numbers"), tags: ["tappaas", "module"],
          schemaVersion: 39, time: {from: "now-24h", to: "now"}, editable: false,
          templating: {list: [{name: "ci", label: "CI id", type: "textbox", query: ""}]},
+         annotations: {list: [{name: "CMDB changes", datasource: {type: "grafana", uid: "-- Grafana --"}, enable: true,
+           iconColor: "#8F3BB8", target: {type: "tags", tags: ["ci:$ci"], matchAny: false, limit: 200}}]},
          panels: [$rows | to_entries[] | .key as $i | .value as $r
            | {id: ($i + 1), type: "timeseries", title: ($r.e + ": " + $r.g),
               gridPos: {x: (($i % 2) * 12), y: (($i / 2 | floor) * 8), w: 12, h: 8},

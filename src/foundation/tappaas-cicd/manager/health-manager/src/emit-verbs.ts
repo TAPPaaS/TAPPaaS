@@ -23,6 +23,7 @@ import { CmdbReport, cmdbReport } from "../../../lib/ts/src/cmdb";
 import { captureResult } from "../../../lib/ts/src/exec";
 import { changeJob } from "../../../lib/ts/src/job";
 import { PerfContext, PerfError, perfExpire, perfList, perfListLines, perfPurge, perfRaise, perfStop } from "./perf";
+import { annotateLines, grafanaAnnotations, grafanaEndpoint, liveCis, liveHistory, runAnnotate } from "./annotate";
 
 const WHEN = "An ISO time, or from now: 30m, 2h, 7d.";
 
@@ -91,6 +92,21 @@ export const EMIT_HELP: HelpVerb[] = [
     usage: "perf list [--json]", effect: "read",
     options: [["--json", "The investigations as JSON."]],
     details: "The investigations in force and those of the last 90 days: CI, level, who, until when, how each ended.",
+  },
+  {
+    usage: "perf annotate [--since <time>] [--dry-run] [--json]", effect: { noPreview: "writes the CMDB's changes as annotations in the logging VM's Grafana" },
+    options: [
+      ["--since <time>", `How far back to look (default 90d). ${WHEN.replace("from now", "back from now")}`],
+      ["--dry-run", "Count what would be written; write nothing."],
+      ["--json", "Print the counts as JSON."],
+    ],
+    details:
+      "Every CMDB change that can move a CI's numbers (an update, a modify, a reboot, a migration, a\n" +
+      "level change; not the sweep's observations) on a node, guest, pool, datastore or published\n" +
+      "service becomes a Grafana annotation tagged tappaas, ci:<id>, the verb and change:<id>, which\n" +
+      "the shipped dashboards show. Writes only what Grafana does not hold yet, so a rerun writes\n" +
+      "nothing twice and a missed run is caught up. Runs every 5 minutes (perf-annotate.timer); does\n" +
+      "nothing where the logging module or its annotation credential is not on this machine.",
   },
   {
     usage: "show <ci> [--json]", effect: "read",
@@ -237,12 +253,13 @@ function cmdPerf(ctx: EmitContext, rest: string[]): number {
       perfStop(p, second, a.has("--purge"));
       return 0;
     }
+    if (first === "annotate" && !second) return cmdAnnotate(ctx, a);
     if (first === "purge" && second && a.positional.length === 2) {
       const o = p.resolve(second);
       perfPurge(p, o.id, o.name);
       return 0;
     }
-    if (!first || a.positional.length !== 1) die("perf: expected <ci> --level <l> --until <time>, stop <ci>, purge <ci> or list");
+    if (!first || a.positional.length !== 1) die("perf: expected <ci> --level <l> --until <time>, stop <ci>, purge <ci>, list or annotate");
     const until = a.val("--until");
     perfRaise(p, { ref: first, level: a.val("--level") ?? "", resolution: a.val("--resolution"), until: until ? parseWhen(until, ctx.now, 1) : undefined, note: a.val("--note") });
     return 0;
@@ -250,6 +267,23 @@ function cmdPerf(ctx: EmitContext, rest: string[]): number {
     if (e instanceof PerfError) die(e.message);
     throw e;
   }
+}
+
+// perf annotate (ADR-046 D4.2): quiet where there is nothing to write to, as
+// the timer runs it on every mothership.
+function cmdAnnotate(ctx: EmitContext, a: ReturnType<typeof args>): number {
+  const ep = grafanaEndpoint(ctx.configDir);
+  if (!ep) {
+    info("perf annotate: no logging module or no annotation credential on this machine; nothing to do");
+    return 0;
+  }
+  const since = a.val("--since");
+  const dryRun = a.has("--dry-run");
+  const r = runAnnotate(
+    { cis: liveCis, history: liveHistory, ...grafanaAnnotations(ep) },
+    { now: ctx.now.getTime(), fromMs: since ? Date.parse(parseWhen(since, ctx.now, -1)) : undefined, dryRun },
+  );
+  return print(a.has("--json"), r, () => annotateLines(r, dryRun));
 }
 
 const METRICS_TARGET = (): string => process.env.HEALTH_METRICS_TARGET_BIN ?? "tappaas-metrics-target.sh";

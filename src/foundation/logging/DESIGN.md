@@ -371,6 +371,13 @@ What `service` adds, each only while the object's module is at `service` (or tra
   CI in the `ci` variable, a pool by `node` and `pool`), and one per declaring module
   (`tappaas-mod-<module>`) from `/var/lib/grafana-tappaas/dashboards`, written by the mothership.
   The console's Grafana link opens the class's dashboard at the CI.
+- **Change markers.** Every dashboard shows the CMDB's changes on its CI as annotations: the
+  built-in annotation source by tag `ci:$ci` (`ci:$node` on the pool dashboard). The mothership
+  writes them (`health-manager perf annotate`, every 5 minutes) with the token of Grafana's
+  `tappaas-annotations` service account, role Editor, which `update.sh` makes as Grafana's admin
+  on this VM's localhost (`metrics_annotations_credential`) and keeps on the mothership in
+  `~tappaas/.grafana-annotations-token`. The token reaches Grafana only over TLS, through nginx's
+  `/grafana/api/annotations` on the query port (:3121), the one Grafana path nginx passes on.
 
 ## Useful Loki queries
 

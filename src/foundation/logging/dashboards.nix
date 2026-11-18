@@ -1,7 +1,8 @@
 # dashboards.nix — the shipped Grafana dashboards per class (ADR-046 D7):
 # node, guest, pool, datastore and published service, each for one CI chosen in
 # its variable, so the console links to them with ?var-ci=<id> (a pool with
-# var-node=<its node's id>&var-pool=<name>). Grafana provisions the directory
+# var-node=<its node's id>&var-pool=<name>), each with the CMDB's changes on
+# that CI as annotations (tag ci:<id>). Grafana provisions the directory
 # this returns (logging.nix, provision.dashboards). A sibling .nix, not JSON
 # files, because update-os carries a module's .nix files to the guest.
 { pkgs }:
@@ -22,6 +23,16 @@ let
   };
   q = expr: legend: { inherit expr legend; };
   textVar = name: label: { inherit name label; type = "textbox"; query = ""; };
+  # The CMDB's changes on the dashboard's CI (ADR-046 D4.2): the annotations the
+  # mothership writes (health-manager perf annotate), read from Grafana's own
+  # store by their tag ci:<id>. The pool dashboard's CI is its node.
+  changes = var: {
+    name = "CMDB changes";
+    datasource = { type = "grafana"; uid = "-- Grafana --"; };
+    enable = true;
+    iconColor = "#8F3BB8";
+    target = { type = "tags"; tags = [ "ci:\$${var}" ]; matchAny = false; limit = 200; };
+  };
   dashboard = uid: title: vars: panels: {
     inherit uid title;
     tags = [ "tappaas" "performance" ];
@@ -29,7 +40,7 @@ let
     editable = false;
     time = { from = "now-24h"; to = "now"; };
     templating.list = vars;
-    annotations.list = [];
+    annotations.list = [ (changes (if builtins.any (v: v.name == "node") vars then "node" else "ci")) ];
     panels = builtins.genList (i: (builtins.elemAt panels i) i) (builtins.length panels);
   };
   ci = ''tappaas_ci_id="$ci"'';

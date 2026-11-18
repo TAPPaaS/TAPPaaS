@@ -337,6 +337,19 @@ credential are here.
 - **mail**: a performance root is no critical-root notice of its own; its transition carries
   `digestOnly` after `silenced`, so the daily digest's match takes it; symptoms are never mailed.
 
+### Change markers in Grafana (ADR-046 D4.2, `annotate.ts`)
+
+`perf annotate` (perf-annotate.timer, every 5 minutes) reads the CMDB history of every CI with a
+shipped dashboard (machine, vm, lxc, storage-pool, datastore, proxy-route) and writes each change
+that can move its numbers — `lib/ts/src/perf-changes.ts`, the rule the console's charts use: a
+`change` with a verb that is not `sweep` — as a Grafana organisation annotation at the change's
+time, tagged `tappaas`, `ci:<id>`, the verb's first word and `change:<id>`. The text is
+"<CI>: <verb> (by <actor> via <source>): <attribute> old → new, …, <relation> <other>". Grafana
+is asked first which `change:`/`ci:` pairs it holds in the window (90 days, `--since`), so a
+rerun writes nothing and a gap is caught up; a Grafana that does not answer gets nothing. It
+writes through nginx on logging's query port (`/grafana/api/annotations`, TLS) with the token in
+`~/.grafana-annotations-token` on curl's stdin; without logging or the token it does nothing.
+
 ## State it reads
 
 - **Module config** `config/<module>.json` (vmid, node, zone, diskSize, vmname,

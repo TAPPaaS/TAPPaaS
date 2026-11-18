@@ -37,6 +37,8 @@
 #   render_metrics_identity <json>     the Alloy module, on stdout
 #   metrics_sync_logging               identity module, InfluxDB tokens and
 #                                      retention onto the logging VM
+#   metrics_annotations_credential     Grafana's annotation token for the
+#                                      mothership's change markers (D4.2)
 #   metrics_pve_state / apply_metrics_pve / remove_metrics_pve
 #   metrics_pbs_state / apply_metrics_pbs / remove_metrics_pbs
 #     *_state prints in-sync | missing | stale | unwanted | absent | unknown
@@ -365,6 +367,64 @@ metrics_sync_logging() {
     fi
     service_metrics_sync_logging || return 1
     echo "metrics: $(jq -r '(.hosts|length|tostring) + " hosts and " + (.guests|length|tostring) + " guests with an identity"' <<<"${map}"), retention ${retention} days"
+}
+
+# ── Change markers: Grafana's annotation credential (ADR-046 D4.2) ─────
+# health-manager perf annotate writes the CMDB's changes as Grafana
+# annotations with a token of the service account METRICS_ANNOTATIONS_ACCOUNT,
+# role Editor: the narrowest built-in role that may write an organisation's
+# annotations (Grafana OSS gives a service account no single permission). The
+# account and its token are made here, as Grafana's admin on the logging VM's
+# localhost, so the admin password never leaves the VM. The token is kept in
+# METRICS_ANNOTATIONS_TOKEN_FILE (0600) and is sent only over TLS, to nginx's
+# /grafana/api/annotations on the query port. A token Grafana still takes is
+# kept; one it refuses (401) or a missing file is replaced, and the account's
+# other tokens, unusable without their file, are deleted.
+METRICS_ANNOTATIONS_TOKEN_FILE="${METRICS_ANNOTATIONS_TOKEN_FILE:-/home/tappaas/.grafana-annotations-token}"
+METRICS_ANNOTATIONS_ACCOUNT="tappaas-annotations"
+
+metrics_annotations_url() { echo "$(metrics_query_url)/grafana/api/annotations"; }
+
+# Grafana's API as admin on the logging VM: <vm> <method> <path>, a JSON body on stdin.
+_ms_grafana_admin() {
+    local vm="$1" method="$2" path="$3"
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "${vm}" \
+        "P=\$(sudo cat /etc/secrets/grafana-admin-password) && curl -sf --max-time 20 -u \"admin:\$P\" -X ${method} -H 'Content-Type: application/json' --data-binary @- 'http://127.0.0.1:3000${path}'"
+}
+
+# What Grafana answers the kept token (on the VM's localhost): 200, 401, or "" (no answer).
+_ms_annotations_token_code() {
+    local vm="$1"
+    [[ -s "${METRICS_ANNOTATIONS_TOKEN_FILE}" ]] || { echo 401; return 0; }
+    printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\n' < "${METRICS_ANNOTATIONS_TOKEN_FILE}")" \
+        | ssh -o BatchMode=yes -o ConnectTimeout=10 "${vm}" \
+            "curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - 'http://127.0.0.1:3000/api/annotations?limit=1'" 2>/dev/null || true
+}
+
+# Make sure the mothership holds a working annotation token. Echoes kept | made.
+metrics_annotations_credential() {
+    local vm code id t tok
+    [[ -f "$(_ls_config_dir)/logging.json" ]] || return 0
+    vm="$(_ls_logging_vm)"
+    code="$(_ms_annotations_token_code "${vm}")"
+    [[ "${code}" == 200 ]] && { echo kept; return 0; }
+    [[ "${code}" == 401 ]] || { echo "Grafana did not answer (${code:-no answer})" >&2; return 1; }
+    id="$(_ms_grafana_admin "${vm}" GET "/api/serviceaccounts/search?query=${METRICS_ANNOTATIONS_ACCOUNT}" </dev/null \
+          | jq -r --arg n "${METRICS_ANNOTATIONS_ACCOUNT}" '.serviceAccounts[]? | select(.name == $n) | .id' | head -1)"
+    if [[ -z "${id}" ]]; then
+        id="$(jq -nc --arg n "${METRICS_ANNOTATIONS_ACCOUNT}" '{name: $n, role: "Editor", isDisabled: false}' \
+              | _ms_grafana_admin "${vm}" POST /api/serviceaccounts | jq -r '.id // empty')"
+        [[ -n "${id}" ]] || { echo "could not make Grafana's ${METRICS_ANNOTATIONS_ACCOUNT} account" >&2; return 1; }
+    fi
+    for t in $(_ms_grafana_admin "${vm}" GET "/api/serviceaccounts/${id}/tokens" </dev/null | jq -r '.[]?.id'); do
+        _ms_grafana_admin "${vm}" DELETE "/api/serviceaccounts/${id}/tokens/${t}" </dev/null >/dev/null || true
+    done
+    tok="$(jq -nc --arg n "mothership-$(date -u +%Y%m%dT%H%M%SZ)" '{name: $n}' \
+           | _ms_grafana_admin "${vm}" POST "/api/serviceaccounts/${id}/tokens" | jq -r '.key // empty')"
+    [[ -n "${tok}" ]] || { echo "Grafana gave no token for ${METRICS_ANNOTATIONS_ACCOUNT}" >&2; return 1; }
+    (umask 077 && printf '%s\n' "${tok}" > "${METRICS_ANNOTATIONS_TOKEN_FILE}.new") \
+        && mv "${METRICS_ANNOTATIONS_TOKEN_FILE}.new" "${METRICS_ANNOTATIONS_TOKEN_FILE}" || return 1
+    echo made
 }
 
 # ── Proxmox: the cluster's external metric server ─────────────────────
