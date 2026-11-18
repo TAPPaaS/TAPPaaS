@@ -22,6 +22,10 @@ flowchart LR
 |------|------------|
 | [`releases.json`](releases.json) | **The release history**: every version, the commit it names, and the day it reached staging and production. Written by `tappaas-train` at each boundary and urgent fix; [`RELEASES.md`](../RELEASES.md) at the repository root is rendered from it. |
 | [`roadmap-cut.py`](roadmap-cut.py) | **The ROADMAP.md cut**, run by the boundary just before `main` reaches staging: every ✅ row leaves the waves for a `## Release <version>` section, `## Next release` becomes its summary, the promoted release gets its production date. `--check` shows what it would do; `--normalize` rewrites counts without cutting. Tested by `scripts/test/test-roadmap-cut.sh`. |
+| [`roadmap-generate.py`](roadmap-generate.py) | **ROADMAP.md from Vikunja** ([ADR-053](../docs/ADR/ADR-053%20-%20Backlog%20Board%20Module.md) D11): reads the mirrored tasks of `tappaas/TAPPaaS`, the `Roadmap` project and the roadmap's labels with a read-only token and writes the file in its usual layout; counts and *At a glance* computed. `--cut <version> --date …` is the boundary's step done in Vikunja (done rows get the release's label, `release: next` becomes its summary, a finished group leaves the waves), then the file is written; `--check` writes nothing. Will replace `roadmap-cut.py` at the boundary. |
+| [`roadmap-seed.py`](roadmap-seed.py) | **The one-time seed** of Vikunja from today's ROADMAP.md (scores, notes, groups, waves, planning items, releases); idempotent, `--dry-run`, run again after the go-live pull. Rows whose issue has no task are reported, not created. |
+| `roadmap_vikunja.py` | What the two share: the model, parse and render, where each part lives in Vikunja (its docstring), the API client. |
+| `test-roadmap-roundtrip.py` | Both against a fake Vikunja: seed, generate, compare with ROADMAP.md, the relay's rewrite, `--cut` against `roadmap-cut.py`. Run by `scripts/test/test-roadmap-generate.sh`. |
 | `changelog.sh` | Release notes between two refs: the issues delivered and the changes, grouped, plus the config migrations added (ADR-025 D6). `--enrich` adds issue titles from the forge. |
 | `bump-version.sh` | Repoints `templates/tappaas-nixos.json` and `network/network.json` at newly built VM images and writes each image's SHA-256 beside its URL, from the release's signed `SHA256SUMS`; `--check` reports drift. Tested by `scripts/test/test-image-hashes.sh`. |
 | `sign-image-release.sh` | Signs an image release's `SHA256SUMS` with a release manager's key and uploads `SHA256SUMS.sig` — the step CI cannot do. See `src/foundation/tappaas-cicd/SIGNING.md`, *Signing an image release*. |
@@ -30,6 +34,26 @@ flowchart LR
 `make-release.sh`, the driver for the procedure before the train (cut `rc/<ver>`, tag it,
 fast-forward `stable` from the candidate), was retired on 2026-10-02: it skipped staging, so it
 could not keep `stable ⊆ staging`.
+
+## The roadmap from Vikunja
+
+ROADMAP.md is generated (ADR-053 D11): edit the roadmap in Vikunja, not in the file.
+
+| In ROADMAP.md | In Vikunja |
+|---|---|
+| an issue row | the task mirrored from Forgejo; labels `ease: H/M/L`, `risk: H/M/L`, `group: …`, `wave: …`; a paragraph `Roadmap note: …` in its text; its place in the group is its position in the project's **Table** view |
+| a group, a wave | labels `group: G7.1 DevOps stack` (text: `Ease H · Risk M`, the intro, `Left the waves …` once released completely) and `wave: 7 enhance the stacks` (text: the intro) |
+| decisions, gates, ADRs to write, housekeeping, parked | tasks in the project `Roadmap`, label `roadmap: decision` …; one `Column: value` paragraph per column |
+| Next release | the text of the label `release: next` |
+| a release section | the label `release: 2.4 — staging …` on the tasks it carried; text: the summary, then the section's frame with `{{5:#N}}` for each row |
+
+```bash
+VIKUNJA_URL=https://vikunja.<domain> release/roadmap-seed.py --token-file ~/.vikunja-roadmap-rw --dry-run
+VIKUNJA_URL=https://vikunja.<domain> release/roadmap-generate.py --token-file ~/.vikunja-roadmap-ro
+```
+
+Use tokens of the **same Vikunja user** for seeding, cutting and generating: Vikunja lists a label to
+a user who made it or who can read a task carrying it, and `release: next` is on no task.
 
 ## Versions
 

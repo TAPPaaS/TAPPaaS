@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""test-roadmap-roundtrip.py — roadmap-seed.py and roadmap-generate.py against a fake Vikunja.
+
+    python3 -I release/test-roadmap-roundtrip.py [--file ROADMAP.md] [--keep DIR]
+
+A Vikunja API v1 in-process (stdlib; pages of 50, a Table view without filter, positions per view,
+a read-only token) holds a task `#N title` for every issue in ROADMAP.md, as the Forgejo link
+would. Then:
+  1. parse and render agree on their own;
+  2. --dry-run writes nothing; the seed writes; a second seed changes nothing;
+  3. the generator, with the read-only token, writes the same file as parse+render of ROADMAP.md,
+     and the differences from ROADMAP.md itself are only the ones listed below (counts the file has
+     stale, and G3.2's empty table);
+  4. the relay rewriting a task's text keeps its note; the file is unchanged;
+  5. rows without a task are reported, not created;
+  6. --cut moves the done rows, as roadmap-cut.py does on the same file, and a second cut is a no-op.
+Exit 0 when all pass.
+"""
+
+import argparse
+import difflib
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import roadmap_vikunja as R  # noqa: E402
+
+RW, RO = "rw-token", "ro-token"
+
+
+class FakeVikunja:
+    def __init__(self):
+        self.projects, self.views, self.tasks, self.labels, self.pos = {}, {}, {}, {}, {}
+        self.next = 1000
+        self.writes = 0
+        self.lock = threading.Lock()
+
+    def nid(self):
+        self.next += 1
+        return self.next
+
+    def project(self, title, parent=0):
+        pid = self.nid()
+        self.projects[pid] = {"id": pid, "title": title, "parent_project_id": parent}
+        self.views[pid] = [{"id": self.nid(), "view_kind": k, "filter": ({"filter": "done = false"} if k == "list" else None)}
+                           for k in ("list", "gantt", "table", "kanban")]
+        return pid
+
+    def task(self, pid, title, description="", done=False):
+        tid = self.nid()
+        self.tasks[tid] = {"id": tid, "project_id": pid, "title": title, "description": description,
+                           "done": done, "labels": None, "assignees": None, "priority": 0}
+        return self.tasks[tid]
+
+    def view_tasks(self, pid, vid):
+        view = [v for v in self.views[pid] if v["id"] == vid][0]
+        out = []
+        for t in self.tasks.values():
+            if t["project_id"] != pid or (view["filter"] and t["done"]):
+                continue
+            self.pos.setdefault((vid, t["id"]), t["id"] * 65536.0)
+            out.append(dict(t, position=self.pos[(vid, t["id"])]))
+        return sorted(out, key=lambda t: (t["position"], t["id"]))
+
+
+def handler(fake):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, obj):
+            b = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(n) or b"{}")
+
+        def page(self, items, q):
+            per = min(int(q.get("per_page", ["50"])[0]), 50)
+            p = int(q.get("page", ["1"])[0])
+            return self.send(200, items[(p - 1) * per:p * per])
+
+        def route(self, method):
+            u = urllib.parse.urlparse(self.path)
+            p, q = u.path, urllib.parse.parse_qs(u.query)
+            tok = self.headers.get("Authorization", "")
+            if tok not in ("Bearer " + RW, "Bearer " + RO):
+                return self.send(401, {"message": "bad token"})
+            if method != "GET":
+                if tok != "Bearer " + RW:
+                    return self.send(403, {"message": "read-only token"})
+                fake.writes += 1
+            with fake.lock:
+                return self.dispatch(method, p, q)
+
+        def dispatch(self, method, p, q):
+            F = fake
+            if p == "/api/v1/projects" and method == "GET":
+                return self.page(sorted(F.projects.values(), key=lambda x: x["id"]), q)
+            if p == "/api/v1/projects" and method == "PUT":
+                b = self.body()
+                return self.send(201, F.projects[F.project(b["title"], b.get("parent_project_id", 0))])
+            m = re.match(r"^/api/v1/projects/(\d+)/views$", p)
+            if m:
+                return self.send(200, F.views[int(m[1])])
+            m = re.match(r"^/api/v1/projects/(\d+)/views/(\d+)/tasks$", p)
+            if m:
+                return self.page(F.view_tasks(int(m[1]), int(m[2])), q)
+            m = re.match(r"^/api/v1/projects/(\d+)/tasks$", p)
+            if m and method == "PUT":
+                b = self.body()
+                return self.send(201, F.task(int(m[1]), b["title"], b.get("description", ""), b.get("done", False)))
+            m = re.match(r"^/api/v1/tasks/(\d+)$", p)
+            if m:
+                t = F.tasks.get(int(m[1]))
+                if t is None:
+                    return self.send(404, {})
+                if method == "POST":
+                    b = self.body()
+                    for k in ("title", "description", "done", "project_id", "priority"):
+                        if k in b:
+                            t[k] = b[k]
+                return self.send(200, t)
+            m = re.match(r"^/api/v1/tasks/(\d+)/position$", p)
+            if m:
+                b = self.body()
+                F.pos[(b["project_view_id"], int(m[1]))] = float(b["position"])
+                return self.send(200, b)
+            m = re.match(r"^/api/v1/tasks/(\d+)/labels$", p)
+            if m and method == "PUT":
+                t = F.tasks[int(m[1])]
+                lid = self.body()["label_id"]
+                t["labels"] = t["labels"] or []
+                if any(l["id"] == lid for l in t["labels"]):
+                    return self.send(409, {"message": "already"})
+                t["labels"].append(F.labels[lid])
+                return self.send(201, {"label_id": lid})
+            m = re.match(r"^/api/v1/tasks/(\d+)/labels/(\d+)$", p)
+            if m and method == "DELETE":
+                t = F.tasks[int(m[1])]
+                t["labels"] = [l for l in t["labels"] or [] if l["id"] != int(m[2])] or None
+                return self.send(200, {})
+            if p == "/api/v1/labels" and method == "GET":
+                return self.page(sorted(F.labels.values(), key=lambda x: x["id"]), q)
+            if p == "/api/v1/labels" and method == "PUT":
+                b = self.body()
+                lid = F.nid()
+                F.labels[lid] = {"id": lid, "title": b["title"], "description": b.get("description", ""),
+                                 "hex_color": b.get("hex_color", "")}
+                return self.send(201, F.labels[lid])
+            m = re.match(r"^/api/v1/labels/(\d+)$", p)
+            if m and method == "POST":
+                lab = F.labels[int(m[1])]
+                lab.update({k: v for k, v in self.body().items() if k in ("title", "description", "hex_color")})
+                for t in F.tasks.values():          # tasks carry label copies in the real API too
+                    for l in t["labels"] or []:
+                        if l["id"] == lab["id"]:
+                            l.update(lab)
+                return self.send(200, lab)
+            return self.send(599, {"unknown": method + " " + p})
+
+        def do_GET(self):
+            self.route("GET")
+
+        def do_PUT(self):
+            self.route("PUT")
+
+        def do_POST(self):
+            self.route("POST")
+
+        def do_DELETE(self):
+            self.route("DELETE")
+    return H
+
+
+def issues_in(text):
+    """{N: (title, done)} for every issue row, the first row of an issue deciding, as the seed's."""
+    m = R.parse(text)
+    rows = []
+    for w in m["waves"]:
+        for g in w["groups"]:
+            rows += g["rows"]
+    for rel in m["releases"]:
+        rows += [R.parse_issue_row(l) for l in rel["body"] if R.ROW_RE.match(l)]
+    out = {}
+    for r in rows:
+        out.setdefault(r["num"], (r["title"], r["done"]))
+    for v in m["planning"]["parked"]:
+        mm = re.match(r"^(✅ )?#(\d+)$", v[0])
+        if mm:
+            out.setdefault(int(mm[2]), (v[1], bool(mm[1])))
+    return out
+
+
+def start(text, skip=()):
+    fake = FakeVikunja()
+    org = fake.project("tappaas")
+    pid = fake.project("tappaas/TAPPaaS", org)
+    fake.project("tappaas/website", org)
+    issues = sorted(issues_in(text).items())
+    random.Random(7).shuffle(issues)                  # the relay's order, not the roadmap's
+    for n, (title, done) in issues:
+        if n in skip:
+            continue
+        t = fake.task(pid, "#{} {}".format(n, title),
+                      '<p><a href="https://forgejo/tappaas/TAPPaaS/issues/{0}">tappaas/TAPPaaS#{0}</a> '
+                      '(from Forgejo: change it there)</p><p>the issue&#39;s text</p>'.format(n), done)
+        if n % 5 == 0:
+            lid = fake.nid()
+            fake.labels[lid] = {"id": lid, "title": "bug", "description": "", "hex_color": "e11d48"}
+            t["labels"] = [fake.labels[lid]]
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler(fake))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return fake, srv, "http://127.0.0.1:%d" % srv.server_port
+
+
+def run(script, url, token, *args):
+    env = dict(os.environ, VIKUNJA_URL=url, VIKUNJA_TOKEN=token)
+    p = subprocess.run([sys.executable, "-I", os.path.join(HERE, script)] + list(args),
+                       env=env, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+fails = []
+
+
+def check(name, cond, detail=""):
+    print(("ok   " if cond else "FAIL ") + name + ("" if cond or not detail else "\n     " + detail.replace("\n", "\n     ")))
+    if not cond:
+        fails.append(name)
+
+
+# The differences from today's ROADMAP.md that are expected, and why (printed with the diff).
+KNOWN = [
+    (re.compile(r"^\| \d+ \| (✅ )?G\d+\.\d+ .*\|$"), "At a glance row: counts computed from the rows"),
+    (re.compile(r"^### (✅ )?G\d+\.\d+ .* · (released|done for|open): "), "group heading: counts computed from the rows"),
+    (re.compile(r"^\| # \| Issue \| Ease \| Risk \| Note \|$|^\|---\|-------\|:-:\|:-:\|------\|$|^$"),
+     "a group in the waves with no row gets no empty table (G3.2)"),
+]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--file", default=os.path.join(HERE, "..", "ROADMAP.md"))
+    ap.add_argument("--keep")
+    a = ap.parse_args()
+    text = open(a.file, encoding="utf-8").read()
+    tmp = a.keep or tempfile.mkdtemp(prefix="roadmap-rt.")
+    os.makedirs(tmp, exist_ok=True)
+    src = os.path.join(tmp, "ROADMAP.orig.md")
+    shutil.copy(a.file, src)
+
+    baseline = R.render(R.model_for_render(R.parse(text)))
+    check("parse and render agree: render(parse(render(parse(file)))) is stable",
+          R.render(R.model_for_render(R.parse(baseline))) == baseline)
+
+    fake, srv, url = start(text)
+    try:
+        rc, out = run("roadmap-seed.py", url, RW, "--file", src, "--dry-run")
+        check("seed --dry-run succeeds and writes nothing", rc == 0 and fake.writes == 0, out)
+        rc, out = run("roadmap-seed.py", url, RW, "--file", src)
+        check("seed succeeds", rc == 0, out)
+        print("     " + out.strip().replace("\n", "\n     "))
+        writes = fake.writes
+        rc, out = run("roadmap-seed.py", url, RW, "--file", src)
+        check("a second seed changes nothing", rc == 0 and fake.writes == writes and "0 changes" in out, out)
+        check("issue labels kept (bug)", sum(1 for t in fake.tasks.values()
+                                             if "bug" in [l["title"] for l in t["labels"] or []]) > 10)
+
+        gen = os.path.join(tmp, "ROADMAP.generated.md")
+        rc, out = run("roadmap-generate.py", url, RO, "--file", gen)
+        check("generate with the read-only token succeeds", rc == 0, out)
+        got = open(gen, encoding="utf-8").read()
+        d = list(difflib.unified_diff(baseline.split("\n"), got.split("\n"), "parse+render", "generated", lineterm="", n=1))
+        check("generated == parse+render of ROADMAP.md (nothing lost in Vikunja)", not d, "\n".join(d[:60]))
+
+        diff = list(difflib.unified_diff(text.split("\n"), got.split("\n"), "ROADMAP.md", "generated", lineterm="", n=0))
+        with open(os.path.join(tmp, "roundtrip.diff"), "w") as fh:
+            fh.write("\n".join(diff) + "\n")
+        changed = [l for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+        why = {}
+        unknown = []
+        for l in changed:
+            for rx, reason in KNOWN:
+                if rx.match(l[1:]):
+                    why.setdefault(reason, []).append(l)
+                    break
+            else:
+                unknown.append(l)
+        check("every difference from ROADMAP.md is a known one", not unknown, "\n".join(unknown[:30]))
+        print("     remaining differences from ROADMAP.md ({} lines changed):".format(len(changed)))
+        for reason, ls in why.items():
+            print("     - " + reason)
+            for l in ls:
+                print("         " + (l[:150] + "…" if len(l) > 150 else l))
+
+        # the relay rewrites a task's text above the note
+        t = next(t for t in fake.tasks.values() if t["title"].startswith("#930 "))
+        t["description"] = "<p>rewritten by the mirror</p>" + t["description"][t["description"].index(R.NOTE_MARK):]
+        rc, out = run("roadmap-generate.py", url, RO, "--file", gen, "--check")
+        check("the relay's rewrite keeps the note: file unchanged", rc == 0 and "unchanged" in out, out)
+
+        # --cut, against roadmap-cut.py on the same file
+        before = fake.writes
+        rc, out = run("roadmap-generate.py", url, RO, "--file", gen, "--cut", "2.5", "--date", "2026-11-23")
+        check("--cut with the read-only token fails and writes nothing", rc != 0 and fake.writes == before, out)
+        rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", "2.5", "--date", "2026-11-23",
+                      "--promoted", "2.4")
+        check("--cut 2.5 succeeds", rc == 0, out)
+        print("     " + out.strip().replace("\n", "\n     "))
+        cut = open(gen, encoding="utf-8").read()
+        ref = os.path.join(tmp, "ROADMAP.cut-reference.md")
+        open(ref, "w", encoding="utf-8").write(baseline)
+        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "roadmap-cut.py"), "--file", ref,
+                            "--version", "2.5", "--date", "2026-11-23", "--promoted", "2.4"],
+                           capture_output=True, text=True)
+        refd = open(ref, encoding="utf-8").read()
+        # roadmap-cut.py loses the `---` a leaving group carried (before Wave 2 and before Next release);
+        # the generator keeps its rules, so the comparison leaves rules out.
+        norule = lambda s: re.sub(r"\n---\n\n", "\n", s).split("\n")  # noqa: E731
+        d = list(difflib.unified_diff(norule(refd), norule(cut), "roadmap-cut.py", "generate --cut",
+                                      lineterm="", n=1))
+        check("--cut writes what roadmap-cut.py writes on the same file (rules aside)", p.returncode == 0 and not d,
+              p.stdout + p.stderr + "\n".join(d[:80]))
+        rows = lambda s: sorted(l for l in s.split("\n") if R.ROW_RE.match(l))  # noqa: E731
+        check("the rule before Next release stays", "---\n\n## Next release" in cut)
+        check("no row lost or doubled by the cut", rows(cut) == rows(baseline))
+        check("G3.5 left the waves, 2.4 reached production",
+              "### ✅ G3.5" not in cut and "#### G3.5 Installer UX" in cut
+              and "## Release 2.4 — staging 2026-11-09 · production 2026-11-23" in cut)
+        w = fake.writes
+        rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", "2.5", "--date", "2026-11-23")
+        check("a second --cut 2.5 changes nothing", rc == 0 and fake.writes == w and "unchanged" in out, out)
+    finally:
+        srv.shutdown()
+
+    # rows without a task
+    fake, srv, url = start(text, skip={415, 83, 917})
+    try:
+        rc, out = run("roadmap-seed.py", url, RW, "--file", src)
+        check("rows without a task are reported", rc == 0 and "#415 (G7.1)" in out and "FW #83 (G8.3)" in out
+              and "#917 (Release 2.4)" in out, out)
+        check("and not created", not any(t["title"].startswith(("#415 ", "#83 ", "#917 ")) for t in fake.tasks.values()))
+        gen = os.path.join(tmp, "ROADMAP.missing.md")
+        rc, out = run("roadmap-generate.py", url, RO, "--file", gen)
+        g = open(gen, encoding="utf-8").read()
+        check("a release keeps a row without a task as text", "| ✅ #917 | Scaled deployment" in g and "| #415 |" not in g, out)
+    finally:
+        srv.shutdown()
+
+    print("files in " + tmp)
+    if not a.keep and not fails:
+        shutil.rmtree(tmp)
+    print("FAILED: %s" % fails if fails else "ALL PASSED")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""roadmap-generate.py — write ROADMAP.md from Vikunja (ADR-053 D11).
+
+    roadmap-generate.py [--file ROADMAP.md] [--url URL] [--token-file F] [--check]
+    roadmap-generate.py --cut <version> --date YYYY-MM-DD [--promoted <version>] [--dry-run] …
+
+Reads the repo project's mirrored tasks, the `Roadmap` project and the roadmap's labels (layout in
+roadmap_vikunja.py) and writes ROADMAP.md in its usual layout. The fixed text — the introduction,
+*How to read it*, the scores — is in roadmap_vikunja.py. Counts and *At a glance* are computed:
+*released* counts a group's rows in the release sections, *done for <next>* its done tasks still in
+the waves, *open* the rest. A group is listed in the waves until a cut finds nothing of it open
+(`Left the waves …` in its label's text); a wave with no group listed is left out.
+
+--cut is the release-train boundary's step, done in Vikunja before the file is written:
+  - every done task in the waves (a `group:` label and no `release:` label) and every done parked
+    item gets a new label `release: <version> — staging <date> · production at the next boundary`;
+  - the label's text is the summary (`release: next`'s text, which is emptied, or a count if it was
+    empty) and the section's frame, with the wave and group headings as they are today;
+  - a group the cut leaves with nothing open leaves the waves;
+  - `--promoted` names the release that reached production today: its label gets the date.
+A second cut for a version that already has its label changes nothing in Vikunja. --check (and
+--dry-run for a cut) writes nothing. The generator needs only a read-only token; --cut writes.
+
+Exit 0 on success, 1 on an error, 2 on bad arguments.
+"""
+
+import argparse
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import roadmap_vikunja as R  # noqa: E402
+
+REL_LABEL_RE = re.compile(r"^release: (\d+(?:\.\d+)*) — ")
+
+
+def say(m):
+    print("roadmap-generate: " + m)
+
+
+class State:
+    """Everything the roadmap needs, read from Vikunja."""
+
+    def __init__(self, vk, repo_project, roadmap_project):
+        self.vk = vk
+        proj = vk.project_by_title(repo_project)
+        if not proj:
+            raise R.RoadmapError("no project {!r} in Vikunja".format(repo_project))
+        self.tasks = vk.tasks(proj["id"], vk.table_view(proj["id"]))
+        rp = vk.project_by_title(roadmap_project)
+        self.rtasks = vk.tasks(rp["id"], vk.table_view(rp["id"])) if rp else []
+        self.labels = vk.labels()
+        self.warnings = []
+        self.by_num = {}
+        for t in self.tasks:
+            n = R.task_number(t["title"])
+            if n is not None:
+                self.by_num.setdefault(n, t)
+        self.waves, self.groups, self.releases = {}, {}, {}
+        for title, lab in self.labels.items():
+            m = re.match(r"^wave: (\d+) (.*)$", title)
+            if m:
+                intro, rule = R.parse_wave_desc(lab.get("description"))
+                self.waves[int(m.group(1))] = {"n": int(m.group(1)), "name": m.group(2), "intro": intro, "rule": rule}
+            m = re.match(r"^group: (G\d+\.\d+) (.*)$", title)
+            if m:
+                score, intro, left = R.parse_group_desc(lab.get("description"))
+                self.groups[m.group(1)] = {"code": m.group(1), "name": m.group(2), "score": score,
+                                           "intro": intro, "left": left, "label": lab}
+            m = REL_LABEL_RE.match(title)
+            if m:
+                self.releases[title] = lab
+        nl = self.labels.get(R.NEXT_LABEL)
+        self.next_summary = R.paras_to_lines(R.html_paras(nl.get("description"))) if nl else []
+
+    @staticmethod
+    def released(t):
+        return any(REL_LABEL_RE.match(x) for x in R.task_label_titles(t))
+
+    def row(self, t):
+        n = R.task_number(t["title"])
+        return {"num": n, "fw": R.FW_LABEL in R.task_label_titles(t), "done": bool(t.get("done")),
+                "title": t["title"][len("#{} ".format(n)):],
+                "ease": R.label_value(t, "ease: ") or "–", "risk": R.label_value(t, "risk: ") or "–",
+                "note": R.task_note(t.get("description"))}
+
+    def wave_tasks(self):
+        """{group code: [tasks in the waves, by position]}."""
+        out = {}
+        for t in self.tasks:
+            g = R.label_value(t, "group: ")
+            if g is None or self.released(t) or R.task_number(t["title"]) is None:
+                continue
+            out.setdefault(g.split(" ", 1)[0], []).append(t)
+        for v in out.values():
+            v.sort(key=lambda t: (float(t.get("position") or 0), t["id"]))
+        return out
+
+    def planning(self):
+        out = {k: [] for k, *_ in R.PLANNING}
+        for t in sorted(self.rtasks, key=lambda t: (float(t.get("position") or 0), t["id"])):
+            sec = R.label_value(t, "roadmap: ")
+            if sec not in out or self.released(t):
+                continue
+            out[sec].append((R.columns_from_html(R.PLANNING_COLS[sec], t.get("description")),
+                             bool(t.get("done")) and sec != "housekeeping"))
+        return out
+
+    def parked_task(self, key):
+        for t in self.rtasks:
+            if R.label_value(t, "roadmap: ") == "parked":
+                vals = R.columns_from_html(R.PLANNING_COLS["parked"], t.get("description"))
+                if vals[0] == key:
+                    return t, vals
+        return None, None
+
+    def render_frame(self, frame):
+        out = []
+        for l in frame:
+            m = R.PLACEHOLDER_RE.match(l)
+            if m:
+                t = self.by_num.get(int(m.group(3)))
+                if t is None:
+                    self.warnings.append("a release names #{} and no task has that number".format(m.group(3)))
+                    out.append(R.row_line(["#" + m.group(3), "(no task)"]))
+                    continue
+                r = self.row(t)
+                r["fw"] = bool(m.group(2))
+                out.append(R.issue_row_line(r, int(m.group(1))))
+                continue
+            m = R.PARKED_PH_RE.match(l)
+            if m:
+                t, vals = self.parked_task(m.group(1))
+                if t is None:
+                    self.warnings.append("a release names parked item {} and it is gone".format(m.group(1)))
+                    out.append(R.row_line([m.group(1), "(gone)", ""]))
+                else:
+                    out.append(R.planning_row("parked", vals, bool(t.get("done"))))
+                continue
+            out.append(l)
+        return out
+
+    def model(self):
+        wt = self.wave_tasks()
+        codes = {c for c, g in self.groups.items() if not g["left"]} | set(wt)
+        waves = {}
+        for code in sorted(codes, key=R.group_key):
+            g = dict(self.groups.get(code) or {"code": code, "name": "(no group label)", "score": None, "intro": []})
+            if code not in self.groups:
+                self.warnings.append("tasks name group {} and it has no label".format(code))
+            g["rows"] = [self.row(t) for t in wt.get(code, [])]
+            n = R.group_key(code)[0]
+            if n not in waves:
+                w = self.waves.get(n)
+                if w is None:
+                    self.warnings.append("group {} is in wave {}, which has no label".format(code, n))
+                    w = {"n": n, "name": "(no wave label)", "intro": [], "rule": False}
+                waves[n] = dict(w, groups=[])
+            waves[n]["groups"].append(g)
+        releases = []
+        for title, lab in self.releases.items():
+            summary, frame = R.parse_release_desc(lab.get("description"))
+            if frame is None:
+                carried = [t for t in self.tasks if title in R.task_label_titles(t)]
+                frame = self.build_frame(carried, [], set()) if carried else None
+            body = summary + ([""] + self.render_frame(frame) if frame else [])
+            releases.append({"title": "Release " + title[len("release: "):], "body": body})
+        return {"waves": sorted(waves.values(), key=lambda w: -w["n"]), "planning": self.planning(),
+                "next": self.next_summary, "releases": releases}
+
+    def build_frame(self, carried, parked, whole):
+        """A release section's frame for these tasks, with today's wave and group headings."""
+        by_group = {}
+        for t in carried:
+            g = R.label_value(t, "group: ")
+            if g:
+                by_group.setdefault(g.split(" ", 1)[0], []).append(t)
+        frame = [R.ROWS_INTRO]
+        for n in sorted({R.group_key(c)[0] for c in by_group}):
+            w = self.waves.get(n, {"name": "(no wave label)"})
+            frame += ["", "### Wave {} — {}".format(n, w["name"])]
+            for code in sorted((c for c in by_group if R.group_key(c)[0] == n), key=R.group_key):
+                g = self.groups.get(code, {"name": "(no group label)", "score": None, "intro": []})
+                frame += ["", "#### {} {}".format(code, g["name"] + (" — " + g["score"] if g["score"] else ""))]
+                if code in whole and g["intro"]:
+                    frame += [""] + g["intro"]
+                frame += [""] + R.ISSUE_HEADER
+                for t in sorted(by_group[code], key=lambda t: (float(t.get("position") or 0), t["id"])):
+                    frame.append("{{{{5:{}#{}}}}}".format("FW " if R.FW_LABEL in R.task_label_titles(t) else "",
+                                                         R.task_number(t["title"])))
+        others = [t for t in carried if not R.label_value(t, "group: ")]
+        if others:
+            frame += ["", "### Future Work", ""] + R.FW_HEADER
+            frame += ["{{{{3:#{}}}}}".format(R.task_number(t["title"])) for t in others]
+        if parked:
+            frame += ["", "### Parked", ""] + [h for k, _, h, _ in R.PLANNING if k == "parked"][0]
+            frame += ["{{{{parked:{}}}}}".format(v[0]) for _, v in parked]
+        return frame
+
+
+def cut(st, version, date, promoted, write, report):
+    vk = st.vk
+    if any(t.startswith("release: {} — ".format(version)) for t in st.releases):
+        report.append("release {} already has its label: nothing to cut".format(version))
+        return
+    wt = st.wave_tasks()
+    taken = [t for ts in wt.values() for t in ts if t.get("done")]
+    parked = []
+    for t in st.rtasks:
+        if R.label_value(t, "roadmap: ") == "parked" and t.get("done") and not st.released(t):
+            parked.append((t, R.columns_from_html(R.PLANNING_COLS["parked"], t.get("description"))))
+    whole = {c for c, ts in wt.items() if ts and all(t.get("done") for t in ts)}
+    carried_groups = sorted({R.label_value(t, "group: ").split(" ", 1)[0] for t in taken}, key=R.group_key)
+    moved = len(taken) + len(parked)
+    summary = list(st.next_summary)
+    if not summary:
+        summary = ["{} issue{} done across {}.".format(moved, "" if moved == 1 else "s",
+                                                       ", ".join(carried_groups) or "Parked")
+                   if moved else "No roadmap item done since the last release."]
+    frame = st.build_frame(taken, parked, whole) if moved else None
+    title = "release: {} — staging {} · production at the next boundary".format(version, date)
+    desc = R.release_desc(["Tag `v{}`, cut into staging {} by a release-train boundary.".format(version, date), ""]
+                          + summary, frame)
+    report.append("{}: {} row{} move into the release ({} group{})".format(
+        version, moved, "" if moved == 1 else "s", len(carried_groups), "" if len(carried_groups) == 1 else "s"))
+    for c in sorted(whole, key=R.group_key):
+        report.append("{} is complete and leaves the waves".format(c))
+    if promoted:
+        for t, lab in st.releases.items():
+            if t.startswith("release: {} — ".format(promoted)) and "production at the next boundary" in t:
+                report.append("release {} reached production {}".format(promoted, date))
+    if not write:
+        return
+    lab = vk.create_label(title, desc)
+    for t in taken + [t for t, _ in parked]:
+        vk.add_label(t["id"], lab["id"])
+    for c in whole:
+        g = st.groups.get(c)
+        if g:
+            gl = dict(g["label"], description=R.group_desc(g["score"], g["intro"],
+                                                           "{} at release {}.".format(R.LEFT_MARK, version)))
+            vk.update_label(gl)
+    nl = st.labels.get(R.NEXT_LABEL)
+    if nl and nl.get("description"):
+        vk.update_label(dict(nl, description=""))
+    if promoted:
+        for t, l in st.releases.items():
+            if t.startswith("release: {} — ".format(promoted)) and "production at the next boundary" in t:
+                vk.update_label(dict(l, title=t.replace("production at the next boundary", "production " + date)))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--file", default="ROADMAP.md")
+    ap.add_argument("--url", default=os.environ.get("VIKUNJA_URL", ""))
+    ap.add_argument("--token-file")
+    ap.add_argument("--repo-project", default="tappaas/TAPPaaS")
+    ap.add_argument("--roadmap-project", default="Roadmap")
+    ap.add_argument("--cut", metavar="VERSION")
+    ap.add_argument("--date")
+    ap.add_argument("--promoted")
+    ap.add_argument("--check", action="store_true", help="write nothing, say whether ROADMAP.md would change")
+    ap.add_argument("--dry-run", action="store_true", help="the same as --check")
+    a = ap.parse_args(argv)
+    token = open(a.token_file).read().strip() if a.token_file else os.environ.get("VIKUNJA_TOKEN", "")
+    if not a.url or not token:
+        ap.error("give --url (or VIKUNJA_URL) and --token-file (or VIKUNJA_TOKEN)")
+    if a.cut and not re.match(r"^\d{4}-\d{2}-\d{2}$", a.date or ""):
+        ap.error("--cut needs --date YYYY-MM-DD")
+    if a.cut and not re.match(r"^\d+\.\d+(\.\d+)?$", a.cut):
+        ap.error("--cut takes a version such as 2.5")
+    check = a.check or a.dry_run
+    report = []
+    try:
+        vk = R.Vikunja(a.url, token, writes=bool(a.cut) and not check)
+        st = State(vk, a.repo_project, a.roadmap_project)
+        if a.cut:
+            cut(st, a.cut, a.date, a.promoted, not check, report)
+            if not check:
+                st = State(vk, a.repo_project, a.roadmap_project)
+        text = R.render(st.model())
+        try:
+            old = open(a.file, encoding="utf-8").read()
+        except FileNotFoundError:
+            old = None
+    except (OSError, R.RoadmapError, R.VikunjaError) as e:
+        print("roadmap-generate: {}".format(e), file=sys.stderr)
+        return 1
+    for r in report + st.warnings:
+        say(r)
+    if text == old:
+        say("{} is unchanged".format(a.file))
+        return 0
+    if check:
+        say("{} would change; --check, nothing written".format(a.file))
+        return 0
+    with open(a.file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    say("wrote {}".format(a.file))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
