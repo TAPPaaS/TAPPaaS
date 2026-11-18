@@ -12,7 +12,8 @@
 #   - /etc/secrets/forgejo-repo.env (REPO_SSH_URL, REPO_WEB_URL, REPO_BRANCH)
 #     and /etc/secrets/forgejo-repo.known_hosts (Forgejo's host key) on the
 #     consumer's VM;
-#   - write access for the people in the consumer's repoEditors field.
+#   - write access for the people in the consumer's repoEditors field, and write
+#     deploy keys for the pipelines in its repoPushKeys field.
 #
 # The repository and the organisation belong to the local Forgejo user the
 # forgejo services act as (service-lib.sh). The consumer pulls over SSH
@@ -120,6 +121,34 @@ for who in "${EDITORS[@]}"; do
         && debug "  ${who} may edit ${ORG}/${REPO}" || warn "  could not add ${who} to ${ORG}/${REPO}"
 done
 
+# ── Push keys (repoPushKeys): write deploy keys for a pipeline ────────────────
+# The public halves of SSH keys a pipeline (a Woodpecker secret, say) pushes the
+# content with. Each becomes a write deploy key titled tappaas-push-<hash>; a key
+# no longer listed is removed, so taking it out of the field revokes it.
+mapfile -t PUSH_KEYS < <(jq -r '.config["forgejo:repo"].repoPushKeys // [] | .[]' "${CONSUMING_JSON}")
+declare -a WANT_TITLES=()
+KEYS="$(fsvc_api GET "/repos/${ORG}/${REPO}/keys")" || die "could not list the deploy keys of ${ORG}/${REPO}"
+for k in "${PUSH_KEYS[@]+"${PUSH_KEYS[@]}"}"; do
+    bare="$(awk '{print $1" "$2}' <<<"${k}")"
+    [[ "${bare}" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))\ [A-Za-z0-9+/]+=*$ ]] \
+        || die "repoPushKeys: '${k:0:40}...' is not an SSH public key"
+    title="tappaas-push-$(printf '%s' "${bare}" | sha256sum | cut -c1-12)"
+    WANT_TITLES+=("${title}")
+    if [[ "$(jq -r --arg t "${title}" '[.[] | select(.title == $t and (.read_only | not))] | length' <<<"${KEYS}")" == "0" ]]; then
+        fsvc_api POST "/repos/${ORG}/${REPO}/keys" "$(jq -nc --arg t "${title}" --arg k "${bare}" \
+            '{title: $t, key: $k, read_only: false}')" >/dev/null || die "could not add the push key ${title} to ${ORG}/${REPO}"
+        info "  ${GN}✓${CL} push key ${title} may write to ${ORG}/${REPO}"
+    else
+        debug "  push key ${title} in place"
+    fi
+done
+WANT_JSON="$(printf '%s\n' "${WANT_TITLES[@]+"${WANT_TITLES[@]}"}" | jq -R 'select(length > 0)' | jq -sc .)"
+for id in $(jq -r --argjson w "${WANT_JSON}" \
+        '.[] | select(.title | startswith("tappaas-push-")) | select(.title as $t | $w | index($t) | not) | .id' <<<"${KEYS}"); do
+    fsvc_api DELETE "/repos/${ORG}/${REPO}/keys/${id}" >/dev/null || warn "  could not remove push key ${id} from ${ORG}/${REPO}"
+    info "  push key ${id} removed from ${ORG}/${REPO} (no longer in repoPushKeys)"
+done
+
 # ── What the consumer needs to pull ──────────────────────────────────────────
 SSH_HOST="$(sed -E 's/^[^@]+@([^:/]+).*/\1/' <<<"${SSH_URL}")"
 HOSTKEY="$(forgejo_run <<'EOSH'
@@ -137,6 +166,6 @@ REPO_BRANCH=${BRANCH}'
 EOSH
 debug "  /etc/secrets/forgejo-repo.env on ${CONSUMING_HOST}"
 
-info "  ${GN}✓${CL} forgejo:repo wired for ${CONSUMING_MODULE}: ${ORG}/${REPO}, read-only deploy key${EDITORS[*]:+, editors ${EDITORS[*]}}"
+info "  ${GN}✓${CL} forgejo:repo wired for ${CONSUMING_MODULE}: ${ORG}/${REPO}, read-only deploy key${EDITORS[*]:+, editors ${EDITORS[*]}}${PUSH_KEYS[*]:+, ${#PUSH_KEYS[@]} push key(s)}"
 install_note "    Repository : ${WEB_URL}"
 install_note "    Clone      : ${SSH_URL} (read-only from ${CONSUMING_HOST})"

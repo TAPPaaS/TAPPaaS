@@ -40,7 +40,7 @@ Forgejo is cheap.
 
 ## Fields
 
-`forgejo:repo` owns **1** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`forgejo:repo` owns **2** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `repoEditors`
 
@@ -59,5 +59,23 @@ Forgejo usernames given write access to the consumer's repository. A person sign
 **About the field.** Forgejo admins (Authentik group forgejo-admins) reach every repository already. Removing a name from the list does not take access away; do that in Forgejo.
 
 **Why this change class.** Adds collaborators to the repository; the consumer's VM is not touched.
+
+### `repoPushKeys`
+
+SSH public keys a pipeline pushes the repository's content with (for a site built by CI). Each becomes a write deploy key on the repository; the private half stays with the pipeline, e.g. as a Woodpecker secret.
+
+| Attribute | Value |
+|---|---|
+| Type | `array` |
+| Default | *(none)* |
+| Example | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... docs-pipeline` |
+| Required by | *(none)* |
+| Used by | `forgejo:repo` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** Unlike repoEditors, removing a key from the list removes it from the repository: that is how a pipeline's access is revoked.
+
+**Why this change class.** Adds or removes deploy keys on the repository; the consumer's VM is not touched.
 
 <!-- END GENERATED FIELDS -->
