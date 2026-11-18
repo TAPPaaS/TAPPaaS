@@ -76,14 +76,15 @@ security_retention_days() {
 
 # What is kept as security: audit records (guests' journal transport, the
 # nodes' audisp syslog), logins (sshd everywhere, Proxmox's API, Authentik's
-# events), the firewall's blocks and audit log, and what CrowdSec and Suricata
-# say. Labels as the logging module sets them (log-shipping.sh, logging.nix).
+# events), the firewall's blocks and audit log, Caddy's access logs, and what
+# CrowdSec and Suricata say. Labels as the logging module sets them
+# (log-shipping.sh, logging.nix).
 security_streams() {
     cat <<'EOF'
 {transport="audit"}
 {unit=~"sshd.*"}
 {host="identity", container=~"authentik-.*"}
-{source="opnsense", unit=~"filterlog|audit|api|sshd.*|crowdsec.*|suricata"}
+{source="opnsense", unit=~"filterlog|audit|api|sshd.*|crowdsec.*|suricata|caddy-access"}
 {source="proxmox", unit=~"sshd.*|pvedaemon|pveproxy|audisp.*|audit.*"}
 EOF
 }

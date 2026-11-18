@@ -276,7 +276,9 @@ def expression(hosts, rule):
     caps = rule.get("capture", {})
     for lbl in sorted(caps):
         flt += f" | regexp {_q(caps[lbl])}"
-    by = ", ".join(["host"] + sorted(caps))
+    # tappaas_ci_id: the CI the logging VM stamped on the line (ADR-040 step 5);
+    # empty on a line from before the stamp, and the receiver places by host.
+    by = ", ".join(["host", "tappaas_ci_id"] + sorted(caps))
     e = f"sum by ({by}) (count_over_time({sel}{flt} [{w}s]))"
     if rule.get("above"):
         e += f" > {rule['above']}"

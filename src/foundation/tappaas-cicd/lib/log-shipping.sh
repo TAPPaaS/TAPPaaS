@@ -756,14 +756,73 @@ apply_log_shipping_opnsense() {
     out="$(syslog-manager add-destination --hostname "${target}" --port "${port}" --transport "${transport}" "${cert[@]}" --rfc5424 \
             --description "${LOG_SHIPPING_OPNSENSE_DESC}" --no-ssl-verify 2>&1)" && rc=0 || rc=$?
     [[ ${rc} -eq 0 ]] || { echo "${out}" >&2; return 1; }
+    local sec=off; [[ "$(security_monitoring)" == on ]] && sec=on
+    _ls_opnsense_security_files "${sec}" || return 1
     out="$(syslog-manager reconfigure --no-ssl-verify 2>&1)" || { echo "${out}" >&2; return 1; }
-    echo "OPNsense forwards syslog to ${target}:${port} (${transport})"
+    echo "OPNsense forwards syslog to ${target}:${port} (${transport})$([[ ${sec} == on ]] && printf ', with Caddy'"'"'s access logs and CrowdSec'"'"'s log')"
 }
 
 remove_log_shipping_opnsense() {
     command -v syslog-manager >/dev/null 2>&1 || return 0
+    _ls_opnsense_security_files off || return 1
     syslog-manager delete-destination --description "${LOG_SHIPPING_OPNSENSE_DESC}" --no-ssl-verify >/dev/null 2>&1 || return 1
     syslog-manager reconfigure --no-ssl-verify >/dev/null 2>&1
+}
+
+# Caddy's access logs and CrowdSec's own log are files on the firewall, not
+# syslog (ADR-050 D2). With security monitoring on, a syslog-ng file of our own
+# reads them and hands each line back to the firewall's syslog socket, as
+# program caddy-access or crowdsec at level info: the remote destination above
+# forwards everything on that socket, and no local log file takes info lines of
+# an unknown program, so the firewall's RAM disk does not hold them twice. The
+# file names no destination of OPNsense's, whose generated name changes with
+# the destination. Only new lines are read (read-old-records(no)). A line over
+# the socket's 8 KiB datagram limit is dropped by syslog-ng.
+LOG_SHIPPING_OPNSENSE_SECURITY_CONF="/usr/local/etc/syslog-ng.conf.d/tappaas-security.conf"
+LOG_SHIPPING_FIREWALL_SSH="${LOG_SHIPPING_FIREWALL_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=10}"
+
+render_opnsense_security_syslog() {
+    cat <<'CONF'
+# TAPPaaS-managed (logging:logs, lib/log-shipping.sh): Caddy's access logs and
+# CrowdSec's log to the syslog socket, so the remote destination forwards them.
+# Do not edit by hand; removed when security monitoring is off.
+source s_tappaas_caddy_access {
+    wildcard-file(base-dir("/var/log/caddy/access") filename-pattern("*.log") recursive(no)
+        follow-freq(1) flags(no-parse) program-override("caddy-access")
+        default-priority(info) default-facility(local4) read-old-records(no));
+};
+source s_tappaas_crowdsec {
+    file("/var/log/crowdsec/crowdsec.log" follow-freq(1) flags(no-parse)
+        program-override("crowdsec") default-priority(info) default-facility(local4) read-old-records(no));
+};
+destination d_tappaas_loopback { unix-dgram("/var/run/log" flags(syslog-protocol)); };
+log { source(s_tappaas_caddy_access); source(s_tappaas_crowdsec); destination(d_tappaas_loopback); };
+CONF
+}
+
+# _ls_opnsense_security_files on|off — write (checked by syslog-ng first) or
+# remove the file on the firewall; the caller's reconfigure loads it. The
+# firewall's login shell is csh, so the work is a script fed to sh.
+_ls_opnsense_security_files() {
+    local want="$1" fw="root@${FIREWALL_FQDN:-firewall.mgmt.internal}"
+    {
+        printf 'f=%s\n' "${LOG_SHIPPING_OPNSENSE_SECURITY_CONF}"
+        if [[ "${want}" == on ]]; then
+            echo 't=/tmp/tappaas-security.$$'
+            echo "cat > \"\$t\" <<'TAPPAAS_CONF'"
+            render_opnsense_security_syslog
+            echo 'TAPPAAS_CONF'
+            cat <<'SH'
+{ head -1 /usr/local/etc/syslog-ng.conf; printf '@include "%s"\n' "$t"; } > "$t.chk"
+if ! syslog-ng --syntax-only -f "$t.chk" >/dev/null 2>&1; then rm -f "$t" "$t.chk"; exit 3; fi
+rm -f "$t.chk"
+if cmp -s "$t" "$f"; then rm -f "$t"; else install -m 0644 "$t" "$f" && rm -f "$t"; fi
+SH
+        else
+            echo 'rm -f "$f"'
+        fi
+    } | ${LOG_SHIPPING_FIREWALL_SSH} "${fw}" sh -s \
+        || { echo "could not $([[ "${want}" == on ]] && echo put || echo remove) the security log sources on the firewall" >&2; return 1; }
 }
 
 LOG_SHIPPING_RSYSLOG_CONF="/etc/rsyslog.d/99-tappaas-loki.conf"

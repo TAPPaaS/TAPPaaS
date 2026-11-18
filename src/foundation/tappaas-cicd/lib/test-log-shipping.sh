@@ -113,5 +113,33 @@ _ls_rsyslog_conf logging.mgmt.internal tls | grep -c 'port="6515"' >/dev/null &&
 _ls_rsyslog_conf logging.mgmt.internal | grep -c 'port="1515"' >/dev/null && ! _ls_rsyslog_conf logging.mgmt.internal | grep -c StreamDriver >/dev/null && ok || no "…and the plain one unchanged"
 _LS_TLS=1 render_logging_alloy web dmz "x" | grep -c 'url = "https://logging.mgmt.internal:3111/loki/api/v1/push"' >/dev/null && ok || no "the rendered client pushes over TLS once it is ready"
 
+# ── the firewall's security log sources (ADR-050 D2) ──────────────────
+R="$(render_opnsense_security_syslog)"
+grep -q 'base-dir("/var/log/caddy/access")' <<<"${R}" && grep -q 'program-override("caddy-access")' <<<"${R}" && ok || no "Caddy's access logs are not read"
+grep -q 'file("/var/log/crowdsec/crowdsec.log"' <<<"${R}" && grep -q 'program-override("crowdsec")' <<<"${R}" && ok || no "CrowdSec's log is not read"
+[[ "$(grep -c 'read-old-records(no)' <<<"${R}")" -eq 2 ]] && ok || no "old lines would be read again at a start"
+grep -q 'unix-dgram("/var/run/log"' <<<"${R}" && ! grep -q 'destination(d_[0-9a-f]' <<<"${R}" && ok || no "the lines do not go back to the syslog socket, or name OPNsense's destination"
+[[ "$(grep -c 'default-priority(info)' <<<"${R}")" -eq 2 ]] && ok || no "the lines are not info (the firewall's own system log would keep them)"
+[[ "$(tr -cd '{' <<<"${R}" | wc -c)" -eq "$(tr -cd '}' <<<"${R}" | wc -c)" ]] && ok || no "the syslog-ng file's braces do not balance"
+# What goes to the firewall: a script for sh, the file checked before it is installed.
+cat > "${T}/fwssh" <<'SSH'
+#!/usr/bin/env bash
+cat > "${FWSSH_OUT}"
+SSH
+chmod +x "${T}/fwssh"
+FWSSH_OUT="${T}/fw-on.sh" LOG_SHIPPING_FIREWALL_SSH="${T}/fwssh" _ls_opnsense_security_files on && ok || no "on: the firewall call failed"
+grep -q "^cat > \"\$t\" <<'TAPPAAS_CONF'" "${T}/fw-on.sh" && grep -q 'syslog-ng --syntax-only' "${T}/fw-on.sh" && ok || no "on: the file is not checked before it is installed"
+[[ "$(grep -n 'syntax-only' "${T}/fw-on.sh" | cut -d: -f1)" -lt "$(grep -n 'install -m 0644' "${T}/fw-on.sh" | cut -d: -f1)" ]] && ok || no "on: installed before the check"
+FWSSH_OUT="${T}/fw-off.sh" LOG_SHIPPING_FIREWALL_SSH="${T}/fwssh" _ls_opnsense_security_files off && grep -q 'rm -f "$f"' "${T}/fw-off.sh" \
+    && grep -q '^f=/usr/local/etc/syslog-ng.conf.d/tappaas-security.conf$' "${T}/fw-off.sh" && ok || no "off: the file is not removed"
+# The script runs as written under sh (a stand-in for syslog-ng that accepts).
+mkdir -p "${T}/fwbin" "${T}/fwroot"
+printf '#!/bin/sh\nexit 0\n' > "${T}/fwbin/syslog-ng"; chmod +x "${T}/fwbin/syslog-ng"
+sed -e "s#^f=.*#f=${T}/fwroot/tappaas-security.conf#" -e "s#/usr/local/etc/syslog-ng.conf#${T}/fwroot/main.conf#" "${T}/fw-on.sh" > "${T}/fw-run.sh"
+echo '@version:4.12' > "${T}/fwroot/main.conf"
+PATH="${T}/fwbin:${PATH}" sh "${T}/fw-run.sh" && cmp -s <(render_opnsense_security_syslog) "${T}/fwroot/tappaas-security.conf" && ok || no "the script does not install the file"
+printf '#!/bin/sh\nexit 1\n' > "${T}/fwbin/syslog-ng"; rm -f "${T}/fwroot/tappaas-security.conf"
+PATH="${T}/fwbin:${PATH}" sh "${T}/fw-run.sh"; [[ $? -eq 3 && ! -e "${T}/fwroot/tappaas-security.conf" ]] && ok || no "a file syslog-ng refuses is installed"
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

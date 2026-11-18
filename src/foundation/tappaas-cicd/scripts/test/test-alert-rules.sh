@@ -91,14 +91,14 @@ ck(ar.validate(rules(*[{**ok, "name": f"r{i}"} for i in range(21)])) != [], "mor
 
 # ── the query: the platform's host list, the module's text kept inside its string ──
 e = ar.expression(["site2", "site1"], ok)
-ck(e == 'sum by (host) (count_over_time({host=~"^(site1|site2)$"} |~ "tappaas-site: signature rejected" [300s]))', f"plain rule expression ({e})")
+ck(e == 'sum by (host, tappaas_ci_id) (count_over_time({host=~"^(site1|site2)$"} |~ "tappaas-site: signature rejected" [300s]))', f"plain rule expression ({e})")
 hostile = {**ok, "match": 'x"} or {host=~".+"} |= "', "unit": 'a"}|{b'}
 e = ar.expression(["site1"], hostile)
-ck(e.startswith('sum by (host) (count_over_time({host=~"^(site1)$", unit=~"a\\"}|{b"} |~ "x\\"} or {host=~\\".+\\"} |= \\"" [300s]))'),
+ck(e.startswith('sum by (host, tappaas_ci_id) (count_over_time({host=~"^(site1)$", unit=~"a\\"}|{b"} |~ "x\\"} or {host=~\\".+\\"} |= \\"" [300s]))'),
    f"a hostile match and unit stay inside their string literals ({e})")
 ck(f"|~ {ar._q(hostile['match'])} [" in e and e.count('{host=~"^(') == 1, "a hostile match is one quoted literal: no second stream selector")
 e = ar.expression(["site1"], {**ok, "capture": {"site": "site=(?P<site>[a-z]+)"}, "above": 1})
-ck(e == 'sum by (host, site) (count_over_time({host=~"^(site1)$"} |~ "tappaas-site: signature rejected" | regexp "site=(?P<site>[a-z]+)" [300s])) > 1', f"captures and above ({e})")
+ck(e == 'sum by (host, tappaas_ci_id, site) (count_over_time({host=~"^(site1)$"} |~ "tappaas-site: signature rejected" | regexp "site=(?P<site>[a-z]+)" [300s])) > 1', f"captures and above ({e})")
 e = ar.expression(["site1"], {**ok, "absent": True, "window": 900, "unit": "agent\\.service"})
 ck(e == 'count by (host) (count_over_time({host=~"^(site1)$", unit=~"agent\\\\.service"} |~ "tappaas-site: signature rejected" [1h] offset 900s)) unless count by (host) (count_over_time({host=~"^(site1)$", unit=~"agent\\\\.service"} |~ "tappaas-site: signature rejected" [900s]))', f"absent form ({e})")
 try: ar.selector(["bad host"], ok); ck(False, "a bad host name is refused")
