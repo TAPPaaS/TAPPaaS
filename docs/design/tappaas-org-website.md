@@ -289,3 +289,23 @@ renders the Kroki diagrams.
 
 Next: the Documentation repository mirrored into `forgejo-tappaas` and the pipeline on
 `woodpecker-tappaas` (§6); then tappaas.org's DNS (§9 step 4).
+
+### 12.1 The pipeline on woodpecker-tappaas (2026-11-18, set up, not yet run)
+
+Woodpecker's pipelines reach Forgejo only through the proxy (the fence refuses the Forgejo VM, by
+design), so they cannot push over SSH and `repoPushKeys` does not serve them. Decided (operator):
+**a push user over HTTPS**. `forgejo:repo` gained `repoPushUser` (3b542bc12, a45571ebe): a restricted
+local user `push-<vmname>`, write collaborator on that one repository, with a `write:repository`
+token in `~/secrets/forgejo-push.<module>.token` on the mothership. Live on `lazysite-tappaas`:
+it pushed and deleted a branch over HTTPS through Caddy; it cannot see other repositories;
+anonymous access is refused; a reconcile keeps the token; turning the field off deleted the user
+and the old token answered 401.
+
+**Source, while testing:** Codeberg stays the home of the Documentation repository and pushes a
+mirror into `TAPPaaS/Documentation` in the tappaas Forgejo on every push (no polling). At the
+switch-over the direction flips: the tappaas Forgejo is the home, Codeberg the mirror.
+
+The pipeline (`lazysite-layout/woodpecker-lazysite.yml`, Documentation 2d4034fa) runs on `main`
+and `spike-lazysite`, builds with a Kroki service, and pushes to `live` as the push user. The
+operator's one-time steps: the repository and the mirror, Woodpecker activation with the config
+path, and the secret `site_push_token`.
