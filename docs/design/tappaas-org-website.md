@@ -1,6 +1,7 @@
 # Publishing tappaas.org (and tappaas.biz) from TAPPaaS
 
-**Status:** DRAFT 0.2 (2026-11-18). For the operator's review. 0.2 answers the operator's
+**Status:** DRAFT 0.3 (2026-11-18). For the operator's review. 0.3 adds the spike's results (§10): the
+whole site rendered by lazysite on hrossen with no broken link or anchor. 0.2 answered the operator's
 question whether lazysite's own Markdown renderer can serve the documentation instead of HTML
 compiled by MkDocs, measured on both repositories and on lazysite's parser, and makes that the
 proposal (the Codeberg pages copy may go). Part of `docs/design/tappaas-org-hosting.md` (the
@@ -87,6 +88,9 @@ Three places it can be closed; the proposal uses the first, backed by the second
    - turns task-list items into ☐ / ☑ (or the HTML checkbox), and bare URLs into `<url>`;
    - leaves mermaid alone (drawn in the browser) and replaces the three Kroki fences with SVG
      rendered once in CI, or with mermaid.
+   - found by the spike (§10): two blank lines after a table (MultiMarkdown takes one into the
+     table, so a list after it stays text); a blank line before a table that follows a paragraph;
+     links whose text is a code span rewritten like any other.
 
    Its output is still Markdown, written into the site repository. The page a reader asks for as
    `/x.md` is then the normalised Markdown, which is fine.
@@ -141,17 +145,18 @@ No static mode is needed any more. Still needed:
 2. **More than one name**: `tappaas.org` and `www`, one redirecting (`proxyAliases` on
    `network:proxy`, for every published module).
 3. **A push credential for the pipeline** (`repoPushKeys` on `forgejo:repo`).
-4. **Check on the first install**: that lazysite's security headers let the layout's own scripts
-   (mermaid, highlight.js, search, the table of contents) run when served from the site itself;
-   no CDN.
+4. ~~Check on the first install~~ **checked in the spike**: lazysite's script policy (`script-src
+   'self'` plus hashes) runs the layout's own scripts served from the site; no CDN at runtime.
+5. Serve lazysite's own `/assets/lazysite-chrome.js`: the engine adds it to every page and the
+   module's nginx answers it 404 (harmless, a console error).
 
 ## 8. In the DMZ, on two sites, and tappaas.biz
 
 Unchanged from draft 0.1:
 
 - `zone0: dmz`, installed into the `tappaas` environment with `--zone0 dmz`, repository in
-  `forgejo-tappaas` (pull over SSH through the pinhole `forgejo:repo` opens). To be checked: that an
-  environment install honours an explicit `--zone0 dmz`.
+  `forgejo-tappaas` (pull over SSH through the pinhole `forgejo:repo` opens). An environment install
+  honours an explicit `--zone0 dmz` (seen in the spike).
 - Both sites serve, hot-hot; `tappaas.org` and `www` with one A/AAAA record per site, TTL 300 s, a
   health check removing a dead site's record; certificates by DNS-01 from a tappaas.org DNS
   provider with an API (to be checked: the firewall's Caddy with that provider's plugin).
@@ -174,3 +179,57 @@ Unchanged from draft 0.1:
    `www` to hrossen. The MkDocs build and Codeberg pages retired (or kept as a static copy by
    `build-static.sh`).
 5. The Hetzner instance; tappaas.biz.
+
+## 10. Spike results (hrossen, environment `test`, 2026-11-18)
+
+`lazysite-test` (VMID 381) installed with `--environment test --zone0 dmz`, fed with the whole site
+and torn down after. Code: the Documentation repository, local branch `spike-lazysite`
+(`scripts/lazysite-site.py`, `scripts/lazysite-check.py`, `lazysite-layout/`).
+
+**How:** `sync-source.py` unchanged against TAPPaaS `main`, then `lazysite-site.py` turned the
+MkDocs tree into a lazysite site (173 pages, 7.8 MB with mermaid and highlight.js): normalised
+Markdown, the navigation tree and a full-text index as JSON, a TAPPaaS layout (header tabs, a
+sidebar of any depth, on-this-page list, search, mermaid, highlighting, light and dark). The site
+was copied onto the VM directly rather than pushed through Forgejo (§10.3).
+
+| Check | Result |
+|---|---|
+| pages crawled / internal links checked | 169 / 653 |
+| broken links, missing `#anchors`, pages served as Markdown source | **0 / 0 / 0** |
+| normalisations applied | 447 links rewritten (0 unresolved), 1,490 heading anchors, 421 table endings, 77 escaped pipes, 18 task items, 14 lists after a paragraph, 6 admonitions, 43 icons and 7 attribute lists removed |
+| mermaid (37 diagrams), syntax highlighting, search, admonition boxes | work, from the site's own scripts under lazysite's script policy |
+| render time, cold (first visit after a deploy) | median 47 ms, p90 120 ms, roadmap 1.0 s |
+| render time, cached | median 28 ms, p90 42 ms |
+| left over | 1 list under an indented continuation line (site-manager), 11 Kroki diagrams shown as code, the roadmap's card styling (in MkDocs' stylesheet, to port into the layout), the landing page (a stand-in) |
+
+### 10.1 Found in TAPPaaS and today's docs
+
+- `sync-source.py` rewrites a link-shaped regex inside a code span into a Codeberg link
+  (`network-proxy`'s `proxyDomain` format): broken on tappaas.org today as well.
+- `environment-manager`'s README has two command-table rows stranded after a paragraph, with no
+  table header: broken on Codeberg too.
+- lazysite caches a rendered page as a sibling `.html` in the docroot; the module's pull
+  (`rsync --delete`) clears them on every deploy, which is what keeps pages fresh.
+
+### 10.2 Found in the platform
+
+- `forgejo:repo` and `forgejo:issues` keep **one** service token file
+  (`~/secrets/forgejo-sites.token`) for every Forgejo instance. With two (`forgejo` and
+  `forgejo-tappaas`), each run against the other instance finds the token refused and issues a
+  new one: it works, but tokens pile up on both. It wants one file per provider instance.
+- `module-manager delete` keeps the module's repository (`websites/lazysite-test`), by design of
+  `forgejo:repo`; the spike's starter repository is still in the `forgejo` instance and is deleted
+  by hand.
+
+### 10.3 Not tested
+
+- The pipeline's push into the site repository: it needs a push credential for CI (§7.3), which
+  does not exist yet, and minting one by hand for a spike was rightly refused. The pull side is the
+  module's own, tested by its `test.sh`.
+- Publishing through Caddy: the `test` environment has no domain.
+
+### 10.4 Verdict
+
+lazysite's own renderer carries the documentation. Seven normalisations in the sync make the
+GitHub-flavoured source render correctly; the rest is layout work (the landing page, the
+roadmap's cards, Kroki diagrams pre-rendered). Next: §9 step 2.
