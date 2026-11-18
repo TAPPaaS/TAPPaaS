@@ -25,6 +25,8 @@ set -euo pipefail
 _ACCESSCONTROL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../lib/oidc-consumer.sh disable=SC1091
 . "${_ACCESSCONTROL_DIR}/../../lib/oidc-consumer.sh"
+# shellcheck source=../../lib/app-tile.sh disable=SC1091
+. "${_ACCESSCONTROL_DIR}/../../lib/app-tile.sh"
 AUTHENTIK_MANAGER="${AUTHENTIK_MANAGER:-authentik-controller}"
 
 MODULE="${1:-}"
@@ -78,6 +80,19 @@ if [[ -n "${APP_PK}" && -n "${PROV_PK}" ]]; then
 else
     error "    ✗ no proxy application with slug '${GATE_SLUG}'"
     fail=1
+fi
+
+# 1b. The start-page tile is listed under the module's environment, so the same
+#     app in two environments is told apart. A warning: an app installed before
+#     this check gets its group on its next update.
+if [[ -n "${APP_PK}" ]]; then
+    want_group="$(app_tile_group "$(jq -r '.environment // ""' <<<"${_TS_JSON}")")"
+    have_group="$(jq -r --arg s "${GATE_SLUG}" '.results[]? | select(.slug==$s) | .group // ""' <<<"${APPS}")"
+    if [[ "${have_group}" == "${want_group}" ]]; then
+        info "    ${GN}✓${CL} listed under '${want_group}' on the start page"
+    else
+        warn "    ⚠ listed under '${have_group:-no heading}' on the start page, not '${want_group}' — 'module-manager update ${MODULE}' sets it"
+    fi
 fi
 
 # 2. Access binding present (the gate).

@@ -31,6 +31,8 @@ set -euo pipefail
 _IDENTITY_SVC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../lib/oidc-consumer.sh disable=SC1091
 . "${_IDENTITY_SVC_DIR}/../../lib/oidc-consumer.sh"
+# shellcheck source=../../lib/app-tile.sh disable=SC1091
+. "${_IDENTITY_SVC_DIR}/../../lib/app-tile.sh"
 
 AUTHENTIK_MANAGER="${AUTHENTIK_MANAGER:-authentik-controller}"
 
@@ -82,6 +84,19 @@ if [[ -n "${APP_PK}" ]]; then
 else
     error "    ✗ no OIDC application with slug '${MODULE}'"
     fail=1
+fi
+
+# 1b. The start-page tile is listed under the module's environment, so the same
+#     app in two environments is told apart. A warning: an app installed before
+#     this check gets its group on its next update.
+if [[ -n "${APP_PK}" ]]; then
+    want_group="$(app_tile_group "$(jq -r '.environment // ""' <<<"$(normalize_module_config < "${CONFIG_DIR}/${MODULE}.json" 2>/dev/null || echo '{}')")")"
+    have_group="$(jq -r --arg s "${MODULE}" '.results[]? | select(.slug==$s) | .group // ""' <<<"${APPS}")"
+    if [[ "${have_group}" == "${want_group}" ]]; then
+        info "    ${GN}✓${CL} listed under '${want_group}' on the start page"
+    else
+        warn "    ⚠ listed under '${have_group:-no heading}' on the start page, not '${want_group}' — 'module-manager update ${MODULE}' sets it"
+    fi
 fi
 
 # 2. Access binding present (the gate).
