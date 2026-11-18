@@ -140,8 +140,13 @@ let
     mv "$out" /run/artifact-keeper/backend.env
 
     # The database role's password follows the secret (made on first start).
-    ${pkgs.util-linux}/bin/runuser -u postgres -- ${config.services.postgresql.package}/bin/psql -qtA \
-      -c "ALTER ROLE artifact_keeper WITH LOGIN PASSWORD '$(cat $s/db)'" >/dev/null
+    # postgresql-setup creates the role (ensureUsers); wait for it.
+    psql() { ${pkgs.util-linux}/bin/runuser -u postgres -- ${config.services.postgresql.package}/bin/psql -qtA "$@"; }
+    for i in $(seq 1 30); do
+      [ "$(psql -c "SELECT 1 FROM pg_roles WHERE rolname = 'artifact_keeper'")" = 1 ] && break
+      sleep 2
+    done
+    psql -c "ALTER ROLE artifact_keeper WITH LOGIN PASSWORD '$(cat $s/db)'" >/dev/null
 
     # A first boot can reach this before the VM resolves names: wait for DNS,
     # and retry the pull rather than fail the activation on a transient.
@@ -220,7 +225,7 @@ in
   # artifact-keeper.service after writing it).
   systemd.services.artifact-keeper = {
     description = "Artifact Keeper: environment, database role and images";
-    after = [ "docker.service" "postgresql.service" "network-online.target" ];
+    after = [ "docker.service" "postgresql.service" "postgresql-setup.service" "network-online.target" ];
     wants = [ "network-online.target" ];
     requires = [ "docker.service" "postgresql.service" ];
     before = [ "docker-artifact-keeper-backend.service" ];
