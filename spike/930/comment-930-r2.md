@@ -18,4 +18,4 @@ Points for the module:
 
 **Still open: Authentik sign-in.** It cannot be tested in `test`: the environment publishes no domain, so `identity:identity` skips OIDC registration by design (no redirect URI can exist). It needs a published name (a domain for `test`, or a spike install in the site's main environment, reachable from the home zones only) and a person signing in.
 
-Results table: `spike/930/RESULTS.md` on the local branch `spike/930-artifacts`.
+Results table: `spike/930/RESULTS.md` on `main`.

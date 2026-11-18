@@ -1,15 +1,18 @@
-## Implementation, first cut (2026-11-18)
+## Implementation (2026-11-18, on `main`)
 
-Two modules in `src/devops`, on the local branch `spike/930-artifacts`, installed on hrossen in the default environment:
+Two modules in `src/devops` (`92f8b44bc`…`205722efe`):
 
-**`artifact-keeper`** (VMID 352): Artifact Keeper 1.11.14 / web 1.11.2 as pinned containers on the VM's loopback; PostgreSQL 17 and Caddy from nixpkgs (Caddy on :80 splits the API and package protocols from the UI, upstream's route list). No OpenSearch, no scanners. Sign-in with Authentik (`identity:identity`, groups reflected as Artifact Keeper groups; local passwords off except the built-in admin's break-glass). `artifactKeeperAdmins` makes Authentik users administrators after their first sign-in. Published to the site's zones only (the proxy's default), not the internet. Backend HTTP and gRPC, UI and PostgreSQL on 127.0.0.1 only. `test.sh`: 14 passed.
+**`artifact-keeper`**: Artifact Keeper 1.11.14 / web 1.11.2 as pinned containers on the VM's loopback; PostgreSQL 17 and Caddy from nixpkgs (Caddy splits the API and package protocols from the UI, upstream's route list). No OpenSearch, no scanners. Backend HTTP and gRPC, UI and PostgreSQL on 127.0.0.1 only. Sign-in with Authentik (`identity:identity`, groups reflected as Artifact Keeper groups; local passwords off except the built-in admin's break-glass); `artifactKeeperAdmins` makes Authentik users administrators after their first sign-in.
 
-**`nix-cache`** (VMID 353): Attic (`services.atticd`, :8080, published) for the site's own builds, and ncps (`services.ncps`, :8501, inside the site) as the cache of cache.nixos.org, usage reporting off, 100 GB LRU. `test.sh`: 8 passed (ncps signature passthrough; a throwaway private Attic cache: push with a token, anonymous 401, token 200, removed again).
+**`nix-cache`**: Attic (`services.atticd`, published) for the site's own builds, and ncps (`services.ncps`, inside the site) as the cache of cache.nixos.org, usage reporting off, 100 GB LRU. `test.sh` 8/8 (ncps signature passthrough; a private Attic cache: push with a token, anonymous 401, token 200).
 
-Both pass `module-manager validate --blueprint`; catalog entries, image pins and the stack README/INSTALL are updated.
+Both pass `module-manager validate --blueprint`; catalog entries, image pins and the stack README/INSTALL are updated. Installed, tested and torn down in the default environment first.
 
-**Not yet published, so no Authentik sign-in yet.** Under `dnsMode=per-service` a name is published only when it has a public DNS A record; `artifact-keeper.hrossen.dk` and `nix-cache.hrossen.dk` have none, so they are reachable at `*.rossen.internal` only and `identity:identity` registered nothing. With the records in place, `module-manager module update artifact-keeper` (and `nix-cache`) publishes them and registers the sign-in.
+**Running for good** since 2026-11-18 as `artifact-keeper-tappaas` in the new `tappaas` environment on hrossen (TAPPaaS's own development: Forgejo, Woodpecker, Artifact Keeper), at `artifact-keeper.tappaas.hrossen.dk`: internet-facing, sign-in limited to the Authentik group `tappaas-developers` (`identity:identity` now honours `gateGroups`). `test.sh` 18/18, the Authentik sign-in included.
 
-Found on the way: PostgreSQL's `ensureUsers` runs in `postgresql-setup.service` (order after it); Artifact Keeper listens on all interfaces unless `BIND_ADDRESS` and `GRPC_BIND_IP` say otherwise.
+Found on the way:
+- PostgreSQL's `ensureUsers` runs in `postgresql-setup.service` (order after it).
+- Artifact Keeper listens on all interfaces unless `BIND_ADDRESS` and `GRPC_BIND_IP` say otherwise.
+- Its sign-in refuses an issuer on a private address (an SSRF guard); inside the site the identity name resolves to the DMZ gateway, so the module sets `SSO_ALLOW_PRIVATE_IPS` (sign-in only; repository remotes and webhooks keep the guard).
 
-Next: the sign-in test once published; an `artifact-keeper:repo` service (a repository and a scoped token for a consumer such as Woodpecker); the mothership's substituters on ncps.
+Next: an `artifact-keeper:repo` service (a repository and a scoped token for a consumer such as Woodpecker); `nix-cache` in the `tappaas` environment; the mothership's substituters on ncps.
