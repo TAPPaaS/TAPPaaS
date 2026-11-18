@@ -399,6 +399,10 @@ EOF
 
 render_logging_nix() {
     local host="$1" zone="${2:-}" drop="${3:-${LOG_SHIPPING_BASE_DROP}}" security="${4:-off}" paths="${5:-}" p
+    # The key of the secrets watch: the mothership's tools write its /etc/secrets
+    # from the operator's terminal, so there its writes are kept but raise nothing.
+    local skey="${6:-tappaas-secrets}"
+    [[ "${skey}" =~ ^[a-z-]+$ ]] || skey=tappaas-secrets
     [[ "${host}" =~ ^[A-Za-z0-9-]+$ ]] || { echo "render_logging_nix: bad host '${host}'" >&2; return 1; }
     [[ -z "${zone}" || "${zone}" =~ ^[A-Za-z0-9-]+$ ]] || { echo "render_logging_nix: bad zone '${zone}'" >&2; return 1; }
     cat <<EOF
@@ -461,7 +465,9 @@ EOF
   security.audit = {
     enable = true;
     rules = [
-      "-w /etc/secrets -p wa -k tappaas-secrets"
+EOF
+        printf '      "-w /etc/secrets -p wa -k %s"\n' "${skey}"
+        cat <<'EOF'
       "-w /root/.ssh -p wa -k tappaas-ssh"
       "-w /etc/ssh -p wa -k tappaas-ssh"
       "-w /home/tappaas/.ssh -p wa -k tappaas-ssh"

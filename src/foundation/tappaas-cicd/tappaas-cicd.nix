@@ -1105,6 +1105,64 @@ in
     };
   };
 
+  # check-pve-unmanaged — a VM or container no instance declares (ADR-050 P4).
+  # Logs a line per guest, once; logging raises it on its node (HandMadeGuest).
+  systemd.services.check-pve-unmanaged = {
+    description = "TAPPaaS: guests on the cluster that TAPPaaS did not make";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/check-pve-unmanaged.sh";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/var/lib/tappaas" ];
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.check-pve-unmanaged = {
+    description = "Trigger for check-pve-unmanaged";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "25min";
+      OnUnitActiveSec = "10min";
+      RandomizedDelaySec = "120s";
+    };
+  };
+
+  # check-siem-coverage — the security monitoring's coverage report (ADR-050 D9):
+  # /var/lib/tappaas/siem-coverage.json, and a line per host it misses (UnmonitoredHost).
+  systemd.services.check-siem-coverage = {
+    description = "TAPPaaS: what the security monitoring does not cover";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/check-siem-coverage.sh";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/var/lib/tappaas" ];
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.check-siem-coverage = {
+    description = "Trigger for check-siem-coverage";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "40min";
+      OnUnitActiveSec = "1d";
+      RandomizedDelaySec = "120s";
+    };
+  };
+
   systemd.timers.check-ha-health = {
     description = "Periodic trigger for check-ha-health";
     wantedBy = [ "timers.target" ];

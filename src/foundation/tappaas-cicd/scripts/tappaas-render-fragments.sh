@@ -75,8 +75,12 @@ if [[ -f "${_lsh}" ]]; then
                    && printf '%s' "${_pw}" | install -m 0600 -o root -g root /dev/stdin "${LOG_SHIPPING_VM_SECRET}"; }; then
                 warn "could not write the mothership's log push secret — its journal is refused until it is"
             fi
+            # With the security part (ADR-050 P2) while monitoring is on; its
+            # secrets are written by the operator's tools, so their key is one
+            # the hand-edit rule leaves alone.
             if render_logging_nix "${VMNAME}" mgmt \
                     "$(CONFIG_DIR=/home/tappaas/config log_shipping_drop_regex tappaas-cicd)" \
+                    "$(CONFIG_DIR=/home/tappaas/config security_monitoring 2>/dev/null)" "" tappaas-secrets-tools \
                     > /etc/nixos/tappaas-logging.nix.new 2>/dev/null; then
                 mv -f /etc/nixos/tappaas-logging.nix.new /etc/nixos/tappaas-logging.nix
             else

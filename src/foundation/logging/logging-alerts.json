@@ -171,6 +171,36 @@
       "expr": "sum by (host, tappaas_ci_id, port) (count_over_time(__SELECTOR__ |~ \"^tappaas-egress-new: \" | regexp \"host=(?P<guest>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) port=(?P<port>[a-z]+/[0-9]+)\" | label_format host=\"{{.guest}}\", tappaas_ci_id=\"{{.ci}}\" [600s]))",
       "summary": "This guest opened connections to the internet on a protocol and port it had not used in the last 7 days. Expected after an update that added a feature; otherwise a sign that something on it calls out. The firewall's log shows where to.",
       "query": "{source=\"opnsense\", unit=\"filterlog\"} |= \",pass,in,4,\""
+    },
+    {
+      "name": "pve-unmanaged-guest",
+      "title": "HandMadeGuest",
+      "headline": "A guest TAPPaaS did not make",
+      "kind": "event",
+      "security": "warning",
+      "window": 1200,
+      "scope": [
+        "tappaas-cicd"
+      ],
+      "_comment": "check-pve-unmanaged.sh on the mothership (ADR-050 P4), every 10 minutes: a VM or container on the cluster that no instance declares. Raised on its node: host is set from the line, its CI follows from it.",
+      "expr": "sum by (host, tappaas_ci_id, vmid, made) (count_over_time(__SELECTOR__ |~ \"^tappaas-pve-unmanaged: \" | regexp \"node=(?P<node>[A-Za-z0-9-]+) vmid=(?P<vmid>[0-9]+) .*made=(?P<made>\\\\S+)\" | label_format host=\"{{.node}}\", tappaas_ci_id=\"\" [1200s]))",
+      "summary": "A VM or container runs on this node that no TAPPaaS instance declares: it was made by hand, in Proxmox's interface or its shell. Adopt it (module-manager module adopt) if it is meant to stay, otherwise find who made it and remove it.",
+      "query": "{host=~\"tappaas-cicd\"} |= \"tappaas-pve-unmanaged\""
+    },
+    {
+      "name": "siem-unmonitored",
+      "title": "UnmonitoredHost",
+      "headline": "Security monitoring does not cover a host",
+      "kind": "event",
+      "security": "warning",
+      "window": 1200,
+      "scope": [
+        "tappaas-cicd"
+      ],
+      "_comment": "check-siem-coverage.sh on the mothership, daily (ADR-050 D9, the coverage report): an instance that should ship its logs wrote none in 6 hours, or a NixOS guest has no audit rules. Raised on that instance: host and tappaas_ci_id are set from the line.",
+      "expr": "sum by (host, tappaas_ci_id, why) (count_over_time(__SELECTOR__ |~ \"^tappaas-siem-unmonitored: \" | regexp \"host=(?P<h>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) why=(?P<why>[a-z-]+)\" | label_format host=\"{{.h}}\", tappaas_ci_id=\"{{.ci}}\" [1200s]))",
+      "summary": "This host should be watched by the security monitoring but is not: it sent no log lines in six hours, or its audit rules are not loaded. Update it (module-manager module update) and check its log forwarder; the report is /var/lib/tappaas/siem-coverage.json on the mothership.",
+      "query": "{host=~\"tappaas-cicd\"} |= \"tappaas-siem-unmonitored\""
     }
   ]
 }

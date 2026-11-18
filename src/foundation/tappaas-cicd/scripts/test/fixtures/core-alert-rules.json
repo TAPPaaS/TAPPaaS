@@ -240,5 +240,27 @@
     "summary": "This guest opened connections to the internet on a protocol and port it had not used in the last 7 days. Expected after an update that added a feature; otherwise a sign that something on it calls out. The firewall's log shows where to.",
     "headline": "Guest uses a new port to the internet",
     "repeat": null
+  },
+  "HandMadeGuest": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 1200,
+    "expr": "sum by (host, tappaas_ci_id, vmid, made) (count_over_time({host=~\"^(tappaas-cicd)$\"} |~ \"^tappaas-pve-unmanaged: \" | regexp \"node=(?P<node>[A-Za-z0-9-]+) vmid=(?P<vmid>[0-9]+) .*made=(?P<made>\\\\S+)\" | label_format host=\"{{.node}}\", tappaas_ci_id=\"\" [1200s]))",
+    "query": "{host=~\"tappaas-cicd\"} |= \"tappaas-pve-unmanaged\"",
+    "summary": "A VM or container runs on this node that no TAPPaaS instance declares: it was made by hand, in Proxmox's interface or its shell. Adopt it (module-manager module adopt) if it is meant to stay, otherwise find who made it and remove it.",
+    "headline": "A guest TAPPaaS did not make",
+    "repeat": null
+  },
+  "UnmonitoredHost": {
+    "module": "logging",
+    "kind": "event",
+    "bundle": false,
+    "from": 1200,
+    "expr": "sum by (host, tappaas_ci_id, why) (count_over_time({host=~\"^(tappaas-cicd)$\"} |~ \"^tappaas-siem-unmonitored: \" | regexp \"host=(?P<h>[A-Za-z0-9-]+) ci=(?P<ci>[0-9a-f-]+) why=(?P<why>[a-z-]+)\" | label_format host=\"{{.h}}\", tappaas_ci_id=\"{{.ci}}\" [1200s]))",
+    "query": "{host=~\"tappaas-cicd\"} |= \"tappaas-siem-unmonitored\"",
+    "summary": "This host should be watched by the security monitoring but is not: it sent no log lines in six hours, or its audit rules are not loaded. Update it (module-manager module update) and check its log forwarder; the report is /var/lib/tappaas/siem-coverage.json on the mothership.",
+    "headline": "Security monitoring does not cover a host",
+    "repeat": null
   }
 }
