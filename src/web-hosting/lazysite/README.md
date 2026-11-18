@@ -71,6 +71,18 @@ module-manager module modify lazysite --set 'repoEditors=["lars"]'
 A person signs in to Forgejo once (with Authentik) before they can be added. Forgejo admins
 (Authentik group `forgejo-admins`) reach the repository already.
 
+### Serving another branch
+
+By default the site is the repository's default branch. A site built by a pipeline (the
+pipeline writes the pages; people edit their sources elsewhere) serves the branch the pipeline
+pushes to:
+
+```bash
+module-manager module modify lazysite --set 'repoBranch=live'
+```
+
+The VM is rebuilt with the new branch and shows its latest commit within a minute.
+
 ## What is not included
 
 - **The manager, sign-in, WebDAV, forms and payments** of lazysite (see above). Editing is in

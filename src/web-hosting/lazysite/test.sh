@@ -29,13 +29,15 @@ done
 [[ "$(remote "systemctl show -p User --value lazysite.service")" == "lazysite" ]] \
     && pass "the renderer runs as lazysite" || fail "the renderer does not run as the lazysite user"
 
-# 2. The site shows the repository's latest commit.
+# 2. The site shows the latest commit of the branch it serves (repoBranch, else the default).
+_branch="$(get_config_value repoBranch "")"
+[[ "${_branch}" =~ ^[A-Za-z0-9._/-]*$ ]] || { fail "repoBranch '${_branch}' is not a branch name"; _branch=""; }
 if [[ "$(remote "sudo test -s /etc/secrets/forgejo-repo.env && echo yes")" != "yes" ]]; then
     fail "no repository (/etc/secrets/forgejo-repo.env) — forgejo:repo has not run"
 else
-    _head="$(remote 'sudo bash -c '"'"'. /etc/secrets/forgejo-repo.env; GIT_SSH_COMMAND="ssh -i /etc/secrets/forgejo-repo.key -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/secrets/forgejo-repo.known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes" git ls-remote "$REPO_SSH_URL" "refs/heads/${REPO_BRANCH:-main}" | cut -f1'"'"'')"
+    _head="$(remote 'sudo bash -c '"'"'. /etc/secrets/forgejo-repo.env; b="'"${_branch}"'"; GIT_SSH_COMMAND="ssh -i /etc/secrets/forgejo-repo.key -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/secrets/forgejo-repo.known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes" git ls-remote "$REPO_SSH_URL" "refs/heads/${b:-${REPO_BRANCH:-main}}" | cut -f1'"'"'')"
     _deployed="$(remote "sudo cat /var/lib/lazysite/deployed")"
-    [[ -n "${_head}" && "${_head}" == "${_deployed}" ]] && pass "the site is at the repository's latest commit (${_head:0:8})" \
+    [[ -n "${_head}" && "${_head}" == "${_deployed}" ]] && pass "the site is at the latest commit of ${_branch:-the default branch} (${_head:0:8})" \
         || fail "the site is at ${_deployed:-nothing}, the repository at ${_head:-unreadable}"
 fi
 
@@ -44,6 +46,7 @@ get() { remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 $* http://l
 _p=/; [[ "$(get)" == "200" ]] && pass "the home page answers 200" || fail "the home page does not answer 200"
 _home="$(remote "curl -s --max-time 10 http://localhost:8080/")"
 [[ "${_home}" == *"<html"* ]] && pass "the home page is rendered HTML" || fail "the home page is not HTML"
+_p=/assets/lazysite-chrome.js; [[ "$(get)" == "200" ]] && pass "lazysite's own chrome script answers" || fail "/assets/lazysite-chrome.js does not answer 200"
 # /index.md is lazysite's source alternate (the page's Markdown, refused on the
 # page's own terms and never indexed) — from the renderer, not a file nginx hands out.
 _hdr="$(remote "curl -s -o /dev/null -D - --max-time 10 http://localhost:8080/index.md")"

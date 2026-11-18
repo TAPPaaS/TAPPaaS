@@ -1,0 +1,18 @@
+{
+  "$schema": "../../foundation/schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the lazysite module.",
+  "_note": "MODULE TIER (#567). lazysite.nix reads this field from the module's config at build time.",
+  "fields": {
+    "repoBranch": {
+      "description": "The branch of the site's repository that is served. Empty: the repository's default branch. A site published by a pipeline serves the branch the pipeline pushes to, so people's work on the default branch is not live until the pipeline has run.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "",
+      "example": "live"
+    }
+  }
+}

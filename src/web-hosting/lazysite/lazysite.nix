@@ -62,6 +62,9 @@ let
               then builtins.fromJSON (builtins.readFile ./lazysite.json)
               else {};
   proxySourceV6 = moduleCfg.proxySourceV6 or "";
+  # The branch the site is served from (module field repoBranch); empty = the
+  # repository's default branch, which forgejo:repo hands over as REPO_BRANCH.
+  repoBranch = moduleCfg.repoBranch or "";
 
   # The identity and payment headers lazysite would trust from a front end:
   # always empty here, so no visitor can claim to be signed in.
@@ -84,7 +87,7 @@ let
       echo "lazysite-pull: no repository yet (/etc/secrets/forgejo-repo.env is written by forgejo:repo)"
       exit 0
     fi
-    branch="''${REPO_BRANCH:-main}"
+    branch="${if repoBranch != "" then repoBranch else "''${REPO_BRANCH:-main}"}"
     export GIT_SSH_COMMAND="ssh -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$CREDENTIALS_DIRECTORY/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15"
     repo=${state}/repo
     remote="$(git ls-remote "$REPO_SSH_URL" "refs/heads/$branch" | cut -f1)"
@@ -287,6 +290,10 @@ in
         client_max_body_size 1m;
       '';
       locations = {
+        # The engine's own chrome, which it links from every page: served from the
+        # package (a site's docroot holds only its repository).
+        "= /assets/lazysite-chrome.js".alias = "${lazysite}/share/lazysite/starter/assets/lazysite-chrome.js";
+        "= /assets/lazysite-chrome.css".alias = "${lazysite}/share/lazysite/starter/assets/lazysite-chrome.css";
         # lazysite's own instance check.
         "^~ /.well-known/lazysite-instance.json".extraConfig = toEngine;
         # Hidden files (a stray .git, .env) and anything named like the engine

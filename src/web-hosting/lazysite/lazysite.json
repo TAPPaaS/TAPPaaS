@@ -23,6 +23,7 @@
   ],
   "provides": [],
   "appVersion": "0.16.0",
+  "repoBranch": "",
   "config": {
     "cluster:vm": {
       "cores": 1,
