@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (P1 verified on hrossen; P4 drafted, three questions open) |
-| **Version** | 0.4 |
+| **Status** | **Proposed** (P1 verified on hrossen; P4 decided, being built; O8 open) |
+| **Version** | 0.5 |
 | **Date** | 2026-11-18 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -167,62 +167,70 @@ branch is a CVE decision like any other, not a reason for a second nixpkgs.
 Vikunja itself stays under 200 MB; the rest is Postgres and the page cache. Attachments are
 limited to 20 MB each by default.
 
-### D10. The Forgejo link (P4) — draft, three questions open
+### D10. The Forgejo link (P4)
 
-**What exists to build on.**
-- Forgejo sends webhooks for pushes, pull requests and issues. It can also use an *external
-  issue tracker* per repository, an API setting: `#123` in a commit or pull request then links to
-  a URL pattern such as `https://vikunja.<domain>/tasks/{index}`, and the repository's own issues
-  are switched off.
-- The forgejo services already act through one local user, `tappaas-sites` (no admin rights),
-  with a token kept on tappaas-cicd (`service-lib.sh`). That user can add webhooks only to
-  repositories and organisations it administers.
-- Vikunja has an API with tokens scoped per route group (for example `tasks: read_all, update`),
-  comments on tasks, and its own webhooks (task created, updated, done, commented). It has no CLI
-  verb for tokens. A token is stored only as its SHA-256, so a service account can be made without
-  a person: a local user from `vikunja user create`, and a token row written to Postgres. That ties
-  the module to Vikunja's token table, so `test.sh` would check the token on every update.
-  Otherwise a person makes the token once in the UI.
-- A Forgejo consumer reaches Forgejo through Caddy on its published name, with no pinhole
-  (`forgejo:oauth`). Forgejo calling a relay on the Vikunja VM is a pinhole from Forgejo's VM
-  (`ingress` from the `forgejo` module), or none in an environment where both share one zone.
+**What people get.** Every issue in the linked Forgejo organisations shows up as a task in Vikunja
+and follows the issue: title, text, open or closed, labels, milestone, assignees. Vikunja keeps
+its own tasks besides (a chore, an idea, a step no issue names); they are never pushed to
+Forgejo. A commit or pull request that says `task 123` adds a comment with its link to task 123
+(the number in the task's URL); a merged pull request that says `closes task 123` marks it done.
+Forgejo stays the place to discuss an issue; the task links back to it.
 
-**Three ways to link.**
+**One way, Forgejo to Vikunja.** The issue is the source. A change made to a mirrored task's
+mirrored fields in Vikunja is overwritten by the next change to the issue; the task's position on a
+board, its bucket, due date, priority and Vikunja-only labels are Vikunja's and are kept. Two-way
+sync, and its loops and conflicts, are not built.
 
-| | A. Vikunja is the tracker | B. Code points at tasks | C. Issues mirrored as tasks |
-|---|---|---|---|
-| What people do | Plan in Vikunja; write `#123` in commits and pull requests | Plan in Vikunja; write `task 123` (or the task URL) in commits and PRs; Forgejo issues stay for bug reports | Keep using Forgejo issues; see them as tasks on Vikunja boards |
-| What happens | `#123` links to task 123. A merged PR saying `closes #123` marks it done and adds a comment with the link | The task gets a comment with the commit or PR link; a merged PR saying `closes task 123` marks it done | Each issue in a linked repository becomes a task in that repository's project; title, state and labels follow the issue. Optionally, done in Vikunja closes the issue |
-| Forgejo issues | Off in linked repositories | Unchanged | Unchanged; they are the source |
-| Code | The tracker setting, plus the relay for comments and done | The relay | The relay, a repository-to-project map, and a sync state to stop loops |
-| Breaks when | Someone expects Forgejo issues in that repository | A reference is mistyped (the relay comments nothing) | Both sides are edited at once; deletes and moves between repositories |
+**Where things go.**
+- One Vikunja project per linked repository, `<org>/<repo>`, under a parent project per
+  organisation. The projects are made at the first issue and shared, with write access, with the
+  Vikunja team the module's config names (on hrossen's `tappaas` environment: *TAPPaaS
+  developers*).
+- A Forgejo milestone becomes the label `milestone: <name>` on the task, so a Vikunja-only task
+  can be put on the same milestone by giving it that label.
+- Assignees: a Forgejo user and a Vikunja user are the same person when their user names match
+  (both come from Authentik); others are left out.
+- A deleted issue marks its task done and labels it `deleted in Forgejo`; nothing is deleted.
+- The link between an issue and its task is kept in the relay's state, and also as the issue
+  URL at the top of the task text, so the state can be rebuilt.
 
-**Recommendation: B**, with A as an option per repository later. B keeps both tools as they are,
-needs no sync state, and fails quietly: a missed reference loses a comment, never data. C is the
-most work and the most ways to break; a team that wants it can still build it in n8n.
+**How it is built.**
+- **`forgejo:issues`**, a new service of the forgejo module. Vikunja lists it in
+  `integratesWith`, so the link is wired only where the site has Forgejo, and removed with
+  either module. For the consumer it:
+  - ensures each organisation named in the consumer's config (`config["forgejo:issues"].orgs`).
+    A missing organisation is created by `tappaas-sites` and owned by it. One a person created
+    needs `tappaas-sites` in its Owners team; the service says so and skips it until then;
+  - adds an organisation webhook (issues, issue comments, pushes, pull requests) to the
+    consumer's relay, signed with a secret made for it;
+  - writes `/etc/secrets/forgejo-issues.env` on the consumer: `FORGEJO_URL`, `FORGEJO_TOKEN`
+    (reading issues, for the first import and to catch up), `FORGEJO_WEBHOOK_SECRET` and
+    `FORGEJO_ORGS`;
+  - on delete, removes the webhooks and the consumer's file.
+  The token is `tappaas-sites`' (its scopes gain `read:issue`); Forgejo is reached at its
+  published name through Caddy, as `forgejo:oauth` does.
+- **The relay**, in the Vikunja module: a small service on the Vikunja VM (Python, standard library
+  only, its own dynamic user) on port 3457, open to the Forgejo VM only (`ingress` from the
+  `forgejo` module). It checks each event's signature, updates Vikunja on `localhost:3456`, and
+  imports the open issues of the linked organisations when it first starts and when the
+  organisations change.
+- **Vikunja's side of the token** is the module's own job, not a person's: a local user
+  `forgejo-link`, made with Vikunja's CLI, with an API token the module writes into Vikunja's token
+  table (Vikunja keeps only a token's SHA-256). `test.sh` checks the token on every update, so a
+  Vikunja upgrade that changes the table is caught at once.
+- `test.sh` also sends a signed test event for a scratch issue and checks that its task appears,
+  changes and is marked done.
 
-**How B is built.**
-- **A relay on the Vikunja VM**: a small service (Python, standard library only, DynamicUser) on
-  port 3457, behind `X-Forgejo-Signature` (HMAC with a shared secret). It reads push and
-  pull-request events, finds task references, and calls Vikunja's API on `localhost:3456`.
-  Nothing on the Vikunja VM calls out, so Vikunja's block on private addresses stays on.
-- **A new forgejo service `forgejo:events`**, which Vikunja lists in `integratesWith` (only wired
-  when the site has Forgejo). Its install adds the webhook to the repositories or organisations
-  it is told to (see O5), pointing at the relay, with a fresh secret, and writes
-  `/etc/secrets/forgejo-events.env` (`FORGEJO_URL`, `FORGEJO_WEBHOOK_SECRET`) on the consumer.
-  Its delete removes the hooks.
-- **A Vikunja service account `forgejo-link`**, made by the module (O6). It is shared into the
-  projects whose tasks it may comment on and close. A task it cannot see stays untouched.
-- `test.sh` sends a signed test event and checks that it lands as a comment on a scratch task.
+**The roadmap.** Today `ROADMAP.md` is written by hand from the forge's milestones. With every
+issue and every Vikunja-only task in one place, Vikunja can be the record: the roadmap is the
+tasks grouped by their `milestone:` label, in milestone order. A generated page replaces the
+hand-written file: a script reads Vikunja's API and writes `ROADMAP.md` (or the documentation's
+roadmap page), run at each boundary and on request. The release notes at the bottom of today's
+file move to their own page. (O8)
 
-**Open questions.**
-- **O5. Which repositories?** The hooks need admin rights there. Choices: the organisations
-  named in the module's config, with `tappaas-sites` made an owner of each; the repositories named
-  in the config; or every repository (a system webhook, which needs Forgejo's admin API).
-- **O6. The Vikunja token.** Made by the module (CLI user plus a token row in Postgres, checked
-  by `test.sh`), or made once by an operator in the UI and put in `local.env`?
-- **O7. The reference syntax.** `task 123` (the task's global number, as in its URL), the URL
-  itself, or Vikunja's project identifier (`TAP-12`, set per project)?
+**Open question.**
+- **O8. The roadmap.** Generated from Vikunja as above (recommended: one less thing to keep in
+  step), or `ROADMAP.md` stays written by hand and Vikunja is the working view only?
 
 ## Consequences
 
@@ -255,9 +263,9 @@ most work and the most ways to break; a team that wants it can still build it in
   found the team *TAPPaaS developers* (2026-11-18).
 - **P2** — shipped as `Development`; the next boundary carries it.
 - **P3** — (folded into P1: the `identity.teamClaim` field.)
-- **P4** — the Forgejo link (D10): commits and pull requests that name a task comment on it and,
-  when merged with `closes`, mark it done. A relay on the Vikunja VM and a new `forgejo:events`
-  service. Waiting on O5–O7.
+- **P4** — the Forgejo link (D10): Forgejo issues mirrored one way into Vikunja, `task 123`
+  references from commits and pull requests, the `forgejo:issues` service and the relay.
+- **P5** — the roadmap from Vikunja (D10, O8).
 
 ## Revisit
 
@@ -272,7 +280,13 @@ roadmap.
 - **O2. Team sync.** An Authentik group `devops` becomes the Vikunja team *devops* (D5).
 - **O3. Internet exposure.** Published to the internet (D2).
 - **O4. Status in the catalog.** `Development`, shipped with the next release.
+- **The link (D10).** Forgejo issues mirrored one way into Vikunja, which also keeps tasks of its
+  own (not B, the references-only link, which comes along).
+- **O5. Which repositories?** The organisations named in the config.
+- **O6. Wiring.** Through `integratesWith` and a forgejo service, `forgejo:issues`; the Vikunja
+  token is the module's own job.
+- **O7. The reference syntax.** `task 123`.
 
 ## Open questions
 
-O5, O6 and O7 in D10 (the Forgejo link).
+O8 in D10 (the roadmap).
