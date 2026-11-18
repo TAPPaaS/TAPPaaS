@@ -87,7 +87,8 @@ let
       echo "lazysite-pull: no repository yet (/etc/secrets/forgejo-repo.env is written by forgejo:repo)"
       exit 0
     fi
-    branch="${if repoBranch != "" then repoBranch else "''${REPO_BRANCH:-main}"}"
+    branch="${repoBranch}"
+    [ -n "$branch" ] || branch="''${REPO_BRANCH:-main}"
     export GIT_SSH_COMMAND="ssh -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$CREDENTIALS_DIRECTORY/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15"
     repo=${state}/repo
     remote="$(git ls-remote "$REPO_SSH_URL" "refs/heads/$branch" | cut -f1)"
