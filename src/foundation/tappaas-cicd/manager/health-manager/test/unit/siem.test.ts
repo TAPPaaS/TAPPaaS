@@ -54,6 +54,7 @@ check(!held("24h", T, T + 25 * H, null), "and ends after it");
 check(held("until-ack", T, T + 30 * 24 * H, null), "until-ack holds without an ack");
 check(!held("until-ack", T, T + H, T + H / 2), "an ack after the last hit ends it");
 check(held("until-ack", T, T + H, T - H), "an ack before the last hit does not");
+check(!held("24h", T, T + H, T + H / 2), "an ack ends a warning's hold too: it covers the finding");
 
 console.log("== warning: 24 h from the last hit ==");
 {

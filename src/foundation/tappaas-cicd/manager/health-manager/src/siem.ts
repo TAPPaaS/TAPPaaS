@@ -116,9 +116,11 @@ export function cveOf(labels: Record<string, string>): string | null {
  *  known-exploited list unless analysed as not affecting them (ADR-050 D8). */
 export type CveTargets = (cve: string) => { object: CmdbItem; state: string }[];
 
-/** Is a finding with this hold and this last hit still held? */
+/** Is a finding with this hold and this last hit still held? An ack after
+ *  the last hit ends any hold: it covers the finding (D12). */
 export function held(hold: string, lastMs: number, nowMs: number, ackAt: number | null): boolean {
-  if (hold === "until-ack") return ackAt === null || ackAt < lastMs;
+  if (ackAt !== null && ackAt >= lastMs) return false;
+  if (hold === "until-ack") return true;
   const d = durationMs(hold);
   return Number.isFinite(d) && nowMs - lastMs <= d;
 }
