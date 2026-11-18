@@ -301,7 +301,7 @@ for _a in "${_aliases[@]+"${_aliases[@]}"}"; do
         fail "Alias ${_a} is declared but Caddy has no route for it (update creates it)"
     fi
 done
-_stale_alias="$(grep -oE "\(TAPPaaS: $(re_quote "${MODULE}")@[^)]+\)" <<<"${caddy_list}" | sed -E 's/.*@([^)]+)\)/\1/' \
+_stale_alias="$( { grep -oE "\(TAPPaaS: $(re_quote "${MODULE}")@[^)]+\)" <<<"${caddy_list}" || true; } | sed -E 's/.*@([^)]+)\)/\1/' \
     | while read -r _x; do [[ "${_declared}" == *" ${_x} "* ]] || printf '%s ' "${_x}"; done)"
 if [[ -n "${_stale_alias}" ]]; then
     fail "Caddy still redirects ${_stale_alias}for ${MODULE} - aliases no longer declared (update retires them)"
