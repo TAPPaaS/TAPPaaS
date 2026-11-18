@@ -387,6 +387,7 @@ echo "== check-egress-baseline: the flow baseline (offline, ADR-050 P3) =="
     [[ "$(jq -r '.state.seen | has("c2|tcp/25")' <<<"${o3}")" == false ]] && ok "a pair unused for 7 days is forgotten" || bad "kept: ${o3}"
     q="$(egress_query "${G}")"
     grep -qF 'src =~ `^(10\.2\.0\.5|10\.2\.0\.6)$`' <<<"${q}" && grep -qF '|= ",pass,in,4,"' <<<"${q}" && ok "the query reads the guests' egress passes" || bad "query: ${q}"
+    grep -qE 'dst !~ `\^\(10\\\..*\)\.\*`' <<<"${q}" && ok "the private destinations are left out by the whole address (.* after the prefixes)" || bad "dst filter: ${q}"
     exit "${rc}"
 ) || rc=1
 

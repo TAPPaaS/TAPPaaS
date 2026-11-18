@@ -55,13 +55,13 @@ egress_guests() {
 }
 
 # The query: per guest address, protocol and port, the connections to a public
-# address in the last hour.
+# address in the last hour. A label filter's regex matches the whole value.
 egress_query() {
     local guests="$1" ips
     ips="$(jq -r 'keys | map(gsub("\\."; "\\.")) | join("|")' <<<"${guests}")"
     [[ -n "${ips}" ]] || return 1
     printf 'sum by (src, proto, dport) (count_over_time({source="opnsense", unit="filterlog"} |= ",pass,in,4," | regexp `%s` | src =~ `^(%s)$` | dst !~ `%s` [1h]))' \
-        "${RE4}" "${ips}" "${PRIVATE}"
+        "${RE4}" "${ips}" "${PRIVATE}.*"
 }
 
 # Pure: the new pairs, and the state after this hour.
