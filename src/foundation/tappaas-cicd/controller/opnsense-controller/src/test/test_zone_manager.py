@@ -527,6 +527,40 @@ class TestDisabledZoneSharedVlan(unittest.TestCase):
         mgr.delete_vlan.assert_called_once()
 
 
+class TestSharedDescriptionNotAdopted(unittest.TestCase):
+    """Two zones of one archetype once shared a description; the second must get
+    a VLAN of its own, not adopt the first's by description (#930)."""
+
+    def _run(self, desc_b):
+        zone = lambda sub, tag, desc: {"type": "Service", "state": "Active", "typeId": "2",
+                                       "subId": sub, "vlantag": tag, "ip": f"10.2.{sub}.0/24",
+                                       "bridge": "lan", "access-to": ["internet"],
+                                       "pinhole-allowed-from": [], "description": desc}
+        shared = "Application/service modules for one environment"
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+            json.dump({"test": zone("99", 299, shared), "tappaas": zone("98", 298, desc_b)}, f)
+        zm = ZoneManager(config=MagicMock(), zones_file=f.name)
+        zm.load_zones()
+        mgr = MagicMock()
+        mgr.list_vlans.return_value = [{"tag": "299", "description": shared, "device": "vlan0.299"}]
+        mgr.get_assigned_vlans.return_value = []
+        ctx = MagicMock()
+        ctx.__enter__ = MagicMock(return_value=mgr)
+        ctx.__exit__ = MagicMock(return_value=False)
+        with patch("opnsense_controller.zone_manager.VlanManager", return_value=ctx):
+            results = zm.configure_vlans(check_mode=True, assign=False)
+        return results
+
+    def test_same_description_other_zones_tag_is_not_adopted(self):
+        results = self._run("Application/service modules for one environment")
+        self.assertEqual(results["tappaas"]["status"], "would_create")
+        self.assertEqual(results["test"]["status"], "exists")
+
+    def test_own_description_creates_too(self):
+        results = self._run("Service zone of the tappaas environment")
+        self.assertEqual(results["tappaas"]["status"], "would_create")
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # configure_firewall_rules — sequence layout / collision regression (issue #243)
 # ─────────────────────────────────────────────────────────────────────────────

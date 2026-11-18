@@ -282,7 +282,10 @@ export function authorZone(doc: ZonesDoc, name: string, opts: AddZoneOpts): Zone
   const descr = variant
     ? `Variant zone for ${variant}${parent ? ` (inherited from ${parent})` : ""}`
     : arch
-      ? arch.description
+      // The zone's name in its description: zone-manager falls back to
+      // matching a VLAN by description, so two zones of one archetype must
+      // not share one (#930: a new environment zone adopted test's VLAN).
+      ? `${arch.description} (${name})`
       : `Zone ${name}${parent ? ` (inherited from ${parent})` : ""}`;
 
   const zone: Zone = {

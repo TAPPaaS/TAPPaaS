@@ -1173,7 +1173,25 @@ class ZoneManager:
             for zone in vlan_zones:
                 vlan_desc = zone.vlan_description
                 # Prioritize tag-based lookup to avoid matching wrong VLANs with duplicate descriptions
-                existing = existing_tags.get(zone.vlan_tag) or existing_descriptions.get(vlan_desc)
+                existing = existing_tags.get(zone.vlan_tag)
+                if not existing:
+                    # By description only when that VLAN's tag is no other zone's:
+                    # two zones with one description (an archetype's default)
+                    # must not make the second adopt the first's VLAN and never
+                    # get one of its own.
+                    by_desc = existing_descriptions.get(vlan_desc)
+                    if by_desc is not None:
+                        try:
+                            by_desc_tag = int(by_desc.get("vlan_tag") or by_desc.get("tag") or 0)
+                        except (TypeError, ValueError):
+                            by_desc_tag = 0
+                        owner = live_tags.get(by_desc_tag)
+                        if owner and owner != zone.name:
+                            warn(f"{zone.name}: VLAN {by_desc_tag} has this zone's description but "
+                                 f"belongs to zone '{owner}' — not adopted; give {zone.name} a "
+                                 f"description of its own")
+                        else:
+                            existing = by_desc
 
                 if existing:
                     # Reconcile a drifted VLAN description in place (issue #186).
