@@ -110,9 +110,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
 | 8 | G8.2 Module contract for many instances | M | M | – | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 1 | – | 5 |
+| 7 | G7.1 DevOps stack | H | M | 1 | – | 8 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | – | 12 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | – | 13 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 2 | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 1 | – | 6 |
@@ -260,7 +260,7 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 5
+### G7.1 DevOps stack — Ease H · Risk M · released: 1 · open: 8
 
 Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them a generic artifact repository for whatever a site develops, and on it TAPPaaS hosting its own development and distribution: an open-source channel for everyone and a paid daily-patched one beside it.
 
@@ -268,9 +268,12 @@ Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also buil
 |---|-------|:-:|:-:|------|
 | #415 | Self-hosted KVM Woodpecker runners | H | L | |
 | #284 | forgejo: SQLite → PostgreSQL | M | M | Out of G3.3 2026-10-06 (operator): SQLite stays the default until load says otherwise |
-| #930 | devops: a generic artifact repository module (OCI, files, Nix, language packages) — Artifact Keeper or Zot | M | M | **Opened 2026-11-17.** Spike on hrossen `test` (rounds 1–2, `spike/930/RESULTS.md`): Artifact Keeper trimmed is ~230 MB, revocable per-subscriber tokens, language proxies, GitHub-path release cache, upgrade with migrations and PBS restore kept data; Zot smaller but OCI only; Nix = Attic + ncps (keeps cache.nixos.org's signature, serves cached paths in a WAN cut). **2026-11-18** (`92f8b44bc`…`49be62f62`, on local main): `src/devops/artifact-keeper` (PostgreSQL and Caddy from nixpkgs, Authentik sign-in, `artifactKeeperAdmins`) and `src/devops/nix-cache` (Attic + ncps); installed on hrossen, tests 14/14 and 8/8, torn down. Since 2026-11-18 `artifact-keeper-tappaas` runs for good in the `tappaas` environment (#931), signed in through Authentik (`205722efe`). Open: an `artifact-keeper:repo` service; nix-cache in the `tappaas` environment; the mothership on ncps |
-| #931 | Self-hosting TAPPaaS: develop and distribute from a TAPPaaS site, open-source and paid daily-patched channels side by side | M | M | **Opened 2026-11-17**, needs #930: Forgejo mirrors, images built by Woodpecker (#415), an upstream list in site.json (six hard-coded Codeberg URLs, `imageLocation`, registry rewrite, staleness check), trusted by ADR-033 signatures; a fourth, entitled channel with daily patches and prebuilt closures. ADR first. **2026-11-18:** the `tappaas` environment on hrossen (org `tappaas`, group `tappaas-developers`, zone VLAN 298) runs Forgejo, Woodpecker and Artifact Keeper under `tappaas.hrossen.dk`, internet-facing and limited to that group (`identity:identity` honours `gateGroups`, `57ebe9873`; zone VLAN fix `c9bf06487`); tests 14/14, 13/13, 18/18. Hosting design for tappaas.org on hrossen and three Hetzner servers: `docs/design/tappaas-org-hosting.md` (distribution hot-hot, collaboration Hetzner primary with hrossen warm standby). Next: Erik in the group, Codeberg pull mirrors, tappaas.org DNS with an API. Website: `docs/design/tappaas-org-website.md`, the docs rendered by lazysite's own Markdown (spike: 169 pages, no broken link); `proxyAliases`, `repoPushKeys` and lazysite `repoBranch` built and live-tested (`b636c35b1`…`685a282dd`); live at `docs.tappaas.hrossen.dk` since 2026-11-18 (`www.` redirects), published by the docs pipeline on `woodpecker-tappaas` (Codeberg push mirror → `tappaas/Documentation`, first run 2026-11-18); next tappaas.org's DNS |
-| #935 | Switch to self-hosted TAPPaaS development: final tests and cut-over from Codeberg | M | H | **Opened 2026-11-18**, the cut-over step of #931. Today on hrossen `tappaas`: forgejo, woodpecker (docs pipeline green), artifact-keeper, vikunja (test), lazysite at docs.tappaas.hrossen.dk. Before: backup (tappaas3 PBS disk), Hetzner, tappaas.org DNS with an API. Then fresh pull + seed, KVM builds (#415), mirrors flipped, Codeberg frozen; rollback = Codeberg stays a mirror. Not before the week of 2026-11-23 |
+| #930 | devops: a generic artifact repository module (OCI, files, Nix, language packages) — Artifact Keeper or Zot | M | M | Spike 2026-11-17 (`spike/930/RESULTS.md`); `artifact-keeper` and `nix-cache` modules on main, `artifact-keeper-tappaas` live. Open: an `artifact-keeper:repo` service, the mothership on ncps |
+| #931 | Self-hosting TAPPaaS: develop and distribute from a TAPPaaS site, open-source and paid daily-patched channels side by side | M | M | The `tappaas` env on hrossen runs Forgejo, Woodpecker, Artifact Keeper (2026-11-18). Design: `docs/design/tappaas-org-hosting.md`. Docs: #937; push access #938; aliases and gate #939 |
+| #935 | Switch to self-hosted TAPPaaS development: final tests and cut-over from Codeberg | M | H | Opened 2026-11-18: final tests and the cut-over checklist; rollback = Codeberg stays a mirror. Needs backup (tappaas3 PBS), Hetzner and tappaas.org DNS first; not before 2026-11-23 |
+| #937 | Docs on lazysite: tappaas.org rendered from Markdown by TAPPaaS, published by Woodpecker | M | L | Live 2026-11-18 at docs.tappaas.hrossen.dk, built by the pipeline on `woodpecker-tappaas`. Open: rebuild on TAPPaaS changes, nav out of `mkdocs.yml`, tappaas.org DNS (#935) |
+| #938 | forgejo:repo: push access for pipelines, and one service token per Forgejo instance | M | L | **Done on main 2026-11-18** (`ffb207a60`, `3b542bc12`, `8e381e3f3`), live on hrossen; to close. `repoPushKeys`, `repoPushUser`, a token file per instance |
+| #939 | network:proxy aliases and an identity group gate for published modules | M | M | **Done on main 2026-11-18** (`57ebe9873`, `b636c35b1`, `5fe2503d5`), live; to close. `www.docs.tappaas.hrossen.dk` redirects to `docs.tappaas.hrossen.dk` |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
@@ -285,12 +288,13 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 15 · open: 12
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 15 · open: 13
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
+| #940 | A new zone adopted another zone's VLAN that shared its description | L | M | **Fixed on main 2026-11-18** (`c9bf06487`): the fallback match by description only for an unowned tag; zone descriptions name the zone. To close |
 | #383 | Keep wildcard public DNS current on dynamic WAN | M | L | |
 | #830 | `environment-manager`: no verb creates the public DNS record | M | L | **Deferred (operator, 2026-10-15).** A name under an environment's domain gets a certificate and a route only once it resolves publicly, and nothing creates that record: an environment added after bootstrap needs the A record by hand at the DNS provider. Related to #383. Reported by @ErikDaniel007 |
 | #125 | Mail relay via M365 Graph API | M | L | |
@@ -516,6 +520,8 @@ someone deciding whether to upgrade. The release-train boundary turns it into th
 summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
+
+TAPPaaS can now host its own development: a published module can limit sign-in to named groups and answer on extra names that redirect, a pipeline can push to a site's repository, and the documentation can be served by lazysite and published by Woodpecker. New DevOps modules: Artifact Keeper and a Nix cache.
 
 <!-- /next-release summary -->
 
