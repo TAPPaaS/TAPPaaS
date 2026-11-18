@@ -200,6 +200,13 @@ if _ms_out="$(metrics_sync_logging 2>&1)"; then
 else
     warn "  could not write the metrics identities to ${VMNAME} — pushed numbers carry no identity until they are: ${_ms_out//$'\n'/; }"
 fi
+# The CMDB's changes as annotations on the dashboards (ADR-046 D4.2): the
+# token the mothership's perf-annotate.timer writes them with.
+if _an_out="$(metrics_annotations_credential 2>&1)"; then
+    debug "  Grafana annotation credential: ${_an_out:-not needed}"
+else
+    warn "  no Grafana annotation credential — the dashboards show no change markers until the next update: ${_an_out//$'\n'/; }"
+fi
 # What the levels cost the store, against this VM (ADR-044 sizing): its RAM
 # beside Loki, Grafana and Alloy, and the days of retention on its disk.
 if _mc="$(metrics_cost 2>/dev/null)" && [[ -n "${_mc}" ]]; then

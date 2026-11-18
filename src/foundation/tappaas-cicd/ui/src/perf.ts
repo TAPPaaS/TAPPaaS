@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { Cached, CachedMap, Entry } from "./cache";
 import { CmdbHistory } from "./cmdb";
+import { movesPerformance } from "../../lib/ts/src/perf-changes";
 import { HealthGraph, HealthNode } from "./health";
 import { Runner } from "./run";
 import {
@@ -356,10 +357,11 @@ const keyOf = (l: Labels, by: string[]): string => by.map((k) => l[k] ?? "").joi
 
 // The CMDB changes on a CI that can move its numbers: a manager's or an
 // operator's write (an update, a modify, a migration, a level change), not
-// the sweep's observations.
+// the sweep's observations. The same rule (lib/ts perf-changes.ts) picks the
+// Grafana annotations health-manager writes, so both show the same changes.
 export function annotationsOf(h: CmdbHistory | null, fromMs: number, toMs: number): PerfAnnotation[] {
   return (h?.changes ?? [])
-    .filter((c) => c.kind === "change" && c.verb && c.verb !== "sweep")
+    .filter((c) => movesPerformance(c))
     .map((c) => ({ at: c.time, label: c.verb as string, actor: c.actor, source: c.source }))
     .filter((a) => {
       const t = Date.parse(a.at);

@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Accepted** — **implemented** (2026-11-18; P1–P6 on `main` since 2026-11-11, web services measured by default since 2026-11-17, running on the test site; the known gaps are under *Implementation status*) |
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Date** | 2026-11-10 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen, @ErikDaniel007 |
 | **Closes / addresses** | #927 (performance monitoring). Answers ADR-039 open question 1 (metrics, and whether a rule gains `source: metrics`). Fills ADR-040 D14's "metrics and traces are not collected today". Amends ADR-041 D1 (a `performance` condition type) and D3 (shipped rules for it). Related: ADR-007e (health as a lens), ADR-020 (declared fields), ADR-034 (console; Grafana kept for dashboards, A4), ADR-043 (internal CA), ADR-044 (site sizes), the logging module's v2 backlog ("no Prometheus yet"). |
-| **Changelog** | v1.0 (2026-11-18) — **accepted as implemented (operator):** every decision is built and runs on the test site; the gaps under *Implementation status* (traces from Caddy and authentik, Grafana annotations, thinning Proxmox's pushes) are follow-ups, not open decisions. A recovery names the signal that had fired (D6). · v0.5 (2026-11-17) — **operator:** `medium` and `large` sites default to `service`, not `basic`; `small` stays `off` (D3). A module with published web services shows their traffic, errors and response time on its Performance tab in the console (D7). A module may name the path its probe asks (`performance.probe.path`; nextcloud-hpb's root answers 404 by design) (D2). A route is judged by its probe (2 s / 8 s for 15 min) always, and by its response time and 5xx ratio only on at least 20 requests in 5 minutes, so a quiet route is neither `unknown` nor alarmed on a handful of requests; no 5xx reads 0 %, not no number (D6). · v0.4 (2026-11-11) — **from P2–P6's live tests:** every timed raise names `--until`, the raise in force is an `investigation` attribute, `perf purge` (D3); a level change is the module's converge with no new generation (D3); Caddy's numbers are scraped by the mothership from a mgmt listener on the firewall, status codes as classes, labelled with the proxy route (D1, D2); the mothership is the one sender that names another CI, pools carry their node's identity (D4.1); change markers come from the CMDB in the console, Grafana annotations to follow (D4.2); generated module dashboards, `traces.otlp` only where emitted (D5); measured cost (D3); an *Implementation status* section with the known gaps (Caddy and authentik cannot emit traces yet). · v0.3 (2026-11-10) — **from P1's live test on hrossen:** guests push OTLP, not `remote_write` (only OTLP shows the receiver who authenticated); identity labels come from the authenticated user and a CMDB identity map on the logging VM (D1, D4); the Proxmox cluster pushes with one credential, its node label trusted only among CMDB nodes (D1); PVE 9.2 uses its OpenTelemetry metric server, PBS 4.2 InfluxDB HTTP; `site.json` accepts `off`, `basic` and `service` only (O4). Measured at `basic` on 3 nodes and 22 guests: ~1.9 k series, ~190 MB RAM for both Prometheus instances. PVE pushes every 10 s; thinning to the level's resolution is open until Alloy's processor is stable. · v0.2 (2026-11-10) — **every open question closed, and a Performance menu (operator):** D7 makes the console part of the solution: a Performance menu under Health with Overview, Browse, Levels and Investigations. O1 Prometheus; O2 `small` defaults to `off`; O3 the level is a module's declared field, the timed raise a health-manager verb, logging only renders; O4 `fine` may be standing, `trace` is timed only; O5 Proxmox and PBS push from the nodes, the API pull only as fallback; O6 static thresholds first; O7 Alloy's pipeline is a runtime file, no OS rebuild per level change; O8 foundation modules first. D1–D6 and the plan carry the answers; 90-day trends go to a second small Prometheus. · v0.1 (2026-11-10) — first draft, from the operator's direction of 2026-11-10: complement event-based health (operations and security events, CMDB associations, root cause and impact) with performance monitoring; decide what is realistic to monitor, how it is turned on and off, and how its level is set; tie it to traceability. |
+| **Changelog** | v1.1 (2026-11-18) — **Grafana annotations for CMDB changes built** (D4.2): the mothership writes each change that can move a CI's numbers as a Grafana annotation tagged `ci:<id>`, from a 5-minute timer that catches up from the history, with an Editor service-account token the logging module makes; every shipped dashboard shows them. Proven by a scoped test on the test site; the deploy path (account, nginx path, timer, provisioned dashboards) runs after 2026-11-21 and is listed under *Implementation status*. · v1.0 (2026-11-18) — **accepted as implemented (operator):** every decision is built and runs on the test site; the gaps under *Implementation status* (traces from Caddy and authentik, Grafana annotations, thinning Proxmox's pushes) are follow-ups, not open decisions. A recovery names the signal that had fired (D6). · v0.5 (2026-11-17) — **operator:** `medium` and `large` sites default to `service`, not `basic`; `small` stays `off` (D3). A module with published web services shows their traffic, errors and response time on its Performance tab in the console (D7). A module may name the path its probe asks (`performance.probe.path`; nextcloud-hpb's root answers 404 by design) (D2). A route is judged by its probe (2 s / 8 s for 15 min) always, and by its response time and 5xx ratio only on at least 20 requests in 5 minutes, so a quiet route is neither `unknown` nor alarmed on a handful of requests; no 5xx reads 0 %, not no number (D6). · v0.4 (2026-11-11) — **from P2–P6's live tests:** every timed raise names `--until`, the raise in force is an `investigation` attribute, `perf purge` (D3); a level change is the module's converge with no new generation (D3); Caddy's numbers are scraped by the mothership from a mgmt listener on the firewall, status codes as classes, labelled with the proxy route (D1, D2); the mothership is the one sender that names another CI, pools carry their node's identity (D4.1); change markers come from the CMDB in the console, Grafana annotations to follow (D4.2); generated module dashboards, `traces.otlp` only where emitted (D5); measured cost (D3); an *Implementation status* section with the known gaps (Caddy and authentik cannot emit traces yet). · v0.3 (2026-11-10) — **from P1's live test on hrossen:** guests push OTLP, not `remote_write` (only OTLP shows the receiver who authenticated); identity labels come from the authenticated user and a CMDB identity map on the logging VM (D1, D4); the Proxmox cluster pushes with one credential, its node label trusted only among CMDB nodes (D1); PVE 9.2 uses its OpenTelemetry metric server, PBS 4.2 InfluxDB HTTP; `site.json` accepts `off`, `basic` and `service` only (O4). Measured at `basic` on 3 nodes and 22 guests: ~1.9 k series, ~190 MB RAM for both Prometheus instances. PVE pushes every 10 s; thinning to the level's resolution is open until Alloy's processor is stable. · v0.2 (2026-11-10) — **every open question closed, and a Performance menu (operator):** D7 makes the console part of the solution: a Performance menu under Health with Overview, Browse, Levels and Investigations. O1 Prometheus; O2 `small` defaults to `off`; O3 the level is a module's declared field, the timed raise a health-manager verb, logging only renders; O4 `fine` may be standing, `trace` is timed only; O5 Proxmox and PBS push from the nodes, the API pull only as fallback; O6 static thresholds first; O7 Alloy's pipeline is a runtime file, no OS rebuild per level change; O8 foundation modules first. D1–D6 and the plan carry the answers; 90-day trends go to a second small Prometheus. · v0.1 (2026-11-10) — first draft, from the operator's direction of 2026-11-10: complement event-based health (operations and security events, CMDB associations, root cause and impact) with performance monitoring; decide what is realistic to monitor, how it is turned on and off, and how its level is set; tie it to traceability. |
 
 TAPPaaS knows **whether** something is wrong: ADR-039 turns log lines into alerts, ADR-041 turns
 every check into a condition on a CMDB object, derives root causes along the relations and mails
@@ -207,8 +207,24 @@ Performance data is only useful if it can be traced to what it is about and to w
    probes' series carry the proxy route's CI). A series is never matched to a CI by host name. `cmdb resolve` maps any label set back to a CI.
 2. **Changes as annotations.** Every CMDB change that can move performance — an update to a new
    release, a `modify` of cores or memory, a reboot, a migration to another node, a level change
-   itself — is drawn on the console's charts straight from the CMDB's change history, and is to be
+   itself — is drawn on the console's charts straight from the CMDB's change history, and
    written as a Grafana annotation tagged with the CI id for the dashboards. "Slower since the update to 2.4" becomes something you see, not something you guess.
+   Both pick the same changes (`lib/ts/src/perf-changes.ts`): a `change` with a verb that is not
+   the sweep's. The writer is the mothership (`health-manager perf annotate`, D4.1): for every CI
+   with a shipped dashboard it reads the CMDB history and writes each such change as an
+   organisation annotation at the change's time, tagged `tappaas`, `ci:<id>`, the verb and
+   `change:<id>`, its text naming what changed (attributes old → new, new relations), who and from
+   which source. It asks Grafana first which change and CI pairs it holds, so a rerun writes
+   nothing twice and a missed run is caught up from the history (90 days back by default).
+   **Trigger: a local timer every 5 minutes**, not a hook after each CMDB write: many writers
+   record changes (managers, controllers, the console's jobs), a hook in each would be missed by
+   the next writer, and a write must not wait on Grafana; a run with nothing new only reads.
+   **Credential:** a Grafana service account with role Editor, the narrowest built-in role that
+   may write an organisation's annotations (Grafana OSS gives a service account no single
+   permission), made by the logging module's update as Grafana's admin on the VM's localhost; its
+   token is kept on the mothership and sent only over TLS, to nginx on the query port, which
+   passes `/grafana/api/annotations` and no other Grafana path. The dashboards show the
+   built-in annotation source by tag `ci:$ci` (`ci:$node` on the pool dashboard, whose CI is its node).
 3. **The backbone.** From the CI the existing trace runs up (ADR-040 D1): desired record →
    release → module version → its design and its Codeberg issues. A regression found in a chart
    is one click from the release notes that caused it.
@@ -341,7 +357,17 @@ Beside the menu:
 Built 2026-11-10/11 on the `adr-046-*` branches (P1 → P2 → P5 → P3 → P4 → P6, each building on the
 one before), each live-tested on the test site with a teardown, merged to `main` 2026-11-11. Web
 services measured by default on `medium` and `large` sites, and their traffic on a module's
-Performance tab, since 2026-11-17 (#929). Known gaps:
+Performance tab, since 2026-11-17 (#929). CMDB changes as Grafana annotations on the shipped
+dashboards built 2026-11-18 (D4.2). Known gaps:
+
+- **The annotations' deploy path is unproven.** A scoped test on the test site (2026-11-18, no
+  module rebuilt, since another test held the site) proved the writer against the real CMDB and
+  Grafana. It wrote two real changes (a raise on coturn and its stop), a rerun wrote nothing, a
+  deleted annotation was caught up, and the five dashboards rendered from `dashboards.nix` carry
+  the `ci:` tag query. Not yet run: the logging update creating the service account, nginx's
+  `/grafana/api/annotations` path, the mothership's `perf-annotate.timer`, and the dashboards as
+  provisioned on the VM. These run with the first deploy after that hold ends (2026-11-21), and
+  logging's `test.sh` check 13 covers them.
 
 - **Traces from the proxy and identity.** OPNsense's Caddy plugin generates every published site
   and has no per-site tracing option, so Caddy spans need an upstream feature; authentik ships no
@@ -349,7 +375,6 @@ Performance tab, since 2026-11-17 (#929). Known gaps:
   identity declares `traces.otlp: false`.
 - **Proxmox's 10 s pushes** are stored as they come; thinning to the level's resolution waits for
   Alloy's processor to leave experimental.
-- **Grafana annotations** for CMDB changes are not written yet (the console draws them, D4.2).
 - **The Overview** does not show CPU steal or pool fill rate until their units are verified.
 - **A `service` raise on a pool or a route** is recorded but changes no collector.
 - Guests pick up their own collector at their next OS update with the release that has it.

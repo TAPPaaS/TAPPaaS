@@ -155,6 +155,8 @@ eq "$(jq -r .uid <<<"${d}")" "tappaas-mod-identity" "the module dashboard's uid"
 eq "$(jq '.panels | length' <<<"${d}")" 4 "a panel per kept pattern"
 has "$(jq -r '.panels[0].targets[0].expr' <<<"${d}")" 'rate({__name__=~"authentik_.*_total", tappaas_ci_id="$ci"}[5m])' "a counter as a rate, for the chosen CI"
 eq "$(jq -r '.templating.list[0].name' <<<"${d}")" ci "the CI is a variable"
+eq "$(jq -c '.annotations.list[0] | [.datasource.type, .target.type, .target.tags]' <<<"${d}")" '["grafana","tags",["ci:$ci"]]' \
+    "the CI's CMDB changes are shown, from Grafana's annotations tagged ci:\$ci (ADR-046 D4.2)"
 cat > "${CONFIG_DIR}/logging.json" <<'J'
 {"vmname":"logging","zone0":"mgmt","environment":"mgmt","performance":{"exporters":[
   {"name":"grafana","port":3000,"keep":["grafana_http_request_duration_seconds_*"]},
