@@ -22,7 +22,7 @@ flowchart LR
 |------|------------|
 | [`releases.json`](releases.json) | **The release history**: every version, the commit it names, and the day it reached staging and production. Written by `tappaas-train` at each boundary and urgent fix; [`RELEASES.md`](../RELEASES.md) at the repository root is rendered from it. |
 | [`roadmap-cut.py`](roadmap-cut.py) | **The ROADMAP.md cut**, run by the boundary just before `main` reaches staging: every ✅ row leaves the waves for a `## Release <version>` section, `## Next release` becomes its summary, the promoted release gets its production date. `--check` shows what it would do; `--normalize` rewrites counts without cutting. Tested by `scripts/test/test-roadmap-cut.sh`. |
-| [`roadmap-generate.py`](roadmap-generate.py) | **ROADMAP.md from Vikunja** ([ADR-053](../docs/ADR/ADR-053%20-%20Backlog%20Board%20Module.md) D11): reads the mirrored tasks of `tappaas/TAPPaaS`, the `Roadmap` project and the roadmap's labels with a read-only token and writes the file in its usual layout; counts and *At a glance* computed. `--cut <version> --date …` is the boundary's step done in Vikunja (done rows get the release's label, `release: next` becomes its summary, a finished group leaves the waves), then the file is written; `--check` writes nothing. Will replace `roadmap-cut.py` at the boundary. |
+| [`roadmap-generate.py`](roadmap-generate.py) | **ROADMAP.md from Vikunja** ([ADR-053](../docs/ADR/ADR-053%20-%20Backlog%20Board%20Module.md) D11): reads the mirrored tasks of `tappaas/TAPPaaS`, the `Roadmap` project and the roadmap's labels with a read-only token and writes the roadmap in its usual layout; counts and *At a glance* computed. **In test only** on hrossen's `tappaas` environment. `--cut <version> --date …` is the boundary's step done in Vikunja (done rows get the release's label, `release: next` becomes its summary, a finished group leaves the waves), then the file is written; `--check` writes nothing. Production keeps `roadmap-cut.py` at the boundary until go-live. |
 | [`roadmap-seed.py`](roadmap-seed.py) | **The one-time seed** of Vikunja from today's ROADMAP.md (scores, notes, groups, waves, planning items, releases); idempotent, `--dry-run`, run again after the go-live pull. Rows whose issue has no task are reported, not created. |
 | `roadmap_vikunja.py` | What the two share: the model, parse and render, where each part lives in Vikunja (its docstring), the API client. |
 | `test-roadmap-roundtrip.py` | Both against a fake Vikunja: seed, generate, compare with ROADMAP.md, the relay's rewrite, `--cut` against `roadmap-cut.py`. Run by `scripts/test/test-roadmap-generate.sh`. |
@@ -37,7 +37,10 @@ could not keep `stable ⊆ staging`.
 
 ## The roadmap from Vikunja
 
-ROADMAP.md is generated (ADR-053 D11): edit the roadmap in Vikunja, not in the file.
+**A test, not yet the way of working.** Production `ROADMAP.md` is still written by hand on
+`main`, and the boundary still runs `roadmap-cut.py`. The scripts below run against the test
+Vikunja on hrossen's `tappaas` environment (ADR-053 D11); after go-live the roadmap is edited in
+Vikunja and generated.
 
 | In ROADMAP.md | In Vikunja |
 |---|---|
