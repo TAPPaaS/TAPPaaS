@@ -14,7 +14,7 @@
 #   - /etc/secrets/forgejo-issues.env on the consumer's VM: FORGEJO_URL (Forgejo's
 #     own address, http://<forgejo>:3000, which the relay reads from),
 #     FORGEJO_TOKEN (a token of tappaas-sites that can only read issues,
-#     repositories and organisations), FORGEJO_WEBHOOK_SECRET, FORGEJO_ORGS and
+#     repositories, organisations and itself), FORGEJO_WEBHOOK_SECRET, FORGEJO_ORGS and
 #     LINK_TEAM (the consumer's issueTeam).
 #
 # The secret and the read token are kept on tappaas-cicd
@@ -108,10 +108,14 @@ SECRET="$(storevar FORGEJO_WEBHOOK_SECRET)"
 [[ -n "${SECRET}" ]] || SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 READ_TOKEN="$(storevar FORGEJO_TOKEN)"
 if [[ -z "${READ_TOKEN}" ]] || ! curl -sf --max-time 10 -H "Authorization: token ${READ_TOKEN}" "${API}/user" >/dev/null; then
+    # Earlier read tokens of this consumer go first (Forgejo's API deletes a
+    # token only with a password, so from its database).
     READ_TOKEN="$(forgejo_run <<EOSH
 set -euo pipefail
+[ -f /var/lib/forgejo/data/forgejo.db ] && sudo sqlite3 /var/lib/forgejo/data/forgejo.db \
+    "delete from access_token where name like '${TOKEN_NAME}-%'" >/dev/null
 sudo forgejo-admin admin user generate-access-token --username '${FSVC_USER}' --token-name "${TOKEN_NAME}-\$(date +%s)" \
-    --scopes 'read:issue,read:repository,read:organization' --raw
+    --scopes 'read:issue,read:repository,read:organization,read:user' --raw
 EOSH
 )" || die "could not make the read token ${TOKEN_NAME} on ${FORGEJO_HOST}"
     [[ -n "${READ_TOKEN}" ]] || die "Forgejo returned an empty read token"
