@@ -62,7 +62,7 @@ as a warning, not a failure.
 
 ### `gateGroups`
 
-The Authentik groups whose members pass the module's gate. Unset: the team group `users` is bound, and other bindings an operator made on the gate's application are left as they are. Set: exactly these groups are bound — a binding to any other group is removed, a binding to a user (a service account) stays.
+The Authentik groups whose members may sign in to the module: through its gate (identity:accessControl) or its own single sign-on (identity:identity). Unset: the team group `users` is bound, and other bindings an operator made on the application are left as they are. Set: exactly these groups are bound (with identity:identity, plus <module>-admins when the module declares an admin role) — a binding to any other group is removed, a binding to a user (a service account) stays.
 
 | Attribute | Value |
 |---|---|
@@ -70,7 +70,7 @@ The Authentik groups whose members pass the module's gate. Unset: the team group
 | Default | `<unset: users, additive>` |
 | Example | `admin` |
 | Required by | *(none)* |
-| Used by | `identity:accessControl` |
+| Used by | `identity:accessControl`, `identity:identity` |
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 

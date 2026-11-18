@@ -4,6 +4,15 @@ Wires a module into **single sign-on** — the OIDC client, its redirect URIs an
 the groups allowed to use it. Changes are applied at the provider and reloaded;
 sessions already issued keep working until they expire.
 
+## Who may sign in
+
+The application admits the team group `users`, plus `<module>-admins` when the
+module declares an admin role. A module that sets `gateGroups` (the field
+`identity:accessControl` declares) admits exactly those groups instead: any other
+group bound to the application is removed, a service account's user binding
+stays. An environment for one organisation sets it on its instances, for example
+`gateGroups: ["tappaas-developers"]`.
+
 ## A module that is not published gets no SSO
 
 The redirect URI is built from the module's public domain: `proxyDomain` if it

@@ -23,9 +23,9 @@
 #      module VM's secrets env file, and (if declared) restart its configure
 #      service so the app registers the provider.
 #
-# Access gate (ALLOW_GROUPS): the identity-manager role groups user/admin/root
-# (root = the platform superuser). A module that opts into its own admin role
-# adds <module>-admins on top.
+# Access gate (ALLOW_GROUPS): the team group `users`, or exactly the module's
+# gateGroups when it sets them (bound with --exact). A module that opts into its
+# own admin role adds <module>-admins on top.
 #
 # Module JSON contract (object `identity`, all optional — defaults suit Nextcloud):
 #   identity.providesAdminRole   bool   create <module>-admins (default false)
@@ -175,13 +175,22 @@ ensure_authentik_credentials
 # an admin role ALSO binds its `<module>-admins` membership group (for the app's own
 # admin recognition); admins are added to that group by identity-manager. group-ensure
 # is an idempotent safety net (no dependency on configuration.json).
+# A module that sets gateGroups (the field identity:accessControl declares: who
+# may sign in) binds exactly those groups instead of `users` — other group
+# bindings on the application go; a user binding (a service account) stays.
+mapfile -t GATE_GROUPS < <(echo "${JSON}" | jq -r '(.gateGroups // [])[]')
 declare -a ALLOW_GROUPS=("users")
+declare -a BIND_EXACT=()
+if [[ ${#GATE_GROUPS[@]} -gt 0 ]]; then
+    ALLOW_GROUPS=("${GATE_GROUPS[@]}")
+    BIND_EXACT=(--exact)
+fi
 if [[ "${PROVIDES_ADMIN}" == "true" ]]; then
     ADMIN_GROUP="${MODULE_BASE}-admins"
     debug "  module declares an admin role → ensuring group ${ADMIN_GROUP}"
     [[ "${DRY_RUN}" -eq 0 ]] && ${AUTHENTIK_MANAGER} group-ensure "${ADMIN_GROUP}" \
         --attr "tappaas.role=module-admin" --attr "tappaas.module=${MODULE_BASE}" >/dev/null
-    ALLOW_GROUPS=("users" "${ADMIN_GROUP}")
+    ALLOW_GROUPS+=("${ADMIN_GROUP}")
     # adminGroupClaim: members of <module>-admins get this group in the OIDC
     # "groups" claim, and nobody else gets any. For apps that only honour one
     # literal group (Nextcloud: admin), passing every Authentik group through
@@ -232,7 +241,7 @@ CLIENT_SECRET="$(echo "${OIDC_OUT}" | awk -F'client_secret=' '/client_secret=/{p
 
 # ── Step 4: access gate (MANDATORY — allow-all without it) ────────────────────
 debug "  Authentik: binding access groups (${ALLOW_GROUPS[*]})"
-declare -a bind_args=("app-bind-groups" "${SLUG}")
+declare -a bind_args=("app-bind-groups" "${SLUG}" ${BIND_EXACT[@]+"${BIND_EXACT[@]}"})
 for g in "${ALLOW_GROUPS[@]}"; do bind_args+=("--group" "${g}"); done
 _bind_out="$(${AUTHENTIK_MANAGER} "${bind_args[@]}")" || die "app-bind-groups failed for ${SLUG}"
 # "==> app '<slug>': N new group binding(s); M requested" — news only when N > 0.
