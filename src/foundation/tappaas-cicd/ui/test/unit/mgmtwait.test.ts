@@ -1,7 +1,10 @@
 // mgmtwait.test.ts — the console waits for its mgmt address at start instead
 // of settling on loopback (a network restart started it first, 2026-11-08).
 
-import { mgmtWaitMs, waitForMgmtAddress } from "../../src/main";
+import { mkdtempSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { mgmtWaitMs, waitForMgmtAddress, zoneNetwork } from "../../src/main";
 import { check, done } from "./check";
 
 // A fake clock: sleep advances it; the address appears at a given time.
@@ -46,6 +49,19 @@ async function main(): Promise<void> {
     const t0 = Date.now();
     const a = await waitForMgmtAddress("192.0.2.0/24", 50, { intervalMs: 20, find: () => null });
     check(a === null && Date.now() - t0 >= 45 && Date.now() - t0 < 1000, "the real timer: bounded");
+  }
+  {
+    // A fresh install restarts the console before zones.json exists: serve waits
+    // for the file's mgmt network the same way (Hetzner, 2026-11-19).
+    const dir = mkdtempSync(join(tmpdir(), "mgmtwait-"));
+    const c = clock(null);
+    const sleep = async (ms: number) => {
+      await c.sleep(ms);
+      if (c.now() === 3000) writeFileSync(join(dir, "zones.json"), JSON.stringify({ mgmt: { ip: "10.0.0.0/24" } }));
+    };
+    check(zoneNetwork(dir, "mgmt") === null, "no zones.json: no mgmt network");
+    const n = await waitForMgmtAddress("", 120_000, { now: c.now, sleep, find: () => zoneNetwork(dir, "mgmt") });
+    check(n === "10.0.0.0/24" && c.now() === 3000, "zones.json written after 3s: its mgmt network taken at the next look");
   }
   check(mgmtWaitMs({}) === 120_000, "default wait: 120s");
   check(mgmtWaitMs({ CONSOLE_MGMT_WAIT: "30" }) === 30_000 && mgmtWaitMs({ CONSOLE_MGMT_WAIT: "0" }) === 0, "CONSOLE_MGMT_WAIT in seconds");

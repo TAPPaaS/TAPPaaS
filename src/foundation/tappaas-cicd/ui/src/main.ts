@@ -250,7 +250,15 @@ async function serve(o: ServeOpts): Promise<number> {
   }
   const run: Runner = fx?.site.run ?? runAsync;
   const stream: Streamer = fx?.site.stream ?? streamAsync;
-  const mgmtNet = zoneNetwork(o.configDir, "mgmt");
+  let mgmtNet = zoneNetwork(o.configDir, "mgmt");
+  // A fresh install restarts the console before network-manager writes zones.json:
+  // wait for the file as for the address below, never settle on loopback alone.
+  if (!o.listen && !mgmtNet && !existsSync(join(o.configDir, "zones.json"))) {
+    const ms = mgmtWaitMs();
+    info(`no zones.json yet: waiting up to ${ms / 1000}s for it`);
+    mgmtNet = await waitForMgmtAddress("", ms, { find: () => zoneNetwork(o.configDir, "mgmt") });
+    if (!mgmtNet) die(`no zones.json with a mgmt network after ${ms / 1000}s: not serving on loopback alone`);
+  }
   const adminNet = zoneNetwork(o.configDir, "admin");
   let listen = o.listen;
   if (!listen) {
