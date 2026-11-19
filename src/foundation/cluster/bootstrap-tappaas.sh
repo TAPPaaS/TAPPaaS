@@ -811,8 +811,10 @@ if [ -d /sys/firmware/efi ]; then
 else
   echo "firmware legacy BIOS"
 fi
+# printf %q of no arguments prints an empty word, which QEMU takes as an empty drive.
+fwq=""; [ "${#fw[@]}" -eq 0 ] || fwq="$(printf "%q " "${fw[@]}")"
 rm -f install-serial.log qemu.rc
-nohup bash -c "qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 4096 $(printf "%q " "${fw[@]}") \
+nohup bash -c "qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 4096 ${fwq} \
   -device virtio-scsi-pci,id=scsi0 $(printf "%q " "${args[@]}") \
   -drive file=tappaas-auto.iso,media=cdrom,if=none,id=cd -device ide-cd,drive=cd,bootindex=0 \
   -netdev user,id=n0 -device virtio-net-pci,netdev=n0,mac=$mac \
@@ -879,7 +881,7 @@ hosted_install() {
   fi
 
   # The server's network, as its rescue system runs on it.
-  net="$(rescue_ssh -n 'dev="$(ip -4 route show default | awk "{print \$5; exit}")"; echo "$dev"; ip -4 -o addr show dev "$dev" scope global | awk "{print \$4; exit}"; ip -4 route show default | awk "{print \$3; exit}"; cat "/sys/class/net/$dev/address"; awk "/^nameserver/ && \$2 !~ /:/ {print \$2; exit}" /etc/resolv.conf; [ -d /sys/firmware/efi ] && echo uefi || echo bios')" \
+  net="$(rescue_ssh -n 'dev="$(ip -4 route show default | awk "{print \$5; exit}")"; echo "$dev"; ip -4 -o addr show dev "$dev" scope global | awk "{print \$4; exit}"; ip -4 route show default | awk "{print \$3; exit}"; cat "/sys/class/net/$dev/address"; cat /run/systemd/resolve/resolv.conf /etc/resolv.conf 2>/dev/null | awk "/^nameserver/ && \$2 !~ /:/ && \$2 !~ /^127\./ {print \$2; exit}"; [ -d /sys/firmware/efi ] && echo uefi || echo bios')" \
     || die "could not read the server's network from its rescue system"
   { read -r dev; read -r cidr; read -r gw; read -r mac; read -r dns; read -r uefi; } <<<"$net"
   [[ -n "$cidr" && -n "$gw" && -n "$mac" ]] || die "the rescue system's network is incomplete: ${net//$'\n'/ }"
