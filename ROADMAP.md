@@ -110,9 +110,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
 | 8 | G8.2 Module contract for many instances | M | M | – | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 1 | 2 | 6 |
+| 7 | G7.1 DevOps stack | H | M | 1 | 3 | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | 1 | 12 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | 2 | 12 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 2 | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 1 | – | 6 |
@@ -124,7 +124,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | ✅ G3.2 Identity & SSO wiring | M | L | 14 | – | – |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 4 | 1 | 7 |
-| 3 | ✅ G3.5 Installer UX | L | L | 2 | 1 | – |
+| 3 | G3.5 Installer UX | L | L | 2 | 1 | 1 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 26 | – | 5 |
 | 2 | G2.2 DNS resolver robustness | L | M | 7 | 1 | 2 |
 | 1 | ✅ G1.2 Backup placement model + managed machines (ADR-012, ADR-026) | M | H | 27 | – | – |
@@ -260,7 +260,7 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 1 · done for 2.5: 2 · open: 6
+### G7.1 DevOps stack — Ease H · Risk M · released: 1 · done for 2.5: 3 · open: 6
 
 Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them a generic artifact repository for whatever a site develops, and on it TAPPaaS hosting its own development and distribution: an open-source channel for everyone and a paid daily-patched one beside it.
 
@@ -289,7 +289,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 15 · done for 2.5: 1 · open: 12
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 15 · done for 2.5: 2 · open: 12
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -446,13 +446,14 @@ A production-grade AI stack: hardened and kept current, LiteLLM sized for its wo
 | #800 | litellm: `trusted_proxy_ranges` and env-credential login (1.103 warnings) | L | L | **Opened 2026-10-08.** Merge pair with #828: name the proxy so failed sign-ins are limited per client; master-key login off where SSO is wired |
 | #828 | litellm: the UI accepts the master key as a static admin login | L | L | **Opened 2026-10-14.** Merge pair with #800: `disable_env_credential_login` once a real admin exists; INSTALL.md calls the master key the fallback login today |
 
-### ✅ G3.5 Installer UX — Ease L · Risk L · released: 2 · done for 2.5: 1
+### G3.5 Installer UX — Ease L · Risk L · released: 2 · done for 2.5: 1 · open: 1
 
-A first install that is easier to get through: a first node that can be run again, that shows its progress, and that asks only what the hardware needs. A bootstrap that resumes from any step is ADR-037 P3b.
+A first install that is easier to get through: a first node that can be run again, that shows its progress, and that asks only what the hardware needs. A bootstrap that resumes from any step is ADR-037 P3b. A stack's install plan names what each module leaves for the operator, and nothing when nothing is left.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | ✅ #377 | Installer cannot restart; mgmt-net routing | M | L | **Closed 2026-11-09**: a first node run again resumes its firewall and platform steps (`c04a2cd4`); the admin PC's route across the gateway switch is detected (`c2f579be`). Full resume: ADR-037 P3b |
+| #941 | Install plan: say which modules need the operator, and what; restructure INSTALL.md | M | L | Opened 2026-11-19: every module shows "INSTALL.md has steps for you" (template heading); `afterInstall` in module JSON, new INSTALL.md layout |
 
 ---
 
