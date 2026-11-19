@@ -68,8 +68,13 @@ let
   egressScript = pkgs.writeShellScript "woodpecker-egress" ''
     set -euo pipefail
     export PATH=${lib.makeBinPath [ pkgs.iptables pkgs.iproute2 pkgs.gawk pkgs.gnused pkgs.getent pkgs.coreutils ]}
-    up="$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')"
-    [ -n "$up" ] || { echo "woodpecker-egress: no default route yet"; exit 1; }
+    # The first switch restarts NetworkManager under this unit: wait for the route.
+    for _ in $(seq 60); do
+      up="$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')"
+      [ -z "$up" ] || break
+      sleep 1
+    done
+    [ -n "$up" ] || { echo "woodpecker-egress: no default route after 60s"; exit 1; }
     # Before forgejo:oauth has run there is no Forgejo address yet: fence
     # everything private, and woodpecker-reconfigure re-runs this once there is.
     url=""
