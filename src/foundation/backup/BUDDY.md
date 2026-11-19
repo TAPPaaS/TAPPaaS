@@ -237,6 +237,12 @@ cat > /etc/wireguard/buddy-out.conf <<EOF
 Address    = $US/30
 PostUp     = wg set %i private-key /etc/wireguard/buddy-out.key
 MTU        = $MTU
+# nothing may come in on it but the replies to your own pull
+PostUp     = nft add table inet buddy_out
+PostUp     = nft add chain inet buddy_out input '{ type filter hook input priority 0; policy accept; }'
+PostUp     = nft add rule inet buddy_out input iifname %i ct state established,related accept
+PostUp     = nft add rule inet buddy_out input iifname %i drop
+PostDown   = nft delete table inet buddy_out
 
 [Peer]
 PublicKey           = $THEIRKEY
@@ -246,8 +252,11 @@ PersistentKeepalive = 25
 EOF
 
 systemctl enable --now wg-quick@buddy-out
-nft add rule inet filter input iifname "buddy-out" drop     # nothing may come in on it (adapt to your firewall)
 ```
+
+The filter lives in an nftables table of its own, created and removed with the tunnel: it
+survives a reboot and leaves your other firewall rules alone. Without the `established,related`
+line it would also drop the PBS's answers to your pull.
 
 Then the pull, into a namespace of your own, never deleting what the TAPPaaS system removes:
 
@@ -260,7 +269,9 @@ DAILY="14"; WEEKLY="8"; MONTHLY="12"   # how many copies of theirs you keep
 
 proxmox-backup-manager remote create "tappaas-$SITE" --host "$THEM" --port "8007" \
     --auth-id "$AUTHID" --password "$PASSWORD" --fingerprint "$FP"
-proxmox-backup-manager namespace create "$STORE" --ns "pull/$SITE"     # PBS ≥ 2.2
+# the namespace (PBS ≥ 2.2; proxmox-backup-manager has no namespace command)
+proxmox-backup-debug api create "/admin/datastore/$STORE/namespace" --name "pull"
+proxmox-backup-debug api create "/admin/datastore/$STORE/namespace" --name "$SITE" --parent "pull"
 proxmox-backup-manager sync-job create "tappaas-$SITE" --store "$STORE" --ns "pull/$SITE" \
     --remote "tappaas-$SITE" --remote-store "tappaas_backup" --max-depth "0" \
     --remove-vanished false --schedule daily
@@ -339,6 +350,12 @@ Address    = $US/30
 ListenPort = $PORT
 PostUp     = wg set %i private-key /etc/wireguard/buddy-in.key
 MTU        = $MTU
+# only the PBS port, only from the puller
+PostUp     = nft add table inet buddy_in
+PostUp     = nft add chain inet buddy_in input '{ type filter hook input priority 0; policy accept; }'
+PostUp     = nft add rule inet buddy_in input iifname %i ip saddr $THEM tcp dport 8007 accept
+PostUp     = nft add rule inet buddy_in input iifname %i drop
+PostDown   = nft delete table inet buddy_in
 
 [Peer]
 PublicKey  = $THEIRKEY
@@ -346,10 +363,9 @@ AllowedIPs = $THEM/32
 EOF
 
 systemctl enable --now wg-quick@buddy-in
-# only the PBS port, only from the puller (adapt to your own input chain):
-nft add rule inet filter input iifname "buddy-in" ip saddr "$THEM" tcp dport "8007" accept
-nft add rule inet filter input iifname "buddy-in" drop
 ```
+
+As on the pulling side, the filter is a table of its own that comes and goes with the tunnel.
 
 Forward the UDP port from your router to the PBS host if it is behind NAT. Then the read-only
 login, granted **without propagation** on what the TAPPaaS system may copy:
