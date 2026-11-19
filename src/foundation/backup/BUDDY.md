@@ -269,9 +269,11 @@ DAILY="14"; WEEKLY="8"; MONTHLY="12"   # how many copies of theirs you keep
 
 proxmox-backup-manager remote create "tappaas-$SITE" --host "$THEM" --port "8007" \
     --auth-id "$AUTHID" --password "$PASSWORD" --fingerprint "$FP"
-# the namespace (PBS ≥ 2.2; proxmox-backup-manager has no namespace command)
-proxmox-backup-debug api create "/admin/datastore/$STORE/namespace" --name "pull"
-proxmox-backup-debug api create "/admin/datastore/$STORE/namespace" --name "$SITE" --parent "pull"
+# the namespace (PBS ≥ 2.2; proxmox-backup-manager has no namespace command;
+# json output: the text table of this call crashes on PBS 4.1)
+proxmox-backup-debug api create "/admin/datastore/$STORE/namespace" --name "pull" --output-format json
+proxmox-backup-debug api create "/admin/datastore/$STORE/namespace" --name "$SITE" --parent "pull" \
+    --output-format json
 proxmox-backup-manager sync-job create "tappaas-$SITE" --store "$STORE" --ns "pull/$SITE" \
     --remote "tappaas-$SITE" --remote-store "tappaas_backup" --max-depth "0" \
     --remove-vanished false --schedule daily
