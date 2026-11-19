@@ -814,12 +814,18 @@ export class Reads {
       if (this.catalogs.peek().at !== null) await this.catalogs.refresh();
       if (this.healthGraph.peek().at !== null) await this.healthGraph.refresh();
       if (this.guests.peek().at !== null) await this.guests.refresh();
+      // The Setup checklist holds the health gates it read: Check again on its
+      // health step showed the old result until its own timer ran out.
+      if (this.setup.peek().at !== null) await this.setup.refresh();
       return Object.keys(all);
     }
     const c = all[what];
     if (!c) throw new Error(`unknown read '${what}' (one of: all, ${Object.keys(all).join(", ")})`);
     await c.refresh();
-    if (what === "health") void this.topology.refresh();
+    if (what === "health") {
+      void this.topology.refresh();
+      if (this.setup.peek().at !== null) void this.setup.refresh();
+    }
     return [what];
   }
 
