@@ -182,10 +182,13 @@ in
       DOCKER_HOST = "unix:///run/docker.sock";
       WOODPECKER_MAX_WORKFLOWS = "2";
       WOODPECKER_HEALTHCHECK_ADDR = "127.0.0.1:3000";
+      # The agent keeps its id here; without it every restart registered a new agent.
+      WOODPECKER_AGENT_CONFIG_FILE = "/var/lib/woodpecker-agent-docker/agent.conf";
     };
     environmentFile = [ "/run/woodpecker/agent.env" ];
   };
   systemd.services.woodpecker-agent-docker = {
+    serviceConfig.StateDirectory = "woodpecker-agent-docker";
     requires = [ "woodpecker-env.service" "docker.service" ];
     after = [ "woodpecker-env.service" "docker.service" "woodpecker-egress.service" "woodpecker-server.service" ];
     wants = [ "woodpecker-egress.service" ];
