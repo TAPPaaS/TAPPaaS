@@ -68,7 +68,9 @@ let
   # this zone (the immich idiom).
   proxySourceV6 = moduleCfg.proxySourceV6 or "";
   trustedProxies = lib.concatStringsSep ","
-    ([ "10.0.0.0/8" ] ++ lib.optional (proxySourceV6 != "") proxySourceV6);
+    # A CIDR each: Vikunja ignores a bare address ("invalid CIDR address").
+    ([ "10.0.0.0/8" ] ++ lib.optional (proxySourceV6 != "")
+      (if lib.hasInfix "/" proxySourceV6 then proxySourceV6 else "${proxySourceV6}/128"));
 
   # -- The Forgejo link -------------------------------------------------------
   forgejoLink = import ./forgejo-link.nix { inherit pkgs; };
