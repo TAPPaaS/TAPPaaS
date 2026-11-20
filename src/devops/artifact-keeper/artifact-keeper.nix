@@ -245,6 +245,9 @@ in
   # -- Caddy: one port for the UI, the API and the package protocols ----------
   services.caddy = {
     enable = true;
+    # Restart, not reload, on a config change: reload goes through the admin
+    # API, which is off below.
+    enableReload = false;
     globalConfig = ''
       auto_https off
       admin off
