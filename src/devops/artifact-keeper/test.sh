@@ -55,6 +55,22 @@ elif [[ "$(remote "sudo test -s /etc/secrets/artifact-keeper.env && echo yes")" 
     [[ -n "${_iss}" ]] && pass "Authentik is configured (issuer ${_iss})" || fail "the Authentik client is written but the backend has no OIDC_ISSUER"
     _prov="$(remote "curl -s --max-time 10 http://localhost/api/v1/auth/sso/providers")"
     [[ "${_prov}" == *"oidc"* || "${_prov}" == *"OIDC"* ]] && pass "the login page offers single sign-on" || skipt "SSO provider list not readable (${_prov:0:80})"
+    # The sign-in round trip: the provider's login URL sends the browser to
+    # Authentik with a return address that is a real route here. One that is
+    # not (an old callback path) answers 401 with a Basic challenge, and the
+    # browser opens its own login dialog instead of finishing the sign-in.
+    _lu="$(jq -r '.[0].login_url // empty' <<<"${_prov}" 2>/dev/null)"
+    if [[ -n "${_lu}" ]]; then
+        _loc="$(remote "curl -s -o /dev/null -D - --max-time 10 http://localhost${_lu}" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
+        _ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query).get("redirect_uri",[""])[0])' "${_loc}" 2>/dev/null)"
+        _rp="/${_ru#*://*/}"
+        _ch="$(remote "curl -s -o /dev/null -D - --max-time 10 -H 'Sec-Fetch-Dest: document' 'http://localhost${_rp}?code=x&state=y'" | tr -d '\r' | grep -ci '^www-authenticate: basic')"
+        if [[ "${_ru}" == "https://${PUB}/"* && "${_ch}" == 0 ]]; then
+            pass "single sign-on returns to ${_rp}, a route that finishes the sign-in"
+        else
+            fail "single sign-on returns to ${_ru:-nothing}: ${_rp} is no sign-in route here (a browser login dialog instead of the sign-in)"
+        fi
+    fi
 else
     fail "no Authentik client (/etc/secrets/artifact-keeper.env) — identity:identity has not run"
 fi

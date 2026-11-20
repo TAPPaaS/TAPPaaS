@@ -26,7 +26,7 @@
   "identity": {
     "launchPath": "/login",
     "oidcRedirectPaths": [
-      "/api/v1/auth/oidc/callback"
+      "/api/v1/auth/sso/oidc/callback"
     ],
     "configureService": "artifact-keeper.service"
   },
