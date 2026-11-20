@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** |
-| **Version** | 0.3 |
-| **Date** | 2026-11-10 |
+| **Status** | **Proposed — on hold** |
+| **Version** | 0.4 |
+| **Date** | 2026-11-20 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | #899 (configuration a Community module owns, validated by the platform). Amends [ADR-035](<ADR-035 - Pluggable Controllers and Managers.md>) D11 (a controller's or manager's own declarations live in `<name>.json`). Raised for @AndreasJe's hosting module (`hosting-manager`). |
-| **Changelog** | v0.3 (2026-11-10) — **open questions 1–3 answered (operator):** LiteLLM is taken to fit the subset, and a change to it is an issue if it does not (D1); a stack-wide controller or manager is a module of its own or lives in a module the stack always installs, with no stack-level copy (D2); `declaration set` keeps the file it replaced as `<name>.json.prev` (D5). @AndreasJe's review on #899 (2026-10-29) added as open questions 4–9, each with a recommendation. · v0.2 (2026-10-29) — **reworked (operator):** v0.1 put a module's own fields into the module JSON under a key named after the module. That is what ADR-035 D11 rules out: the module JSON's fields are the platform's, and an application's declarations live in the component's own `<name>.json`. v0.2 keeps D11's file and adds what it left open: one schema format, validation by the platform, a copy per instance, change classes, the console. A module with no component of its own gets the same through its lifecycle scripts (D2). The module JSON, `check_json` and field composition are unchanged. · v0.1 (2026-10-29) — first draft (module-owned fields in the module JSON). |
+| **Changelog** | v0.4 (2026-11-20) — **on hold (operator):** the ADR waits for the redesign of managers and controllers; open questions 4–9 are parked until then, and nothing here is built before it. · v0.3 (2026-11-10) — **open questions 1–3 answered (operator):** LiteLLM is taken to fit the subset, and a change to it is an issue if it does not (D1); a stack-wide controller or manager is a module of its own or lives in a module the stack always installs, with no stack-level copy (D2); `declaration set` keeps the file it replaced as `<name>.json.prev` (D5). @AndreasJe's review on #899 (2026-10-29) added as open questions 4–9, each with a recommendation. · v0.2 (2026-10-29) — **reworked (operator):** v0.1 put a module's own fields into the module JSON under a key named after the module. That is what ADR-035 D11 rules out: the module JSON's fields are the platform's, and an application's declarations live in the component's own `<name>.json`. v0.2 keeps D11's file and adds what it left open: one schema format, validation by the platform, a copy per instance, change classes, the console. A module with no component of its own gets the same through its lifecycle scripts (D2). The module JSON, `check_json` and field composition are unchanged. · v0.1 (2026-10-29) — first draft (module-owned fields in the module JSON). |
 
 ADR-035 D11 decided *where* a controller's or manager's own declarations live: in
 `<module>/<name>.json`, with the component's `schema.json`, not in the module JSON. This ADR
@@ -196,6 +196,9 @@ from its `--help --json`.
    in a module the stack always installs, and its declaration is that module's (D2).
 3. **History** *(closed 2026-11-10, operator)*. Keep the previous file for an operator's undo?
    **Decided:** yes, `<name>.json.prev`, one step back (D5).
+
+**Questions 4–9 are parked (2026-11-20, operator)** until managers and controllers are redesigned;
+they are kept here as input to that design, with the recommendations as first thoughts only.
 
 From @AndreasJe's review of v0.2 for hosting (#899, 2026-10-29): the subset covers hosting's shape
 (a `sites` array keyed by name, domain patterns, zone references, no secrets), with these gaps.
