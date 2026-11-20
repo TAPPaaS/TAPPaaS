@@ -53,6 +53,13 @@ if [[ -z "${PUB}" ]]; then
 elif [[ "$(remote "sudo test -s /etc/secrets/artifact-keeper.env && echo yes")" == "yes" ]]; then
     _iss="$(remote "sudo sed -n 's/^OIDC_ISSUER=//p' /run/artifact-keeper/backend.env")"
     [[ -n "${_iss}" ]] && pass "Authentik is configured (issuer ${_iss})" || fail "the Authentik client is written but the backend has no OIDC_ISSUER"
+    # The issuer must be Authentik's own, byte for byte (its trailing slash
+    # included): the ID token's iss is checked against it.
+    _real="$(remote "d=\$(sudo sed -n 's/^OIDC_DISCOVERY_URI=//p' /etc/secrets/artifact-keeper.env); curl -s --max-time 10 \"\$d\" | jq -r .issuer")"
+    if [[ -n "${_real}" && "${_real}" != null ]]; then
+        [[ "${_iss}" == "${_real}" ]] && pass "the issuer matches Authentik's (${_real})" \
+            || fail "the issuer ${_iss} is not Authentik's ${_real}: sign-in fails with InvalidIssuer"
+    fi
     _prov="$(remote "curl -s --max-time 10 http://localhost/api/v1/auth/sso/providers")"
     [[ "${_prov}" == *"oidc"* || "${_prov}" == *"OIDC"* ]] && pass "the login page offers single sign-on" || skipt "SSO provider list not readable (${_prov:0:80})"
     # The sign-in round trip: the provider's login URL sends the browser to

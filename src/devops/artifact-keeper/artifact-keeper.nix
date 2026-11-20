@@ -124,7 +124,9 @@ let
       oidc=/etc/secrets/artifact-keeper.env
       cid="$(readvar "$oidc" OIDC_CLIENT_ID)"; cse="$(readvar "$oidc" OIDC_CLIENT_SECRET)"; dis="$(readvar "$oidc" OIDC_DISCOVERY_URI)"
       if [ -n "$cid" ] && [ -n "$cse" ] && [ -n "$dis" ]; then
-        echo "OIDC_ISSUER=''${dis%/.well-known/openid-configuration}"
+        # Authentik's issuer keeps its trailing slash (…/application/o/<slug>/),
+        # and the ID token's iss must match it exactly (InvalidIssuer otherwise).
+        echo "OIDC_ISSUER=''${dis%.well-known/openid-configuration}"
         echo "OIDC_CLIENT_ID=$cid"
         echo "OIDC_CLIENT_SECRET=$cse"
         echo "OIDC_REDIRECT_URI=${publicUrl}/api/v1/auth/sso/oidc/callback"
