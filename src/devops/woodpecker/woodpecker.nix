@@ -117,7 +117,9 @@ in
   ];
 
   # -- Networking ------------------------------------------------------------
-  networking.hostName = lib.mkDefault "woodpecker";
+  # The VM's name, so an instance in an environment (<module>-<env>) keeps its
+  # DHCP-registered DNS name: a fixed name re-registers under the wrong one.
+  networking.hostName = lib.mkDefault vmname;
   networking.firewall = {
     enable = true;
     allowedTCPPorts = [ 22 8000 ];

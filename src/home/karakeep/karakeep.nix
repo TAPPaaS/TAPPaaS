@@ -194,7 +194,9 @@ in
   ];
 
   # -- Networking ------------------------------------------------------------
-  networking.hostName = lib.mkDefault "karakeep";
+  # The VM's name, so an instance in an environment (<module>-<env>) keeps its
+  # DHCP-registered DNS name: a fixed name re-registers under the wrong one.
+  networking.hostName = lib.mkDefault (moduleCfg.vmname or "karakeep");
 
   networking.firewall = {
     enable = true;

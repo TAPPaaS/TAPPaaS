@@ -339,7 +339,9 @@ in
   # This file states only what jellyfin adds or changes.
 
   # -- Networking ------------------------------------------------------------
-  networking.hostName = lib.mkDefault "jellyfin";
+  # The VM's name, so an instance in an environment (<module>-<env>) keeps its
+  # DHCP-registered DNS name: a fixed name re-registers under the wrong one.
+  networking.hostName = lib.mkDefault (moduleCfg.vmname or "jellyfin");
 
   networking.firewall = {
     enable = true;

@@ -57,7 +57,10 @@ image/OS choices, providing services, debugging, naming.
 
 - **`install.sh`** — called once with the module name; puts your software in the VM.
   For NixOS modules the default `install.sh` rebuilds the VM from `myapp.nix` — porting
-  your app is mostly writing that nix configuration.
+  your app is mostly writing that nix configuration. Keep the template's
+  `networking.hostName` taken from the module's `vmname`: an instance installed into an
+  environment is named `myapp-<env>`, and a fixed hostname re-registers it in DNS under the
+  wrong name, so the proxy and other modules lose it.
 - **`update.sh`** — called on the platform's update schedule; keeps the app patched
   without operator attention.
 - **`test.sh`** — your regression check; the same tests gate updates.

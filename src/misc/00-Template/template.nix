@@ -31,7 +31,13 @@
     /etc/nixos/tappaas-backup.nix
   ];
 
-  networking.hostName = lib.mkDefault "tappaas-nixos"; # Define your hostname.
+  # The VM's name from the module's config, so an instance in an environment
+  # (<module>-<env>) keeps its DHCP-registered DNS name. Never a fixed name.
+  networking.hostName = let
+    cfg = if builtins.pathExists ./template.json
+          then builtins.fromJSON (builtins.readFile ./template.json)
+          else {};
+  in lib.mkDefault (cfg.vmname or "template");
 
   # No time zone here: it is the site's fact, not the module's (#472). It
   # arrives through /etc/nixos/tappaas-site.nix, which the baseline imports.

@@ -120,7 +120,9 @@ in
   # This file states only what immich adds or changes.
 
   # -- Networking ------------------------------------------------------------
-  networking.hostName = lib.mkDefault "immich";
+  # The VM's name, so an instance in an environment (<module>-<env>) keeps its
+  # DHCP-registered DNS name: a fixed name re-registers under the wrong one.
+  networking.hostName = lib.mkDefault (moduleCfg.vmname or "immich");
 
   # Single source of truth for open ports (services.immich.openFirewall is
   # deliberately left off so editing this list is sufficient).
