@@ -24,7 +24,7 @@
   ],
   "provides": [],
   "identity": {
-    "launchPath": "/",
+    "launchPath": "/login",
     "oidcRedirectPaths": [
       "/api/v1/auth/oidc/callback"
     ],

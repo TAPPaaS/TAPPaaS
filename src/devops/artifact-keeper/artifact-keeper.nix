@@ -251,6 +251,21 @@ in
     '';
     virtualHosts.":80".extraConfig = ''
       @backend path ${lib.concatStringsSep " " backendPaths}
+      # The web app's own background requests (a browser marks them
+      # Sec-Fetch-Dest: empty) get a 401 without the Basic challenge: with it
+      # the browser opens its own login dialog over the app before the app
+      # can send the user to its sign-in page. Package clients send no
+      # Sec-Fetch headers and keep the challenge they need.
+      @browserApi {
+        path ${lib.concatStringsSep " " backendPaths}
+        header Sec-Fetch-Dest empty
+      }
+      handle @browserApi {
+        reverse_proxy 127.0.0.1:8080 {
+          flush_interval -1
+          header_down -Www-Authenticate
+        }
+      }
       handle @backend {
         reverse_proxy 127.0.0.1:8080 {
           flush_interval -1
