@@ -34,6 +34,7 @@
     "../../web/src/physical/dragplace.ts",
     "../../web/src/assetview.ts",
     "../../web/src/diskview.ts",
-    "../../web/src/details.ts"
+    "../../web/src/details.ts",
+    "../../web/src/reconnect.ts"
   ]
 }

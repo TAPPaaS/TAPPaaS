@@ -14,7 +14,8 @@
 // drawer stays open, with a line saying what was opened.
 
 import { ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
-import { get } from "./api";
+import { get, reconnect } from "./api";
+import { isNoAnswer } from "./reconnect";
 import { confirmMatches, proposalFlow } from "./argv";
 import { TargetValues, resolveTarget } from "./consoletargets";
 import { requestOpen } from "./opener";
@@ -118,6 +119,9 @@ async function streamChat(body: unknown, onEvent: (e: ChatEvent) => void, signal
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify(body),
     signal,
+  }).catch((e: unknown) => {
+    if (isNoAnswer(e)) void reconnect();
+    throw e;
   });
   if (!r.ok || !r.body) {
     const j = (await r.json().catch(() => ({}))) as { error?: string };

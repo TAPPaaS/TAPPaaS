@@ -4,6 +4,7 @@
 // re-run its reads now.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { buildAssets, isNoAnswer, isStale, mayReload, nextStep, Probe } from "./reconnect";
 import { Envelope, HealthPatch, HealthSummary, Job, JobSummary, Jump, Manifest, ManifestVerb, SweepState } from "./types";
 
 export class ApiError extends Error {
@@ -12,11 +13,87 @@ export class ApiError extends Error {
   }
 }
 
-export async function get<T>(path: string): Promise<Envelope<T>> {
-  const r = await fetch(`/api/v1/${path}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+// A read that gets no answer (or the proxy's 502/504 while the console
+// restarts) waits for the console once and is asked again; reconnect()
+// reloads the page instead when the gate wants a new sign-in or a new build is served.
+export async function get<T>(path: string, again = true): Promise<Envelope<T>> {
+  let r: Response;
+  try {
+    r = await fetch(`/api/v1/${path}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+  } catch (e) {
+    if (again && isNoAnswer(e) && (await reconnect())) return get<T>(path, false);
+    throw e;
+  }
   const body = (await r.json().catch(() => ({}))) as Partial<Envelope<T>> & { error?: string };
+  if (!r.ok && again && (r.status === 502 || r.status === 504) && body.error === undefined && (await reconnect())) return get<T>(path, false);
   if (!r.ok) throw new ApiError(r.status, body.error ?? `HTTP ${r.status}`);
   return { data: null, at: null, ageSeconds: null, refreshing: false, error: null, ...body } as Envelope<T>;
+}
+
+// ── reconnecting after an update (reconnect.ts) ──────────────────────
+
+const RECONNECT_LIMIT_MS = 180_000; // an update's restart takes well under this
+const RECONNECT_EVERY_MS = 2000;
+const RELOAD_GUARD_MS = 30_000;
+const RELOAD_KEY = "tappaas-console-reloaded-at";
+const loadedAssets = buildAssets(document.documentElement.outerHTML);
+let reconnecting: Promise<boolean> | null = null;
+
+async function probe(): Promise<Probe> {
+  try {
+    const r = await fetch("/api/v1/status", { credentials: "same-origin", cache: "no-store", redirect: "manual", headers: { Accept: "application/json" } });
+    return r.type === "opaqueredirect" ? { kind: "redirect" } : { kind: "status", status: r.status };
+  } catch {
+    return { kind: "none" };
+  }
+}
+
+function reloadPage(): boolean {
+  let last: number | null = null;
+  try {
+    const v = sessionStorage.getItem(RELOAD_KEY);
+    last = v ? Number(v) : null;
+  } catch {
+    /* no storage: reload anyway, once per page */
+  }
+  if (!mayReload(last, Date.now(), RELOAD_GUARD_MS)) return false;
+  try {
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    /* as above */
+  }
+  window.location.reload();
+  return true;
+}
+
+// Waits until the console answers. True: ask again; the page is current.
+// False: nothing more to do here (the page reloads, or it gave up).
+// One reconnect for every request that failed at the same time.
+export function reconnect(): Promise<boolean> {
+  if (!reconnecting) {
+    reconnecting = (async () => {
+      const start = Date.now();
+      for (;;) {
+        const step = nextStep(await probe(), Date.now() - start, RECONNECT_LIMIT_MS);
+        if (step === "reload") {
+          reloadPage();
+          return false;
+        }
+        if (step === "give-up") return false;
+        if (step === "compare") {
+          const html = await fetch("/", { credentials: "same-origin", cache: "no-store", redirect: "manual" })
+            .then((r) => (r.ok ? r.text() : ""))
+            .catch(() => "");
+          if (isStale(loadedAssets, buildAssets(html)) && reloadPage()) return false;
+          return true;
+        }
+        await new Promise((res) => setTimeout(res, RECONNECT_EVERY_MS));
+      }
+    })().finally(() => {
+      reconnecting = null;
+    });
+  }
+  return reconnecting;
 }
 
 export interface Read<T> {
@@ -128,12 +205,17 @@ export interface Posted<T> {
   sweep?: SweepState;
 }
 
+// A change is never sent twice: one that got no answer fails as it did, and
+// the console is reconnected behind it for the next click.
 export async function post<T>(path: string, body: unknown): Promise<Posted<T>> {
   const r = await fetch(`/api/v1/${path}`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body),
+  }).catch((e: unknown) => {
+    if (isNoAnswer(e)) void reconnect();
+    throw e;
   });
   const j = (await r.json().catch(() => ({}))) as { data?: T; error?: string; sweep?: SweepState };
   return { ok: r.ok, status: r.status, data: j.data ?? null, error: j.error ?? (r.ok ? null : `HTTP ${r.status}`), sweep: j.sweep };
@@ -191,10 +273,23 @@ export function useHealthStream(onPatch: (p: HealthPatch) => void, onOpen: () =>
   const latest = useRef({ onPatch, onOpen });
   latest.current = { onPatch, onOpen };
   useEffect(() => {
-    const es = new EventSource("/api/v1/health/stream", { withCredentials: true });
-    es.addEventListener("hello", () => latest.current.onOpen());
-    es.addEventListener("health", (e) => latest.current.onPatch(JSON.parse((e as MessageEvent).data) as HealthPatch));
-    return () => es.close();
+    let es: EventSource | null = null;
+    let live = true;
+    const open = () => {
+      es = new EventSource("/api/v1/health/stream", { withCredentials: true });
+      es.addEventListener("hello", () => latest.current.onOpen());
+      es.addEventListener("health", (e) => latest.current.onPatch(JSON.parse((e as MessageEvent).data) as HealthPatch));
+      // Closed for good (the gate's redirect, an HTTP error): reconnect, then open again.
+      es.onerror = () => {
+        if (es?.readyState !== EventSource.CLOSED) return;
+        void reconnect().then((ok) => ok && live && open());
+      };
+    };
+    open();
+    return () => {
+      live = false;
+      es?.close();
+    };
   }, []);
 }
 
