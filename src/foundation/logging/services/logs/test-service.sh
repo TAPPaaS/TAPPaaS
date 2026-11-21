@@ -22,6 +22,11 @@ LOKI="${LOKI_URL:-$(log_shipping_query_url)}"
 KIND="$(log_shipping_syslog_kind "${CONSUMER}")"
 SEL="{host=\"${HOST}\"}"
 [[ -n "${KIND}" ]] && SEL="{host=~\"${HOST}|${HOST}[.].+\"}"
+# A site moved from the "firewall" module keeps OPNsense's own hostname until
+# that host is renamed, and syslog labels its lines by it (as alert rules do:
+# LEGACY_HOSTS in tappaas-alert-rules.py).
+[[ "${KIND}" == opnsense && "${HOST}" == network ]] \
+    && SEL="{host=~\"network|network[.].+|firewall|firewall[.].+\"}"
 WHAT="journal"; [[ -n "${KIND}" ]] && WHAT="syslog"
 n="$(log_shipping_curl_admin -fsS --max-time 15 -G "${LOKI}/loki/api/v1/query" \
         --data-urlencode "query=sum(count_over_time(${SEL}[15m]))" 2>/dev/null \

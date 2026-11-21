@@ -477,6 +477,12 @@ def declares_logs(cfg):
     return "logging:logs" in deps
 
 
+# The name a guest's lines may carry besides its vmname. A site moved from
+# the "firewall" module to "network" keeps OPNsense's own hostname "firewall"
+# until that host is renamed, and syslog labels its lines by that hostname.
+LEGACY_HOSTS = {"network": ("firewall",)}
+
+
 def scope_hosts(config_dir, what, without=()):
     hs = []
     for inst, cfg in _configs(config_dir):
@@ -492,6 +498,7 @@ def scope_hosts(config_dir, what, without=()):
             v = _vmname(inst, cfg)
             if v:
                 hs.append(v)
+                hs.extend(LEGACY_HOSTS.get(v, ()))
     return sorted(set(hs))
 
 

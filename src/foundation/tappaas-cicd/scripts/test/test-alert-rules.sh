@@ -36,6 +36,10 @@ EOF
 cat > "${TMP}/config/cluster.json" <<EOF
 {"moduleSource": "${TMP}/repo/src/foundation/cluster"}
 EOF
+mkdir -p "${TMP}/repo/src/foundation/network"
+cat > "${TMP}/config/network.json" <<EOF
+{"vmname": "network", "moduleSource": "${TMP}/repo/src/foundation/network", "integratesWith": ["logging:logs"]}
+EOF
 
 TAPPAAS_REPO_SRC="${TMP}/repo/src" python3 -I - "${S}" "${TMP}" <<'PYEOF'
 import importlib.util, json, sys
@@ -124,7 +128,8 @@ except ValueError: ck(True, "")
 # ── config/: whose instances, which hosts ──
 ck(ar.scope_hosts(cfg, "hosting") == ["site1", "site2"], f"a module's hosts: its instances, archived left out ({ar.scope_hosts(cfg, 'hosting')})")
 ck(ar.scope_hosts(cfg, "pvehost") == ["tappaas1"], "an instance without vmname is named by its config")
-ck(ar.scope_hosts(cfg, "*all*") == ["site1", "tappaas1"], f"'all' is every instance that declares logging:logs ({ar.scope_hosts(cfg, '*all*')})")
+ck(ar.scope_hosts(cfg, "*all*") == ["firewall", "network", "site1", "tappaas1"], f"'all' is every instance that declares logging:logs ({ar.scope_hosts(cfg, '*all*')})")
+ck(ar.scope_hosts(cfg, "network") == ["firewall", "network"], f"network also reads OPNsense's legacy hostname ({ar.scope_hosts(cfg, 'network')})")
 ck(ar.is_foundation(f"{T}/repo/src/foundation/cluster") and not ar.is_foundation(f"{T}/community/hosting"), "foundation is where the source lives")
 ck(not ar.is_foundation(f"{T}/repo/src/foundation/../../evil"), "a path that only starts like the foundation tree is not foundation")
 grp = ar.render_group("cluster", rules({**ok, "scope": ["pvehost"]}), lambda m: ar.scope_hosts(cfg, m))
