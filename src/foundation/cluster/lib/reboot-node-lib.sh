@@ -281,18 +281,123 @@ rn_host_guests() {
     done
 }
 
+# "<node> <status>" of <sid>'s guest, as <via> sees the cluster; empty when
+# <via> could not answer. Args: <via> <sid>
+rn_guest_row() {
+    rn_node_ssh "$1" "pvesh get /cluster/resources --type vm --output-format json" 2>/dev/null \
+        | jq -r --argjson v "${2#vm:}" '.[] | select(.vmid == $v) | "\(.node) \(.status)"' 2>/dev/null || true
+}
+
+# <sid>'s HA state ("relocate", "started", ...), empty when unreadable.
+rn_ha_state_of() {
+    havm_ha_services "$(rn_node_fqdn "$1")" 2>/dev/null | awk -v s="$2" '$1 == s { print $3; exit }' || true
+}
+
+# Wait until <sid>'s guest row matches the extended regex <want>.
+# Args: <via> <sid> <want-regex> <max-seconds>; rc 1 on timeout.
+rn_wait_guest() {
+    local via="$1" sid="$2" want="$3" max="$4" n=0
+    while :; do
+        [[ "$(rn_guest_row "$via" "$sid")" =~ ^${want}$ ]] && return 0
+        [[ ${n} -ge ${max} ]] && return 1
+        sleep 5; (( n+=5 ))
+    done
+}
+
 # Move <sid> to <target> by stop, move, start (HA relocate) and wait until it
 # runs there. Args: <any-node> <sid> <target>
+# rc 0 moved; 2 refused (a strict node-affinity rule allows only its
+# highest-priority available node, and the CRM says so at once or never starts
+# the move); 1 failed or timed out (RN_DRAIN_MAX).
 rn_relocate() {
-    local via="$1" sid="$2" target="$3" waited=0 row
-    rn_node_ssh "$via" "ha-manager crm-command relocate ${sid} ${target}" >/dev/null 2>&1 || return 1
+    local via="$1" sid="$2" target="$3" waited=0 row out rc=0 started=0
+    out="$(rn_node_ssh "$via" "ha-manager crm-command relocate ${sid} ${target}" 2>&1)" || rc=$?
+    if grep -qiE "not allowed|cannot|refus" <<< "${out}"; then
+        debug "    relocate ${sid} ${target}: ${out}"
+        return 2
+    fi
+    [[ ${rc} -eq 0 ]] || return 1
     while :; do
-        row="$(rn_node_ssh "$target" "pvesh get /cluster/resources --type vm --output-format json" 2>/dev/null \
-            | jq -r --argjson v "${sid#vm:}" '.[] | select(.vmid == $v) | "\(.node) \(.status)"' 2>/dev/null)" || row=""
+        row="$(rn_guest_row "$target" "$sid")"
         [[ "${row}" == "${target} running" ]] && return 0
+        # A refused relocate is accepted by crm-command and then dropped by the
+        # CRM: the service never leaves `started` where it is. A real one shows
+        # `relocate` within a CRM round (~10s), so a grace period tells them apart.
+        if [[ ${started} -eq 0 ]]; then
+            if [[ "$(rn_ha_state_of "$via" "$sid")" != started || "${row%% *}" == "${target}" ]]; then
+                started=1
+            elif [[ ${waited} -ge ${RN_RELOCATE_GRACE:-30} ]]; then
+                return 2
+            fi
+        fi
         [[ ${waited} -ge ${RN_DRAIN_MAX:-600} ]] && return 1
         sleep 5; (( waited+=5 ))
     done
+}
+
+# Move guests off <node> that must not move live — by stop, move, start — and
+# leave <node> in HA maintenance. Lines on stdin: "<sid> <name> <target>".
+#
+# A plain relocate cannot do this when the guest has a strict node-affinity rule
+# (cluster:ha makes them strict): the CRM then allows only the highest-priority
+# available node, which is <node> itself, and refuses the move. Two ways round:
+#   - relax the rule for the move and restore it after: the guest is then off its
+#     preferred node with failback on (haCpu common), so the CRM migrates it
+#     straight back LIVE — the very move that is unsafe — and a crash between
+#     relax and restore leaves the rule loose for good.
+#   - stop the guest, put <node> in maintenance (no longer available, so the
+#     rule allows the next node), relocate the stopped guest, start it there.
+# The second is taken: it changes no stored config, and the drain enables
+# maintenance next anyway. Whatever fails, every guest stopped here is asked to
+# run again, so none is left down; the caller restores maintenance.
+# rc 0 all moved and running; 1 otherwise (maintenance may be enabled).
+rn_cold_move_off() {
+    local node="$1" sid name target rc=0 stopped=() s
+    local -a moves=()
+    while read -r sid name target; do
+        [[ -n "${sid}" ]] && moves+=("${sid} ${name} ${target}")
+    done
+    [[ ${#moves[@]} -gt 0 ]] || return 0
+
+    for s in "${moves[@]}"; do
+        read -r sid name target <<< "${s}"
+        info "  Stopping ${name}..."
+        stopped+=("${sid}")
+        if ! rn_node_ssh "$node" "ha-manager set ${sid} --state stopped" >/dev/null 2>&1 \
+            || ! rn_wait_guest "$node" "$sid" "${node} stopped" "${RN_STOP_MAX:-300}"; then
+            error "${name} did not stop on ${node}"; rc=1; break
+        fi
+    done
+
+    if [[ ${rc} -eq 0 ]]; then
+        info "  Enabling HA maintenance mode..."
+        rn_node_ssh "$node" "ha-manager crm-command node-maintenance enable ${node}" \
+            || { error "Failed to enable HA maintenance mode on ${node}"; rc=1; }
+    fi
+
+    if [[ ${rc} -eq 0 ]]; then
+        for s in "${moves[@]}"; do
+            read -r sid name target <<< "${s}"
+            info "  Moving ${name} to ${target} and starting it there..."
+            # The CRM may already have moved the stopped guest off the node.
+            if [[ "$(rn_guest_row "$node" "$sid")" != "${target} "* ]]; then
+                rn_node_ssh "$node" "ha-manager crm-command relocate ${sid} ${target}" >/dev/null 2>&1 || true
+            fi
+            rn_wait_guest "$node" "$sid" "${target} [a-z]+" "${RN_DRAIN_MAX:-600}" \
+                || { error "${name} did not move to ${target}"; rc=1; break; }
+            rn_node_ssh "$node" "ha-manager set ${sid} --state started" >/dev/null 2>&1 || true
+            rn_wait_guest "$node" "$sid" "${target} running" "${RN_DRAIN_MAX:-600}" \
+                || { error "${name} did not start on ${target}"; rc=1; break; }
+        done
+    fi
+
+    # Never leave a guest down: ask every stopped one to run again (a no-op for
+    # those already started). After a failure it starts where HA places it.
+    for sid in "${stopped[@]}"; do
+        rn_node_ssh "$node" "ha-manager set ${sid} --state started" >/dev/null 2>&1 \
+            || warn "  Could not start ${sid} again — run: ha-manager set ${sid} --state started"
+    done
+    return ${rc}
 }
 
 # Running HA guests on <node> that a drain would move LIVE to a node whose CPU
@@ -359,7 +464,9 @@ rn_drain_node() {
     # In the update window (RN_COLD_MOVE_OK=1: automaticReboot, the scheduled
     # run) such a guest is moved the way it can be: stop, move, start — which
     # also brings up a CPU change its update saved for the next restart. Not the
-    # controller's own VM: it cannot stop itself mid-run.
+    # controller's own VM: it cannot stop itself mid-run, so the node is left
+    # alone before anything moves.
+    local cold=""
     if [[ -n "${unsafe}" && "${RN_COLD_MOVE_OK:-0}" == 1 && "${unsafe}" != "("* ]]; then
         local _seen=" " _cs _cn _ct _arrow _cicd=""
         while read -r _cs _cn _arrow _ct; do
@@ -368,18 +475,16 @@ rn_drain_node() {
             if [[ -n "${RN_CICD_VMID:-}" && "${_cs}" == "vm:${RN_CICD_VMID}" ]]; then
                 _cicd="${_cn} ${_ct}"; continue
             fi
-            info "  Moving ${_cn} to ${_ct} by stop, move, start (it cannot move live)..."
-            rn_relocate "$node" "$_cs" "$_ct" \
-                || { error "Moving ${_cn} to ${_ct} failed — ${node} not drained"; return 1; }
+            cold+="${_cs} ${_cn} ${_ct}"$'\n'
         done <<< "${unsafe}"
         if [[ -n "${_cicd}" ]]; then
             warn "DEFERRED: ${node} not ${RN_DRAIN_FOR:-rebooted} — the controller's own VM ${_cicd% *} cannot move live to ${_cicd#* },"
             warn "  and it cannot stop itself. Move it once from a node's shell (it is down for a minute):"
             warn "    ha-manager crm-command relocate vm:${RN_CICD_VMID} ${_cicd#* }"
-            warn "  The next run then reboots ${node}."
+            warn "  Nothing was moved. The next run then reboots ${node}."
             return 3
         fi
-        unsafe="$(rn_live_unsafe_guests "$node")" || unsafe="(could not read the cluster's guests — not draining blind)"
+        unsafe=""
     fi
     if [[ -n "${unsafe}" ]]; then
         warn "DEFERRED: ${node} not ${RN_DRAIN_FOR:-rebooted} — draining it would move HA guests LIVE to a CPU lacking features they may use:"
@@ -399,15 +504,31 @@ rn_drain_node() {
     fi
     while read -r _sid _name _to; do
         [[ -n "${_sid}" ]] || continue
-        info "  Relocating ${_name} (haCpu host) to ${_to} — stop, move, start..."
-        rn_relocate "$node" "$_sid" "$_to" \
-            || { error "Relocating ${_name} to ${_to} failed — ${node} not drained"; return 1; }
+        info "  ${_name} (haCpu host) goes to ${_to} by stop, move, start"
+        cold+="${_sid} ${_name} ${_to}"$'\n'
     done <<< "${RN_MOVED}"
+    while read -r _sid _name _to; do
+        [[ -n "${_sid}" && "${RN_MOVED}" != *"${_sid} "* ]] || continue
+        info "  ${_name} goes to ${_to} by stop, move, start (it cannot move live)"
+    done <<< "${cold}"
+
+    # The cold moves enable maintenance themselves (see rn_cold_move_off).
+    if [[ -n "${cold}" ]]; then
+        if ! rn_cold_move_off "$node" <<< "${cold}"; then
+            error "Moving guests off ${node} by stop, move, start failed — ${node} not drained"
+            info "  Disabling HA maintenance mode (nothing else done)..."
+            rn_node_ssh "$node" "ha-manager crm-command node-maintenance disable ${node}" \
+                || warn "  Could not disable maintenance mode on ${node} — run manually: ha-manager crm-command node-maintenance disable ${node}"
+            return 1
+        fi
+    fi
 
     # HA maintenance mode → migrate managed VMs off this node.
-    info "  Enabling HA maintenance mode..."
-    rn_node_ssh "$node" "ha-manager crm-command node-maintenance enable ${node}" \
-        || { error "Failed to enable HA maintenance mode on ${node}"; return 1; }
+    if [[ -z "${cold}" ]]; then
+        info "  Enabling HA maintenance mode..."
+        rn_node_ssh "$node" "ha-manager crm-command node-maintenance enable ${node}" \
+            || { error "Failed to enable HA maintenance mode on ${node}"; return 1; }
+    fi
 
     # Drain: wait until no live HA service is left on this node, migrating ones
     # included (rn_ha_left_on_node). A 16 GiB guest took 86s alongside four
@@ -477,8 +598,14 @@ rn_undrain_node() {
     while read -r _sid _name _to; do
         [[ -n "${_sid}" ]] || continue
         info "  Relocating ${_name} back to ${node}..."
-        rn_relocate "$node" "$_sid" "$node" \
-            || warn "  ${_name} did not return to ${node} — it runs on ${_to}; move it with: ha-manager crm-command relocate ${_sid} ${node}"
+        local _rrc=0
+        rn_relocate "$node" "$_sid" "$node" || _rrc=$?
+        case ${_rrc} in
+            0) ;;
+            # Its rule prefers the node it is on now, so it stays there.
+            2) info "  ${_name} stays on ${_to}: its HA rule does not allow ${node} while ${_to} is up" ;;
+            *) warn "  ${_name} did not return to ${node} — it runs on ${_to}; move it with: ha-manager crm-command relocate ${_sid} ${node}" ;;
+        esac
     done <<< "${RN_MOVED}"
 
     return 0

@@ -242,13 +242,16 @@ check_targets ""        n1 vm:110 "n1 n2"       # its only partner is down
     # and never counted as a live-unsafe move.
     export CONFIG_DIR="${WORK}/cfg"; mkdir -p "${CONFIG_DIR}"
     echo '{"vmname":"network","haCpu":"host"}' > "${CONFIG_DIR}/network.json"
-    echo n1 > "${WORK}/where"
+    echo n1 > "${WORK}/where"; echo running > "${WORK}/st"
     : > "${LOG}"
+    havm_ha_services() { echo "vm:110 $(cat "${WORK}/where") started"; }
     rn_node_ssh() {
         shift; printf '%s\n' "$*" >> "${LOG}"
         case "$*" in
             *"crm-command relocate vm:110 "*) echo "${*##* }" > "${WORK}/where" ;;
-            *"--type vm"*) echo "[{\"type\":\"qemu\",\"vmid\":110,\"node\":\"$(cat "${WORK}/where")\",\"status\":\"running\"}]" ;;
+            *"set vm:110 --state stopped"*) echo stopped > "${WORK}/st" ;;
+            *"set vm:110 --state started"*) echo running > "${WORK}/st" ;;
+            *"--type vm"*) echo "[{\"type\":\"qemu\",\"vmid\":110,\"node\":\"$(cat "${WORK}/where")\",\"status\":\"$(cat "${WORK}/st")\"}]" ;;
             *"/cluster/resources"*) echo '[{"type":"node","node":"n1","status":"online"},{"type":"node","node":"n3","status":"online"},
                                           {"type":"qemu","vmid":110,"name":"network","status":"running"}]' ;;
             *"/cluster/ha/rules"*)  echo "${RULES}" ;;
@@ -267,9 +270,9 @@ check_targets ""        n1 vm:110 "n1 n2"       # its only partner is down
     out="$(rn_live_unsafe_guests n1)"
     [[ -z "${out}" ]] && pass "a haCpu-host guest is not a live-unsafe move" || fail "host guest listed as unsafe: ${out}"
     rc=0; reboot_one_node n1 >/dev/null 2>&1 || rc=$?
-    order="$(grep -E 'relocate|node-maintenance enable|^reboot$' "${LOG}" | tr '\n' ';')"
-    [[ ${rc} -eq 0 && "${order}" == "ha-manager crm-command relocate vm:110 n3;ha-manager crm-command node-maintenance enable n1;reboot;ha-manager crm-command relocate vm:110 n1;" ]] \
-        && pass "host guest: relocated off, node drained and rebooted, relocated back" \
+    order="$(grep -E 'relocate|--state|node-maintenance enable|^reboot$' "${LOG}" | sed 's/ha-manager //; s/crm-command //' | awk '!seen[$0]++' | tr '\n' ';')"
+    [[ ${rc} -eq 0 && "${order}" == "set vm:110 --state stopped;node-maintenance enable n1;relocate vm:110 n3;set vm:110 --state started;reboot;relocate vm:110 n1;" ]] \
+        && pass "host guest: stopped, node in maintenance, moved and started, rebooted, relocated back" \
         || fail "host guest sequence rc=${rc}: ${order}"
     echo "${PASS} ${FAIL}" > "${WORK}/sub.counts"
 )
@@ -288,7 +291,7 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
     rn_host_guests()     { :; }
     havm_ha_services_on_node() { :; }
     rn_node_ssh() { shift; printf '%s\n' "$*" >> "${LOG}"; return 0; }
-    rn_relocate() { echo "$2 $3" >> "${MOVED}"; }
+    rn_cold_move_off() { awk 'NF {print $1, $3}' >> "${MOVED}"; }
     # Unsafe until it has been moved.
     rn_live_unsafe_guests() { [[ -s "${MOVED}" ]] || echo "vm:110 network → n3"; }
     rn_wait_for_node() { return 1; }
@@ -296,7 +299,7 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
     rc=0; RN_COLD_MOVE_OK=1 reboot_one_node n1 >/dev/null 2>&1 || rc=$?
     [[ "$(cat "${MOVED}")" == "vm:110 n3" ]] && pass "in the window, an unsafe guest is moved by stop, move, start" \
                                            || fail "cold move: moved '$(cat "${MOVED}")'"
-    grep -q 'node-maintenance enable n1' "${LOG}" && pass "…and the node is then drained" || fail "no drain after the cold move"
+    grep -qx 'reboot' "${LOG}" && pass "…and the node is then drained and rebooted" || fail "no reboot after the cold move"
 
     : > "${LOG}"; : > "${MOVED}"
     rc=0; RN_COLD_MOVE_OK=1 RN_CICD_VMID=110 reboot_one_node n1 >"${WORK}/c.out" 2>&1 || rc=$?
@@ -307,6 +310,91 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
     : > "${LOG}"; : > "${MOVED}"
     rc=0; reboot_one_node n1 >/dev/null 2>&1 || rc=$?
     [[ ${rc} -eq 3 && ! -s "${MOVED}" ]] && pass "outside the window nothing is moved" || fail "outside the window: rc=${rc}"
+    echo "${PASS} ${FAIL}" > "${WORK}/sub.counts"
+)
+read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
+
+# ── a cold move under a STRICT node-affinity rule: the CRM allows only the
+# highest-priority available node, so a plain relocate off that node is refused.
+# fake_pve plays ha-manager and pvesh for one guest, vm:110, whose rule is
+# n1:2,n3:1 strict; "available" means online and not in maintenance.
+(
+    . "${SCRIPT_DIR}/reboot-node-lib.sh"
+    F="${WORK}/fake"; mkdir -p "${F}"
+    reset_fake() { echo n1 > "${F}/where"; echo running > "${F}/st"; : > "${F}/maint"; : > "${F}/log"; : > "${F}/sleeps"; }
+    allowed() {   # the strict rule's pick: n1 unless it is in maintenance
+        if grep -qx n1 "${F}/maint"; then echo n3; else echo n1; fi
+    }
+    fake_pve() {
+        printf '%s\n' "$*" >> "${F}/log"
+        case "$*" in
+            "ha-manager crm-command relocate vm:110 "*)
+                local t="${*##* }"
+                [[ "${FAKE_BROKEN:-0}" == 1 ]] && return 0          # accepted, never happens
+                if [[ "$(allowed)" != "${t}" ]]; then
+                    [[ "${FAKE_REFUSE:-sync}" == sync ]] || return 0  # dropped by the CRM later
+                    echo "service 'vm:110' is not allowed on node '${t}'"; return 255
+                fi
+                echo "${t}" > "${F}/where" ;;
+            "ha-manager set vm:110 --state stopped") [[ "${FAKE_NOSTOP:-0}" == 1 ]] || echo stopped > "${F}/st" ;;
+            "ha-manager set vm:110 --state started") echo running > "${F}/st" ;;
+            "ha-manager crm-command node-maintenance enable "*)  echo "${*##* }" >> "${F}/maint" ;;
+            "ha-manager crm-command node-maintenance disable "*) sed -i.bak "/^${*##* }\$/d" "${F}/maint" ;;
+            *"--type vm"*) echo "[{\"type\":\"qemu\",\"vmid\":110,\"node\":\"$(cat "${F}/where")\",\"status\":\"$(cat "${F}/st")\"}]" ;;
+        esac
+        return 0
+    }
+    rn_node_ssh() { shift; fake_pve "$@"; }
+    havm_ha_services() { echo "vm:110 $(cat "${F}/where") started"; }
+    sleep() { echo . >> "${F}/sleeps"; }
+    rn_node_fqdn() { echo "$1"; }
+    sleeps() { wc -l < "${F}/sleeps" | tr -d ' '; }
+
+    reset_fake; rc=0; rn_relocate n1 vm:110 n3 || rc=$?
+    [[ ${rc} -eq 2 && "$(sleeps)" -eq 0 ]] && pass "strict rule: a refused relocate is noticed at once (rc 2)" \
+                                           || fail "sync refusal: rc=${rc} after $(sleeps) polls"
+    reset_fake; rc=0; RN_DRAIN_MAX=600 FAKE_REFUSE=async rn_relocate n1 vm:110 n3 || rc=$?
+    [[ ${rc} -eq 2 && "$(sleeps)" -le 7 ]] && pass "a relocate the CRM silently drops is noticed within the grace period" \
+                                           || fail "async refusal: rc=${rc} after $(sleeps) polls"
+    reset_fake; rc=0; rn_relocate n3 vm:110 n1 || rc=$?
+    [[ ${rc} -eq 0 ]] && pass "a relocate to the rule's preferred node goes through" || fail "allowed relocate: rc=${rc}"
+
+    # The drain itself, in the update window: vm:110 cannot move live to n3.
+    rn_ha_active_count()    { echo 2; }
+    rn_host_guests()        { :; }
+    rn_ha_left_on_node()    { :; }
+    rn_live_unsafe_guests() { [[ "$(cat "${F}/where")" == n1 ]] && echo "vm:110 network → n3"; return 0; }
+
+    reset_fake; rc=0; RN_COLD_MOVE_OK=1 rn_drain_node n1 >/dev/null 2>&1 || rc=$?
+    order="$(grep -E 'relocate|--state|maintenance' "${F}/log" | sed 's/ha-manager //; s/crm-command //' | tr '\n' ';')"
+    [[ ${rc} -eq 0 && "$(cat "${F}/where") $(cat "${F}/st")" == "n3 running" ]] \
+        && pass "strict rule: the unsafe guest is stopped, moved and runs on n3; node drained" \
+        || fail "strict cold move: rc=${rc} at $(cat "${F}/where") $(cat "${F}/st"); ${order}"
+    [[ "${order}" == "set vm:110 --state stopped;node-maintenance enable n1;relocate vm:110 n3;set vm:110 --state started;set vm:110 --state started;" ]] \
+        && pass "…in the order stop, maintenance, relocate, start" || fail "cold move order: ${order}"
+    grep -qx n1 "${F}/maint" && pass "…and n1 stays in maintenance for its reboot" || fail "n1 not in maintenance after the drain"
+
+    # The move never happens: the guest must be started again, maintenance lifted.
+    reset_fake; rc=0; RN_DRAIN_MAX=20 FAKE_BROKEN=1 RN_COLD_MOVE_OK=1 rn_drain_node n1 >/dev/null 2>&1 || rc=$?
+    [[ ${rc} -eq 1 && "$(cat "${F}/st")" == running && ! -s "${F}/maint" ]] \
+        && pass "a cold move that fails starts the guest again and lifts maintenance (rc 1)" \
+        || fail "failed move: rc=${rc} st=$(cat "${F}/st") maint=$(tr '\n' ' ' < "${F}/maint")"
+
+    # The guest never stops: maintenance is never enabled, and it is asked to run.
+    reset_fake; rc=0; RN_STOP_MAX=10 FAKE_NOSTOP=1 RN_COLD_MOVE_OK=1 rn_drain_node n1 >/dev/null 2>&1 || rc=$?
+    [[ ${rc} -eq 1 ]] && ! grep -q 'maintenance enable' "${F}/log" && grep -q 'set vm:110 --state started' "${F}/log" \
+        && pass "a guest that does not stop: no maintenance, started request restored (rc 1)" \
+        || fail "no-stop: rc=${rc}; $(tr '\n' ';' < "${F}/log")"
+
+    # Back after the reboot: a strict rule that prefers where the guest is now
+    # refuses the return; that is reported, not warned about as a failure.
+    reset_fake; echo n3 > "${F}/where"; echo n3 >> "${F}/maint"
+    rn_sweep_cloudinit_orphans() { :; }; rn_disable_maintenance() { return 0; }; rn_wait_ha_settled() { return 0; }
+    # shellcheck disable=SC2034  # read by rn_undrain_node
+    RN_MOVED="vm:110 network n3"
+    out="$(rn_undrain_node n1 2>&1)"; rc=$?
+    [[ ${rc} -eq 0 && "${out}" != *WARN* ]] && pass "undrain: a return the strict rule refuses is not a failure" \
+                                           || fail "undrain refusal: rc=${rc} ${out}"
     echo "${PASS} ${FAIL}" > "${WORK}/sub.counts"
 )
 read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
