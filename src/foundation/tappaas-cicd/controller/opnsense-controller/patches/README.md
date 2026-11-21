@@ -22,6 +22,7 @@ Custom API controller for programmatic interface assignment in OPNsense 26.1+.
 **Features:**
 - Assign VLAN devices to OPNsense interface slots (OPT1, OPT2, etc.)
 - Configure static IPv4 addresses on interfaces
+- Or no IPv4 configuration at all (omit `ipv4Address`/`ipv4Subnet`): how a WireGuard device is assigned, whose address its instance sets — the satellite's tunnel for `mail-relay`
 - Enable/disable interfaces
 - Delete interface assignments
 - Compatible with OPNsense 26.1+

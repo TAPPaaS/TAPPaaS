@@ -57,6 +57,7 @@ from .firewall_manager import (
     RuleDirection,
 )
 from .instance import module_source_of
+from .satellite_relay import MAIL_OUT_PORTS, relaying_satellite
 from .log import debug, error, info, warn
 from .service_health import _firewall_ssh
 from .vlan_manager import VlanManager
@@ -161,6 +162,10 @@ class ModuleSpec:
     # at <name>.<zone0>.internal — the satellite and a registered NAS have no
     # such name. Empty for a guest.
     address: str = ""
+    # The gateway of the satellite tunnel that carries this module's mail
+    # (mail-relay, ADR-010 §8.4.11): its egress to the internet on TCP 25 is
+    # policy-routed there. Empty when no satellite relays it.
+    relay_gateway: str = ""
 
 
 @dataclass
@@ -193,6 +198,8 @@ class ModuleFirewallRule:
     destination_net: str                   # CIDR | alias-name | 'any'
     interface: str | list[str]             # OPNsense interface identifier(s)
     destination_invert: bool = False       # `to: internet`: not the site's own networks
+    gateway: str | None = None             # policy route (mail-relay: the satellite tunnel)
+    ip_protocol: str | None = None         # pins the family; None = derived from the nets
 
 
 class InterfaceLookupError(Exception):
@@ -575,7 +582,24 @@ def load_module(modules_dir: Path, name: str) -> ModuleSpec:
         # compiled and the prune deleted the live ones (#682).
         location=module_source_of(data),
         address=data.get("address", "") if data.get("kind") == "machine" else "",
+        relay_gateway=_relay_gateway(modules_dir, name),
     )
+
+
+def _relay_gateway(modules_dir: Path, name: str) -> str:
+    """The gateway of the satellite tunnel relaying `name`'s mail, or ""."""
+    relay = relaying_satellite(modules_dir, name)
+    return relay.gateway if relay else ""
+
+
+def _is_mail_out(peer: str, port: int | str, protocol: str) -> bool:
+    """An egress the relaying satellite carries: to the internet, TCP 25."""
+    if peer != "internet" or protocol not in ("TCP", "TCP/UDP"):
+        return False
+    try:
+        return int(str(port)) in MAIL_OUT_PORTS
+    except ValueError:
+        return False
 
 
 NFS_COORDINATE = "storage:nfs"
@@ -1412,6 +1436,8 @@ class RulesManager:
                 dst_net = NOT_INTERNET_ALIAS
 
             for port in entry["ports"]:
+                # mail-relay: outbound SMTP leaves through the satellite (IPv4 only).
+                relayed = bool(module.relay_gateway) and _is_mail_out(peer, port, protocol)
                 seq = self._assign_sequence("egress", slot, sum(
                     1 for r in rules if r.direction == "egress"
                 ))
@@ -1440,8 +1466,15 @@ class RulesManager:
                         destination_net=dst_net,
                         interface=interface,
                         destination_invert=dst_invert,
+                        gateway=module.relay_gateway if relayed else None,
+                        ip_protocol=IpProtocol.IPV4.value if relayed else None,
                     )
                 )
+
+        if module.relay_gateway and not any(r.gateway for r in rules):
+            warn(f"{module.vmname}: a satellite relays its mail, but it declares no egress to "
+                 f"the internet on TCP 25 — its outbound mail does not go through the satellite "
+                 f'(add {{"to": "internet", "ports": [25], "protocol": "TCP"}} to its egress)')
 
         # Auto-pinholes from dependsOn + provider's pinhole.json (issue #173).
         # Auto-pinholes are ingress-shaped rules; they share the consumer's
@@ -2352,12 +2385,14 @@ class RulesManager:
             action=RuleAction.PASS,
             interface=r.interface,
             direction=RuleDirection.IN,
-            ip_protocol=_rule_family(protocol.value, r.source_net, r.destination_net),
+            ip_protocol=(IpProtocol(r.ip_protocol) if r.ip_protocol
+                         else _rule_family(protocol.value, r.source_net, r.destination_net)),
             protocol=protocol,
             source_net=r.source_net,
             destination_net=r.destination_net,
             destination_invert=r.destination_invert,
             destination_port=port_str,
+            gateway=r.gateway,
             log=True,
             quick=True,
             enabled=True,

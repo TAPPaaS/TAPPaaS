@@ -9,7 +9,7 @@
  *
  * Description: OPNsense API endpoint for assigning and configuring
  *              logical interfaces (OPTx). Handles creation with static IPv4
- *              configuration and deletion.
+ *              configuration (or none, for a WireGuard device) and deletion.
  *
  * Required Path: /usr/local/opnsense/mvc/app/controllers/OPNsense/Interfaces/Api/InterfaceAssignController.php
  *
@@ -47,8 +47,8 @@ class InterfaceAssignController extends ApiControllerBase
      *     "device": "vlan0.XXX",         // Required: Kernel device name
      *     "description": "My Interface", // Required: Interface description
      *     "enable": true,                // Optional: boolean, defaults to false
-     *     "ipv4Address": "10.1.2.3",     // Required: IPv4 address
-     *     "ipv4Subnet": 24               // Required: Subnet mask (1-32)
+     *     "ipv4Address": "10.1.2.3",     // Optional: IPv4 address (with ipv4Subnet)
+     *     "ipv4Subnet": 24               // Optional: Subnet mask (1-32)
      *   }
      * }
      *
@@ -91,12 +91,16 @@ class InterfaceAssignController extends ApiControllerBase
             $ipv4Address = isset($data['ipv4Address']) ? trim($data['ipv4Address']) : null;
             $ipv4Subnet = isset($data['ipv4Subnet']) ? $data['ipv4Subnet'] : null;
 
-            // Validate IPv4 settings
-            if (empty($ipv4Address) || filter_var($ipv4Address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
-                throw new UserException("Invalid or missing 'ipv4Address'.");
-            }
-            if ($ipv4Subnet === null || !filter_var($ipv4Subnet, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 32]])) {
-                throw new UserException("Invalid or missing 'ipv4Subnet'. Expected integer between 1 and 32.");
+            // Validate IPv4 settings. Without an address the interface gets no
+            // IPv4 configuration ("None"): what a WireGuard device wants, whose
+            // address its instance sets (a satellite tunnel, mail-relay).
+            if (!empty($ipv4Address) || $ipv4Subnet !== null) {
+                if (empty($ipv4Address) || filter_var($ipv4Address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+                    throw new UserException("Invalid or missing 'ipv4Address'.");
+                }
+                if ($ipv4Subnet === null || !filter_var($ipv4Subnet, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 32]])) {
+                    throw new UserException("Invalid or missing 'ipv4Subnet'. Expected integer between 1 and 32.");
+                }
             }
 
             syslog(LOG_INFO, "{$log_prefix} Payload validation complete.");
@@ -153,10 +157,12 @@ class InterfaceAssignController extends ApiControllerBase
                 syslog(LOG_INFO, "{$log_prefix} Set {$ifname}->" . self::CONFIG_KEY_ENABLE . " = 1");
             }
 
-            $newNode->{self::CONFIG_KEY_IPADDR} = $ipv4Address;
-            $newNode->{self::CONFIG_KEY_SUBNET} = $ipv4Subnet;
-            syslog(LOG_INFO, "{$log_prefix} Set {$ifname}->" . self::CONFIG_KEY_IPADDR . " = " . $ipv4Address);
-            syslog(LOG_INFO, "{$log_prefix} Set {$ifname}->" . self::CONFIG_KEY_SUBNET . " = " . $ipv4Subnet);
+            if (!empty($ipv4Address)) {
+                $newNode->{self::CONFIG_KEY_IPADDR} = $ipv4Address;
+                $newNode->{self::CONFIG_KEY_SUBNET} = $ipv4Subnet;
+                syslog(LOG_INFO, "{$log_prefix} Set {$ifname}->" . self::CONFIG_KEY_IPADDR . " = " . $ipv4Address);
+                syslog(LOG_INFO, "{$log_prefix} Set {$ifname}->" . self::CONFIG_KEY_SUBNET . " = " . $ipv4Subnet);
+            }
 
             // --- Save and Apply ---
             syslog(LOG_INFO, "{$log_prefix} Saving configuration changes for '{$ifname}'...");

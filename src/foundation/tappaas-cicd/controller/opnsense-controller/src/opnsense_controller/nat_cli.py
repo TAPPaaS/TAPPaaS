@@ -61,6 +61,7 @@ def cmd_add_rule(args) -> int:
         source_net=args.source,
         ip_protocol=args.ip_protocol,
         enabled=not args.disabled,
+        reply_to=args.reply_to or None,
     )
 
     try:
@@ -267,7 +268,8 @@ def main():
     )
     add_parser.add_argument(
         "--interface", "-i", default="wan",
-        help="Firewall interface to listen on (default: wan)",
+        help="Firewall interface to listen on: an identifier (wan, opt3) or an interface's "
+             "description (default: wan)",
     )
     add_parser.add_argument(
         "--destination", "-D", default="wanip",
@@ -282,6 +284,11 @@ def main():
         choices=["inet", "inet6", "inet46"],
         default="inet",
         help="IP protocol version (default: inet/IPv4)",
+    )
+    add_parser.add_argument(
+        "--reply-to", metavar="GATEWAY", default="",
+        help="Reply through this gateway: a plain rdr plus an associated filter rule on the "
+             "interface passing only the target port, with reply-to (a satellite tunnel)",
     )
     add_parser.add_argument(
         "--disabled", action="store_true", help="Create rule in disabled state",

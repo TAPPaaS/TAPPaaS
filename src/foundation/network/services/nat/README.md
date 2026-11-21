@@ -114,7 +114,7 @@ Destination-NAT (port-forward) mappings that expose an internal service port on 
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 
-**About the field.** Activated when network:nat is in dependsOn. Rules are created as rdr-pass on the WAN interface, so no separate network:rules ingress entry is needed for the forwarded port.
+**About the field.** Activated when network:nat is in dependsOn. Rules are created as rdr-pass on the WAN interface, so no separate network:rules ingress entry is needed for the forwarded port. A module a satellite relays (its mailRelay.modules names it) has its forwards on that satellite's tunnel instead, each with a filter rule passing only the target port and replying through the tunnel; the satellite forwards exactly these ports from its public address.
 
 **Why this change class.** Each entry publishes an inside service on an outside address/port. A NAT change is a live firewall change: existing connections may reset, but no guest is rebooted, so it needs no disruption authorization.
 

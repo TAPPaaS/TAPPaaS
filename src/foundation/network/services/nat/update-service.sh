@@ -84,6 +84,12 @@ if [[ "${RULE_COUNT}" -gt 0 ]]; then
     debug "  Target: ${BL}${TARGET}${CL}"
 fi
 
+# ── Where the forwards arrive: the WAN, or a satellite relaying the module ──
+
+NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"
+[[ "${RULE_COUNT}" -gt 0 ]] && nat_where "${MODULE}"
+[[ "${NAT_VIA}" == WAN ]] || debug "  ${MODULE}'s ports arrive through ${NAT_VIA} (mail-relay), not on the WAN"
+
 # ── Check firewallType ───────────────────────────────────────────────
 
 FIREWALL_TYPE="opnsense"
@@ -99,7 +105,7 @@ if [[ "${FIREWALL_TYPE}" == "NONE" ]]; then
         ext=$(nat_rule_external_port "${rule}")
         intp=$(nat_rule_internal_port "${rule}")
         proto=$(nat_rule_protocol "${rule}")
-        warn "  ${BOLD}${proto}${CL} WAN:${BL}${ext}${CL} -> ${BL}${TARGET}:${intp}${CL}"
+        warn "  ${BOLD}${proto}${CL} ${NAT_VIA}:${BL}${ext}${CL} -> ${BL}${TARGET}:${intp}${CL}"
     done < <(nat_rules_json)
     debug "${GN}network:nat update-service completed for ${MODULE} (manual config required)${CL}"
     exit 0
@@ -135,13 +141,15 @@ while IFS= read -r rule; do
         die "natRules entry for ${MODULE} is missing 'externalPort': ${rule}"
     fi
 
-    debug "  Creating port-forward: ${proto} WAN:${BL}${ext}${CL} -> ${BL}${TARGET}:${intp}${CL}"
+    debug "  Creating port-forward: ${proto} ${NAT_VIA}:${BL}${ext}${CL} -> ${BL}${TARGET}:${intp}${CL}"
     nat_quiet nat-manager add-rule --no-ssl-verify --no-apply \
         --description "${desc}" \
         --external-port "${ext}" \
         --target "${TARGET}" \
         --internal-port "${intp}" \
         --protocol "${proto}" \
+        --interface "${NAT_IFACE}" --destination "${NAT_DEST}" \
+        ${NAT_REPLY_TO:+--reply-to "${NAT_REPLY_TO}"} \
         || die "Failed to create port-forward (${desc})"
 done < <(nat_rules_json)
 

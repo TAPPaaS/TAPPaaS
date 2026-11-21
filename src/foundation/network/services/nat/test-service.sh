@@ -81,6 +81,9 @@ if ! command -v nat-manager &>/dev/null; then
     exit 2
 fi
 
+# Where they should arrive: the WAN, or the tunnel of a satellite relaying it.
+nat_where "${MODULE}"
+
 # Fetch this module's port-forwards once.
 NAT_LIST=$(nat-manager list-rules --no-ssl-verify --json --search "TAPPaaS: ${MODULE}" 2>/dev/null) || NAT_LIST="[]"
 
@@ -98,7 +101,13 @@ while IFS= read -r rule; do
         fail "No port-forward found for '${desc}'"
         continue
     fi
-    pass "Port-forward exists (${proto} WAN:${ext} -> :${intp})"
+    pass "Port-forward exists (${proto} ${NAT_VIA}:${ext} -> :${intp})"
+    got_if=$(echo "${match}" | jq -r '.interface')
+    if [[ "${NAT_VIA}" == WAN && "${got_if}" != wan ]]; then
+        fail "'${desc}' is on '${got_if}', not the WAN — the next update moves it"
+    elif [[ "${NAT_VIA}" != WAN && "${got_if}" == wan ]]; then
+        fail "'${desc}' is on the WAN, not ${NAT_VIA}'s tunnel — the next update moves it"
+    fi
 
     if [[ "${DEEP}" -eq 1 ]]; then
         got_ext=$(echo "${match}" | jq -r '.destination_port')

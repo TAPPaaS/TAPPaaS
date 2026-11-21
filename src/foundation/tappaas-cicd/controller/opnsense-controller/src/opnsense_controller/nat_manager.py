@@ -13,7 +13,17 @@ no companion filter rule is needed on the WAN interface.
 Rules are identified for idempotency by their ``descr`` (description) field,
 following the same convention as the other TAPPaaS managers
 ("TAPPaaS: <module> ...").
+
+A forward that arrives through a satellite tunnel (mail-relay, ADR-010 §8.4.11)
+is the exception to rdr-pass: its clients keep their own addresses, so the
+replies must leave through the tunnel, not the default route. Such a rule
+(``reply_to`` set) is a plain rdr with an associated filter rule of the same
+description on the same interface — passing only the target's port, with
+reply-to the tunnel's gateway. pf skips the filter for rdr-pass, so reply-to
+cannot ride on the forward itself.
 """
+
+import re
 
 from dataclasses import dataclass
 from oxl_opnsense_client import Client
@@ -24,6 +34,8 @@ from .log import quiet
 # OPNsense API coordinates for the port-forward controller.
 _MODULE = "firewall"
 _CONTROLLER = "d_nat"
+# The interface names OPNsense uses as they are; anything else is a description.
+_IFACE_ID = re.compile(r"^(wan|lan|wireguard|openvpn|ipsec|lo0|opt\d+)$")
 
 
 @dataclass
@@ -43,6 +55,8 @@ class NatRule:
     source_net: str = "any"  # Match source
     ip_protocol: str = "inet"  # inet (IPv4), inet6, inet46
     enabled: bool = True
+    # A gateway to reply through: no rdr-pass, an associated filter rule instead.
+    reply_to: str | None = None
 
     def to_api_payload(self) -> dict:
         """Build the ``{"rule": {...}}`` body for add/set requests."""
@@ -57,12 +71,31 @@ class NatRule:
             },
             "target": self.target,
             "local-port": str(self.internal_port),
-            # rdr-pass: translate AND allow in one rule (no separate WAN rule).
-            "pass": "pass",
+            # rdr-pass: translate AND allow in one rule (no separate WAN rule) —
+            # unless the replies need a reply-to (the associated filter rule).
+            "pass": "" if self.reply_to else "pass",
             "disabled": "0" if self.enabled else "1",
             "descr": self.description,
         }
         return {"rule": rule}
+
+    def filter_payload(self) -> dict:
+        """The associated filter rule of a reply-to forward: on the forward's
+        interface, from its sources to the target's port only (pf filters after
+        the translation), replying through the gateway."""
+        return {"rule": {
+            "enabled": "1" if self.enabled else "0",
+            "action": "pass",
+            "interface": self.interface,
+            "direction": "in",
+            "ipprotocol": self.ip_protocol,
+            "protocol": self.protocol,
+            "source_net": self.source_net,
+            "destination_net": self.target,
+            "destination_port": str(self.internal_port),
+            "replyto": self.reply_to or "",
+            "description": self.description,
+        }}
 
 
 @dataclass
@@ -150,14 +183,15 @@ class NatManager:
     # Raw API helpers
     # =========================================================================
 
-    def _raw(self, command: str, action: str = "get", data: dict | None = None) -> dict:
-        """Issue a raw API call against the d_nat controller.
+    def _raw(self, command: str, action: str = "get", data: dict | None = None,
+             module: str = _MODULE, controller: str = _CONTROLLER) -> dict:
+        """Issue a raw API call against the d_nat controller (or another one).
 
         Returns the parsed API ``response`` payload.
         """
         params = {
-            "module": _MODULE,
-            "controller": _CONTROLLER,
+            "module": module,
+            "controller": controller,
             "command": command,
             "action": action,
         }
@@ -223,6 +257,44 @@ class NatManager:
                 return rule
         return None
 
+    # =========================================================================
+    # Interfaces and associated filter rules (reply-to forwards)
+    # =========================================================================
+
+    def resolve_interface(self, name: str) -> str:
+        """The interface identifier for `name`: an identifier as it is, an
+        interface's description (a satellite tunnel's SAT_<NAME>) looked up."""
+        if _IFACE_ID.match(name):
+            return name
+        info = self._raw("interfacesInfo", module="interfaces", controller="overview")
+        for row in info.get("rows", []) or []:
+            if row.get("description") == name and row.get("identifier"):
+                return row["identifier"]
+        raise ValueError(f"no interface named {name!r} on the firewall"
+                         + (" — a satellite tunnel is assigned by the satellite's update "
+                            "(module-manager module update <satellite>)" if name.startswith("SAT_") else ""))
+
+    def _filter_rule_uuid(self, description: str) -> str | None:
+        rows = self._raw("searchRule", controller="filter").get("rows", []) or []
+        for row in rows:
+            if row.get("description") == description:
+                return row.get("uuid")
+        return None
+
+    def _set_filter_rule(self, rule: NatRule) -> dict:
+        uuid = self._filter_rule_uuid(rule.description)
+        if uuid:
+            return self._raw(f"setRule/{uuid}", action="post", data=rule.filter_payload(),
+                             controller="filter")
+        return self._raw("addRule", action="post", data=rule.filter_payload(), controller="filter")
+
+    def _del_filter_rule(self, description: str) -> bool:
+        uuid = self._filter_rule_uuid(description)
+        if not uuid:
+            return False
+        self._raw(f"delRule/{uuid}", action="post", controller="filter")
+        return True
+
     def add_rule(self, rule: NatRule, apply: bool = True) -> dict:
         """Create or update a port-forward rule (idempotent by description).
 
@@ -236,6 +308,7 @@ class NatManager:
         Returns:
             The API result dict ({"result": "saved", "uuid": ...}).
         """
+        rule.interface = self.resolve_interface(rule.interface)
         existing = self.get_rule_by_description(rule.description)
         if existing:
             result = self._raw(
@@ -243,6 +316,12 @@ class NatManager:
             )
         else:
             result = self._raw("addRule", action="post", data=rule.to_api_payload())
+        # A reply-to forward carries its filter rule; an rdr-pass one has none
+        # left over from when it came through a tunnel.
+        if rule.reply_to:
+            self._set_filter_rule(rule)
+        else:
+            self._del_filter_rule(rule.description)
 
         if apply:
             self.apply_changes()
@@ -263,17 +342,24 @@ class NatManager:
             return {"result": "not_found"}
 
         result = self._raw(f"delRule/{existing.uuid}", action="post")
+        self._del_filter_rule(description)
         if apply:
             self.apply_changes()
         return result
 
     def delete_rule_by_uuid(self, uuid: str, apply: bool = True) -> dict:
-        """Delete a port-forward rule by UUID."""
+        """Delete a port-forward rule by UUID, with its associated filter rule."""
+        desc = next((r.description for r in self.list_rules() if r.uuid == uuid), "")
         result = self._raw(f"delRule/{uuid}", action="post")
+        if desc:
+            self._del_filter_rule(desc)
         if apply:
             self.apply_changes()
         return result
 
     def apply_changes(self) -> dict:
-        """Apply pending port-forward configuration changes (reloads pf)."""
-        return self._raw("apply", action="post")
+        """Apply pending port-forward and filter changes (reloads pf). The filter
+        apply covers the associated filter rules of reply-to forwards."""
+        result = self._raw("apply", action="post")
+        self._raw("apply", action="post", controller="filter")
+        return result

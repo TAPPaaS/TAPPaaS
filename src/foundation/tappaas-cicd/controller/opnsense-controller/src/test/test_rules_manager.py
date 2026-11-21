@@ -1635,6 +1635,100 @@ class TestGlobalFlagPosition(unittest.TestCase):
         self.assertEqual(args.firewall, "fw.example")
 
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# mail-relay: outbound SMTP policy-routed through a satellite (ADR-010 §8.4.11)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+MAILSERVER_FIXTURE = {
+    "vmname": "mailserver", "zone0": "dmz", "bridge0": "lan",
+    "dependsOn": ["network:nat", "network:rules"],
+    "egress": [
+        {"to": "internet", "ports": [25], "protocol": "TCP", "description": "outbound SMTP"},
+        {"to": "internet", "ports": [443], "protocol": "TCP", "description": "updates"},
+    ],
+    "config": {"network:nat": {"natRules": [{"externalPort": 25}, {"externalPort": 993}]}},
+}
+
+
+class TestMailRelayPolicyRoute(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        (self.dir / "mailserver.json").write_text(json.dumps(MAILSERVER_FIXTURE))
+        self._satellite("hel1", ["reverse-proxy", "mail-relay"], ["mailserver"])
+        self.mgr = _make_manager(modules_dir=self.dir)
+        os.environ.pop("TAPPAAS_RELAY_EXCLUDE", None)
+
+    def tearDown(self):
+        os.environ.pop("TAPPAAS_RELAY_EXCLUDE", None)
+        self.tmp.cleanup()
+
+    def _satellite(self, inst, roles, modules, name=None):
+        d = {"moduleSource": "/r/satellite", "kind": "machine", "roles": roles,
+             "mailRelay": {"modules": modules}}
+        if name:
+            d["name"] = name
+        (self.dir / f"{inst}.json").write_text(json.dumps(d))
+
+    def _egress(self):
+        rules, errors = self.mgr._compile(load_module(self.dir, "mailserver"))
+        self.assertEqual(errors, [])
+        return {int(r.port): r for r in rules if r.direction == "egress"}
+
+    def test_relayed_smtp_egress_is_policy_routed_to_the_tunnel_gateway_ipv4_only(self):
+        eg = self._egress()
+        self.assertEqual(eg[25].gateway, "SAT_HEL1_GW")
+        fw = self.mgr._to_firewall_rule(eg[25])
+        self.assertEqual(fw.gateway, "SAT_HEL1_GW")
+        self.assertEqual(fw.ip_protocol, IpProtocol.IPV4)      # the satellite carries IPv4 only
+        self.assertEqual(fw.destination_port, "25")
+
+    def test_other_egress_of_a_relayed_module_keeps_the_default_route(self):
+        eg = self._egress()
+        self.assertIsNone(eg[443].gateway)
+        self.assertEqual(self.mgr._to_firewall_rule(eg[443]).ip_protocol, IpProtocol.BOTH)
+
+    def test_the_policy_route_sorts_before_the_zone_rules(self):
+        self.assertLess(self._egress()[25].sequence, 30000)    # zone_manager band 5
+
+    def test_an_unrelayed_module_has_no_policy_route(self):
+        (self.dir / "hel1.json").unlink()
+        self.assertIsNone(self._egress()[25].gateway)
+
+    def test_naming_it_without_the_role_relays_nothing(self):
+        self._satellite("hel1", ["reverse-proxy"], ["mailserver"])
+        self.assertIsNone(self._egress()[25].gateway)
+
+    def test_a_satellite_being_taken_down_is_ignored(self):
+        os.environ["TAPPAAS_RELAY_EXCLUDE"] = "other hel1"
+        self.assertIsNone(self._egress()[25].gateway)
+
+    def test_the_gateway_follows_the_satellite_name(self):
+        self._satellite("hel1", ["mail-relay"], ["mailserver"], name="satellite-1.x")
+        self.assertEqual(self._egress()[25].gateway, "SAT_SATELLITE_1_X_GW")
+
+    def test_two_satellites_relaying_one_module_are_refused(self):
+        self._satellite("fsn1", ["mail-relay"], ["mailserver"])
+        with self.assertRaisesRegex(ValueError, "more than one satellite.*fsn1.*hel1"):
+            load_module(self.dir, "mailserver")
+
+    def test_a_relayed_module_without_smtp_egress_is_warned_about(self):
+        mod = dict(MAILSERVER_FIXTURE, egress=[MAILSERVER_FIXTURE["egress"][1]])
+        (self.dir / "mailserver.json").write_text(json.dumps(mod))
+        with patch.object(rm, "warn") as w:
+            self.mgr._compile(load_module(self.dir, "mailserver"))
+        self.assertTrue(any("TCP 25" in str(c) for c in w.call_args_list))
+
+    def test_tunnel_names_match_the_satellite_module(self):
+        from opnsense_controller.satellite_relay import tunnel_gateway, tunnel_ifdescr
+        # The same vectors as satellite/test.sh (sat_tunnel_ifdescr / sat_tunnel_gw).
+        self.assertEqual(tunnel_ifdescr("hel1"), "SAT_HEL1")
+        self.assertEqual(tunnel_ifdescr("my-sat.x"), "SAT_MY_SAT_X")
+        self.assertEqual(tunnel_ifdescr("a-very-long-satellite-name-indeed"), "SAT_A_VERY_LONG_SATELLITE_NA")
+        self.assertEqual(tunnel_gateway("hel1"), "SAT_HEL1_GW")
+
 if __name__ == "__main__":
     unittest.main()
 

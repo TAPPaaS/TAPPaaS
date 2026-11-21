@@ -131,3 +131,56 @@ nat_purge_module_rules() {
     fi
     echo "${count}"
 }
+
+# ── A module whose mail a satellite relays (mail-relay, ADR-010 §8.4.11) ──────
+# A satellite with the mail-relay role names the modules it carries in
+# mailRelay.modules. Their forwards land on the satellite tunnel's interface
+# (SAT_<NAME>, which the satellite module assigns), addressed to the tunnel's
+# home end, and reply through its gateway (SAT_<NAME>_GW) — not on the WAN.
+# opnsense_controller/satellite_relay.py derives the same names for
+# rules-manager. TAPPAAS_RELAY_EXCLUDE lists satellite instances to ignore (one
+# being taken down).
+
+# nat_relay_satellite <module> — the instance of the satellite relaying the
+# module, or nothing. Dies when two satellites name it.
+nat_relay_satellite() {
+    local module="$1" f inst found=""
+    for f in "${CONFIG_DIR}"/*.json; do
+        [[ -f "${f}" ]] || continue
+        jq -e --arg m "${module}" '((.roles // []) | index("mail-relay")) and ((.mailRelay.modules // []) | index($m))' \
+            "${f}" >/dev/null 2>&1 || continue
+        inst="$(basename "${f}" .json)"
+        [[ " ${TAPPAAS_RELAY_EXCLUDE:-} " == *" ${inst} "* ]] && continue
+        [[ -z "${found}" ]] || die "${module} is relayed by more than one satellite (${found}, ${inst}) — name it in one mailRelay.modules only"
+        found="${inst}"
+    done
+    printf '%s' "${found}"
+}
+
+# nat_relay_iface <satellite-instance> / nat_relay_gw <satellite-instance> —
+# the tunnel's interface description and gateway, from the satellite's name.
+nat_relay_iface() {
+    local name n
+    name="$(jq -r '.name // empty' "${CONFIG_DIR}/$1.json" 2>/dev/null)"
+    n="$(tr '[:lower:]' '[:upper:]' <<< "${name:-$1}" | tr -c 'A-Z0-9\n' '_')"
+    printf 'SAT_%s' "${n:0:24}"
+}
+nat_relay_gw() { printf '%s_GW' "$(nat_relay_iface "$1")"; }
+# The tunnel's home end, where the satellite delivers the relayed ports.
+nat_relay_dest() { printf '%s' "${SAT_HOME_ADDR:-10.255.0.1}"; }
+
+# nat_where <module> — sets NAT_IFACE, NAT_DEST, NAT_REPLY_TO and NAT_VIA (a
+# label for messages): the WAN, or the relaying satellite's tunnel.
+# shellcheck disable=SC2034  # read by the service scripts that source this
+nat_where() {
+    local sat
+    sat="$(nat_relay_satellite "$1")" || exit 1
+    if [[ -n "${sat}" ]]; then
+        NAT_IFACE="$(nat_relay_iface "${sat}")"
+        NAT_DEST="$(nat_relay_dest)"
+        NAT_REPLY_TO="$(nat_relay_gw "${sat}")"
+        NAT_VIA="satellite ${sat}"
+    else
+        NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"
+    fi
+}
