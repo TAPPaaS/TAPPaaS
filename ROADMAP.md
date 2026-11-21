@@ -115,7 +115,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | 2 | 12 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 2 | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
-| 5 | G5.1 Satellite & off-site | H | M | 1 | – | 6 |
+| 5 | G5.1 Satellite & off-site | H | M | 1 | – | 7 |
 | 5 | G5.2 Test coverage & conventions | H | L | – | – | 5 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
@@ -336,9 +336,9 @@ The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DA
 
 What a site needs beyond one node, and the tests, proofs and sign-offs on real systems, kept apart from development and bug fixes: what is built and waits for a real VPS, a real buddy, a second disk or a real failure, and the test conventions themselves.
 
-### G5.1 Satellite & off-site — Ease H · Risk M · released: 1 · open: 6
+### G5.1 Satellite & off-site — Ease H · Risk M · released: 1 · open: 7
 
-Everything the satellite and the off-site copy still have to prove: the satellite as a module on a real VPS, makerfloss's satellite converted, the site-liveness watchers in a real outage, the buddy tunnel and relay, the SSH port passthrough and the hardening sign-off.
+Everything the satellite and the off-site copy still have to prove: the satellite as a module on a real VPS, makerfloss's satellite converted, the site-liveness watchers in a real outage, the buddy tunnel and relay, the SSH port passthrough, a mail module's ports and outbound mail through the satellite, and the hardening sign-off.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
@@ -348,6 +348,7 @@ Everything the satellite and the off-site copy still have to prove: the satellit
 | #795 | satellite: relay a buddy's WireGuard tunnel to the home firewall | M | M | **Opened 2026-10-07** from BUDDY.md: a `buddy-relay` role relaying declared UDP ports (the admin VPN's P5 pattern), so a site reached only through its satellite can serve a buddy |
 | #406 | ADR-010 P7 hardening + sign-off | H | L | |
 | #762 | satellite: build the `sshPort` SSH passthrough to `tappaas-cicd` (ADR-010 §4.4.2) | M | L | Designed in ADR-010, never built: a TCP relay satellite `:sshPort` → tunnel → mothership `:22` for sites with no public inbound address. Decide how to limit it; live test needs #671 |
+| #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Opened 2026-11-21** (@AndreasJe). A `mail-relay` role, combinable with the other roles on a managed satellite, refused on a locked-down vault (like `sshPort`); a second instance gives mail its own IP. Routed forwarding without source NAT keeps the client address, but needs `0.0.0.0/0` on the tunnel peer with routes off. Outbound 25: policy route + masquerade on the satellite (Hetzner blocks 25 until unblocked). Same pattern as #795 |
 
 ### G5.2 Test coverage & conventions — Ease H · Risk L · open: 5
 
