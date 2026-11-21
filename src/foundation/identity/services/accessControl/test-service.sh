@@ -126,11 +126,18 @@ fi
 #    Authentik's flow page when the gate works; anything else served is a leak.
 #    A zone filter (proxyAllowedZones) that refuses cicd's own zone answers 403
 #    before the gate — that hides the gate from here, it does not fail it.
+#    The word "authentik" in the body is not enough: Authentik's own Not Found
+#    page has it too, and a broken outpost serves that for every gated app.
+#    The gate works when the redirects end on Authentik's login flow, http 200.
 tmp="$(mktemp)"
-code="$(curl -ksSL --max-redirs 8 -o "${tmp}" -w '%{http_code}' --max-time 20 "https://${DOMAIN}/" 2>/dev/null)" || code=000
-[[ -n "${code}" ]] || code=000
-if grep -qi "authentik" "${tmp}"; then
-    info "    ${GN}✓${CL} anonymous request to https://${DOMAIN}/ gets the Authentik login (http ${code})"
+out="$(curl -ksSL --max-redirs 8 -o "${tmp}" -w '%{http_code} %{url_effective}' --max-time 20 "https://${DOMAIN}/" 2>/dev/null)" || true
+code="${out%% *}"; final="${out#* }"
+[[ "${code}" =~ ^[0-9]{3}$ ]] || { code=000; final=""; }
+if [[ "${code}" == "200" && "${final}" =~ ^https?://[^/]+/(if/flow/|flows/|application/o/authorize/) ]]; then
+    info "    ${GN}✓${CL} anonymous request to https://${DOMAIN}/ gets the Authentik login (${final%%\?*})"
+elif grep -qi "authentik" "${tmp}"; then
+    error "    ✗ https://${DOMAIN}/ answers from Authentik but not with its login (http ${code}, ${final%%\?*}) — is the app's provider on the embedded outpost?"
+    fail=1
 elif [[ "${code}" == "403" ]]; then
     warn "    ⚠ gate NOT observed — https://${DOMAIN}/ refuses this host's zone (403, proxyAllowedZones)"
 elif [[ "${code}" == "000" ]]; then
