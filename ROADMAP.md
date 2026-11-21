@@ -121,7 +121,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
 | 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 3 | 3 |
-| 3 | G3.2 Identity & SSO wiring | M | L | 14 | 2 | 1 |
+| 3 | ✅ G3.2 Identity & SSO wiring | M | L | 14 | 3 | – |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 4 | 1 | 7 |
 | 3 | G3.5 Installer UX | L | L | 2 | 1 | 1 |
@@ -348,7 +348,7 @@ Everything the satellite and the off-site copy still have to prove: the satellit
 | #795 | satellite: relay a buddy's WireGuard tunnel to the home firewall | M | M | **Opened 2026-10-07** from BUDDY.md: a `buddy-relay` role relaying declared UDP ports (the admin VPN's P5 pattern), so a site reached only through its satellite can serve a buddy |
 | #406 | ADR-010 P7 hardening + sign-off | H | L | |
 | #762 | satellite: build the `sshPort` SSH passthrough to `tappaas-cicd` (ADR-010 §4.4.2) | M | L | Designed in ADR-010, never built: a TCP relay satellite `:sshPort` → tunnel → mothership `:22` for sites with no public inbound address. Decide how to limit it; live test needs #671 |
-| #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Opened 2026-11-21** (@AndreasJe). A `mail-relay` role, combinable with the other roles on a managed satellite, refused on a locked-down vault (like `sshPort`); a second instance gives mail its own IP. Routed forwarding without source NAT keeps the client address, but needs `0.0.0.0/0` on the tunnel peer with routes off. Outbound 25: policy route + masquerade on the satellite (Hetzner blocks 25 until unblocked). Same pattern as #795. In progress on `feat/953-satellite-mail-relay` |
+| #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Built 2026-11-21, on main** (`8e24aba85`..`eaa99d79c`): a `mail-relay` role (`mailRelay.modules`), combinable on a managed satellite, refused on a locked-down vault; the module's `natRules` forward from the tunnel without source NAT, outbound 25 leaves under the satellite's IPv4; ADR-010 §8.4.11. **Open until the live test on a VPS** (with #671): unconfirmed OPNsense API fields, real client IP, SPF/PTR mail test. Same pattern as #795 |
 
 ### G5.2 Test coverage & conventions — Ease H · Risk L · open: 5
 
@@ -413,7 +413,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | ✅ #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Closed 2026-11-21**: a guest under a strict rule moves by stop, node maintenance, relocate, start (`09b41c9f4`). Not yet live-proven |
 | #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe): down 12 days on his site. Put logging under `cluster:ha`; `check-siem-coverage` has no `OnFailure`. The mothership alert watchdog already mails on a silent heartbeat. **2026-11-21:** asked @AndreasJe whether its mail arrived, with the checks to run — **waiting on his answer** before changing the alerting. Memory headroom warning optional |
 
-### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 2 · open: 1
+### ✅ G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 3
 
 Every app wired to the identity provider the same way: OIDC for Nextcloud and forgejo, a site-specific login page, logging's SSO dependency, a test for forward-auth, and Jellyfin behind forward-auth with Authentik sign-in.
 
@@ -421,7 +421,7 @@ Every app wired to the identity provider the same way: OIDC for Nextcloud and fo
 |---|-------|:-:|:-:|------|
 | ✅ #947 | `outpost-attach` attaches the wrong provider | L | L | **Closed 2026-11-21**: the app is found by slug client-side, as `app-delete` does since #806 (`092120d5d`) |
 | ✅ #951 | accessControl test passes when forward-auth is broken | L | L | **Closed 2026-11-21**: the redirects must end on the Authentik login flow with http 200, not just a page saying "authentik" (`8051466d3`). Not yet live-proven |
-| #952 | Authentik caps every token at 30 minutes, so app passwords cannot be long-lived | M | L | **Opened 2026-11-20** (@AndreasJe). **Decided 2026-11-21:** keep the 30-minute site default; issue non-expiring app passwords through the API and let TAPPaaS revoke them after a max age (default 180 days). In progress on `feat/952-app-password-expiry` |
+| ✅ #952 | Authentik caps every token at 30 minutes, so app passwords cannot be long-lived | M | L | **Closed 2026-11-21** (`eb8e750ec`): the 30-minute site default stays; authentik-controller issues non-expiring app passwords and a daily timer on the mothership revokes them after `appPasswordMaxAge` (identity field, default 180 days); service accounts are left alone. Live test on hrossen running |
 
 ### G3.3 App module fixes — Ease L · Risk L · released: 15 · open: 9
 
