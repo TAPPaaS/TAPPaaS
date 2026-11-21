@@ -155,11 +155,14 @@ def cmd_app_delete(mgr: AuthentikManager, args: argparse.Namespace) -> int:
 
 
 def cmd_outpost_attach(mgr: AuthentikManager, args: argparse.Namespace) -> int:
-    apps = mgr._get_json("/core/applications/", slug=args.slug).get("results", [])  # noqa: SLF001
-    if not apps:
+    # Looked up client-side, as app-delete does (#806): Authentik ignores
+    # ?slug= and answers from a per-user cache, so the first row of a
+    # ?slug=<x> list can be any application.
+    app = mgr._find_by_field(mgr._applications(), "slug", args.slug)  # noqa: SLF001
+    if not app:
         print(f"no application with slug {args.slug!r}", file=sys.stderr)
         return 1
-    provider_pk = apps[0].get("provider")
+    provider_pk = app.get("provider")
     if not provider_pk:
         print(f"application {args.slug!r} has no provider", file=sys.stderr)
         return 1
