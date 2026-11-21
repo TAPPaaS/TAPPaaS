@@ -236,11 +236,28 @@ class TestPrune(unittest.TestCase):
         (method, path, body), = _writes(calls)
         self.assertEqual((method, path), ("PATCH", "/core/tokens/ui-made/"))
         self.assertEqual(body["description"], f"my phone [tappaas seen={ap.stamp(NOW)}]")
+        # Authentik fills a PATCH's missing fields with defaults (owner = caller,
+        # intent = api), so the stamp must carry them.
+        self.assertEqual((body["user"], body["intent"], body["expiring"], body["expires"]),
+                         (1, "app_password", False, None))
         # Next prune, max age later: revoked, counted from the first sighting.
         later = NOW + timedelta(days=181)
         mgr2, _ = _manager([_tok("ui-made", 1, body["description"])])
         self.assertEqual([r["identifier"] for r in mgr2.app_password_prune(180, now=later)["revoked"]],
                          ["ui-made"])
+
+    def test_a_token_that_comes_back_changed_is_deleted(self):
+        mgr, calls = _manager([_tok("ui-made", 1, "my phone")])
+        real_patch = mgr.client.patch.side_effect
+
+        def bad_patch(path, json=None):
+            r = real_patch(path, json=json)
+            r.json.return_value = {**json, "user": 6, "intent": "api"}
+            return r
+        mgr.client.patch.side_effect = bad_patch
+        with self.assertRaises(RuntimeError):
+            mgr.app_password_prune(180, now=NOW)
+        self.assertIn(("DELETE", "/core/tokens/ui-made/", None), _writes(calls))
 
     def test_dry_run_writes_nothing(self):
         mgr, calls = _manager([_tok("old", 1, _issued(400)), _tok("ui", 1, "x")])

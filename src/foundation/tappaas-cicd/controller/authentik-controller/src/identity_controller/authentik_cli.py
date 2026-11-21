@@ -391,7 +391,8 @@ def cmd_app_password_prune(mgr: AuthentikManager, args: argparse.Namespace) -> i
     for r in res["stamped"]:
         print(f"==> app password '{r['identifier']}' of {r['username']} has no issue date: "
               f"{'would count' if args.dry_run else 'counting'} its age from today")
-    print(f"==> app passwords older than {res['maxAgeDays']} days: {len(res['revoked'])} {verb}, "
+    days = f"{res['maxAgeDays']} day{'s' if res['maxAgeDays'] != 1 else ''}"
+    print(f"==> app passwords older than {days}: {len(res['revoked'])} {verb}, "
           f"{res['kept']} kept, {len(res['stamped'])} first seen")
     return 0
 

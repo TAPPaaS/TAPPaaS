@@ -1222,6 +1222,23 @@ class AuthentikManager:
         self._delete(f"/core/tokens/{identifier}/")
         return tok
 
+    def _stamp_seen(self, token: dict, when) -> None:
+        """Write the first-seen marker onto an app password, keeping it what it is.
+
+        Authentik 2026.8 fills a PATCH's missing fields with the serializer's
+        defaults: a body with only ``description`` moves the token to the
+        caller's own account (akadmin) and makes it an ``api`` token. So the
+        owner, intent and expiry go along, and the answer is checked: a token
+        that came back as anything else is deleted rather than left behind."""
+        ident = token["identifier"]
+        got = self._patch_json(f"/core/tokens/{ident}/", {
+            "description": ap.seen_description(token.get("description", ""), when),
+            "user": token["user"], "intent": "app_password", "expiring": False, "expires": None,
+        })
+        if got.get("user") != token["user"] or got.get("intent") != "app_password":
+            self._delete(f"/core/tokens/{ident}/")
+            raise RuntimeError(f"app password {ident!r} changed owner or kind when marked; it was deleted")
+
     def app_password_prune(self, max_age_days: int, dry_run: bool = False, now=None) -> dict:
         """Revoke every person's non-expiring app password older than
         ``max_age_days``. Never a service account's, never a managed token, and
@@ -1238,8 +1255,7 @@ class AuthentikManager:
             issued, _ = ap.issued_at(t)
             if issued is None:
                 if not dry_run:
-                    self._patch_json(f"/core/tokens/{t['identifier']}/",
-                                     {"description": ap.seen_description(t.get("description", ""), when)})
+                    self._stamp_seen(t, when)
                 stamped.append(row)
                 continue
             if ap.is_over(issued, max_age_days, when):
