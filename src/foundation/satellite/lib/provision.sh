@@ -20,6 +20,7 @@ SATELLITE_DEBIAN_SRC="${SATELLITE_DEBIAN_SRC:-${SATELLITE_SRC}/debian}"
 : "${SAT_REBOOT_TIME:=03:30}"     # Debian (Option 3) unattended-upgrades auto-reboot window
 : "${SAT_PROXY_PROTOCOL:=false}"  # reverse-proxy: PROXY-protocol v2 (gate on until Caddy expects it)
 : "${SAT_SSH_TIMEOUT:=12h}"       # sshPort: nginx drops a relayed session idle this long
+: "${SAT_MAIL_OUT_PORTS:=25}"     # mail-relay: the TCP ports home's relayed modules send out through the satellite
 # The pull vault's settings (the `backup` role, set by --lockdown, ADR-010 §8.4.4)
 # live in `vault` — `backup` is the module's backup POLICY, which module add
 # writes on every module. A config from before the move kept them in `backup`.
@@ -75,6 +76,82 @@ sat_check_ssh_config() {
     return 0
 }
 
+# --- mail-relay: a module's mail ports through the satellite (ADR-010 §8.4.11) --
+# The satellite forwards, routed and without source NAT, the ports the relayed
+# modules declare in their network:nat natRules to the OPNsense end of the tunnel,
+# and carries their outbound SMTP out under its own public address. The config
+# names the modules (mailRelay.modules); the ports are read from their own
+# configs, never restated here. The forwarding is written as a relay of a module's
+# ports, not of mail, so another relaying role can reuse it.
+
+# sat_relay_modules <config-json> — the modules the satellite relays, one per line
+# (nothing unless the mail-relay role is set).
+sat_relay_modules() {
+    jq -r 'if ((.roles // []) | index("mail-relay")) then (.mailRelay.modules // [])[] else empty end' "$1" 2>/dev/null
+}
+
+# sat_relay_ports <config-json> — the ports the relayed modules declare, as
+# "<tcp|udp> <port>" lines, sorted and unique: each natRules entry's externalPort
+# (what arrives on the outside), TCP/UDP as both. A module with no config, or a
+# port the satellite uses itself, is refused (rc 1, the reason on stderr).
+sat_relay_ports() {
+    local cfg="$1" dir="${CONFIG_DIR:-/home/tappaas/config}" m mc out="" ssh_port taken
+    ssh_port="$(sat_cfg_ssh_port "${cfg}")"
+    while IFS= read -r m; do
+        [[ -n "${m}" ]] || continue
+        mc="${dir}/${m}.json"
+        [[ -f "${mc}" ]] || { echo "satellite: mailRelay names '${m}', which has no config (${mc}) — install the module first, or take it off mailRelay.modules" >&2; return 1; }
+        out+="$(jq -r '(.natRules // .config["network:nat"].natRules // [])[]
+                | (.externalPort | tostring) as $p
+                | ((.protocol // "TCP") | ascii_downcase) as $proto
+                | if $proto == "tcp/udp" then "tcp \($p)", "udp \($p)" else "\($proto) \($p)" end' "${mc}")"$'\n'
+    done < <(sat_relay_modules "${cfg}")
+    out="$(grep -E '^(tcp|udp) [0-9]+$' <<< "${out}" | sort -u -k1,1 -k2,2n)"
+    # What the satellite answers itself, or relays for its other roles.
+    taken="tcp 22"$'\n'"tcp 80"$'\n'"tcp 443"$'\n'"tcp ${SAT_HOME_PBS_PORT}"$'\n'"udp ${SAT_WGPORT}"$'\n'"udp ${SAT_ADMIN_WGPORT}"
+    [[ -n "${ssh_port}" ]] && taken+=$'\n'"tcp ${ssh_port}"
+    local clash; clash="$(grep -Fxf <(printf '%s\n' "${taken}") <<< "${out}" | paste -sd, - | sed 's/,/, /g')"
+    if [[ -n "${clash}" ]]; then
+        echo "satellite: the relayed modules' natRules ask for ${clash}, which the satellite uses itself (22 is its own sshd; 80, 443, ${SAT_WGPORT}, ${SAT_ADMIN_WGPORT}, ${SAT_HOME_PBS_PORT} and sshPort its relays)" >&2
+        return 1
+    fi
+    [[ -n "${out}" ]] && printf '%s\n' "${out}"
+    return 0
+}
+
+# _sat_port_set <tcp|udp> <ports-lines> — "{ 25, 465 }" (or "25" for one) for nft.
+_sat_port_set() {
+    local p; p="$(awk -v k="$1" '$1 == k {print $2}' <<< "$2" | paste -sd, - | sed 's/,/, /g')"
+    [[ -n "${p}" ]] || return 0
+    if [[ "${p}" == *,* ]]; then printf '{ %s }' "${p}"; else printf '%s' "${p}"; fi
+}
+
+# sat_check_mail_config <config-json> — rc 0 when the mail-relay settings are
+# usable; else prints why on stderr and returns 1. The modules' own configs are
+# checked too when they are there (module add may come first).
+sat_check_mail_config() {
+    local cfg="$1" bad
+    jq -e '(.roles // []) | index("mail-relay")' "${cfg}" >/dev/null 2>&1 || return 0
+    [[ "$(jq -r '.management // "managed"' "${cfg}")" == managed ]] \
+        || { echo "satellite: mail-relay on a locked-down satellite is refused — a vault opens no path home, and this one forwards into a machine at home" >&2; return 1; }
+    if ! jq -e '(.mailRelay.modules | type) == "array" and (.mailRelay.modules | length) > 0' "${cfg}" >/dev/null 2>&1; then
+        echo "satellite: mail-relay needs mailRelay.modules — the modules whose mail it carries, e.g. --set 'mailRelay={\"modules\":[\"mailserver\"]}'" >&2
+        return 1
+    fi
+    bad="$(jq -r '.mailRelay.modules[] | select(type != "string" or (test("^[A-Za-z0-9][A-Za-z0-9_.-]*$") | not)) | tostring' "${cfg}")"
+    [[ -z "${bad}" ]] || { echo "satellite: mailRelay.modules takes module names, not: $(paste -sd' ' - <<< "${bad}")" >&2; return 1; }
+    # Only the modules that exist: one installed after the satellite is checked
+    # when the satellite is next rendered.
+    local dir="${CONFIG_DIR:-/home/tappaas/config}" m present=() tmp rc=0
+    while IFS= read -r m; do [[ -f "${dir}/${m}.json" ]] && present+=("${m}"); done < <(sat_relay_modules "${cfg}")
+    [[ ${#present[@]} -gt 0 ]] || return 0
+    tmp="$(mktemp)"
+    jq '.mailRelay.modules = $ARGS.positional' --args "${present[@]}" < "${cfg}" > "${tmp}"
+    sat_relay_ports "${tmp}" >/dev/null || rc=1
+    rm -f "${tmp}"
+    return "${rc}"
+}
+
 # Read back the satellite's wg-infra PUBLIC key over SSH, with retries for the
 # post-install reboot. Post-reformat the satellite trusts ONLY the OPERATOR key
 # (the provisioning key is gone — §7.3), and cicd must NOT hold the operator key.
@@ -114,7 +191,7 @@ sat_read_pubkey() {
 # Args: <config-json> <home-pubkey> <out-dir> [cicd-pubkey-file]
 sat_gen_debian_configs() {
     local cfg="$1" home_pub="$2" out="$3" cicd_pub="${4:-}"
-    local roles mgmt pp="" ssh_port ssh_allow
+    local roles mgmt pp="" ssh_port ssh_allow relay="" relay_tcp relay_udp relay_out=""
     roles="$(jq -r '(.roles // []) | join(" ")' "${cfg}")"
     mgmt="$(jq -r '.management // "managed"' "${cfg}")"
     ssh_port="$(sat_cfg_ssh_port "${cfg}")"
@@ -122,6 +199,13 @@ sat_gen_debian_configs() {
     [[ "$(jq -r '(.host.operatorSshKeys // []) | length' "${cfg}")" -gt 0 ]] \
         || { echo "ERROR: ${cfg} has no host.operatorSshKeys (operator out-of-band key required)" >&2; return 1; }
     _sat_has_role() { [[ " ${roles} " == *" $1 "* ]]; }
+    if _sat_has_role mail-relay; then
+        relay="$(sat_relay_ports "${cfg}")" || return 1
+        # shellcheck disable=SC2086  # a list of ports, split on purpose
+        relay_out="$(_sat_port_set tcp "$(printf 'tcp %s\n' ${SAT_MAIL_OUT_PORTS})")"
+        [[ -n "${relay}" ]] || { echo "ERROR: mail-relay: the relayed modules ($(sat_relay_modules "${cfg}" | paste -sd' ' -)) declare no natRules — nothing to forward" >&2; return 1; }
+    fi
+    relay_tcp="$(_sat_port_set tcp "${relay}")"; relay_udp="$(_sat_port_set udp "${relay}")"
     mkdir -p "${out}"
 
     printf 'ROLES="%s"\nMANAGEMENT="%s"\nSSH_PORT="%s"\n' "${roles}" "${mgmt}" "${ssh_port}" > "${out}/roles.env"
@@ -159,7 +243,7 @@ sat_gen_debian_configs() {
     # Host firewall (+ admin-vpn NAT relay) — nftables. Role-gated allows.
     {
         echo "#!/usr/sbin/nft -f"
-        echo "# GENERATED by the satellite module — host firewall$(_sat_has_role admin-vpn && echo ' + admin-vpn NAT relay')."
+        echo "# GENERATED by the satellite module — host firewall$(_sat_has_role admin-vpn && echo ' + admin-vpn NAT relay')$([[ -n "${relay}" ]] && echo ' + mail-relay forwarding')."
         echo "flush ruleset"
         echo ""
         echo "table inet filter {"
@@ -181,6 +265,11 @@ sat_gen_debian_configs() {
         echo "    type filter hook forward priority filter; policy drop;"
         echo "    ct state established,related accept"
         _sat_has_role admin-vpn && echo "    ip daddr ${SAT_HOME_ADDR} udp dport ${SAT_ADMIN_WGPORT} accept  # admin-vpn: relay -> OPNsense over tunnel"
+        if [[ -n "${relay}" ]]; then
+            [[ -n "${relay_tcp}" ]] && echo "    iifname != \"wg-infra\" ip daddr ${SAT_HOME_ADDR} tcp dport ${relay_tcp} accept  # mail-relay: the relayed modules' ports, routed home (no source NAT)"
+            [[ -n "${relay_udp}" ]] && echo "    iifname != \"wg-infra\" ip daddr ${SAT_HOME_ADDR} udp dport ${relay_udp} accept  # mail-relay: the relayed modules' ports, routed home (no source NAT)"
+            echo "    iifname \"wg-infra\" oifname != \"wg-infra\" ip saddr ${SAT_HOME_ADDR} tcp dport ${relay_out} accept  # mail-relay: outbound SMTP from home"
+        fi
         echo "  }"
         echo "  chain output { type filter hook output priority filter; policy accept; }"
         echo "}"
@@ -196,6 +285,23 @@ sat_gen_debian_configs() {
             echo "  chain postrouting {"
             echo "    type nat hook postrouting priority srcnat; policy accept;"
             echo "    ip daddr ${SAT_HOME_ADDR} udp dport ${SAT_ADMIN_WGPORT} masquerade"
+            echo "  }"
+            echo "}"
+        fi
+        if [[ -n "${relay}" ]]; then
+            echo ""
+            echo "# mail-relay — the relayed modules' declared ports on the public address go to"
+            echo "# the OPNsense end of the tunnel unchanged (the client's address kept), and"
+            echo "# home's outbound SMTP leaves under this satellite's address (ADR-010 §8.4.11)."
+            echo "table ip relay {"
+            echo "  chain prerouting {"
+            echo "    type nat hook prerouting priority dstnat; policy accept;"
+            [[ -n "${relay_tcp}" ]] && echo "    iifname != \"wg-infra\" fib daddr type local tcp dport ${relay_tcp} dnat to ${SAT_HOME_ADDR}"
+            [[ -n "${relay_udp}" ]] && echo "    iifname != \"wg-infra\" fib daddr type local udp dport ${relay_udp} dnat to ${SAT_HOME_ADDR}"
+            echo "  }"
+            echo "  chain postrouting {"
+            echo "    type nat hook postrouting priority srcnat; policy accept;"
+            echo "    oifname != \"wg-infra\" ip saddr ${SAT_HOME_ADDR} tcp dport ${relay_out} masquerade"
             echo "  }"
             echo "}"
         fi
@@ -246,8 +352,8 @@ EOF
         } > "${out}/nginx-stream.conf"
     fi
 
-    # admin-vpn — enable IP forwarding for the relay.
-    if _sat_has_role admin-vpn; then
+    # admin-vpn, mail-relay — enable IP forwarding for the relay.
+    if _sat_has_role admin-vpn || [[ -n "${relay}" ]]; then
         printf 'net.ipv4.ip_forward = 1\n' > "${out}/99-tappaas-ipforward.conf"
     fi
 

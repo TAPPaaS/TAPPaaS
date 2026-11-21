@@ -58,6 +58,20 @@
         "type": "hetzner",
         "allocation": "portal"
       }
+    },
+    "mailRelay": {
+      "description": "mail-relay: the modules whose mail the satellite carries, as {\"modules\": [\"<module>\", ...]}. Their own network:nat natRules decide the ports: the satellite forwards exactly those from its public IPv4 to OPNsense through the tunnel, without source NAT, and OPNsense takes them on the tunnel's interface instead of the WAN. Their outbound SMTP (an egress to the internet on TCP 25) leaves through the satellite under its address. For a Site whose ISP blocks port 25 or gives no reverse DNS.",
+      "type": "object",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "example": {
+        "modules": [
+          "mailserver"
+        ]
+      },
+      "note": "Needs the mail-relay role and a managed satellite; refused on a locked-down one. A module named by two satellites is refused. A relayed module's natRules may not ask for a port the satellite uses itself (22, 80, 443, 51820/udp, 51821/udp, 8007, sshPort). Set the satellite's reverse DNS at the provider. Turn it on: module-manager module modify <instance> --set 'roles=[\"reverse-proxy\",\"admin-vpn\",\"mail-relay\"]' --set 'mailRelay={\"modules\":[\"mailserver\"]}'."
     }
   }
 }

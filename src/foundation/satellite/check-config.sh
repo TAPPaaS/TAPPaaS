@@ -13,6 +13,10 @@
 # non-empty list of IPv4 addresses or networks. Also refused: a port the
 # satellite already uses, and sshPort on a locked-down satellite.
 #
+# mail-relay (ADR-010 §8.4.11) forwards into a machine at home, so it needs a
+# managed satellite and the modules it relays (mailRelay.modules); a relayed
+# module's natRules may not ask for a port the satellite uses itself.
+#
 # Usage: check-config.sh <config.json>
 set -euo pipefail
 
@@ -21,3 +25,4 @@ jq empty "${cfg}" 2>/dev/null || { echo "satellite: cannot read the config ${cfg
 # shellcheck source=lib/provision.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/provision.sh"
 sat_check_ssh_config "${cfg}"
+sat_check_mail_config "${cfg}"

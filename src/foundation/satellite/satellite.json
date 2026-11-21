@@ -16,7 +16,7 @@
   "zone0": "edge",
 
   "roles": ["reverse-proxy", "admin-vpn"],
-  "_roles_note": "reverse-proxy: L4 passthrough of :443/:80 to Caddy at home. admin-vpn: blind UDP relay for `network-manager wgvpn`. backup: set by --lockdown, never at add.",
+  "_roles_note": "reverse-proxy: L4 passthrough of :443/:80 to Caddy at home. admin-vpn: blind UDP relay for `network-manager wgvpn`. mail-relay: the mail ports of the modules in mailRelay.modules, routed home, and their outbound SMTP (managed only). backup: set by --lockdown, never at add.",
 
   "dependsOn": [],
   "_dependsOn_note": "Empty: nothing the satellite needs is a service another module provides through the dependency graph. Its prerequisites — the network module (OPNsense) and tappaas-cicd — are there on every Site.",

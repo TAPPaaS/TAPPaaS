@@ -20,8 +20,9 @@ SATELLITE_SRC="${SATELLITE_SRC:-$(cd "${SAT_LIB_DIR}/.." && pwd)}"
 
 # The mothership's own key: authorized on a managed satellite, removed by lockdown.
 SAT_CICD_PUB="${SAT_CICD_PUB:-${HOME}/.ssh/id_ed25519.pub}"
-# Roles a satellite takes at `module add`; `backup` is set by --lockdown (§8.4.4).
-SAT_ADD_ROLES="reverse-proxy admin-vpn"
+# Roles a satellite takes at `module add` (or modify); `backup` is set by
+# --lockdown (§8.4.4). mail-relay needs a managed satellite (§8.4.11).
+SAT_ADD_ROLES="reverse-proxy admin-vpn mail-relay"
 
 # sat_load <instance> — load config/<instance>.json. A satellite from before
 # ADR-010 §8.4 is config/satellite-<name>.json; naming it by <name> still works
@@ -121,7 +122,10 @@ sat_check_roles() {
             [[ "${SAT_MGMT}" == unmanaged ]] && continue
             die "${INSTANCE}: the backup role is set by locking the satellite down as a pull vault — add it without, then: module-manager module modify ${INSTANCE} --lockdown"
         fi
-        [[ " ${SAT_ADD_ROLES} " == *" ${r} "* ]] || die "${INSTANCE}: unknown role '${r}' (reverse-proxy, admin-vpn)"
+        [[ " ${SAT_ADD_ROLES} " == *" ${r} "* ]] || die "${INSTANCE}: unknown role '${r}' (${SAT_ADD_ROLES// /, })"
+        if [[ "${r}" == mail-relay && "${SAT_MGMT}" != managed ]]; then
+            die "${INSTANCE}: mail-relay on a locked-down satellite is refused — a vault opens no path home"
+        fi
     done
 }
 
@@ -154,6 +158,7 @@ sat_install() {
     [[ "${SAT_OS}" == debian ]] || die "${INSTANCE}: os must be debian, not '${SAT_OS}' — the NixOS satellite is no longer supported"
     sat_check_roles
     sat_check_ssh_config "${SAT_CFG}" || die "${INSTANCE}: the sshPort settings are refused (above)"
+    sat_check_mail_config "${SAT_CFG}" || die "${INSTANCE}: the mail-relay settings are refused (above)"
     command -v jq >/dev/null || die "jq required"
 
     local keys; keys="$(sat_operator_keys)"
@@ -215,6 +220,10 @@ sat_install() {
     info "  [6/6] OPNsense edge rules for ${SAT_ROLES}; ${SAT_NAME}.${SAT_DNS_ZONE}.internal at the tunnel end"
     sat_edge_rules_ensure || warn "  edge rule setup reported an issue"
     sat_ssh_home ensure || warn "  the sshPort path to the mothership could not be set up — the next update retries"
+    if sat_has_role mail-relay; then
+        { sat_mail_home ensure && sat_mail_modules_reconcile; } \
+            || warn "  the mail path through ${SAT_NAME} could not be set up at home — the next update retries"
+    fi
     sat_dns_ensure || warn "  the satellite's DNS entry could not be registered"
     sleep 12
     info "  peer: $(ow_peer_status)"
@@ -234,6 +243,13 @@ sat_install() {
 sat_decommission() {
     local cli srv
     sat_is_pbs_host && die "${INSTANCE} is the Site's PBS Host (backup.json node) — taking it down would cut every backup; move the PBS first"
+    # Mail through it, first — its tunnel interface is found through the server:
+    # the relayed modules' forwards go back to the WAN and their outbound SMTP to
+    # the default route, then the tunnel's objects go.
+    if [[ -n "$(sat_tunnel_ifname)" ]]; then
+        TAPPAAS_RELAY_EXCLUDE="${TAPPAAS_RELAY_EXCLUDE:+${TAPPAAS_RELAY_EXCLUDE} }${INSTANCE}" sat_mail_modules_reconcile || true
+        sat_mail_home remove || true
+    fi
     cli="$(sat_opnsense_uuid client)"; srv="$(sat_opnsense_uuid server)"
     [[ -n "${cli}" ]] && { ow_del_client "${cli}"; info "  removed OPNsense peer tappaas-${SAT_NAME}"; }
     [[ -n "${srv}" ]] && { ow_del_server "${srv}"; info "  removed OPNsense server tappaas-edge-${SAT_NAME}"; }
@@ -329,6 +345,8 @@ sat_lockdown() {
         || die "${INSTANCE} records no operator key — after lockdown nothing else could log in"
     [[ -z "$(sat_ssh_port)" ]] \
         || die "${INSTANCE} relays SSH to the mothership (sshPort) — a vault opens no path home; turn it off first: module-manager module modify ${INSTANCE} --set sshPort=0"
+    ! sat_has_role mail-relay \
+        || die "${INSTANCE} carries mail into the Site (mail-relay) — a vault opens no path home; take the role off first, or relay mail through another satellite"
     sat_ssh true || die "the mothership cannot log in to ${ADDRESS} — lockdown runs over its key"
     command -v backup-manager >/dev/null || die "backup-manager not on PATH"
 
@@ -591,8 +609,8 @@ sat_ssh_home() {
 _sat_conf_norm() { sed -e 's/#.*$//' -e 's/[[:space:]]*$//' | grep -v '^[[:space:]]*$'; }
 
 # sat_relay_converge — the satellite's firewall and nginx as the config says
-# (sshPort on or off): render them, compare with the machine's, and re-provision
-# only when they differ. Managed satellites only.
+# (sshPort, mail-relay on or off): render them, compare with the machine's, and
+# re-provision only when they differ. Managed satellites only.
 sat_relay_converge() {
     [[ "${SAT_MGMT}" == managed ]] || return 0
     local pub cdir clients="" cur want f differ=""
@@ -613,22 +631,236 @@ sat_relay_converge() {
     done
     if [[ -z "${differ}" ]]; then rm -rf "${cdir}"; return 0; fi
     sat_assemble_debian_deploy "${cdir}" >/dev/null
-    info "  re-provisioning ${INSTANCE}:${differ} not as the config says (sshPort $(sat_ssh_port | grep . || echo off))"
+    info "  re-provisioning ${INSTANCE}:${differ} not as the config says (sshPort $(sat_ssh_port | grep . || echo off), mail-relay $(sat_has_role mail-relay && echo on || echo off))"
     sat_deploy_run "${cdir}" "${SAT_USER}@${ADDRESS}" "${SAT_CICD_PUB%.pub}" provision-debian.sh set-management.sh \
         || { rm -rf "${cdir}"; warn "  re-provisioning ${INSTANCE} failed"; return 1; }
     rm -rf "${cdir}"
 }
 
-# sat_ssh_converge — sshPort as the config says, home and satellite. Turning it
-# on opens home first, then the satellite; turning it off closes the satellite
-# first, so neither half is left open alone.
-sat_ssh_converge() {
+# sat_paths_converge — the paths through the satellite into the Site (sshPort,
+# mail-relay) as the config says, home and satellite. A path turned on opens at
+# home first, then on the satellite; one turned off closes on the satellite
+# first, then at home — the satellite never forwards into a home that is not
+# ready, and home never keeps a path the satellite no longer feeds.
+sat_paths_converge() {
     sat_check_ssh_config "${SAT_CFG}" || return 1
-    if [[ -n "$(sat_ssh_port)" ]]; then
-        sat_ssh_home ensure || return 1
-        sat_relay_converge
-    else
-        sat_relay_converge || return 1
-        sat_ssh_home remove
+    sat_check_mail_config "${SAT_CFG}" || return 1
+    if [[ -n "$(sat_ssh_port)" ]]; then sat_ssh_home ensure || return 1; fi
+    if sat_has_role mail-relay; then
+        sat_mail_home ensure || return 1
+        sat_mail_modules_reconcile || return 1
     fi
+    sat_relay_converge || return 1
+    [[ -n "$(sat_ssh_port)" ]] || sat_ssh_home remove || return 1
+    if ! sat_has_role mail-relay && [[ -n "$(sat_tunnel_ifname)" ]]; then
+        sat_mail_modules_reconcile || return 1
+        sat_mail_home remove || return 1
+    fi
+    return 0
+}
+# sat_ssh_converge — the name update.sh used before mail-relay.
+sat_ssh_converge() { sat_paths_converge; }
+
+
+# ── mail-relay: a module's mail through the satellite (ADR-010 §8.4.11) ─────
+#
+# Inbound, routed: the satellite forwards the relayed modules' declared ports to
+# the OPNsense end of the tunnel without source NAT, so the module sees the
+# client's address. OPNsense takes them on the tunnel's own interface — the
+# module's network:nat forwards land there instead of on the WAN, each with a
+# filter rule replying through the tunnel (reply-to its gateway). WireGuard
+# admits only sources in a peer's AllowedIPs, so the satellite's peer carries
+# 0.0.0.0/0 with the instance's route installation off (the tunnel /31 stays a
+# connected route).
+# Outbound: the module's network:rules egress to the internet on TCP 25 is policy
+# routed to the tunnel's gateway; an outbound NAT on the tunnel interface makes it
+# the tunnel's home address, and the satellite masquerades it to its own.
+# This lib owns the tunnel's half (the WireGuard settings, the interface, its
+# gateway and the outbound NAT); the forwards and the policy route stay the
+# module's, re-derived by its own services, which ask config/ which satellite
+# relays them.
+
+# sat_tunnel_ifdescr / sat_tunnel_gw — the names OPNsense knows the tunnel's
+# interface and gateway by. network:nat and rules-manager derive the same.
+sat_tunnel_ifdescr() {
+    local n; n="$(tr '[:lower:]' '[:upper:]' <<< "${SAT_NAME}" | tr -c 'A-Z0-9\n' '_')"
+    printf 'SAT_%s' "${n:0:24}"
+}
+sat_tunnel_gw() { printf '%s_GW' "$(sat_tunnel_ifdescr)"; }
+sat_mail_snat_desc() { printf 'tappaas-satellite %s mail-relay outbound' "${SAT_NAME}"; }
+
+# sat_tunnel_device — the kernel device of this satellite's OPNsense WireGuard
+# instance (wg<instance>), or nothing.
+sat_tunnel_device() {
+    local srv inst; srv="$(sat_opnsense_uuid server)"
+    [[ -n "${srv}" ]] || return 0
+    inst="$(_ow_api "/api/wireguard/server/getServer/${srv}" | jq -r '.server.instance // empty')"
+    [[ -n "${inst}" ]] && printf 'wg%s' "${inst}"
+    return 0
+}
+
+# sat_tunnel_ifname — the OPNsense interface (opt<n>) the tunnel is assigned
+# to, or nothing when it is not assigned.
+sat_tunnel_ifname() {
+    local dev; dev="$(sat_tunnel_device)"
+    [[ -n "${dev}" ]] || return 0
+    _ow_api /api/interfaces/overview/interfacesInfo \
+        | jq -r --arg d "${dev}" '[.rows[]? | select(.device == $d) | .identifier] | first // empty'
+}
+
+# _sat_wg_relay_set <on|off> — the WireGuard half: the instance's routes and the
+# peer's AllowedIPs. Routes go off before 0.0.0.0/0 is admitted, and come back
+# only once it is gone, so the tunnel is never the default route. Echoes
+# "changed" when it wrote anything.
+_sat_wg_relay_set() {
+    local want="$1" srv cli rec_s rec_c changed=0
+    srv="$(sat_opnsense_uuid server)"; cli="$(sat_opnsense_uuid client)"
+    [[ -n "${srv}" && -n "${cli}" ]] || { warn "  OPNsense has no tunnel tappaas-edge-${SAT_NAME} / tappaas-${SAT_NAME}"; return 1; }
+    rec_s="$(_ow_record server "${srv}")"; rec_c="$(_ow_record client "${cli}")"
+    if [[ "${want}" == on ]]; then
+        if [[ "$(jq -r '.disableroutes // "0"' <<< "${rec_s}")" != 1 ]]; then
+            ow_update server "${srv}" '{"disableroutes":"1"}' >/dev/null || return 1; changed=1
+        fi
+        if [[ "$(jq -r '.tunneladdress // empty' <<< "${rec_c}")" != "0.0.0.0/0" ]]; then
+            ow_update client "${cli}" '{"tunneladdress":"0.0.0.0/0"}' >/dev/null || return 1; changed=1
+        fi
+    else
+        if [[ "$(jq -r '.tunneladdress // empty' <<< "${rec_c}")" != "${SAT_SAT_ADDR}/32" ]]; then
+            ow_update client "${cli}" "{\"tunneladdress\":\"${SAT_SAT_ADDR}/32\"}" >/dev/null || return 1; changed=1
+        fi
+        if [[ "$(jq -r '.disableroutes // "0"' <<< "${rec_s}")" == 1 ]]; then
+            ow_update server "${srv}" '{"disableroutes":"0"}' >/dev/null || return 1; changed=1
+        fi
+    fi
+    if [[ "${changed}" == 1 ]]; then ow_enable_and_apply >/dev/null; echo changed; fi
+    return 0
+}
+
+# _sat_snat_rule_uuid — this satellite's outbound NAT rule, from the stored
+# model (a search hides custom rules while the mode is automatic).
+_sat_snat_rule_uuid() {
+    _ow_api /api/firewall/source_nat/get \
+        | jq -r --arg d "$(sat_mail_snat_desc)" '(.filter.snatrules.rule // {}) | if type == "object" then to_entries[] | select(.value.description == $d) | .key else empty end' \
+        | head -1
+}
+
+# _sat_snat_mode — the firewall-wide outbound NAT mode.
+_sat_snat_mode() {
+    _ow_api /api/firewall/source_nat/get \
+        | jq -r '(.filter.general.snat_mode // {}) | if type == "object" then (to_entries[] | select((.value.selected // 0) | tostring == "1") | .key) else . end' | head -1
+}
+
+# _sat_gateway_row — this satellite's tunnel gateway, as its search row (JSON).
+_sat_gateway_row() {
+    _ow_api /api/routing/settings/searchGateway \
+        | jq -c --arg n "$(sat_tunnel_gw)" '[.rows[]? | select(.name == $n)] | first // empty'
+}
+
+# sat_mail_home <ensure|remove> — converge the tunnel's half at home. ensure:
+# the WireGuard settings, the tunnel assigned as an interface, its gateway (the
+# satellite's end; far gateway, not monitored), and the outbound NAT of TCP 25 to
+# the tunnel's home address. remove takes them away in the reverse order — call
+# it only once the relayed modules no longer use the interface or the gateway.
+sat_mail_home() {
+    local want="$1" ifname dev gw row uuid mode
+    gw="$(sat_tunnel_gw)"
+    if [[ "${want}" == ensure ]]; then
+        [[ "$(_sat_wg_relay_set on)" == changed ]] \
+            && info "  OPNsense: ${SAT_NAME}'s tunnel admits any source from the satellite (AllowedIPs 0.0.0.0/0, no routes installed)"
+        ifname="$(sat_tunnel_ifname)"
+        if [[ -z "${ifname}" ]]; then
+            dev="$(sat_tunnel_device)"
+            [[ -n "${dev}" ]] || { warn "  cannot tell the device of tappaas-edge-${SAT_NAME}"; return 1; }
+            ifname="$(_ow_api -X POST -H 'Content-Type: application/json' \
+                -d "{\"assign\":{\"device\":\"${dev}\",\"description\":\"$(sat_tunnel_ifdescr)\",\"enable\":true}}" \
+                /api/interfaces/interface_assign/addItem | jq -r '.ifname // empty')"
+            [[ -n "${ifname}" ]] || { warn "  OPNsense did not assign ${dev} as an interface (is the InterfaceAssign patch current? opnsense-ensure-patches)"; return 1; }
+            info "  OPNsense: ${dev} assigned as ${ifname} ($(sat_tunnel_ifdescr))"
+        fi
+        row="$(_sat_gateway_row)"
+        if [[ -z "${row}" ]] || ! jq -e --arg i "${ifname}" --arg a "${SAT_SAT_ADDR}" \
+                '.interface == $i and .gateway == $a' <<< "${row}" >/dev/null; then
+            local item path=/api/routing/settings/addGateway
+            [[ -n "${row}" ]] && path="/api/routing/settings/setGateway/$(jq -r .uuid <<< "${row}")"
+            item="{\"gateway_item\":{\"disabled\":\"0\",\"name\":\"${gw}\",\"interface\":\"${ifname}\",\"ipprotocol\":\"inet\",\"gateway\":\"${SAT_SAT_ADDR}\",\"fargw\":\"1\",\"monitor_disable\":\"1\",\"defaultgw\":\"0\",\"descr\":\"TAPPaaS satellite ${SAT_NAME}: its tunnel end\"}}"
+            [[ "$(_ow_api -X POST -H 'Content-Type: application/json' -d "${item}" "${path}" | jq -r '.result // empty')" == saved ]] \
+                || { warn "  OPNsense did not take the gateway ${gw}"; return 1; }
+            _ow_api -X POST /api/routing/settings/reconfigure >/dev/null
+            info "  OPNsense: gateway ${gw} → ${SAT_SAT_ADDR} on ${ifname}"
+        fi
+        mode="$(_sat_snat_mode)"
+        case "${mode}" in
+            hybrid|advanced) ;;
+            automatic)
+                _ow_api -X POST -H 'Content-Type: application/json' -d '{"filter":{"general":{"snat_mode":"hybrid"}}}' \
+                    /api/firewall/source_nat/set >/dev/null
+                info "  OPNsense: outbound NAT mode automatic → hybrid, so the mail rule is enforced (the automatic rules stay)" ;;
+            *) warn "  outbound NAT mode is '${mode:-unreadable}' — the mail rule would not be enforced; set it to hybrid: network-manager snat mode --set hybrid"; return 1 ;;
+        esac
+        if [[ -z "$(_sat_snat_rule_uuid)" ]]; then
+            _ow_api -X POST -H 'Content-Type: application/json' \
+                -d "{\"rule\":{\"enabled\":\"1\",\"interface\":\"${ifname}\",\"ipprotocol\":\"inet\",\"protocol\":\"TCP\",\"source_net\":\"any\",\"destination_net\":\"any\",\"destination_port\":\"$(paste -sd, - <<< "${SAT_MAIL_OUT_PORTS// /$'\n'}")\",\"target\":\"${SAT_HOME_ADDR}\",\"description\":\"$(sat_mail_snat_desc)\"}}" \
+                /api/firewall/source_nat/addRule >/dev/null
+            _ow_api -X POST /api/firewall/source_nat/apply >/dev/null
+            [[ -n "$(_sat_snat_rule_uuid)" ]] || { warn "  OPNsense did not take the outbound NAT $(sat_mail_snat_desc)"; return 1; }
+            info "  OPNsense: outbound TCP ${SAT_MAIL_OUT_PORTS} on ${ifname} leaves as ${SAT_HOME_ADDR}"
+        fi
+        return 0
+    fi
+    uuid="$(_sat_snat_rule_uuid)"
+    if [[ -n "${uuid}" ]]; then
+        _ow_api -X POST "/api/firewall/source_nat/delRule/${uuid}" >/dev/null
+        _ow_api -X POST /api/firewall/source_nat/apply >/dev/null
+        info "  OPNsense: removed $(sat_mail_snat_desc)"
+    fi
+    row="$(_sat_gateway_row)"
+    if [[ -n "${row}" ]]; then
+        _ow_api -X POST "/api/routing/settings/delGateway/$(jq -r .uuid <<< "${row}")" >/dev/null
+        _ow_api -X POST /api/routing/settings/reconfigure >/dev/null
+        info "  OPNsense: removed the gateway ${gw}"
+    fi
+    ifname="$(sat_tunnel_ifname)"
+    if [[ -n "${ifname}" ]]; then
+        _ow_api -X POST "/api/interfaces/interface_assign/delItem/${ifname}" >/dev/null
+        info "  OPNsense: ${ifname} ($(sat_tunnel_ifdescr)) unassigned"
+    fi
+    [[ "$(_sat_wg_relay_set off)" == changed ]] \
+        && info "  OPNsense: ${SAT_NAME}'s tunnel admits the satellite's own address only again"
+    return 0
+}
+
+# sat_mail_tunnel_modules — the modules whose port forwards sit on this
+# satellite's tunnel interface now, one per line (network:nat names them
+# "TAPPaaS: <module> ...").
+sat_mail_tunnel_modules() {
+    local ifname; ifname="$(sat_tunnel_ifname)"
+    [[ -n "${ifname}" ]] || return 0
+    _ow_api /api/firewall/d_nat/searchRule \
+        | jq -r --arg i "${ifname}" --arg d "$(sat_tunnel_ifdescr)" \
+            '.rows[]? | select(.interface == $i or .interface == $d) | .descr // empty' \
+        | sed -n 's/^TAPPaaS: \([^ ]*\) .*/\1/p' | sort -u
+}
+
+# sat_mail_modules_reconcile — re-derive, through their own services, the
+# forwards (network:nat) and rules (network:rules) of every module this satellite
+# relays or relayed: those it names, and those still forwarded on its tunnel. A
+# module that is relayed lands on the tunnel, one that no longer is goes back to
+# the WAN. TAPPAAS_RELAY_EXCLUDE (instances) makes them ignore a satellite that is
+# being taken down.
+sat_mail_modules_reconcile() {
+    local dir="${CONFIG_DIR:-/home/tappaas/config}" svc="${SATELLITE_SRC}/../network/services" m rc=0
+    while IFS= read -r m; do
+        [[ -n "${m}" ]] || continue
+        if [[ ! -f "${dir}/${m}.json" ]]; then
+            warn "  ${m} is relayed by ${SAT_NAME} but has no config — its forwards are left as they are"
+            continue
+        fi
+        if jq -e '(.dependsOn // []) | index("network:nat")' "${dir}/${m}.json" >/dev/null; then
+            "${svc}/nat/update-service.sh" "${m}" || { warn "  ${m}: its port forwards could not be re-derived"; rc=1; }
+        fi
+        if jq -e '(.dependsOn // []) | index("network:rules")' "${dir}/${m}.json" >/dev/null; then
+            "${svc}/rules/update-service.sh" "${m}" || { warn "  ${m}: its firewall rules could not be re-derived"; rc=1; }
+        fi
+    done < <({ sat_relay_modules "${SAT_CFG}"; sat_mail_tunnel_modules; } | sort -u)
+    return "${rc}"
 }

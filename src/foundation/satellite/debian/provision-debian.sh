@@ -20,10 +20,11 @@
 #                                   MANAGEMENT="managed|unmanaged" (ADR-010 §8.4)
 #                                   SSH_PORT="<port>" or empty (sshPort, §4.4.2)
 #   wg-infra.conf                   WireGuard infra tunnel (always)
-#   nftables.conf                   input firewall (+ admin-vpn NAT relay)  (always)
+#   nftables.conf                   input firewall (+ admin-vpn NAT relay,
+#                                   + mail-relay forwarding)            (always)
 #   nginx-stream.conf               L4 :443/:80 passthrough (reverse-proxy) and
 #                                   :SSH_PORT to the mothership         (sshPort)
-#   99-tappaas-ipforward.conf       net.ipv4.ip_forward=1               (admin-vpn)
+#   99-tappaas-ipforward.conf       net.ipv4.ip_forward=1    (admin-vpn, mail-relay)
 #   operator_authorized_keys        operator out-of-band key(s)         (optional)
 #
 # Who patches the machine and whether the mothership may log in — MANAGEMENT — is
@@ -107,16 +108,22 @@ systemctl restart wg-quick@wg-infra
 info "  wg-infra up — public key: $(wg show wg-infra public-key 2>/dev/null || echo '<pending>')"
 
 # ── 4. host firewall (+ admin-vpn NAT relay) via nftables (always) ───────────
-if has_role admin-vpn; then
+# IP forwarding: the admin-vpn relay and mail-relay route through the host. The
+# file is rendered exactly when a role needs it; without it forwarding goes off.
+if [[ -f 99-tappaas-ipforward.conf ]]; then
     install -m 0644 99-tappaas-ipforward.conf /etc/sysctl.d/99-tappaas-ipforward.conf
     sysctl -q --system >/dev/null 2>&1 || sysctl -q -p /etc/sysctl.d/99-tappaas-ipforward.conf || true
-    info "  net.ipv4.ip_forward enabled (admin-vpn relay)"
+    info "  net.ipv4.ip_forward enabled ($(has_role admin-vpn && echo 'admin-vpn relay')$(has_role admin-vpn && has_role mail-relay && echo ', ')$(has_role mail-relay && echo 'mail-relay'))"
+elif [[ -f /etc/sysctl.d/99-tappaas-ipforward.conf ]]; then
+    rm -f /etc/sysctl.d/99-tappaas-ipforward.conf
+    sysctl -q -w net.ipv4.ip_forward=0 >/dev/null 2>&1 || true
+    info "  net.ipv4.ip_forward disabled — no role routes through this host"
 fi
 install -m 0644 nftables.conf /etc/nftables.conf
 nft -c -f /etc/nftables.conf || die "nftables.conf failed syntax check — refusing to apply"
 systemctl enable nftables >/dev/null 2>&1 || true
 systemctl restart nftables
-info "  nftables applied (input firewall$(has_role admin-vpn && echo ' + admin-vpn NAT relay'))"
+info "  nftables applied (input firewall$(has_role admin-vpn && echo ' + admin-vpn NAT relay')$(has_role mail-relay && echo ' + mail-relay forwarding'))"
 
 # ── 5. nginx stream L4 passthrough (reverse-proxy, sshPort) ─────────────────
 if wants_nginx; then
