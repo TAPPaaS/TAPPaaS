@@ -29,7 +29,9 @@ readonly SCRIPT_NAME
 
 # Header-pinned fields: module identity / placement that is owned by the module
 # itself (read by several services), never nested under a single service.
-readonly HEADER_PINNED='["vmname","vmid","vmtag","node","zone0","zone1","mac0","mac1","dependsOn","provides","config"]'
+# `backup` is the cross-service backup policy backup-manager reads and writes
+# at the top level.
+readonly HEADER_PINNED='["vmname","vmid","vmtag","node","zone0","zone1","mac0","mac1","dependsOn","provides","config","backup"]'
 
 # shellcheck source=common-install-routines.sh disable=SC1091
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh" 2>/dev/null || {
@@ -94,9 +96,12 @@ jq empty "${FILE}" 2>/dev/null || die "Invalid JSON: ${FILE}"
 
 to_flat() {
     # Flatten config blocks into top-level fields (the normalized form).
+    # backup: header wins key by key over a config-block copy.
     jq '
         if (.config | type) == "object"
-        then reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+        then (.backup) as $hb
+             | reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+             | if ($hb | type) == "object" then .backup = ((.backup // {}) * $hb) else . end
         else . end
     ' "${FILE}"
 }
@@ -108,7 +113,19 @@ to_config() {
     # config[<coordinate>]. Header-pinned and general fields, and fields whose
     # ownership is ambiguous (0 or >1 matches), stay in the header.
     jq --slurpfile schema "${SCHEMA_FILE}" --argjson pinned "${HEADER_PINNED}" '
-        ($schema[0].fields) as $fields
+        # backup is header-pinned: lift a copy an older config carries in a
+        # block to the top level first (the top-level value wins key by key).
+        (if (.config | type) == "object"
+               and ([.config[] | objects | has("backup")] | any) then
+             ([.config[] | objects | .backup | objects] | reduce .[] as $b ({}; . * $b)) as $blk
+             | .backup = ($blk * (.backup // {}))
+             | .config |= with_entries(
+                   if (.value | type) == "object" and (.value | has("backup"))
+                   then .value |= del(.backup) | select(.value != {})
+                   else . end)
+             | if .config == {} then del(.config) else . end
+         else . end)
+        | ($schema[0].fields) as $fields
         | (.dependsOn // []) as $deps
         | . as $doc
         # owner(field): the single dependsOn coordinate in the field usedBy, else null

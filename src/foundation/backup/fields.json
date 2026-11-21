@@ -55,7 +55,7 @@
           "/home/tappaas/config"
         ]
       },
-      "note": "Authored optionally on any module, alongside the dependsOn/integratesWith relationship that opts it into backup. The resolved (cascaded) value is written back into /home/tappaas/config/<name>.json at install time. filesystemPaths is meaningful only for a module declaring backup:filesystem; the other sub-fields apply to both capabilities."
+      "note": "Authored optionally on any module, alongside the dependsOn/integratesWith relationship that opts it into backup. The resolved (cascaded) value is written back into /home/tappaas/config/<name>.json at install time, at the TOP LEVEL: backup is header-pinned in every formatter (never moved into a config block), because both backup services and backup-manager read and write it there. filesystemPaths is meaningful only for a module declaring backup:filesystem; the other sub-fields apply to both capabilities."
     }
   }
 }

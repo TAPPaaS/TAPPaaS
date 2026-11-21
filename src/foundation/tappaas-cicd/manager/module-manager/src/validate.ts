@@ -345,6 +345,20 @@ export function validateConfigBlock(m: ModuleConfig, out: ValidateFinding[]): vo
       counts.set(f, (counts.get(f) ?? 0) + 1);
     }
   }
+  // `backup` belongs at the top level. A copy left in a block by an older
+  // release is not ambiguous — the top-level value wins on flatten and the next
+  // update or `backup-manager modify` moves it there — so it only warns.
+  for (const block of Object.values(blocks)) {
+    if (block !== null && typeof block === "object" && !Array.isArray(block) && "backup" in block) {
+      out.push({
+        module: m.name,
+        severity: "warning",
+        message: "field 'backup' is in a config block — it belongs at the top level; the next update moves it there",
+      });
+      counts.delete("backup");
+      break;
+    }
+  }
   for (const [field, n] of counts) {
     if (n > 1) {
       out.push({

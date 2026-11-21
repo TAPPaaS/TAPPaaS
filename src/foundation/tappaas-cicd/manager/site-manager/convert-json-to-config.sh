@@ -4,8 +4,8 @@
 #
 # Groups every service-owned flat field of a module JSON under
 # `config.<module>:<service>`, leaving header fields (vmname, vmid, vmtag,
-# node, zone*, mac*, dependsOn, provides, config) and `general` fields at the
-# top level. Used both as:
+# node, zone*, mac*, dependsOn, provides, config, variant, backup) and `general`
+# fields at the top level. Used both as:
 #
 #   * a one-shot migration tool for converting the repo's source jsons to the
 #     canonical Pattern A form, and
@@ -55,7 +55,10 @@ if [[ -z "${_CONVERT_SCHEMA_FILE:-}" ]]; then
     # rather than assuming the resolver is defined — and never to the raw
     # schemas/module-fields.json, which since #567 holds only the generic 19.
     readonly _CONVERT_SCHEMA_FILE="$(declare -F tappaas_schema_file >/dev/null 2>&1 && tappaas_schema_file || printf %s "${TAPPAAS_SCHEMA_FILE:-${CONFIG_DIR:-/home/tappaas/config}/module-fields.json}")"
-    readonly _CONVERT_HEADER_PINNED='["vmname","vmid","vmtag","node","zone0","zone1","mac0","mac1","dependsOn","provides","config","variant"]'
+    # `backup` is a cross-service policy (usedBy backup:vm AND backup:filesystem)
+    # that backup-manager and install-module read and write at the top level, so
+    # it never moves into a config block.
+    readonly _CONVERT_HEADER_PINNED='["vmname","vmid","vmtag","node","zone0","zone1","mac0","mac1","dependsOn","provides","config","variant","backup"]'
 fi
 
 # ── Helpers when sourced into a script without common-install-routines ────
@@ -87,10 +90,15 @@ regroup_to_pattern_a() {
     input="$(cat)"
     jq empty <<<"${input}" 2>/dev/null || die "Input is not valid JSON"
 
-    # 1. Flatten any pre-existing config block first (idempotency).
+    # 1. Flatten any pre-existing config block first (idempotency). `backup` is
+    #    header-pinned, but older configs carry it in config["backup:vm"] too, or
+    #    only there: merge the block copy UNDER the header one, so the header —
+    #    what backup-manager writes — wins key by key, and the result lands at top.
     input="$(jq '
         if (.config | type) == "object"
-        then reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+        then (.backup) as $hb
+             | reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+             | if ($hb | type) == "object" then .backup = ((.backup // {}) * $hb) else . end
         else . end
     ' <<<"${input}")"
 

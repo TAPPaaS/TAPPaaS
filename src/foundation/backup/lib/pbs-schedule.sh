@@ -107,7 +107,11 @@ pbs_buckets() { printf 'daily\nweekly\nmonthly\n'; }
 # Args: <module> [config-dir]
 pbs_schedule_resolve() {
     local module="$1" dir="${2:-${PBS_SCHEDULE_CONFIG_DIR}}" spec env
-    spec="$(jq -r '.backup.schedule // empty' "${dir}/${module}.json" 2>/dev/null || true)"
+    # The module's .backup lives at the top level; an older config may still
+    # carry it in a config block — read that only when the top level is silent.
+    spec="$(jq -r '.backup.schedule
+                   // ([(.config // {})[] | objects | .backup | objects | .schedule // empty] | first)
+                   // empty' "${dir}/${module}.json" 2>/dev/null || true)"
     if [[ -z "${spec}" ]]; then
         env="$(jq -r '.environment // empty' "${dir}/${module}.json" 2>/dev/null || true)"
         [[ -n "${env}" ]] && spec="$(jq -r '.backup.schedule // empty' \

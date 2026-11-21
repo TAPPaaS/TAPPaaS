@@ -2296,6 +2296,96 @@ run_pset --unset performance.level; _rc=$?
     && ok "--unset of a key not set says it already inherits (exit 3)" || bad "unset unset key: rc=${_rc}: $(tail -1 "${PDIR}/out")"
 rm -rf -- "${PDIR}"
 
+# ---------------------------------------------------------------------------
+# The module backup policy has one home: the top level (header-pinned).
+#
+# `backup` is usedBy backup:vm AND backup:filesystem; backup-manager and
+# install-module read and write it at the top level. The formatters used to move
+# it into config["backup:vm"] on a module wiring only backup:vm, so after a
+# `backup-manager modify` it sat in both places and the next update refused the
+# config as ambiguous. Every formatter now pins it, and a config carrying a block
+# copy converges: the top-level copy wins key by key, the block copy goes.
+# ---------------------------------------------------------------------------
+echo ""
+echo "== backup policy stays at the top level =="
+BK="${WORK}/backup-home"; mkdir -p "${BK}"
+BK_SCHEMA="${BK}/module-fields.json"
+if bash "${HERE}/../../scripts/compose-fields.sh" "$(cd "${HERE}/../../.." && pwd)" > "${BK_SCHEMA}" 2>/dev/null \
+    && [[ -s "${BK_SCHEMA}" ]]; then
+    bk_fmt() { TAPPAAS_SCHEMA_FILE="${BK_SCHEMA}" TAPPAAS_BIN="${HERE}/../../lib" bash "${HERE}/module-format.sh" "$@" 2>/dev/null; }
+    BK_FLAT='{"vmname":"amp","dependsOn":["cluster:vm","backup:vm"],"cores":2,"backup":{"enabled":true,"retention":"1y","exclude":[]}}'
+    BK_BOTH='{"vmname":"amp","dependsOn":["cluster:vm","backup:vm"],"backup":{"retention":"30d"},"config":{"backup:vm":{"backup":{"enabled":true,"retention":"7y","exclude":["/var/cache"]}},"cluster:vm":{"cores":2}}}'
+    BK_BLOCK='{"vmname":"amp","dependsOn":["cluster:vm","backup:vm"],"config":{"backup:vm":{"backup":{"enabled":true,"retention":"7y"}},"cluster:vm":{"cores":2}}}'
+    BK_WANT_BOTH='{"enabled":true,"retention":"30d","exclude":["/var/cache"]}'
+
+    # module-format to-config / to-flat
+    printf '%s\n' "${BK_FLAT}" > "${BK}/flat.json"
+    _o="$(bk_fmt to-config "${BK}/flat.json")"
+    jq -e '.backup.retention == "1y" and ((.config // {})["backup:vm"] == null) and .config["cluster:vm"].cores == 2' <<<"${_o}" >/dev/null \
+        && ok "module-format to-config keeps backup at the top level (only backup:vm wired)" \
+        || bad "to-config moved backup: $(jq -c . <<<"${_o}")"
+    printf '%s\n' "${BK_BOTH}" > "${BK}/both.json"
+    _o="$(bk_fmt to-config "${BK}/both.json")"
+    jq -e --argjson w "${BK_WANT_BOTH}" '.backup == $w and ((.config // {})["backup:vm"] == null) and .config["cluster:vm"].cores == 2' <<<"${_o}" >/dev/null \
+        && ok "module-format to-config lifts a block copy to the top level (top level wins, block dropped)" \
+        || bad "to-config on both: $(jq -c . <<<"${_o}")"
+    _o="$(bk_fmt to-flat "${BK}/both.json")"
+    jq -e --argjson w "${BK_WANT_BOTH}" '.backup == $w and has("config") == false' <<<"${_o}" >/dev/null \
+        && ok "module-format to-flat: top-level backup wins key by key over a block copy" \
+        || bad "to-flat on both: $(jq -c . <<<"${_o}")"
+
+    # copy-update-json's destination hint (used by --set)
+    eval "$(sed -n '/^field_destination()/,/^}/p' "${HERE}/copy-update-json.sh")"
+    _o="$(SCHEMA_FILE="${BK_SCHEMA}" field_destination backup "${BK}/flat.json")"
+    [[ "${_o}" == "top-level" ]] && ok "copy-update-json places backup at top-level" \
+        || bad "copy-update-json field_destination backup → ${_o}"
+    _o="$(SCHEMA_FILE="${BK_SCHEMA}" field_destination cores "${BK}/flat.json")"
+    [[ "${_o}" == 'config["cluster:vm"].cores' ]] && ok "copy-update-json still places a service field in its block" \
+        || bad "copy-update-json field_destination cores → ${_o}"
+
+    # The update path: regroup_to_pattern_a (3-way merge + jq_module_write),
+    # normalize_module_config and check_json. Subshell: the libraries define
+    # functions and readonly vars this suite must not inherit.
+    _o="$(
+        export TAPPAAS_SCHEMA_FILE="${BK_SCHEMA}"
+        # shellcheck disable=SC1091
+        . "${HERE}/../../lib/common-install-routines.sh" >/dev/null 2>&1
+        # shellcheck disable=SC1091
+        . "${HERE}/../site-manager/convert-json-to-config.sh" >/dev/null 2>&1
+        r_both="$(regroup_to_pattern_a <<<"${BK_BOTH}" 2>/dev/null)"
+        r_block="$(regroup_to_pattern_a <<<"${BK_BLOCK}" 2>/dev/null)"
+        r_flat="$(regroup_to_pattern_a <<<"${BK_FLAT}" 2>/dev/null)"
+        r_again="$(regroup_to_pattern_a <<<"${r_both}" 2>/dev/null)"
+        n_both="$(normalize_module_config <<<"${BK_BOTH}")"
+        printf '%s\n' "${BK_BOTH}" > "${BK}/check.json"
+        check_json "${BK}/check.json" "${BK_SCHEMA}" > "${BK}/check.out" 2>&1; c_rc=$?
+        jq -nc --argjson both "${r_both}" --argjson block "${r_block}" --argjson flat "${r_flat}" \
+               --argjson again "${r_again}" --argjson norm "${n_both}" --arg crc "${c_rc}" \
+               '{both:$both, block:$block, flat:$flat, again:$again, norm:$norm, crc:$crc}'
+    )"
+    jq -e --argjson w "${BK_WANT_BOTH}" '.both.backup == $w and ((.both.config // {})["backup:vm"] == null) and .both.config["cluster:vm"].cores == 2' <<<"${_o}" >/dev/null \
+        && ok "update migrates header+block backup to one top-level copy (the top-level value wins)" \
+        || bad "regroup on both: $(jq -c .both <<<"${_o}")"
+    jq -e '.block.backup.retention == "7y" and ((.block.config // {})["backup:vm"] == null)' <<<"${_o}" >/dev/null \
+        && ok "update lifts a block-only backup to the top level" \
+        || bad "regroup on block-only: $(jq -c .block <<<"${_o}")"
+    jq -e '.flat.backup.retention == "1y" and ((.flat.config // {})["backup:vm"] == null)' <<<"${_o}" >/dev/null \
+        && ok "update keeps a top-level backup at the top level" \
+        || bad "regroup on flat: $(jq -c .flat <<<"${_o}")"
+    jq -e '.again == .both' <<<"${_o}" >/dev/null \
+        && ok "the migration is idempotent" || bad "regroup not idempotent: $(jq -c .again <<<"${_o}")"
+    jq -e --argjson w "${BK_WANT_BOTH}" '.norm.backup == $w' <<<"${_o}" >/dev/null \
+        && ok "normalize_module_config: top-level backup wins over a block copy" \
+        || bad "normalize on both: $(jq -c .norm <<<"${_o}")"
+    if ! grep -q "ambiguous" "${BK}/check.out"; then
+        ok "check_json does not refuse a not-yet-migrated header+block backup as ambiguous"
+    else
+        bad "check_json refuses header+block backup: $(grep ambiguous "${BK}/check.out")"
+    fi
+else
+    bad "could not compose the field schema for the backup placement tests"
+fi
+
 echo ""
 echo "Results: ${PASS} passed, ${FAIL} failed"
 [[ "$FAIL" -eq 0 ]] || exit 1

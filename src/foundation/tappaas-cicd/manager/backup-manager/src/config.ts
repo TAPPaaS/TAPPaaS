@@ -51,6 +51,21 @@ function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
+// The module's own `.backup` layer. Its one home is the top level of the module
+// config; older configs carry it in a config block (config["backup:vm"].backup)
+// as well, or only there. Read both: block copies first, then the top-level one
+// over them key by key — the top level is what `modify` and install write, so
+// it is the newer value. Same precedence as the shell flatteners.
+export function moduleBackupLayer(mod: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  if (!mod) return {};
+  let out: Record<string, unknown> = {};
+  for (const block of Object.values(asObject(mod.config))) {
+    const b = asObject(asObject(block).backup);
+    out = { ...out, ...b };
+  }
+  return { ...out, ...asObject(mod.backup) };
+}
+
 // ── Schedule vocabulary (ADR-012 §3.2, D16) ──────────────────────────
 //
 // daily | weekly | monthly, or a bare HH:MM meaning daily at that time (the
@@ -94,7 +109,7 @@ export function resolvePolicy(
   const envFile = envName ? readJson(join(configDir, "environments", `${envName}.json`)) : null;
   const envBackup = asObject(envFile?.backup);
   const envDataResidency = envFile ? asString(envFile.dataResidency) : null;
-  const mod = asObject(readJson(join(configDir, `${module}.json`))?.backup);
+  const mod = moduleBackupLayer(readJson(join(configDir, `${module}.json`)));
 
   // retention: module > environment > site.defaultRetention > "7y"
   const siteRet = asString(site.defaultRetention) ?? "7y";

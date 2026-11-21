@@ -20,6 +20,7 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { renameGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
+import { moduleBackupLayer } from "./config";
 
 export interface ModifyOpts {
   enabled?: boolean;
@@ -64,11 +65,23 @@ export function modifyBackup(
   opts: ModifyOpts,
 ): Record<string, unknown> {
   const obj = readModule(configDir, module);
-  const backup = asObject(obj.backup);
+  // Start from the effective layer (a copy left in a config block included),
+  // write it to the top level only, and drop the block copies: a policy in two
+  // places is ambiguous, and the next update would refuse it.
+  const backup = moduleBackupLayer(obj);
   if (opts.enabled !== undefined) backup.enabled = opts.enabled;
   if (opts.retention !== undefined) backup.retention = opts.retention;
   if (opts.exclude !== undefined) backup.exclude = opts.exclude;
   obj.backup = backup;
+  const cfg = asObject(obj.config);
+  for (const [coord, block] of Object.entries(cfg)) {
+    if (!block || typeof block !== "object" || Array.isArray(block) || !("backup" in block)) continue;
+    const rest = { ...(block as Record<string, unknown>) };
+    delete rest.backup;
+    if (Object.keys(rest).length === 0) delete cfg[coord];
+    else cfg[coord] = rest;
+  }
+  if (cfg === obj.config && Object.keys(cfg).length === 0) delete obj.config;
   writeModule(configDir, module, obj);
   return backup;
 }

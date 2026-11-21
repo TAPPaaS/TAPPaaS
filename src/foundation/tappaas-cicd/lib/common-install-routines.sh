@@ -1585,8 +1585,12 @@ resolve_dns_service() {
 # unchanged. Reads JSON on stdin, emits normalized JSON on stdout.
 function normalize_module_config() {
   jq '
+    # backup: header wins key by key over a config-block copy (see
+    # regroup_to_pattern_a) — the header is what backup-manager writes.
     if (.config | type) == "object"
-    then reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+    then (.backup) as $hb
+         | reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+         | if ($hb | type) == "object" then .backup = ((.backup // {}) * $hb) else . end
     else . end
   '
 }
@@ -2375,9 +2379,12 @@ function check_json() {
     # 2. No field may appear in both the header and a config block, or in two
     #    config blocks (ambiguous after flattening — the drift #161 prevents).
     local collisions
+    #    Except `backup`: it belongs at the top level, a copy an older release
+    #    left in a block merges under it on flatten (top level wins), and the
+    #    next update moves it — not ambiguous, so not a reason to refuse.
     collisions=$(echo "$json_content" | jq -r '
       [ (del(.config) | keys[]), ((.config // {}) | .[] | keys[]) ]
-      | group_by(.) | map(select(length > 1) | .[0]) | .[]' 2>/dev/null)
+      | group_by(.) | map(select(length > 1) | .[0]) | .[] | select(. != "backup")' 2>/dev/null)
     if [[ -n "$collisions" ]]; then
       while IFS= read -r f; do
         [[ -z "$f" ]] && continue

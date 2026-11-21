@@ -809,8 +809,18 @@ main() {
             # Persist only the module-relevant fields (enabled/retention/exclude);
             # target/offsite/residency stay derived (site/env own them).
             _btmp="$(mktemp "${module_json}.XXXXXX")"
+            # The top level is the policy's one home: drop any copy a config
+            # block carries (resolve has already merged it in), and the block
+            # itself if that empties it.
             if jq --argjson p "${_bpol}" \
-                  '.backup = {enabled: $p.enabled, retention: $p.retention, exclude: $p.exclude}' \
+                  '.backup = {enabled: $p.enabled, retention: $p.retention, exclude: $p.exclude}
+                   | if (.config | type) == "object" then
+                       .config |= with_entries(
+                           if (.value | type) == "object" and (.value | has("backup"))
+                           then .value |= del(.backup) | select(.value != {})
+                           else . end)
+                       | if .config == {} then del(.config) else . end
+                     else . end' \
                   "${module_json}" > "${_btmp}" 2>/dev/null; then
                 mv "${_btmp}" "${module_json}"
                 info "  backup policy resolved → retention=${BL}$(jq -r .retention <<<"${_bpol}")${CL} enabled=${BL}$(jq -r .enabled <<<"${_bpol}")${CL} residency=${BL}$(jq -r .residency <<<"${_bpol}")${CL}"

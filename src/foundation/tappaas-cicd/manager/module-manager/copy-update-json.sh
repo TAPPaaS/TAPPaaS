@@ -201,7 +201,7 @@ field_destination() {
         --slurpfile schema "${SCHEMA_FILE}" \
         --slurpfile mod "${dest_json}" \
         --arg f "${field}" \
-        --argjson pinned '["vmname","vmid","vmtag","node","zone0","zone1","mac0","mac1","dependsOn","provides","config","environment"]' '
+        --argjson pinned '["vmname","vmid","vmtag","node","zone0","zone1","mac0","mac1","dependsOn","provides","config","environment","backup"]' '
         ($schema[0].fields[$f]) as $fdef
         | (($mod[0].dependsOn // [])) as $deps
         | if $fdef == null then

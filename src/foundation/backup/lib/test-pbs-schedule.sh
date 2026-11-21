@@ -90,6 +90,13 @@ module app '{"environment":"prod","backup":{"retention":"1y"}}'
 ck "cascade: a module with other backup policy but no schedule still inherits" \
    "daily" "$(pbs_schedule_resolve app)"
 
+# An older config carries .backup in a config block: read it there when the top
+# level is silent, never over the top level (same precedence as backup-manager).
+module app '{"environment":"prod","config":{"backup:vm":{"backup":{"schedule":"monthly"}}}}'
+ck "cascade: a module schedule left in a config block is still honoured" "monthly" "$(pbs_schedule_resolve app)"
+module app '{"environment":"prod","backup":{"schedule":"weekly"},"config":{"backup:vm":{"backup":{"schedule":"monthly"}}}}'
+ck "cascade: the top-level module schedule wins over a block copy" "weekly" "$(pbs_schedule_resolve app)"
+
 module orphan '{"backup":{"schedule":"weekly"}}'
 ck "cascade: a module with no environment still resolves" "weekly" "$(pbs_schedule_resolve orphan)"
 

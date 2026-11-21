@@ -163,8 +163,12 @@ fi
 if ! declare -F normalize_module_config >/dev/null 2>&1; then
     normalize_module_config() {
         jq '
+            # backup: header wins key by key over a config-block copy (see
+            # regroup_to_pattern_a) — the header is what backup-manager writes.
             if (.config | type) == "object"
-            then reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+            then (.backup) as $hb
+                 | reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+                 | if ($hb | type) == "object" then .backup = ((.backup // {}) * $hb) else . end
             else . end
         '
     }

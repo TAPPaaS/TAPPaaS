@@ -394,8 +394,11 @@ _pbs_fs_release_json() {
 # nothing, then reported "declares the capability but no backup.filesystemPaths"
 # about a config that declared them plainly.
 _pbs_fs_flat() {
+    # backup: the top-level copy wins key by key over a block copy.
     jq '(if (.config | type) == "object"
-         then reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+         then (.backup) as $hb
+              | reduce (.config | to_entries[]) as $s (.; . * $s.value) | del(.config)
+              | if ($hb | type) == "object" then .backup = ((.backup // {}) * $hb) else . end
          else . end)' "$1" 2>/dev/null
 }
 

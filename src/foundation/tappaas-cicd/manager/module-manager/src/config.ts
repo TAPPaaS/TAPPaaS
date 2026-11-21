@@ -175,6 +175,15 @@ export function normalizeModuleConfig(raw: Record<string, unknown>): Record<stri
       out = deepMergeObjects(out, block as Record<string, unknown>);
     }
   }
+  // `backup` lives at the top level; a copy an older config still carries in a
+  // block merges UNDER it — the top level (what backup-manager writes) wins.
+  const hb = raw.backup;
+  if (hb !== null && typeof hb === "object" && !Array.isArray(hb)) {
+    const merged = out.backup;
+    out.backup = merged !== null && typeof merged === "object" && !Array.isArray(merged)
+      ? deepMergeObjects(merged as Record<string, unknown>, hb as Record<string, unknown>)
+      : hb;
+  }
   delete out.config;
   return out;
 }

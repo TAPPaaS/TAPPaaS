@@ -14,6 +14,7 @@ import {
   listPeers,
   moduleEnvironment,
   moduleArchived,
+  moduleBackupLayer,
   moduleOptedIntoVmBackup,
   moduleVmid,
   readPlacement,
@@ -310,6 +311,52 @@ check(!retentionValid("7") && !retentionValid("7x") && !retentionValid(""), "inv
     threw = true;
   }
   check(threw, "modify throws on a missing module");
+}
+
+// ── the module .backup layer has one home: the top level ──────────────
+// Older deployed configs carry it in config["backup:vm"].backup, alone or next
+// to a top-level copy. Reads see both (top level wins key by key); a modify
+// lifts it to the top level and leaves no block copy behind.
+{
+  const tmp = mkdtempSync(join(tmpdir(), "bm-onehome-"));
+  mkdirSync(join(tmp, "environments"), { recursive: true });
+  writeFileSync(join(tmp, "site.json"), JSON.stringify({ backup: { defaultRetention: "7y" } }), "utf8");
+  const write = (name: string, o: unknown) =>
+    writeFileSync(join(tmp, `${name}.json`), JSON.stringify(o, null, 2), "utf8");
+  const reread = (name: string) => JSON.parse(readFileSync(join(tmp, `${name}.json`), "utf8"));
+
+  // block only: read, not ignored.
+  write("blk", {
+    vmname: "blk",
+    dependsOn: ["cluster:vm", "backup:vm"],
+    config: { "backup:vm": { backup: { enabled: true, retention: "1y", exclude: ["/var/cache"] } }, "cluster:vm": { cores: 2 } },
+  });
+  eq(moduleBackupLayer(reread("blk")).retention, "1y", "a block-only .backup is read");
+  eq(resolvePolicy(tmp, "blk").retention, "1y", "resolve honours a block-only .backup (not the 7y default)");
+
+  // both: the top-level copy (what modify wrote last) wins key by key.
+  write("both", {
+    vmname: "both",
+    dependsOn: ["cluster:vm", "backup:vm"],
+    backup: { retention: "30d" },
+    config: { "backup:vm": { backup: { enabled: true, retention: "7y", exclude: ["/tmp"] } } },
+  });
+  eq(moduleBackupLayer(reread("both")), { enabled: true, retention: "30d", exclude: ["/tmp"] }, "top level wins over a block copy, block-only keys kept");
+  eq(resolvePolicy(tmp, "both").retention, "30d", "resolve takes the top-level retention when both exist");
+
+  // modify on block-only: lifted to the top level, block copy removed, other block fields kept.
+  modifyBackup(tmp, "blk", { retention: "90d" });
+  const b = reread("blk");
+  eq(b.backup, { enabled: true, retention: "90d", exclude: ["/var/cache"] }, "modify lifts a block-only .backup to the top level, merged");
+  check(!("backup:vm" in b.config), "…and drops the then-empty backup:vm block");
+  eq(b.config["cluster:vm"].cores, 2, "…leaving other config blocks untouched");
+
+  // modify on both: one top-level copy, config gone once empty.
+  modifyBackup(tmp, "both", { enabled: false });
+  const o = reread("both");
+  eq(o.backup, { enabled: false, retention: "30d", exclude: ["/tmp"] }, "modify on both keeps the top-level values and the block-only keys");
+  check(o.config === undefined, "…and leaves no config block holding backup");
+  eq(resolvePolicy(tmp, "both").retention, "30d", "resolve after modify reads the single top-level copy");
 }
 
 // ── ADR-012 §3.2: the schedule cascade and its once/day ceiling ───────

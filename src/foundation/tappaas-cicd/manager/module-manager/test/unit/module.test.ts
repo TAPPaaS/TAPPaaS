@@ -14,6 +14,7 @@ import {
   getModuleDirResult,
   listModules,
   loadModule,
+  normalizeModuleConfig,
   repoCatalogFile,
   resolveDefaultEnvironment,
   resolveEffectiveModuleName,
@@ -882,6 +883,36 @@ function captureList(client: FakeModuleClient, extraArgs: string[] = []): string
       f.some((x) => x.message.includes("memory") && x.message.includes("ambiguous")),
       "validate: a field set in two config blocks is ambiguous (#549)",
     );
+  }
+  // `backup` belongs at the top level. A copy an older release left in a block
+  // (alone or beside a top-level one) is a warning, never "ambiguous": the top
+  // level wins on flatten and the next update moves it.
+  {
+    const both = findings({
+      dependsOn: ["backup:vm"],
+      backup: { retention: "30d" },
+      config: { "backup:vm": { backup: { retention: "7y" } } },
+    });
+    check(!both.some((x) => x.severity === "error"), "validate: backup in header and block is not an error");
+    check(both.some((x) => x.severity === "warning" && x.message.includes("'backup'") && x.message.includes("top level")),
+      "validate: backup in a config block warns that it belongs at the top level");
+    const blockOnly = findings({ dependsOn: ["backup:vm"], config: { "backup:vm": { backup: { retention: "7y" } } } });
+    check(blockOnly.length === 1 && blockOnly[0].severity === "warning", "validate: a block-only backup is a single warning");
+    check(findings({ dependsOn: ["backup:vm"], backup: { retention: "7y" }, config: { "backup:vm": {} } }).length === 0,
+      "validate: a top-level backup is clean");
+  }
+  // normalizeModuleConfig: the top-level backup wins key by key over a block copy.
+  {
+    const n = normalizeModuleConfig({
+      dependsOn: ["backup:vm"],
+      backup: { retention: "30d" },
+      config: { "backup:vm": { backup: { enabled: true, retention: "7y" } } },
+    });
+    const nb = n.backup as Record<string, unknown>;
+    check(nb.retention === "30d" && nb.enabled === true && Object.keys(nb).length === 2 && !("config" in n),
+      `normalize: top-level backup wins over a block copy (got ${JSON.stringify(n.backup)})`);
+    const b = normalizeModuleConfig({ config: { "backup:vm": { backup: { retention: "1y" } } } });
+    check(JSON.stringify(b.backup) === JSON.stringify({ retention: "1y" }), "normalize: a block-only backup lands at the top level");
   }
   // No config block → the rule is inapplicable (no finding), and a hand-built
   // config without `raw` must not crash.
