@@ -887,7 +887,7 @@ TAPPAAS_TEST_DEEP=1 ./services/filesystem/test-service.sh <module>  # capture ag
 ./test-compromise-isolation.sh                # the §1.4.1 invariant, end to end
 ```
 
-PBS verifies its own chunks nightly (04:00 verify-job, plus verify-on-write).
+PBS verifies its own chunks nightly (06:00 verify-job, plus verify-on-write).
 That catches bit-rot. It does not catch *"we never actually backed this up"* —
 that is what `backup-manager list` is for — and it does not catch *"the restore
 does not work"*, which is what a rehearsal is for.

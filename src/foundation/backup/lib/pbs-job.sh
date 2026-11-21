@@ -112,9 +112,15 @@ REMOTE
 # verify-job and verify-new. Without these, silent ZFS bit-rot in the chunk
 # store goes undetected until a restore fails. The verify-job re-verifies a
 # backup only when its last verification is older than 30 days
-# (--ignore-verified true + --outdated-after 30), so the nightly 04:00 run
+# (--ignore-verified true + --outdated-after 30), so the nightly 06:00 run
 # spreads load instead of rescanning the whole datastore every night; verify-new
 # checks each backup as it arrives. Runs on the PBS node; idempotent.
+#
+# 06:00, not 04:00: a pull sync from a peer runs at 04:00 (pull.json
+# pullSchedule), and both start on the same group. The sync re-fetches the
+# newest snapshot it holds under an exclusive lock, the verify-job holds that
+# snapshot open, and the group fails. A job still on the old 04:00 default is
+# moved; any other schedule was chosen by the operator and is left alone.
 pbs_ensure_verify() {
     local node store
     node="$(pbs_node)"
@@ -128,16 +134,22 @@ pbs_ensure_verify() {
 set -euo pipefail
 store="$1"
 job="verify-${store}"
-# Verify-job — daily at 04:00 (after GC at 03:00, before business hours).
+# Verify-job — daily at 06:00 (after GC at 03:00 and the 04:00 pull sync).
 if proxmox-backup-manager verify-job list 2>/dev/null | grep -q "${job}"; then
-    echo "  verify-job ${job} already exists"
+    if proxmox-backup-manager verify-job show "${job}" --output-format json 2>/dev/null \
+            | grep -q '"schedule": *"04:00"'; then
+        proxmox-backup-manager verify-job update "${job}" --schedule '06:00'
+        echo "  moved verify-job ${job} from 04:00 to 06:00, clear of the 04:00 pull sync"
+    else
+        echo "  verify-job ${job} already exists"
+    fi
 else
     proxmox-backup-manager verify-job create "${job}" \
         --store "${store}" \
-        --schedule '04:00' \
+        --schedule '06:00' \
         --ignore-verified true \
         --outdated-after 30
-    echo "  created verify-job ${job} (daily 04:00, re-verify backups older than 30 days)"
+    echo "  created verify-job ${job} (daily 06:00, re-verify backups older than 30 days)"
 fi
 # Auto-verify each new backup on arrival (idempotent — just sets the flag).
 proxmox-backup-manager datastore update "${store}" --verify-new true
@@ -151,7 +163,7 @@ REMOTE
     while IFS= read -r _l; do
         [[ -n "${_l}" ]] || continue
         case "${_l}" in
-            *"created verify-job"*) info "  ${_l#  }" ;;
+            *"created verify-job"*|*"moved verify-job"*) info "  ${_l#  }" ;;
             *)                      debug "  ${_l}" ;;
         esac
     done <<< "${_out}"

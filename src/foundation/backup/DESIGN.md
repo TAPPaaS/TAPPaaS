@@ -260,7 +260,8 @@ against a settled datastore:
 | 21:00 | Backup | Snapshot the daily bucket's VM list to the PBS datastore (weekly `sun 21:00`, monthly `*-*-01 21:00`) |
 | 02:00 | Prune  | Apply the retention policy (4/14d/8w/12m/6y defaults) |
 | 03:00 | GC     | Garbage-collect unreferenced chunks |
-| 04:00 | Verify | Integrity-check backups (re-verify if older than 30 days) |
+| 04:00 | Pull   | Copy each pulled peer's backups (`pull.json` `pullSchedule`), after the peer's own night run |
+| 06:00 | Verify | Integrity-check backups (re-verify if older than 30 days), after the pull so the two never lock the same snapshot |
 
 ## Data integrity / bit-rot protection
 

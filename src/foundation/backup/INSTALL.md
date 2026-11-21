@@ -44,7 +44,7 @@ below also work stand-alone.
    (default `tappaas_backup`; re-attaches an existing chunk store on reinstall), the
    `tappaas@pbs` user and its ACL.
 5. Configures the retention prune-job (02:00), GC (03:00), verification (verify-new +
-   daily verify-job 04:00), and the `remote/` + `external/` namespaces.
+   daily verify-job 06:00), and the `remote/` + `external/` namespaces.
 6. Registers the PBS datastore as Proxmox storage on the cluster and reconciles the
    managed backup job so every module that opted in is a member. (No `--all` job is
    created — backup is opt-in: a module joins by declaring `backup:vm` under
