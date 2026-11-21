@@ -20,6 +20,7 @@ rest of TAPPaaS assumes. It is a `kind: machine` module like any other (ADR-010 
 | Remote admin access (`admin-vpn` role): blind UDP relay of an admin WireGuard session terminating on OPNsense | admin device, anywhere | `network-manager wgvpn add-peer` prints a config whose Endpoint is the satellite |
 | Off-site backup vault (`backup` role, after `--lockdown`): a PBS the home PBS is pulled into | tappaas-cicd | pull-based sync, client-side encrypted at home; nothing at home can log in to it |
 | SSH to the mothership (`sshPort`, optional): one TCP port passed through to `tappaas-cicd:22`, for a shell without a WireGuard client | the addresses in `sshAllow` only | `module modify <instance> --set sshPort=2222 --set 'sshAllow=["198.51.100.7"]'`, then `ssh -p 2222 tappaas@<satellite>` — the mothership's sshd, key-only, reachable from those sources (INSTALL.md) |
+| Mail through the satellite (`mail-relay` role, managed only): the mail ports of the modules in `mailRelay.modules` forwarded home without source NAT, and their outbound SMTP sent under the satellite's address — for a Site whose ISP blocks port 25 or gives no reverse DNS | internet (the modules' declared ports only) | `module modify <instance> --set 'roles=[...,"mail-relay"]' --set 'mailRelay={"modules":["mailserver"]}'`; reverse DNS set at the provider (INSTALL.md) |
 | The Site's PBS (a managed satellite, for a Site with none of its own) | the Site's nodes, through the tunnel | `module-manager module modify backup --set node=<instance>` — PBS on a ZFS pool on an attached volume (ADR-010 §8.4.3) |
 | **Watching the home site** from outside: when the home firewall's handshake on the tunnel goes stale for 15 minutes, a mail to the Site's operator — daily while it lasts, and when it is back | — | the pulse (`tappaas-pulse` timer), installed with a managed satellite and kept by its updates; mail delivered directly (needs outbound port 25, see INSTALL.md) |
 | Lifecycle | tappaas-cicd | `module-manager module add\|update\|test\|delete satellite` — updates by the nightly sweep |
@@ -30,8 +31,11 @@ A satellite starts **managed**: the mothership's key is authorized and the sweep
 down (`module-manager module modify <instance> --lockdown`) it becomes the **unmanaged** pull
 vault: it patches itself and admits no login from home (ADR-010 §7.3, §8.4.4).
 
-Roles are chosen at add (`--roles`); one machine may carry both relay roles, and a Site may
-run several satellites (`--instance`).
+Roles are chosen at add (`--roles`); one machine may carry any combination of `reverse-proxy`,
+`admin-vpn` and `mail-relay` (and be the Site's PBS), and a Site may run several satellites
+(`--instance`) — a satellite with only `mail-relay` is a dedicated mail satellite, worth it when
+the Site sends real volume: a blocklisted or reported address then does not take the websites
+with it.
 
 Where it runs is a location of the site, named by the satellite's `location`: `--location
 <name>` at add, or `--country/--city`, which use the site's location at that place or add one

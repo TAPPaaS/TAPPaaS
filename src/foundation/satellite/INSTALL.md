@@ -28,7 +28,9 @@ reference: [ADR-010](../../../docs/ADR/ADR-010-vps-satellite-reverse-proxy-backu
    from outside and mails you when it goes dark — directly, since the home site's mail
    path is what is down then. Hetzner blocks outbound port 25 on new projects until you
    ask: request it in the Hetzner console (Limits → port 25) once the first invoice is
-   paid. Until then the satellite still watches, and its mail waits in its queue.
+   paid. Until then the satellite still watches, and its mail waits in its queue. A
+   `mail-relay` satellite needs this too, and 465 if a module submits there (§ Mail
+   through the satellite).
 
 > Tier B (opt-in): a Hetzner **API token** lets TAPPaaS create the server through the
 > `hcloud` API. The token can create **and destroy** servers — see ADR-010 §7.3 first.
@@ -133,6 +135,70 @@ removes them too. `module-manager module test <instance>` checks the forward, th
 allow-list on the satellite and the path through the tunnel to the mothership's sshd — or,
 while it is off, that none of it is left.
 
+## Mail through the satellite
+
+A Site whose ISP blocks port 25, or gives its address no reverse DNS, cannot run its own mail
+directly. A **managed** satellite with the `mail-relay` role carries it: the mail module stays
+exactly as it is in a Site with a public address — it declares its ports in its
+`network:nat` `natRules` and an egress to the internet on TCP 25 — and the satellite names the
+modules whose mail it carries:
+
+    module-manager module modify <instance> \
+        --set 'roles=["reverse-proxy","admin-vpn","mail-relay"]' \
+        --set 'mailRelay={"modules":["mailserver"]}'
+
+The mail module's own config declares, once:
+
+```jsonc
+"egress": [ { "to": "internet", "ports": [25], "protocol": "TCP", "description": "outbound SMTP" } ],
+"config": { "network:nat": { "natRules": [
+    { "externalPort": 25 }, { "externalPort": 465 }, { "externalPort": 587 },
+    { "externalPort": 993 }, { "externalPort": 995 } ] } }
+```
+
+The update that follows sets up:
+
+- **on OPNsense:** the satellite's tunnel assigned as an interface (`SAT_<NAME>`) with a gateway
+  at the satellite's end (`SAT_<NAME>_GW`); the satellite's peer admitting any source
+  (AllowedIPs `0.0.0.0/0`, with route installation off, so the tunnel never becomes a route);
+  an outbound NAT of TCP 25 on the tunnel to its home address (`10.255.0.1`; outbound NAT mode
+  moved from automatic to hybrid if needed). Then the relayed modules' services run again:
+  their port forwards move from the WAN to the tunnel, each with a filter rule passing only
+  the module's port and replying through the tunnel, and their egress on TCP 25 is routed to
+  the satellite's gateway.
+- **on the satellite:** the declared ports on its public address forwarded to `10.255.0.1`
+  unchanged — no source NAT, so the module sees, logs and filters the sender's real address —
+  and home's outbound TCP 25 masqueraded to the satellite's address; IP forwarding on. Only
+  the declared ports are forwarded, nothing else.
+
+**Before mail flows:**
+
+- **Reverse DNS:** set the satellite's PTR record at the provider (Hetzner Cloud: the reverse DNS
+  entry of the server's primary IPv4, in the Cloud console) to the mail host's name, and point the
+  domain's MX and SPF at the satellite's address. Receivers check that the sending address
+  resolves back to the name the server greets with.
+- **Outbound 25 and 465:** Hetzner Cloud blocks both on new accounts. Once the account is a
+  month old and the first invoice is paid, ask in the console (a limit request, naming the use
+  case); Hetzner decides case by case.
+- **IPv4 only:** the satellite carries outbound mail over IPv4. Have the mail server send over
+  IPv4 (Postfix: `smtp_address_preference = ipv4`, or `inet_protocols = ipv4`), or mail leaves
+  the home line over IPv6 without the satellite's address and reverse DNS.
+
+A relayed module's port that the satellite uses itself (22, 80, 443, 51820/udp, 51821/udp,
+8007, `sshPort`) is refused, as is `mail-relay` on a locked-down satellite: a vault opens no
+path home. A module named by two satellites is refused.
+
+**What this exposes:** the module's declared ports on the satellite's address — what a Site
+with a public address exposes on its WAN. The satellite stays a relay that holds no mail and no
+keys; but because the tunnel now admits any source address from it, a compromised satellite
+could send packets with forged sources into the tunnel. They reach only what the tunnel's rules
+pass: the relayed modules' declared ports.
+
+Turn it off by taking `mail-relay` out of `roles` (or a module out of `mailRelay.modules`): the
+satellite stops forwarding first, the modules' forwards go back to the WAN, then the tunnel's
+interface, gateway and outbound NAT are removed. `module-manager module test <instance>` checks
+both halves.
+
 ## The satellite as the Site's PBS
 
 A Site with no PBS of its own (the backup module a **shim**) can put it on a managed
@@ -165,7 +231,8 @@ for. This is one-way:
     module-manager module modify <instance> --lockdown
 
 It needs a PBS of the Site's own (backup placement `node`) to pull, an operator key recorded
-on the satellite, and the satellite must not be the Site's PBS Host itself. Then, over the
+on the satellite, and the satellite must not be the Site's PBS Host itself, nor carry
+`sshPort` or `mail-relay` — a vault opens no path home. Then, over the
 mothership's key:
 
 1. On the Site's PBS: a read-only login `<name>@pbs`, granted like any `remote` peer —
@@ -188,7 +255,9 @@ machine, with that key.
 - `module-manager module delete <instance>` **unregisters** it, like any machine: the tunnel
   stays up and nothing is touched.
 - `module-manager module delete <instance> --decommission` also takes the Site's side down:
-  the OPNsense peer and tunnel server, the `sshPort` port forward and its rule, a vault's
+  the OPNsense peer and tunnel server, the `sshPort` port forward and its rule, the
+  `mail-relay` tunnel interface, gateway and outbound NAT (the relayed modules' forwards go
+  back to the WAN first), a vault's
   read access to the Site's PBS, and the
   `edge` rules when no other satellite needs them. **The machine itself — and any copy a
   vault holds — is never touched**: delete it in the provider's console.

@@ -1,7 +1,8 @@
 # network:nat service
 
 Provides destination-NAT (port-forward) rules on OPNsense so a module can
-expose an internal service port on the firewall's WAN interface.
+expose an internal service port on the firewall's WAN interface — or, for a
+module a satellite relays, on that satellite's tunnel (see the mail scenario).
 
 This is the foundation service for when a module needs a raw TCP
 or UDP port reachable from the internet (e.g. SSH, not HTTP), it depends on
@@ -67,6 +68,29 @@ All rules for a module forward to one internal target, resolved in order:
 2. DNS lookup of `<vmname>.<zone0>.internal`.
 
 If neither resolves, install fails with a clear error.
+
+## A mail server: direct, or through a satellite
+
+A mail module declares its ports once, in `natRules` (25, 465, 587, 993, 995), plus an
+egress to the internet on TCP 25 (`network:rules`) for the mail it sends. Where the ports
+arrive is the Site's choice, not the module's:
+
+- **Direct** — the firewall's WAN address can do mail (port 25 open, reverse DNS set): the
+  forwards are on the WAN as above, and outbound mail leaves by the default route.
+- **Through a satellite** — the ISP blocks port 25 or gives no reverse DNS: a managed satellite
+  with the `mail-relay` role names the module in its `mailRelay.modules`
+  ([satellite/INSTALL.md](../../../satellite/INSTALL.md), ADR-010 §8.4.11). The forwards are
+  then made on that satellite's tunnel interface (`SAT_<NAME>`), addressed to the tunnel's
+  home end (`10.255.0.1`), instead of on the WAN. They are not rdr-pass: each has a filter
+  rule of the same description passing only the module's port, with reply-to the tunnel's
+  gateway (`SAT_<NAME>_GW`) — the clients keep their own addresses, so replies must go back
+  through the satellite, not out of the WAN. `network:rules` routes the module's egress on TCP
+  25 to that gateway; the satellite sends it on under its own address.
+
+The module is the same in both: no listener, port or field changes. The satellite forwards
+exactly the declared ports and reads them from here, so they are never restated. Switching
+between the two is the satellite's update (it re-runs this service for the modules it relays,
+or relayed), not the module's.
 
 ## Lifecycle
 
