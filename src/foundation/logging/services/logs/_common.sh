@@ -24,12 +24,30 @@ _RULES_UPDATE="${_LOGS_DIR}/../../../network/services/rules/update-service.sh"
 
 # Re-derive the consumer's firewall rules, so its pinhole to the push receiver
 # appears (logging installed after it) or goes (logging or the declaration
-# removed). Only for a consumer that has network:rules: one without it is in mgmt
-# with logging, or has no rules of its own to carry a pinhole.
+# removed). Only for a consumer that has network:rules: one without it has no
+# rules of its own to carry a pinhole. That is fine when none is due (same zone
+# as logging, or its zone may reach logging's); when one is due, its journal
+# can never arrive, so `strict` (install, update) stops here and says so.
+# Args: [strict]
 logs_reconcile_consumer_rules() {
     if ! read_module_config "${CONSUMER}" 2>/dev/null \
             | jq -e '(.dependsOn // []) | index("network:rules") != null' >/dev/null; then
         debug "  ${CONSUMER} has no network:rules — no pinhole to reconcile"
+        [[ "${1:-}" == strict ]] || return 0
+        # A syslog sender (the firewall, a node) reaches logging from mgmt.
+        # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
+        . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+        [[ -z "$(log_shipping_syslog_kind "${CONSUMER}")" ]] || return 0
+        local due
+        if ! due="$(pinhole_expectation "${CONSUMER}" logging:logs 2>/dev/null)"; then
+            warn "  could not tell whether ${CONSUMER} needs a firewall pinhole to logging — if its zone cannot reach logging's, its logs will not arrive"
+            return 0
+        fi
+        if grep -q '^rule ' <<<"${due}"; then
+            error "  ${CONSUMER} needs a firewall pinhole to logging (:3101) to ship its logs, and has no network:rules to carry it"
+            error "  Add \"network:rules\" to ${CONSUMER}'s dependsOn, then run: module-manager update ${CONSUMER}"
+            return 1
+        fi
         return 0
     fi
     if [[ "${DRY_RUN}" -eq 1 ]]; then
