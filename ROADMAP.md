@@ -108,7 +108,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | Wave | Group | Ease | Risk | released | done for 2.5 | open |
 |------|-------|:-:|:-:|---:|---:|---:|
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
-| 8 | G8.2 Module contract for many instances | M | M | – | – | 5 |
+| 8 | G8.2 Module contract for many instances | M | M | – | – | 6 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 1 | 3 | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
@@ -120,15 +120,15 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 2 | 2 |
-| 3 | ✅ G3.2 Identity & SSO wiring | M | L | 14 | – | – |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 2 | 4 |
+| 3 | G3.2 Identity & SSO wiring | M | L | 14 | 2 | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 4 | 1 | 7 |
 | 3 | G3.5 Installer UX | L | L | 2 | 1 | 1 |
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 26 | – | 5 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 26 | 2 | 5 |
 | 2 | G2.2 DNS resolver robustness | L | M | 7 | 1 | 2 |
-| 1 | ✅ G1.2 Backup placement model + managed machines (ADR-012, ADR-026) | M | H | 27 | – | – |
+| 1 | G1.2 Backup placement model + managed machines (ADR-012, ADR-026) | M | H | 27 | – | 1 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 5 |
 | 1 | ✅ G1.7 Parked for Erik discussion | – | – | 1 | 1 | – |
 
@@ -233,7 +233,7 @@ Containers as full modules: volumes that keep snapshot rollback, linked clones w
 | #898 | cluster:lxc linked clones (`ctclone`) | M | L | Ties a clone to the template's node and storage, against #900 and migration. An optimisation, not a need: @AndreasJe's narrow version is linked clones only on the template's node and storage, a full clone elsewhere, never with `cluster:ha` (hosting) |
 | #900 | cluster:ha for containers | H | M | `ct:` resources, restart-mode migration only, `pvesr` replication; refused with `bindMounts` or passthrough. From @AndreasJe (hosting) |
 
-### G8.2 Module contract for many instances — Ease M · Risk M · open: 5
+### G8.2 Module contract for many instances — Ease M · Risk M · open: 6
 
 One contract for many instances of a module and for modules from outside TAPPaaS: a VMID range per module, zone-aligned ranges on new installs, who owns a module's dependencies, a module's own validated configuration, and proxy routes with extra hostnames, redirects and wildcards.
 
@@ -244,6 +244,7 @@ One contract for many instances of a module and for modules from outside TAPPaaS
 | #250 | `dependsOn` ownership for community modules | M | L | Option D, `dependsOn.sh`. Out of G1.3 since 2026-09-20 (operator) |
 | #899 | schemas: module-owned config fields that validate | H | M | [ADR-038](docs/ADR/ADR-038%20-%20Component%20Declarations.md) Proposed v0.4, on hold: waits for the redesign of managers and controllers; questions 1–3 answered 2026-11-10, @AndreasJe's gaps (questions 4–9) parked as input to that design |
 | #897 | network:proxy: extra hostnames, redirects, wildcard routes | H | M | Design agreed on the issue (2026-10-30), no blockers, large. `proxyRoutes` entries take `name` or `domain`, with `aliases` (`mirror`, `redirect`); the environment's aliases applied by the same code. Certificates for a second DNS zone are the hard part, and hosting's preview needs them. First: does os-caddy have a redirect handler? Path routes to another module rejected. From @AndreasJe (hosting) |
+| #949 | A module's own `fields.json` is ignored by validation and by `module-manager add` | M | L | **Opened 2026-11-20** (@AndreasJe): catalog modules' fields are composed since #567; open for a module outside the site's catalogs and a cache that only watches foundation files. Which module he hit is to ask. Related: #899 |
 
 ### G8.3 Install from anywhere — Ease M · Risk L · open: 3
 
@@ -398,7 +399,7 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 32 · done for 2.5: 2 · open: 2
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 32 · done for 2.5: 2 · open: 4
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -408,13 +409,18 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | ✅ #884 | More dynamic placement and resource allocation: disk and RAM per site size (`minimalTest`, small, large), falling back to the minimum under constraint | H | M | **Closed 2026-11-09**: per-size disk and RAM is #917 (ADR-044); a memory-tight node holds back growth (#891); the fallback under constraint went to #838 (G5.3) |
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
+| #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Opened 2026-11-20** (@AndreasJe): `rn_relocate` runs a plain HA relocate, which a `strict` rule refuses for anything but the top node; the pass aborts with 0 nodes rebooted. Same for haCpu-host relocation. Fix in progress on `fix/945-strict-cold-move` |
+| #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe): down 12 days on his site. Put logging under `cluster:ha`; `check-siem-coverage` has no `OnFailure`. The mothership alert watchdog already mails on a silent heartbeat — why it stayed quiet there is open. Memory headroom warning optional |
 
-### ✅ G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14
+### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 2 · open: 1
 
 Every app wired to the identity provider the same way: OIDC for Nextcloud and forgejo, a site-specific login page, logging's SSO dependency, a test for forward-auth, and Jellyfin behind forward-auth with Authentik sign-in.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
+| ✅ #947 | `outpost-attach` attaches the wrong provider | L | L | **Closed 2026-11-21**: the app is found by slug client-side, as `app-delete` does since #806 (`092120d5d`) |
+| ✅ #951 | accessControl test passes when forward-auth is broken | L | L | **Closed 2026-11-21**: the redirects must end on the Authentik login flow with http 200, not just a page saying "authentik" (`8051466d3`). Not yet live-proven |
+| #952 | Authentik caps every token at 30 minutes, so app passwords cannot be long-lived | M | L | **Opened 2026-11-20** (@AndreasJe), **needs a decision**: raise `default_token_duration` site-wide, or issue non-expiring app passwords and let identity revoke them after ~180 days. Service accounts already use non-expiring ones |
 
 ### G3.3 App module fixes — Ease L · Risk L · released: 15 · open: 9
 
@@ -471,7 +477,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 26 · open: 5
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 26 · done for 2.5: 2 · open: 5
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -482,6 +488,8 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #925 | IP blocklists from `site.json`: URL-table alias, blocked in and out | M | M | **Opened 2026-11-09** from #157: `ipBlocklists` (Spamhaus DROP as the example, empty by default) as an alias, a WAN inbound and zone outbound block; lists stay their publishers' |
 | #911 | network:rules: `egressPolicy: restricted`, a module's egress below its zone's `access-to` | M | M | Worth building; the proposal needs four changes. Module egress (band 7) runs before the zone baseline (band 8), so the block must come with passes for the gateway's DNS, NTP, DHCP and ICMP. Slots may be shared because all rules are passes, so the block needs a reserved last position and a pass through `rule_overlap.py`. Traffic within a zone probably never reaches the firewall, so sites in one zone may still reach each other, and `to: hosting` in the same zone would have no effect: test that first. IPv4 and IPv6 both; an unresolved host alias makes the block fail open; a restricted NixOS guest loses its package source. From @AndreasJe (hosting) |
 | #926 | CrowdSec community blocklist as an opt-in per site | L | L | **Opened 2026-11-09.** Off by default: enrolling sends each local ban (attacker IP, scenario, time) to CrowdSec SAS, and shared reputation can block CGNAT and VPN users. #925 covers known-bad networks without sharing |
+| ✅ #944 | network update fails and rolls back the firewall on sites migrated from "firewall" | L | M | **Closed 2026-11-21**: the logs test and network alert rules also accept OPNsense's legacy hostname `firewall` until the host is renamed (`6c55b1ad0`) |
+| ✅ #950 | `integratesWith: logging:logs` without `network:rules` reports success but no logs arrive | L | L | **Closed 2026-11-21**: install and update now fail when a pinhole to logging is due and there are no rules to carry it (`8a4254376`) |
 
 ### G2.2 DNS resolver robustness — Ease L · Risk M · released: 7 · done for 2.5: 1 · open: 2
 
@@ -499,9 +507,13 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 
 Everything that renames, re-schemas or rebuilds, landed while few installations depend on today's shapes — each change with its migration and an upgrade test from the current `stable`, not only a fresh install.
 
-### ✅ G1.2 Backup placement model + managed machines (ADR-012, ADR-026) — Ease M · Risk H · released: 27
+### G1.2 Backup placement model + managed machines (ADR-012, ADR-026) — Ease M · Risk H · released: 27 · open: 1
 
 Backups where the operator chooses — a node, a managed machine, an external PBS or the satellite — encrypted, with every machine TAPPaaS manages a module (ADR-012, ADR-026).
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| #948 | Module backup policy lives in two places; `backup-manager modify` breaks the next update | M | M | **Opened 2026-11-20** (@AndreasJe): the formatter moves `backup` into `config["backup:vm"]`, while install-module and backup-manager use top-level `.backup`. Fix in progress on `fix/948-backup-one-place` |
 
 ### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 5
 
