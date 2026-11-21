@@ -244,7 +244,7 @@ One contract for many instances of a module and for modules from outside TAPPaaS
 | #250 | `dependsOn` ownership for community modules | M | L | Option D, `dependsOn.sh`. Out of G1.3 since 2026-09-20 (operator) |
 | #899 | schemas: module-owned config fields that validate | H | M | [ADR-038](docs/ADR/ADR-038%20-%20Component%20Declarations.md) Proposed v0.4, on hold: waits for the redesign of managers and controllers; questions 1–3 answered 2026-11-10, @AndreasJe's gaps (questions 4–9) parked as input to that design |
 | #897 | network:proxy: extra hostnames, redirects, wildcard routes | H | M | Design agreed on the issue (2026-10-30), no blockers, large. `proxyRoutes` entries take `name` or `domain`, with `aliases` (`mirror`, `redirect`); the environment's aliases applied by the same code. Certificates for a second DNS zone are the hard part, and hosting's preview needs them. First: does os-caddy have a redirect handler? Path routes to another module rejected. From @AndreasJe (hosting) |
-| #949 | A module's own `fields.json` is ignored by validation and by `module-manager add` | M | L | **Opened 2026-11-20** (@AndreasJe): catalog modules' fields are composed since #567; open for a module outside the site's catalogs and a cache that only watches foundation files. Which module he hit is to ask. Related: #899 |
+| #949 | A module's own `fields.json` is ignored by validation and by `module-manager add` | M | L | **Opened 2026-11-20** (@AndreasJe): catalog modules' fields are composed since #567; open for a module outside the site's catalogs and a cache that only watches foundation files. **2026-11-21:** asked @AndreasJe which module and repository, and whether it is in `site.json`'s catalogs — **waiting on his answer**. Related: #899 |
 
 ### G8.3 Install from anywhere — Ease M · Risk L · open: 3
 
@@ -348,7 +348,7 @@ Everything the satellite and the off-site copy still have to prove: the satellit
 | #795 | satellite: relay a buddy's WireGuard tunnel to the home firewall | M | M | **Opened 2026-10-07** from BUDDY.md: a `buddy-relay` role relaying declared UDP ports (the admin VPN's P5 pattern), so a site reached only through its satellite can serve a buddy |
 | #406 | ADR-010 P7 hardening + sign-off | H | L | |
 | #762 | satellite: build the `sshPort` SSH passthrough to `tappaas-cicd` (ADR-010 §4.4.2) | M | L | Designed in ADR-010, never built: a TCP relay satellite `:sshPort` → tunnel → mothership `:22` for sites with no public inbound address. Decide how to limit it; live test needs #671 |
-| #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Opened 2026-11-21** (@AndreasJe). A `mail-relay` role, combinable with the other roles on a managed satellite, refused on a locked-down vault (like `sshPort`); a second instance gives mail its own IP. Routed forwarding without source NAT keeps the client address, but needs `0.0.0.0/0` on the tunnel peer with routes off. Outbound 25: policy route + masquerade on the satellite (Hetzner blocks 25 until unblocked). Same pattern as #795 |
+| #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Opened 2026-11-21** (@AndreasJe). A `mail-relay` role, combinable with the other roles on a managed satellite, refused on a locked-down vault (like `sshPort`); a second instance gives mail its own IP. Routed forwarding without source NAT keeps the client address, but needs `0.0.0.0/0` on the tunnel peer with routes off. Outbound 25: policy route + masquerade on the satellite (Hetzner blocks 25 until unblocked). Same pattern as #795. In progress on `feat/953-satellite-mail-relay` |
 
 ### G5.2 Test coverage & conventions — Ease H · Risk L · open: 5
 
@@ -411,7 +411,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | ✅ #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Closed 2026-11-21**: a guest under a strict rule moves by stop, node maintenance, relocate, start (`09b41c9f4`). Not yet live-proven |
-| #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe): down 12 days on his site. Put logging under `cluster:ha`; `check-siem-coverage` has no `OnFailure`. The mothership alert watchdog already mails on a silent heartbeat — why it stayed quiet there is open. Memory headroom warning optional |
+| #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe): down 12 days on his site. Put logging under `cluster:ha`; `check-siem-coverage` has no `OnFailure`. The mothership alert watchdog already mails on a silent heartbeat. **2026-11-21:** asked @AndreasJe whether its mail arrived, with the checks to run — **waiting on his answer** before changing the alerting. Memory headroom warning optional |
 
 ### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 2 · open: 1
 
@@ -421,7 +421,7 @@ Every app wired to the identity provider the same way: OIDC for Nextcloud and fo
 |---|-------|:-:|:-:|------|
 | ✅ #947 | `outpost-attach` attaches the wrong provider | L | L | **Closed 2026-11-21**: the app is found by slug client-side, as `app-delete` does since #806 (`092120d5d`) |
 | ✅ #951 | accessControl test passes when forward-auth is broken | L | L | **Closed 2026-11-21**: the redirects must end on the Authentik login flow with http 200, not just a page saying "authentik" (`8051466d3`). Not yet live-proven |
-| #952 | Authentik caps every token at 30 minutes, so app passwords cannot be long-lived | M | L | **Opened 2026-11-20** (@AndreasJe), **needs a decision**: raise `default_token_duration` site-wide, or issue non-expiring app passwords and let identity revoke them after ~180 days. Service accounts already use non-expiring ones |
+| #952 | Authentik caps every token at 30 minutes, so app passwords cannot be long-lived | M | L | **Opened 2026-11-20** (@AndreasJe). **Decided 2026-11-21:** keep the 30-minute site default; issue non-expiring app passwords through the API and let TAPPaaS revoke them after a max age (default 180 days). In progress on `feat/952-app-password-expiry` |
 
 ### G3.3 App module fixes — Ease L · Risk L · released: 15 · open: 9
 
