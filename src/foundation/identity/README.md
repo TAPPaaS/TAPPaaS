@@ -143,6 +143,50 @@ A path whose callers cannot hold a credential at all — a webhook that signs it
 payload — is served without the gate by a `proxyAccess` rule with
 `identityGate: false`, which must say why in its `description` (network:proxy).
 
+## App passwords for mail, CalDAV and WebDAV clients
+
+A mail app, a calendar or a file-sync client cannot do the browser sign-in. It logs
+in with a person's **app password**: a separate secret for one client, which can be
+revoked without touching the person's own password. Issue one on the mothership:
+
+```bash
+authentik-controller app-password-issue jane --label mail-phone
+```
+
+It prints the password **once** — hand it to the person over a channel you trust —
+and the date it will be revoked. `--json` gives the same as JSON, for a module that
+issues them itself. Then:
+
+```bash
+authentik-controller app-password-list [jane]          # each one's age and days left
+authentik-controller app-password-revoke <identifier>  # a lost phone: revoke now
+authentik-controller app-password-prune --dry-run      # what the daily prune would revoke
+```
+
+**An app password lasts `appPasswordMaxAge` (default 180 days).** Once a day the
+mothership revokes every person's app password older than that, and the journal
+of `identity-app-password-prune.service` names each one. The person then needs a
+new one. Change the age with:
+
+```bash
+module-manager module modify identity --set appPasswordMaxAge=90d
+```
+
+Whole days, 1d to 3650d. The next prune uses the new age, also for app passwords
+issued before the change. Service accounts' app passwords (see the section above)
+are never revoked by the prune.
+
+An app password a person makes themselves in Authentik's own UI expires within
+30 minutes, unless they turn expiry off. A non-expiring one is pruned too: Authentik
+does not record when a token was made, so the first prune that finds it notes the
+day, and it is revoked once it is older than the max age from then.
+
+**Why not a longer token duration?** Authentik's `default_token_duration` (30
+minutes) is also the longest any *expiring* token may live, so a 180-day app
+password cannot be an expiring token. Raising it would lengthen every token on the
+site, including the ones people create in the UI. TAPPaaS keeps it at 30 minutes,
+issues app passwords as non-expiring tokens, and revokes them itself at the max age.
+
 ## Ending app sessions when someone loses access
 
 Removing a person in Authentik — deleting them, disabling them, or taking them out

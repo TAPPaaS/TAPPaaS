@@ -56,6 +56,20 @@ the desired state).
 | `user-set-password <username> [--password <p> \| --password-stdin]` | Set a password (generates and prints one if neither is given; `--password-stdin` reads the first line of stdin and prints nothing — `identity-manager user reset-password --password-stdin`). |
 | `user-recovery-link <username>` | Print a one-time password-reset link (needs the recovery flow below; exits 2 without it). |
 
+### App passwords
+
+A person's app password for one client (mail, CalDAV, WebDAV): a non-expiring
+token that TAPPaaS revokes once older than `--max-age`, by default the identity
+module's `appPasswordMaxAge` (`/home/tappaas/config/identity.json`, else `180d`).
+Authentik's own token duration stays at 30 minutes. Not for service accounts.
+
+| Command | Purpose |
+|---------|---------|
+| `app-password-issue <username> --label <client> [--json]` | Issue one; prints the password once and the revoke date. The issue time is written into the token's description (`[tappaas issued=…]`), since Authentik records none. |
+| `app-password-list [<username>] [--json]` | App passwords with their age and days left; service accounts' are shown as kept. |
+| `app-password-revoke <identifier>` | Revoke one now; refuses a token that is not an app password. |
+| `app-password-prune [--max-age <n>d] [--dry-run] [--json]` | Revoke every internal/external user's non-expiring app password older than the max age. One with no issue date (made in Authentik's UI) gets a `[tappaas seen=…]` marker and ages from then. Run daily by `identity-app-password-prune.timer` on the mothership. |
+
 ### Password recovery
 
 | Command | Purpose |

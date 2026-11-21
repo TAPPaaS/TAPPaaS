@@ -741,6 +741,45 @@ in
     };
   };
 
+  # People's app passwords (mail, CalDAV, WebDAV clients) are non-expiring
+  # Authentik tokens: the site-wide token duration (30 minutes) is also the
+  # longest an expiring token may live, and it stays 30 minutes for every other
+  # token. This revokes each person's app password once it is older than
+  # identity's appPasswordMaxAge (default 180d), once a day; service accounts'
+  # are never touched. Each revocation is a line in the journal. Without
+  # identity (no Authentik credentials) it does nothing.
+  systemd.timers.identity-app-password-prune = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 05:30:00";
+      RandomizedDelaySec = "15min";
+      Persistent = true;
+      Unit = "identity-app-password-prune.service";
+    };
+  };
+  systemd.services.identity-app-password-prune = {
+    description = "Revoke people's app passwords older than identity's appPasswordMaxAge";
+    unitConfig.ConditionPathExists = [
+      "/home/tappaas/bin/authentik-controller"
+      "/home/tappaas/.authentik-credentials.txt"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/authentik-controller app-password-prune";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+        "TAPPAAS_CONFIG=/home/tappaas/config"
+      ];
+      ProtectSystem = "strict";
+      ProtectHome = "read-only";
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+    };
+  };
+
   # What network-manager topology reads and what changes by itself: the node
   # links and run states the console's Physical view shows, and the switches'
   # actual file (ADR-040 step 4). The console's own 5-minute topology no longer

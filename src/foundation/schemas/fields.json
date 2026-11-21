@@ -195,6 +195,11 @@
       "apply": "none",
       "changeNote": "Takes a module in or out of TAPPaaS's lifecycle; nothing is applied to the module itself."
     },
+    "appPasswordMaxAge": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by the mothership's daily app-password prune; the next run revokes people's app passwords older than the new age, including ones issued before the change. Nothing on the identity VM changes."
+    },
     "assistantModel": {
       "class": "in-place",
       "apply": "none",

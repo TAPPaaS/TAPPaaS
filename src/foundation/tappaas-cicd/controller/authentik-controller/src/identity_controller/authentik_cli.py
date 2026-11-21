@@ -27,6 +27,11 @@ Subcommands:
                                               and point the default brand at it
   user-set-password <user> [--password …]   — set a password directly
   user-recovery-link <user>                 — one-time password-reset link (needs the flow above)
+  app-password-issue <user> --label L       — a person's app password (mail, CalDAV, WebDAV), shown once
+  app-password-list [<user>]                — app passwords with their age
+  app-password-revoke <identifier>          — revoke one
+  app-password-prune [--max-age 180d] [--dry-run]
+                                            — revoke people's app passwords older than the max age
 
 People PRIMITIVES (S2b-2 — JSON to stdout, for the TypeScript identity-manager):
   list-users | list-groups | list-roles    — JSON arrays
@@ -54,6 +59,7 @@ import secrets
 
 import httpx
 
+from . import app_passwords as ap
 from . import people_primitives as pp
 from . import simulate
 from .authentik_manager import (
@@ -328,6 +334,68 @@ def cmd_service_account_ensure(mgr: AuthentikManager, args: argparse.Namespace) 
     return 0
 
 
+def _max_age_days(args: argparse.Namespace) -> int:
+    """--max-age, else the identity module's appPasswordMaxAge, else 180d."""
+    raw = getattr(args, "max_age", "") or ap.configured_max_age()
+    try:
+        return ap.parse_max_age(raw)
+    except ValueError as e:
+        raise SystemExit(f"error: {e}")
+
+
+def cmd_app_password_issue(mgr: AuthentikManager, args: argparse.Namespace) -> int:
+    res = mgr.app_password_issue(args.username, args.label, _max_age_days(args))
+    if args.json:
+        return _emit(res)
+    print(f"==> app password '{res['identifier']}' for '{res['username']}' ({res['label']})")
+    print(f"    revoked after {res['revokeAfter'][:10]}; issue a new one before then")
+    print(f"    password (shown once): {res['password']}")
+    return 0
+
+
+def cmd_app_password_list(mgr: AuthentikManager, args: argparse.Namespace) -> int:
+    rows = mgr.app_password_list(args.username or None, _max_age_days(args))
+    if args.json:
+        return _emit(rows)
+    if not rows:
+        print("==> no app passwords")
+        return 0
+    for r in rows:
+        age = f"{r['ageDays']}d old" if r["ageDays"] is not None else "age unknown until the next prune"
+        if r["kept"]:
+            fate = "kept (service account)" if r["userType"] not in ap.REAL_USER_TYPES else "kept (managed)"
+        elif r["expiring"]:
+            fate = "expires by itself"
+        elif "daysLeft" in r:
+            fate = f"revoked in {max(r['daysLeft'], 0)}d"
+        else:
+            fate = ""
+        print(f"{r['username']:<20} {r['identifier']:<50} {r['label'] or '-':<20} {age}; {fate}".rstrip("; "))
+    return 0
+
+
+def cmd_app_password_revoke(mgr: AuthentikManager, args: argparse.Namespace) -> int:
+    mgr.app_password_revoke(args.identifier)
+    print(f"==> revoked app password '{args.identifier}'")
+    return 0
+
+
+def cmd_app_password_prune(mgr: AuthentikManager, args: argparse.Namespace) -> int:
+    res = mgr.app_password_prune(_max_age_days(args), dry_run=args.dry_run)
+    if args.json:
+        return _emit(res)
+    verb = "would revoke" if args.dry_run else "revoked"
+    for r in res["revoked"]:
+        print(f"==> {verb} app password '{r['identifier']}' of {r['username']} "
+              f"({r['label'] or 'no label'}), {r['ageDays']} days old")
+    for r in res["stamped"]:
+        print(f"==> app password '{r['identifier']}' of {r['username']} has no issue date: "
+              f"{'would count' if args.dry_run else 'counting'} its age from today")
+    print(f"==> app passwords older than {res['maxAgeDays']} days: {len(res['revoked'])} {verb}, "
+          f"{res['kept']} kept, {len(res['stamped'])} first seen")
+    return 0
+
+
 def cmd_oidc_email_verified_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int:
     n = mgr.oidc_email_verified_ensure()
     print(f"==> OIDC providers: email_verified=true mapping in place ({n} changed)")
@@ -596,6 +664,31 @@ def main(argv: list[str] | None = None) -> int:
     sa.add_argument("--app", required=True, help="the gated application's slug (identity:accessControl, e.g. <module> or <module>-gate)")
     sa.add_argument("--out", default="", help="where to write the credentials (default ~/.tappaas-service-accounts/<name>.json, 0600)")
     sa.set_defaults(handler=cmd_service_account_ensure)
+
+    apl = sub.add_parser("app-password-issue",
+                         help="a person's app password for one client (mail, CalDAV, WebDAV); prints it once")
+    apl.add_argument("username")
+    apl.add_argument("--label", required=True, help="the app or module it is for, e.g. mail or caldav-phone")
+    apl.add_argument("--max-age", default="", help="report the revoke date for this age (default: identity's appPasswordMaxAge, 180d)")
+    apl.add_argument("--json", action="store_true", help="the result as JSON (includes the password)")
+    apl.set_defaults(handler=cmd_app_password_issue)
+
+    apls = sub.add_parser("app-password-list", help="app passwords with their age: one user's, or everyone's")
+    apls.add_argument("username", nargs="?", default="")
+    apls.add_argument("--max-age", default="", help="default: identity's appPasswordMaxAge, 180d")
+    apls.add_argument("--json", action="store_true")
+    apls.set_defaults(handler=cmd_app_password_list)
+
+    apr = sub.add_parser("app-password-revoke", help="revoke one app password by its identifier")
+    apr.add_argument("identifier")
+    apr.set_defaults(handler=cmd_app_password_revoke)
+
+    app_ = sub.add_parser("app-password-prune",
+                          help="revoke people's app passwords older than the max age (never a service account's)")
+    app_.add_argument("--max-age", default="", help="e.g. 180d (default: identity's appPasswordMaxAge, 180d)")
+    app_.add_argument("--dry-run", action="store_true", help="say what would be revoked; change nothing")
+    app_.add_argument("--json", action="store_true")
+    app_.set_defaults(handler=cmd_app_password_prune)
 
     ev = sub.add_parser("oidc-email-verified-ensure",
                         help="put the TAPPaaS email mapping (email_verified=true) on every OIDC provider")

@@ -23,7 +23,10 @@ import hashlib
 import os
 import sys
 import time
+from datetime import timedelta
 from xml.sax.saxutils import escape as _xml_escape
+
+from . import app_passwords as ap
 
 
 # The file types a site's own logo may be.
@@ -1151,6 +1154,102 @@ class AuthentikManager:
         return {"username": name, "password": password, "client_id": proxy["client_id"],
                 "token_url": f"{host or self.config.base_url.rstrip('/')}/application/o/token/",
                 "app": app_slug, "external_host": proxy.get("external_host", "")}
+
+    # ── User app passwords (#952; rules in app_passwords.py) ────────────
+
+    def _app_password_tokens(self) -> list[dict]:
+        return [t for t in self._get_json("/core/tokens/", page_size=1000).get("results", [])
+                if t.get("intent") == "app_password"]
+
+    def app_password_issue(self, username: str, label: str, max_age_days: int,
+                           now=None) -> dict:
+        """A non-expiring app password for a person (internal or external user),
+        for one client: a mail app, a CalDAV or WebDAV client. TAPPaaS revokes it
+        once older than ``max_age_days`` (app-password-prune). Returns the
+        identifier, the secret (the caller shows it once) and the revoke date."""
+        if not label.strip():
+            raise RuntimeError("an app password needs a label: the app or module it is for")
+        user = self.user_get(username)
+        if not user:
+            raise RuntimeError(f"user {username!r} not found")
+        if user.get("type") not in ap.REAL_USER_TYPES:
+            raise RuntimeError(f"user {username!r} is a {user.get('type')} account — app passwords are for people; "
+                               "a machine caller gets service-account-ensure")
+        when = now or ap.utcnow()
+        ident = ap.identifier_for(username, label, when)
+        self._post_json("/core/tokens/", {
+            "identifier": ident, "intent": "app_password", "user": user["pk"],
+            "description": ap.issued_description(label, when), "expiring": False,
+        })
+        key = self._get_json(f"/core/tokens/{ident}/view_key/")["key"]
+        return {"username": username, "identifier": ident, "label": label.strip(),
+                "password": key, "issued": ap.stamp(when),
+                "revokeAfter": ap.stamp(when + timedelta(days=max_age_days))}
+
+    def app_password_list(self, username: str | None = None, max_age_days: int | None = None,
+                          now=None) -> list[dict]:
+        """App passwords with their age: one user's, or every user's. Service
+        accounts' are listed too, marked ``kept`` (the prune never revokes them)."""
+        when = now or ap.utcnow()
+        users = {u["pk"]: u for u in self.users_list()}
+        out = []
+        for t in self._app_password_tokens():
+            u = users.get(t.get("user")) or t.get("user_obj") or {}
+            name = u.get("username", "")
+            if username and name != username:
+                continue
+            issued, source = ap.issued_at(t)
+            age = (when - issued).days if issued else None
+            real = u.get("type") in ap.REAL_USER_TYPES
+            row = {"identifier": t.get("identifier"), "username": name, "userType": u.get("type", ""),
+                   "label": ap.label_of(t), "expiring": bool(t.get("expiring", True)),
+                   "issued": ap.stamp(issued) if issued else None, "ageSource": source,
+                   "ageDays": age, "kept": not real or bool(t.get("managed"))}
+            if max_age_days is not None and issued and real and not t.get("expiring", True):
+                row["daysLeft"] = max_age_days - age
+            out.append(row)
+        return sorted(out, key=lambda r: (r["username"], r["identifier"] or ""))
+
+    def app_password_revoke(self, identifier: str) -> dict:
+        """Delete one app password by identifier; refuses any other kind of token."""
+        r = self.client.get(f"/core/tokens/{identifier}/")
+        if r.status_code == 404:
+            raise RuntimeError(f"no token {identifier!r}")
+        r.raise_for_status()
+        tok = r.json()
+        if tok.get("intent") != "app_password":
+            raise RuntimeError(f"token {identifier!r} is not an app password ({tok.get('intent')})")
+        self._delete(f"/core/tokens/{identifier}/")
+        return tok
+
+    def app_password_prune(self, max_age_days: int, dry_run: bool = False, now=None) -> dict:
+        """Revoke every person's non-expiring app password older than
+        ``max_age_days``. Never a service account's, never a managed token, and
+        never an expiring one (Authentik expires those itself). One with no age
+        yet (made in Authentik's UI) gets a first-seen marker and is kept."""
+        when = now or ap.utcnow()
+        users = {u["pk"]: u for u in self.users_list()}
+        revoked, stamped, kept = [], [], 0
+        for t in self._app_password_tokens():
+            u = users.get(t.get("user")) or {}
+            if u.get("type") not in ap.REAL_USER_TYPES or t.get("managed") or t.get("expiring", True):
+                continue
+            row = {"identifier": t["identifier"], "username": u.get("username", ""), "label": ap.label_of(t)}
+            issued, _ = ap.issued_at(t)
+            if issued is None:
+                if not dry_run:
+                    self._patch_json(f"/core/tokens/{t['identifier']}/",
+                                     {"description": ap.seen_description(t.get("description", ""), when)})
+                stamped.append(row)
+                continue
+            if ap.is_over(issued, max_age_days, when):
+                if not dry_run:
+                    self._delete(f"/core/tokens/{t['identifier']}/")
+                revoked.append({**row, "ageDays": (when - issued).days})
+            else:
+                kept += 1
+        return {"maxAgeDays": max_age_days, "dryRun": dry_run, "revoked": revoked,
+                "stamped": stamped, "kept": kept}
 
     # ── OIDC (ADR-006 — Nextcloud & other native-OIDC apps) ─────────────
 

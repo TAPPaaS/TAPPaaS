@@ -281,6 +281,11 @@ Three things worth knowing about the link:
 If `user-recovery-link` exits 2, the flow or the brand wiring is missing — run
 `authentik-controller recovery-flow-ensure`, or fall back to `user-set-password`.
 
+**A mail, CalDAV or WebDAV client** logs in with an app password instead of the person's
+password: `authentik-controller app-password-issue jane --label mail-phone` prints one
+once. It is revoked after `appPasswordMaxAge` (default 180 days) — see
+[README.md](./README.md#app-passwords-for-mail-caldav-and-webdav-clients).
+
 `authentik-controller` reads its URL + API token from `~/.authentik-credentials.txt`
 (bootstrapped automatically; `url=` + `token=`), so no extra flags are needed. Override
 with `--url` / `--token` / `--credential-file`, or `AUTHENTIK_URL` / `AUTHENTIK_TOKEN`.

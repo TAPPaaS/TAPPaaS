@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the identity module.",
+  "_note": "MODULE TIER (#567). appPasswordMaxAge is read by the mothership's daily app-password prune (authentik-controller app-password-prune), not by either of identity's services, so it is a general field of this module.",
+  "fields": {
+    "appPasswordMaxAge": {
+      "description": "How long a person's app password (for a mail, CalDAV or WebDAV client) lasts: whole days, e.g. 180d. The mothership revokes every person's app password older than this once a day; service accounts' are never revoked. Absent: 180d.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "180d",
+      "pattern": "^[0-9]+d$",
+      "example": "180d",
+      "note": "1d to 3650d; check-config.sh refuses anything else. App passwords are issued as non-expiring tokens, because Authentik's site-wide token duration (30 minutes) is also the longest an expiring token may live, and it stays at 30 minutes. Change it: module-manager module modify identity --set appPasswordMaxAge=90d — the next daily prune uses it, and so does every app password already issued."
+    }
+  }
+}

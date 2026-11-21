@@ -76,6 +76,19 @@ section "1: Authentik reachable"
 if ${AUTHENTIK_MANAGER} test >/dev/null 2>&1; then pass "authentik-controller connects"
 else error "authentik-controller cannot reach Authentik"; exit 2; fi
 
+# People's app passwords are revoked at appPasswordMaxAge by the mothership's
+# daily prune; a dry run reads the age and every app password, and changes nothing.
+section "1a: app-password prune"
+_idcfg="${TAPPAAS_CONFIG:-/home/tappaas/config}/identity.json"
+if [[ -f "${_idcfg}" ]] && ! "$(dirname "$0")/check-config.sh" "${_idcfg}"; then
+    fail "identity.json: appPasswordMaxAge is not valid"
+elif _prune="$(${AUTHENTIK_MANAGER} app-password-prune --dry-run 2>&1)"; then
+    pass "app-password prune dry run: $(tail -n1 <<< "${_prune}" | sed 's/^==> //')"
+else
+    fail "app-password prune dry run failed: $(tail -n1 <<< "${_prune}")"
+fi
+unset _idcfg _prune
+
 # A status code alone is not an answer: Authentik 2026.5.7, with its worker on
 # the server's port, returned 200 with an EMPTY body to every request — the
 # health check passed, every login and OIDC client failed (#748). Each OIDC

@@ -62,6 +62,13 @@ Every consumer module with `dependsOn: identity:accessControl` (forward-auth) or
 `identity:identity` (OIDC) gets its SSO wiring automatically when it installs — no
 manual step per app.
 
+People's app passwords for mail, CalDAV and WebDAV clients are issued by hand with
+`authentik-controller app-password-issue <user> --label <client>` and last
+`appPasswordMaxAge` (default `180d`; `module-manager module modify identity --set
+appPasswordMaxAge=90d` changes it). The mothership's daily
+`identity-app-password-prune.timer` revokes older ones. Authentik's site-wide token
+duration stays at 30 minutes — see [README.md](./README.md#app-passwords-for-mail-caldav-and-webdav-clients).
+
 ## Verification
 
     test-module.sh identity
