@@ -120,7 +120,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 2 | 4 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 3 | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 14 | 2 | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 4 | 1 | 7 |
@@ -128,7 +128,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 26 | 2 | 5 |
 | 2 | G2.2 DNS resolver robustness | L | M | 7 | 1 | 2 |
-| 1 | G1.2 Backup placement model + managed machines (ADR-012, ADR-026) | M | H | 27 | – | 1 |
+| 1 | ✅ G1.2 Backup placement model + managed machines (ADR-012, ADR-026) | M | H | 27 | 1 | – |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 5 |
 | 1 | ✅ G1.7 Parked for Erik discussion | – | – | 1 | 1 | – |
 
@@ -399,7 +399,7 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 32 · done for 2.5: 2 · open: 4
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 32 · done for 2.5: 3 · open: 3
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -409,7 +409,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | ✅ #884 | More dynamic placement and resource allocation: disk and RAM per site size (`minimalTest`, small, large), falling back to the minimum under constraint | H | M | **Closed 2026-11-09**: per-size disk and RAM is #917 (ADR-044); a memory-tight node holds back growth (#891); the fallback under constraint went to #838 (G5.3) |
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
-| #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Opened 2026-11-20** (@AndreasJe): `rn_relocate` runs a plain HA relocate, which a `strict` rule refuses for anything but the top node; the pass aborts with 0 nodes rebooted. Same for haCpu-host relocation. Fix in progress on `fix/945-strict-cold-move` |
+| ✅ #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Closed 2026-11-21**: a guest under a strict rule moves by stop, node maintenance, relocate, start (`09b41c9f4`). Not yet live-proven |
 | #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe): down 12 days on his site. Put logging under `cluster:ha`; `check-siem-coverage` has no `OnFailure`. The mothership alert watchdog already mails on a silent heartbeat — why it stayed quiet there is open. Memory headroom warning optional |
 
 ### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 2 · open: 1
@@ -507,13 +507,13 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 
 Everything that renames, re-schemas or rebuilds, landed while few installations depend on today's shapes — each change with its migration and an upgrade test from the current `stable`, not only a fresh install.
 
-### G1.2 Backup placement model + managed machines (ADR-012, ADR-026) — Ease M · Risk H · released: 27 · open: 1
+### ✅ G1.2 Backup placement model + managed machines (ADR-012, ADR-026) — Ease M · Risk H · released: 27 · done for 2.5: 1
 
 Backups where the operator chooses — a node, a managed machine, an external PBS or the satellite — encrypted, with every machine TAPPaaS manages a module (ADR-012, ADR-026).
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
-| #948 | Module backup policy lives in two places; `backup-manager modify` breaks the next update | M | M | **Opened 2026-11-20** (@AndreasJe): the formatter moves `backup` into `config["backup:vm"]`, while install-module and backup-manager use top-level `.backup`. Fix in progress on `fix/948-backup-one-place` |
+| ✅ #948 | Module backup policy lives in two places; `backup-manager modify` breaks the next update | M | M | **Closed 2026-11-21**: `backup` always lives at the top level; a block copy converges on the next update (`698ec77f2`). Not yet live-proven |
 
 ### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 5
 
