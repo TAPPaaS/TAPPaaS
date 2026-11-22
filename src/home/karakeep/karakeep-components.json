@@ -1799,7 +1799,7 @@
    }
   },
   "karakeep/go:stdlib": {
-   "use": "",
+   "use": "Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time.",
    "reason": "not-used",
    "versions": "*",
    "cves": {
@@ -1988,12 +1988,18 @@
      "state": "not_affected",
      "why": "Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-46600": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A panic when Go parses a malformed SVCB or HTTPS DNS record. Go here is only in the build tools, which karakeep never runs (no esbuild or tsc process; checked 2026-11-22), so no Go code parses a DNS answer.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-22"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true,
+   "author": "larsrossen",
+   "decided": "2026-11-22",
+   "reviewBy": "2027-02-20",
    "basis": {
     "CVE-2023-39325": {
      "severity": "high",
