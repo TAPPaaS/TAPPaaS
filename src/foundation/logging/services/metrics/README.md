@@ -30,3 +30,11 @@ as 5-minute means for 90 days, in *Prometheus trends*.
 ```bash
 tappaas-metrics-target.sh all status
 ```
+
+<!-- BEGIN GENERATED FIELDS -- edit the manifest, not this block -->
+
+## Fields
+
+`logging:metrics` declares no fields.
+
+<!-- END GENERATED FIELDS -->

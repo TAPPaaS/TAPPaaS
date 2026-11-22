@@ -190,7 +190,7 @@ Module-level backup policy. The leaf of the Site -> Environment -> Module backup
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 
-**About the field.** Authored optionally on any module, alongside the dependsOn/integratesWith relationship that opts it into backup. The resolved (cascaded) value is written back into /home/tappaas/config/<name>.json at install time. filesystemPaths is meaningful only for a module declaring backup:filesystem; the other sub-fields apply to both capabilities.
+**About the field.** Authored optionally on any module, alongside the dependsOn/integratesWith relationship that opts it into backup. The resolved (cascaded) value is written back into /home/tappaas/config/<name>.json at install time, at the TOP LEVEL: backup is header-pinned in every formatter (never moved into a config block), because both backup services and backup-manager read and write it there. filesystemPaths is meaningful only for a module declaring backup:filesystem; the other sub-fields apply to both capabilities.
 
 **Why this change class.** The module's layer of the retention/exclude/enabled/schedule cascade. Changing it changes future backups only; nothing already stored is touched, and no guest is disturbed. A changed schedule MOVES the guest between bucket jobs (ADR-012 §3.2).
 
