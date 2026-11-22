@@ -71,7 +71,7 @@
           "mailserver"
         ]
       },
-      "note": "Needs the mail-relay role and a managed satellite; refused on a locked-down one. A module named by two satellites is refused. A relayed module's natRules may not ask for a port the satellite uses itself (22, 80, 443, 51820/udp, 51821/udp, 8007, sshPort). Set the satellite's reverse DNS at the provider. Turn it on: module-manager module modify <instance> --set 'roles=[\"reverse-proxy\",\"admin-vpn\",\"mail-relay\"]' --set 'mailRelay={\"modules\":[\"mailserver\"]}'."
+      "note": "Needs the mail-relay role and a managed satellite; refused on a locked-down one. A module named by two satellites is refused. A module not installed yet, or with no natRules yet, is accepted with a warning: nothing is forwarded for it until it declares them. The satellite sets natVia=satellite on each named module (network:nat): from then on its forwards arrive through a satellite or not at all, never on the WAN — also after the role is off or the satellite decommissioned (then: --set natVia=wan on the module to forward it on the WAN). A relayed module's natRules may not ask for a port the satellite uses itself (22, 80, 443, 51820/udp, 51821/udp, 8007, sshPort). Set the satellite's reverse DNS at the provider. Turn it on: module-manager module modify <instance> --set 'roles=[\"reverse-proxy\",\"admin-vpn\",\"mail-relay\"]' --set 'mailRelay={\"modules\":[\"mailserver\"]}'."
     }
   }
 }

@@ -141,11 +141,34 @@ A Site whose ISP blocks port 25, or gives its address no reverse DNS, cannot run
 directly. A **managed** satellite with the `mail-relay` role carries it: the mail module stays
 exactly as it is in a Site with a public address — it declares its ports in its
 `network:nat` `natRules` and an egress to the internet on TCP 25 — and the satellite names the
-modules whose mail it carries:
+modules whose mail it carries.
 
-    module-manager module modify <instance> \
-        --set 'roles=["reverse-proxy","admin-vpn","mail-relay"]' \
-        --set 'mailRelay={"modules":["mailserver"]}'
+**A relayed module never gets its ports on the WAN.** Its `natVia` field (network:nat) says
+`satellite`: its forwards arrive through a satellite's tunnel or not at all. While no tunnel is
+ready for it — no satellite names it yet, the tunnel is not wired yet, the satellite is being
+taken down — the module is **held**: no port forwards and no outbound TCP 25 rule, with a
+warning; its own install and update still succeed. The satellite sets `natVia=satellite` on
+the modules it names, and it stays when the satellite goes.
+
+**The order of the steps** — either works:
+
+1. *Module first.* Mark it before it declares any port, so its forwards never reach the home
+   line: `module-manager module modify mailserver --set natVia=satellite`. Declare its
+   `natRules` and egress (below) and update it: it is held. Then add the satellite naming it,
+   or give an existing one the role:
+
+        module-manager module add satellite --address <public-ip> \
+            --roles '["reverse-proxy","admin-vpn","mail-relay"]' --mailRelay '{"modules":["mailserver"]}'
+        # or, on an existing satellite:
+        module-manager module modify <instance> \
+            --set 'roles=["reverse-proxy","admin-vpn","mail-relay"]' \
+            --set 'mailRelay={"modules":["mailserver"]}'
+
+2. *Satellite first.* Add the satellite naming the module, before the module declares its
+   ports (or is installed at all): the satellite is accepted with a warning, forwards nothing
+   yet, and marks the module. Then declare the module's `natRules` and update it — its forwards
+   land on the tunnel — and update the satellite (`module-manager module update <instance>`;
+   the nightly sweep does it too), which then forwards the ports.
 
 The mail module's own config declares, once:
 
@@ -156,20 +179,38 @@ The mail module's own config declares, once:
     { "externalPort": 993 }, { "externalPort": 995 } ] } }
 ```
 
-The update that follows sets up:
+The install or update that follows sets up:
 
+- **first, the checks:** OPNsense must carry TAPPaaS's InterfaceAssign API patch (it assigns
+  the tunnel as an interface). It is compared with the checkout's; when it is not current,
+  `opnsense-ensure-patches` is run, and if that does not make it current the install or update
+  fails before anything is wired, naming the command to run on the mothership
+  (`opnsense-ensure-patches`). The control plane's update installs the patch; a `module update
+  network` does not.
 - **on OPNsense:** the satellite's tunnel assigned as an interface (`SAT_<NAME>`) with a gateway
   at the satellite's end (`SAT_<NAME>_GW`); the satellite's peer admitting any source
   (AllowedIPs `0.0.0.0/0`, with route installation off, so the tunnel never becomes a route);
   an outbound NAT of TCP 25 on the tunnel to its home address (`10.255.0.1`; outbound NAT mode
-  moved from automatic to hybrid if needed). Then the relayed modules' services run again:
-  their port forwards move from the WAN to the tunnel, each with a filter rule passing only
-  the module's port and replying through the tunnel, and their egress on TCP 25 is routed to
-  the satellite's gateway.
+  moved from automatic to hybrid if needed). The forwards' replies go through that gateway,
+  and OPNsense offers a gateway made moments ago for replies only after a while: the update
+  waits for it (up to three minutes) before any forward names it. Then the relayed modules'
+  services run again: their port forwards land on the tunnel, each with a filter rule passing
+  only the module's port and replying through the tunnel, and their egress on TCP 25 is routed
+  to the satellite's gateway. A forward whose filter rule is refused is removed with it, so no
+  half-made forward is left.
 - **on the satellite:** the declared ports on its public address forwarded to `10.255.0.1`
   unchanged — no source NAT, so the module sees, logs and filters the sender's real address —
   and home's outbound TCP 25 masqueraded to the satellite's address; IP forwarding on. Only
-  the declared ports are forwarded, nothing else.
+  the declared ports are forwarded, nothing else. The TCP MSS of every connection through the
+  tunnel is clamped to the tunnel's MTU (1420) less 40, 1380, in both directions: without it a
+  full-size segment — a TLS ClientHello with a post-quantum key share, which current mail
+  clients send — is lost in the tunnel and every TLS handshake hangs. It is part of the
+  satellite's rendered firewall, so it survives a reboot and every update.
+
+If the home side cannot be set up — the patch, the interface, the gateway, the outbound NAT —
+the install fails rather than reporting success, and what it had wired on OPNsense is taken
+away again, so the next `module add` starts clean. A failure in any later step of an install
+does the same.
 
 **Before mail flows:**
 
@@ -195,9 +236,13 @@ could send packets with forged sources into the tunnel. They reach only what the
 pass: the relayed modules' declared ports.
 
 Turn it off by taking `mail-relay` out of `roles` (or a module out of `mailRelay.modules`): the
-satellite stops forwarding first, the modules' forwards go back to the WAN, then the tunnel's
-interface, gateway and outbound NAT are removed. `module-manager module test <instance>` checks
-both halves.
+satellite stops forwarding first, the modules lose their forwards and outbound SMTP rule —
+held, **not** moved to the WAN, since they keep `natVia=satellite` — then the tunnel's
+interface, gateway and outbound NAT are removed. To serve a module's mail on the WAN after all
+(a Site that gained a public address), say so for that module:
+`module-manager module modify mailserver --set natVia=wan`. Another satellite naming the module
+takes it over instead. `module-manager module test <instance>` checks both halves; the
+module's network:nat test checks, while it is held, that none of its forwards is on the WAN.
 
 ## The satellite as the Site's PBS
 
@@ -256,11 +301,18 @@ machine, with that key.
   stays up and nothing is touched.
 - `module-manager module delete <instance> --decommission` also takes the Site's side down:
   the OPNsense peer and tunnel server, the `sshPort` port forward and its rule, the
-  `mail-relay` tunnel interface, gateway and outbound NAT (the relayed modules' forwards go
-  back to the WAN first), a vault's
-  read access to the Site's PBS, and the
-  `edge` rules when no other satellite needs them. **The machine itself — and any copy a
-  vault holds — is never touched**: delete it in the provider's console.
+  `mail-relay` tunnel interface, gateway and outbound NAT (the relayed modules' forwards and
+  outbound SMTP rule are removed first — they are held, never moved to the WAN; see above), a
+  vault's read access to the Site's PBS, and the `edge` rules when no other satellite needs
+  them. It removes the satellite's config (unless `--archive`), so the instance's name is free
+  for the next `module add`. **The machine itself — and any copy a vault holds — is never
+  touched**: delete it in the provider's console.
+- **With the config gone** (an install that failed before this release removed it, leaving
+  `tappaas-edge-<name>` on OPNsense, which the next `module add` refuses): `module-manager
+  module delete satellite --decommission` still works for an instance named `satellite`; for
+  another instance name, run the module's own `src/foundation/satellite/delete.sh <instance>
+  [name]`. Both find the Site's side by the satellite's name and take nothing down when
+  OPNsense has nothing under it.
 
 ## Converting an existing satellite
 

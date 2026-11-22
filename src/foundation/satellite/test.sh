@@ -851,7 +851,7 @@ else
 fi
 
 #   the order of the paths: on — home, then the relayed modules, then the
-#   satellite; off — the satellite, then the modules (back to the WAN), then home
+#   satellite; off — the satellite, then the modules (held), then home
 PLOG2="${tmp}/paths.log"
 pathsrun() {  # <config-json> <tunnel-assigned:0|1>
     : > "${PLOG2}"; printf '%s' "$1" > "${M}/hel1.json"
@@ -875,7 +875,7 @@ p3="$(pathsrun '{"moduleSource":"/r/satellite","address":"203.0.113.7","roles":[
     || no "sat_paths_converge: on='${p1}' off='${p2}' never='${p3}'"
 
 #   the relayed modules are re-derived by their own services: those named, and
-#   those still forwarded on the tunnel (moving back to the WAN); only the
+#   those still forwarded on the tunnel (now held); only the
 #   services each one uses
 FAKE="${tmp}/fake"; mkdir -p "${FAKE}/satellite" "${FAKE}/network/services/nat" "${FAKE}/network/services/rules"
 for s in nat rules; do printf '#!/usr/bin/env bash\necho "%s $1 ex=${TAPPAAS_RELAY_EXCLUDE:-}" >> "%s/svc.log"\n' "${s}" "${tmp}" > "${FAKE}/network/services/${s}/update-service.sh"; chmod +x "${FAKE}/network/services/${s}/update-service.sh"; done

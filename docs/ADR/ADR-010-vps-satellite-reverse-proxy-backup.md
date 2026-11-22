@@ -5,7 +5,7 @@
 **Deciders:** @LarsRossen
 **Refined by:** [ADR-022e](<ADR-022e - Module Scope.md>) (`scope` replaces `tier`) · [ADR-022f](<ADR-022f - Kind Values and Operating System.md>) (`kind: machine`, OS facet) · [ADR-022g](<ADR-022g - Management.md>) (`management`; *external* means outside the Administrative Domain) — see §8
 **Related:** [network/DESIGN.md](../../src/foundation/network/DESIGN.md) ("can function with no public IPv4"); [netbird-setup.md](../../src/foundation/firewall/docs/netbird-setup.md) (current remote-access overlay); [ADR-005](ADR-005-variant-domain-architecture.md) (variant/domain + split-horizon DNS, Caddy-on-OPNsense); [backup/README.md](../../src/foundation/backup/README.md) (PBS multi-source pull/push, #227); [ADR-012](ADR-012-backup-enhancement.md) (`backup` module: install-resolved placement states, an externally-managed PBS consumed by URL, subset/retention — consumes this satellite as a pull target, or as the `external` PBS a site with no local datastore pushes to); _TBD — open issue for satellite_
-**Changelog:** 2026-11-21 — `mail-relay` role built (#953, §8.4.11): a managed satellite forwards the relayed modules' `natRules` ports home, routed without source NAT (OPNsense takes them on the tunnel's own interface, reply-to its gateway), and carries their outbound SMTP (policy route, outbound NAT on the tunnel, masquerade on the satellite); refused on a vault; §4.3 and §4.4.2 updated. 2026-10-20 — `sshPort` built (#762, §8.4.10): an allow-list on the satellite (`sshAllow`, required), an OPNsense port forward on the tunnel to the mothership `:22`, the tunnel end exempt from the mothership's per-source penalties; §4.4.2 and §6.4 updated. 2026-09-19 — §8.4.9 as built (#670): public-address management, `vault` field, lockdown via a `remote` peer; §8.4.3 (satellite as the PBS Host) open. 2026-09-19 — §8.4 added: `satellite-manager` retired, the satellite is added, updated, tested and deleted by `module-manager`; **managed by default**, and `--lockdown` makes it the unmanaged pull vault (§7.3 now applies from lockdown; its "uniform application" note superseded); a managed satellite can be the Site's PBS Host (ADR-012 §1.3); `module delete --decommission`; the admin VPN moves to `network-manager wgvpn`; instance naming settled (`config/<instance>.json`, default `satellite`); makerfloss converted by hand. 2026-09-17 — §8 added: the satellite as an ordinary module under ADR-022 (`kind: machine`, `scope: site`, `management: managed`, OS facet), what is mechanically missing, and the instance-naming question. 2026-06-29 — skeleton + Context drafted; §2 TLS passthrough decided (terminate-at-satellite parked); §4 WireGuard tunnel (home dials out, satellite listens) + dedicated `edge` overlay zone decided; §4.4 all decided (`/31` `10.255.0.0/31`; :443 passthrough + :80 redirect-via-Caddy; wg `51820` default/configurable + `443/udp` fallback; automated DNS, split-horizon kept, no IPv6 v1); §5 provisioning/lifecycle drafted (NixOS via nixos-anywhere, `satellite-manager` on tappaas-cicd, optional `satellite` foundation module); §5.3 expanded with Hetzner Cloud reference, **Tier A (portal allocate) = default**, Tier B (hcloud API token) opt-in; nixos-anywhere kexec, no rescue/custom image; §3 Backup drafted — off-site PBS **pull** model (satellite pulls home, `--remove-vanished false`, client-side encryption key stays home, opt-in role + tunnel `edge→PBS:8007`); admin access reworked into the **`admin-vpn`** role (§6, Goal #5): WireGuard terminating on OPNsense → full management-plane reach, satellite as blind UDP relay (Option B); WG-hub rejected; SSH-only passthrough kept as minimal sub-mode; ports/firewall/roles updated throughout; **§7 secrets inventory (~11 creds) + compromise-isolation** added — pull-only data plane + no standing cicd root + ephemeral provisioning + one-directional mgmt + local immutable ZFS snapshots so a hacked cluster can't destroy the vault; §5.8 passthrough forwarder = **nginx `stream`** (HAProxy alt; Caddy-l4/Traefik rejected), PROXY-protocol-v2 required for client-IP, SNI only for future multi-site; §1 Role/trust-boundary summary written; closing sections fleshed out — Consequences, Alternatives, phased Implementation Plan, Testing Strategy, Acceptance (full first draft complete; status stays **draft** pending operator review). 2026-06-30 — module renamed `45-satellite` → `src/foundation/satellite/` and sibling refs de-numbered (`network`/`tappaas-cicd`/`identity`/`backup`) to match the ADR-007 named-module foundation. 2026-06-30 — §3.4 backup storage backend decided: **S3 object storage default** (Hetzner Object Storage, PBS 4.2+) with dedicated-volume alternative; immutability via **S3 Object Lock** (stronger than ZFS snapshots — §7.3); §5.9 added — `README.md`/`INSTALL.md` + conditional install-flow reference. 2026-09-02 — **reconciled to the shipped implementation** and promoted draft → Accepted (implemented, Debian variant): folded the two implementation reversals into the body — **OS NixOS → Debian by default** (impl-doc D19; `--os nixos` retained) and **backup immutability S3 Object Lock → the pull model** (impl-doc D13/D16/Q8; PBS has no working S3 Object Lock, Proxmox #6780) — and corrected §3.4, §5.1, §7.3, Consequences, the Implementation Plan/Testing/Acceptance, and the stale impl-doc/README headers
+**Changelog:** 2026-11-22 — §8.4.11 amended after the live test (#954–#960): a relayed module never falls back to the WAN (`natVia`, held while no tunnel is ready; decommission holds instead of moving to the WAN); MSS clamped on the satellite's forward path; the satellite waits for its gateway before forwards name it; the InterfaceAssign patch checked before wiring; a failed install undoes its OPNsense wiring; decommission works without a config. 2026-11-21 — `mail-relay` role built (#953, §8.4.11): a managed satellite forwards the relayed modules' `natRules` ports home, routed without source NAT (OPNsense takes them on the tunnel's own interface, reply-to its gateway), and carries their outbound SMTP (policy route, outbound NAT on the tunnel, masquerade on the satellite); refused on a vault; §4.3 and §4.4.2 updated. 2026-10-20 — `sshPort` built (#762, §8.4.10): an allow-list on the satellite (`sshAllow`, required), an OPNsense port forward on the tunnel to the mothership `:22`, the tunnel end exempt from the mothership's per-source penalties; §4.4.2 and §6.4 updated. 2026-09-19 — §8.4.9 as built (#670): public-address management, `vault` field, lockdown via a `remote` peer; §8.4.3 (satellite as the PBS Host) open. 2026-09-19 — §8.4 added: `satellite-manager` retired, the satellite is added, updated, tested and deleted by `module-manager`; **managed by default**, and `--lockdown` makes it the unmanaged pull vault (§7.3 now applies from lockdown; its "uniform application" note superseded); a managed satellite can be the Site's PBS Host (ADR-012 §1.3); `module delete --decommission`; the admin VPN moves to `network-manager wgvpn`; instance naming settled (`config/<instance>.json`, default `satellite`); makerfloss converted by hand. 2026-09-17 — §8 added: the satellite as an ordinary module under ADR-022 (`kind: machine`, `scope: site`, `management: managed`, OS facet), what is mechanically missing, and the instance-naming question. 2026-06-29 — skeleton + Context drafted; §2 TLS passthrough decided (terminate-at-satellite parked); §4 WireGuard tunnel (home dials out, satellite listens) + dedicated `edge` overlay zone decided; §4.4 all decided (`/31` `10.255.0.0/31`; :443 passthrough + :80 redirect-via-Caddy; wg `51820` default/configurable + `443/udp` fallback; automated DNS, split-horizon kept, no IPv6 v1); §5 provisioning/lifecycle drafted (NixOS via nixos-anywhere, `satellite-manager` on tappaas-cicd, optional `satellite` foundation module); §5.3 expanded with Hetzner Cloud reference, **Tier A (portal allocate) = default**, Tier B (hcloud API token) opt-in; nixos-anywhere kexec, no rescue/custom image; §3 Backup drafted — off-site PBS **pull** model (satellite pulls home, `--remove-vanished false`, client-side encryption key stays home, opt-in role + tunnel `edge→PBS:8007`); admin access reworked into the **`admin-vpn`** role (§6, Goal #5): WireGuard terminating on OPNsense → full management-plane reach, satellite as blind UDP relay (Option B); WG-hub rejected; SSH-only passthrough kept as minimal sub-mode; ports/firewall/roles updated throughout; **§7 secrets inventory (~11 creds) + compromise-isolation** added — pull-only data plane + no standing cicd root + ephemeral provisioning + one-directional mgmt + local immutable ZFS snapshots so a hacked cluster can't destroy the vault; §5.8 passthrough forwarder = **nginx `stream`** (HAProxy alt; Caddy-l4/Traefik rejected), PROXY-protocol-v2 required for client-IP, SNI only for future multi-site; §1 Role/trust-boundary summary written; closing sections fleshed out — Consequences, Alternatives, phased Implementation Plan, Testing Strategy, Acceptance (full first draft complete; status stays **draft** pending operator review). 2026-06-30 — module renamed `45-satellite` → `src/foundation/satellite/` and sibling refs de-numbered (`network`/`tappaas-cicd`/`identity`/`backup`) to match the ADR-007 named-module foundation. 2026-06-30 — §3.4 backup storage backend decided: **S3 object storage default** (Hetzner Object Storage, PBS 4.2+) with dedicated-volume alternative; immutability via **S3 Object Lock** (stronger than ZFS snapshots — §7.3); §5.9 added — `README.md`/`INSTALL.md` + conditional install-flow reference. 2026-09-02 — **reconciled to the shipped implementation** and promoted draft → Accepted (implemented, Debian variant): folded the two implementation reversals into the body — **OS NixOS → Debian by default** (impl-doc D19; `--os nixos` retained) and **backup immutability S3 Object Lock → the pull model** (impl-doc D13/D16/Q8; PBS has no working S3 Object Lock, Proxmox #6780) — and corrected §3.4, §5.1, §7.3, Consequences, the Implementation Plan/Testing/Acceptance, and the stale impl-doc/README headers
 
 ---
 
@@ -743,8 +743,9 @@ whether they arrive on the WAN or through a satellite.
   forwarding); the forwards and the policy route stay the module's, re-derived by its own
   services, which ask `config/` which satellite relays it. The satellite's update converges the
   paths: turned on, home first, then the modules' services, then the satellite; turned off, the
-  satellite first, then the modules (back to the WAN), then the tunnel's objects.
-  `--decommission` sends the modules back to the WAN before it removes the tunnel.
+  satellite first, then the modules (held, see below), then the tunnel's objects.
+  ~~`--decommission` sends the modules back to the WAN before it removes the tunnel.~~
+  Superseded 2026-11-22: see *Amendment* below.
 - **Trust.** The satellite stays a blind relay: it holds no mail, no TLS keys, no credentials.
   What changes is the tunnel's source check: a compromised satellite can inject packets with
   forged source addresses into the tunnel, where they meet the forwards' filter rules, which
@@ -759,10 +760,64 @@ whether they arrive on the WAN or through a satellite.
   blocks outbound 25 and 465 on new accounts until a limit request is granted.
 - **Reuse.** The forwarding is written as a relay of a module's declared ports, so
   `buddy-relay` (#795) can reuse it with its own outbound ports; only `mail-relay` is built.
-- **Live test pending** a real VPS (#671): the OPNsense API fields it relies on (filter rule
-  `replyto`, the gateway's `fargw`/`monitor_disable`, outbound NAT `destination_port`, the
-  WireGuard instance's `disableroutes`) are taken from the API's model and confirmed only
-  there.
+- **Live test** (2026-11-21, on a netcup VPS, #953): the OPNsense API fields it relies on
+  (filter rule `replyto`, the gateway's `fargw`/`monitor_disable`, outbound NAT
+  `destination_port`, the WireGuard instance's `disableroutes`) are confirmed as written; mail
+  works end to end with the workarounds the amendment below makes unnecessary.
+
+**Amendment 2026-11-22 (#954–#960): never fall back to the WAN, and a hardened path.**
+
+- **A relayed module never gets its forwards on the WAN** (operator decision). A
+  `network:nat` field on the module, `natVia` (`wan` default, `satellite`), marks it relayed;
+  a module named by a satellite's `mailRelay.modules` is relayed too. A relayed module whose
+  satellite tunnel is not ready — no satellite names it, the tunnel is not assigned on
+  OPNsense yet, or the satellite is being taken down (`TAPPAAS_RELAY_EXCLUDE`) — is **held**:
+  `network:nat` makes no forward at all (an update sweeps any it had) and `network:rules`
+  writes no TCP 25 egress (also held while the tunnel's gateway is missing on the firewall),
+  with a warning; the module's install and update do not fail for it. Readiness of the tunnel
+  is read from OPNsense (`nat-manager resolve-interface`, the gateway list), not assumed from
+  config.
+- **The satellite sets `natVia=satellite`** on the modules it names (through
+  `set-module-field.sh`, so it is an operator field the module's updates keep), at install, at
+  every update, and before decommission; it also marks modules still forwarded on its tunnel
+  when the role goes. It never unsets it: putting a once-relayed module on the WAN is the
+  operator's `--set natVia=wan`. *Set, not require*: requiring it would refuse a satellite
+  naming a module not installed yet, and the documented order would then work one way only.
+  An operator may still set it first, before the module declares ports.
+- **Decommission and role off hold the modules** — forwards and outbound SMTP removed — instead
+  of moving them to the WAN; a module that cannot be marked stops the decommission before
+  anything is taken down. A satellite named before its modules declare ports (or are
+  installed) is accepted with a warning and forwards nothing until they do.
+- **MSS clamp (#960).** The tunnel's MTU is 1420 and the outside 1500; forwarded at L3, a
+  full-size TCP segment (a TLS 1.3 ClientHello with a post-quantum key share) is lost in the
+  tunnel. The satellite's `table ip relay` gets a forward chain at priority mangle that lowers
+  the MSS of SYNs into and out of `wg-infra` to MTU − 40 = 1380 (only when larger). A fixed
+  value rather than `rt mtu`: the SYN-ACK leaves by the 1500 uplink, so the route's MTU would
+  not clamp the direction into the tunnel. Rendered into `/etc/nftables.conf`, so it survives
+  reboots and is converged by every update. OPNsense's interface MSS is not set: every TCP
+  flow through the tunnel is forwarded by the satellite, which clamps both directions, and
+  OPNsense's own traffic to the satellite is not relayed. `reverse-proxy` is not affected:
+  nginx terminates the TCP connection on the satellite.
+- **Gateway before forwards (#959).** OPNsense offers a gateway created moments ago as a filter
+  rule's `replyto` only after a while; the satellite's update waits for it (bounded, 180 s,
+  reloading the interface and routing every 30 s) before any forward names it, and
+  `nat-manager` removes an rdr whose filter rule is refused, so no half-made forward is left.
+- **The InterfaceAssign patch is checked first (#958).** The tunnel is assigned through
+  TAPPaaS's InterfaceAssign API patch, which `opnsense-ensure-patches` installs from the
+  control plane's update only. Before it assigns anything, mail-relay compares the firewall's
+  copy with the checkout's, runs `opnsense-ensure-patches` when they differ, and fails with that
+  command when it stays stale.
+- **Honest install, clean rollback (#955, #957, #956).** Everything that can refuse — the
+  config checks, the patch, the logins, the rendering of the machine's config — runs before the
+  first OPNsense object; from then on a failing install takes its OPNsense wiring away again
+  (the same `sat_unwire` decommission uses). A mail-relay whose home side (interface, gateway,
+  outbound NAT) cannot be set up fails the install instead of reporting success.
+  `--decommission` removes the config unless `--archive` (an archived one blocked the next
+  `module add`) and works with the config gone: the satellite's `delete.sh <instance> [name]`
+  finds its objects by name (`tappaas-edge-<name>`) and takes nothing down when there are none;
+  `module delete <instance> --decommission` reaches it for an instance named after its module.
+  Adopting leftover objects at `module add` was rejected: a fresh key pair is generated anyway,
+  so there is nothing to adopt but names.
 
 ---
 
