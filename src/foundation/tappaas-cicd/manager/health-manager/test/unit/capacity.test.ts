@@ -346,5 +346,29 @@ const withGuests = (gs: ReturnType<typeof guest>[]): NodeCapacity => ({
   check(r.status === "pass" && r.held.length === 0 && (r.rows?.[0].text.includes("5.0/32.0G") ?? false), `a container over the node's RAM by its limit, raised further, commits its use: pass (got: ${r.rows?.[0].text})`);
 }
 
+// ── #946: a stopped guest is started only into memory the node has now ──
+// Andreas's case: the commitment fits (two running guests, 14 of 32G), but the
+// node has 27G in use (guests, a big ZFS ARC, the host): starting a suspended
+// 8G guest there is what the OOM killer answered.
+{
+  const dir = mkdtempSync(join(tmpdir(), "hm-cap-"));
+  writeFileSync(join(dir, "logging.json"), JSON.stringify({ vmid: 100, memory: 4096 }));
+  writeFileSync(join(dir, "nextcloud.json"), JSON.stringify({ vmid: 101, memory: 10240 }));
+  writeFileSync(join(dir, "immich.json"), JSON.stringify({ vmid: 102, memory: 8192, suspended: true }));
+  const c = new FakeClusterClient();
+  c.capacity = [node("tappaas1", 32, 27, [["logging", 4, "running"], ["nextcloud", 10, "running"], ["immich", 8, "stopped"]])];
+  const r = checkUpdateCapacity(c, dir, "tappaas1", 95, "immich");
+  check(r.status === "fail", `committed 69% after the start, but 27G in use + 8G is over 95%: refused (got: ${r.status} ${r.detail})`);
+  check(r.rows?.[0].text.includes("in use now 27.0G") === true && r.rows?.[0].text.includes("would reach 109%"), `the row says what is in use and where the start would take it (got: ${r.rows?.[0].text})`);
+  check(r.detail.includes("it stays stopped"), `the detail says the guest stays stopped (got: ${r.detail})`);
+  c.capacity = [node("tappaas1", 32, 18, [["logging", 4, "running"], ["nextcloud", 10, "running"], ["immich", 8, "stopped"]])];
+  const ok = checkUpdateCapacity(c, dir, "tappaas1", 95, "immich");
+  check(ok.status === "warn" && ok.rows?.[0].text.includes("start immich 8.0G") === true, `18G in use + 8G fits: started (a memory change, warn) (got: ${ok.status} ${ok.rows?.[0].text})`);
+  // A new install is the commitment's alone: the guest does not exist yet.
+  writeFileSync(join(dir, "vault.json"), JSON.stringify({ vmid: 140, node: "tappaas1", memory: 2048 }));
+  c.capacity = [node("tappaas1", 32, 30, [["logging", 4, "running"], ["nextcloud", 10, "running"]])];
+  check(checkUpdateCapacity(c, dir, "tappaas1", 95, "vault").status !== "fail", "a new install is not judged by what is in use now");
+}
+
 console.log(`capacity: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -464,7 +464,13 @@ pauses them only in its maintenance window.
 guest: the new module's memory lands on its node, and an install that would
 take the node to the threshold is refused (`--force` does not override it —
 move the module with `--node`, or make room first). The update's patch pass for
-suspended modules asks the same question before it starts a suspended guest.
+suspended modules asks the same question before it starts a suspended guest, and
+for a guest that exists but is stopped it also asks what the node has in use now
+(the guests, the ZFS ARC, the host, from Proxmox's node memory): its memory on top
+of that must stay under the threshold too. The commitment alone let a sweep start a
+suspended guest on a node whose ARC left no room, and the OOM killer took a running
+VM instead (#946). A refused start leaves the guest stopped; the run warns, and the
+next update tries again.
 
 **read-only** here. Growing a disk is the cluster service's: every module update
 grows a VM disk or a container's rootfs that is filling up, when its pool has room

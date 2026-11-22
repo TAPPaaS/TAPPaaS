@@ -1106,8 +1106,10 @@ def _module_manager(*args: str) -> bool:
 def fits_to_resume(module: str) -> tuple[bool, str]:
     """Would starting this suspended module's guest keep its node under the
     threshold? `health-manager capacity --install` counts a guest that is not
-    running as new on its node. A health-manager that cannot answer says no:
-    starting a guest blind is how a node runs out of memory."""
+    running as new on its node, against what the running guests are promised
+    and against what the node has in use now (guests, ZFS ARC, host — #946).
+    A health-manager that cannot answer says no: starting a guest blind is how
+    a node runs out of memory, and the OOM killer then takes a running guest."""
     cmd = os.environ.get("HEALTH_MANAGER_CMD", "/home/tappaas/bin/health-manager")
     try:
         r = subprocess.run([cmd, "capacity", "--memory-threshold", str(CAPACITY_THRESHOLD), "--install", module, "--json"],
@@ -1246,7 +1248,7 @@ def patch_suspended(modules: list[str], dep: dict, window: bool = False) -> dict
         if not ok and make_room("--room-for", module, window):
             ok, why = fits_to_resume(module)
         if not ok:
-            log.warning("  %s: not patched — %s", module, why)
+            log.warning("  %s: not started to be patched, it stays stopped and the next update tries again — %s", module, why)
             out["not_patched"].append({"module": module, "reason": why})
             continue
         log.info("  %s: resume, update, suspend", module)
@@ -1879,7 +1881,8 @@ def main():
         log.warning("Paused for room and NOT resumed (the next update tries again): %s",
                     ", ".join(pause_result["not_resumed"]))
     if suspended_patch["not_patched"]:
-        log.warning("%d suspended module(s) not patched:", len(suspended_patch["not_patched"]))
+        log.warning("%d suspended module(s) not patched (they stay stopped; the next update tries again):",
+                    len(suspended_patch["not_patched"]))
         for n in suspended_patch["not_patched"]:
             log.warning("  %s — %s", n["module"], n["reason"])
     if TEST_WARNINGS:

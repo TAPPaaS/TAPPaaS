@@ -116,9 +116,11 @@ release asks for, so the next run tries again. Nothing is moved automatically.
 
 `module-manager suspend` stops a module to free memory; it no longer also stops it
 being patched. After the app modules, each suspended module is handled one at a
-time: if its guest fits on its node (`health-manager capacity --install`), it is
-resumed, updated (its tests included) and suspended again. One that does not fit
-is recorded as not patched — unless, in the maintenance window, pausing `pauseOk` modules
+time: if its guest fits on its node (`health-manager capacity --install`: under 95% of
+the node's RAM both by what the running guests are promised and by what the node has in
+use now, guests, ZFS ARC and host included), it is resumed, updated (its tests included)
+and suspended again. One that does not fit is not started: it stays stopped, the run warns,
+and it is recorded as not patched — unless, in the maintenance window, pausing `pauseOk` modules
 on its node makes room (below); the health check warns when a suspended module has not
 been patched for 14 days. `suspend --no-update` keeps a module out, for one stopped
 because it is broken. A marker (`/var/lib/tappaas/update-suspended-pass`) names the

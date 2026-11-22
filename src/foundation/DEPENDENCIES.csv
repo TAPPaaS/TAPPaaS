@@ -839,6 +839,7 @@ tappaas-selfcheck.sh,tappaas-cicd/scripts/,update-tappaas; module-manager; site-
 tappaas-support-bundle.sh,tappaas-cicd/scripts/,update-tappaas; module-manager; site.json
 tappaas-switch-read.sh,tappaas-cicd/scripts/,common-install-routines.sh; switch-manager; health-manager; site-notify.sh
 tappaas-train.sh,tappaas-cicd/scripts/,site-manager; module-manager; update-tappaas; health-manager; site.json; channels.json
+tappaas-unit-notice.sh,tappaas-cicd/scripts/,site-notify.sh
 tappaas-unit-run.sh,tappaas-cicd/scripts/,update-tappaas
 update-tappaas-schedule.sh,tappaas-cicd/scripts/,update-schedule.sh; update-tappaas; site.json
 #

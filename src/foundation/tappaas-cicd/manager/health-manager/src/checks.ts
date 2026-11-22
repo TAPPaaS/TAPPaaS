@@ -394,9 +394,19 @@ export function checkUpdateCapacity(
   // Already a running guest: a re-install adds nothing. A stopped one (a
   // suspended module about to be resumed and patched, #890) lands on the node
   // it is on, at its configured memory.
+  //
+  // #946: a stopped guest is also judged against what its node has in use NOW
+  // (the guests, the ZFS ARC, the host): the commitment above counts only what
+  // running guests are promised, and a node at 80% committed with a large ARC
+  // had no room for one more — the OOM killer took a running VM instead. Not
+  // for a new install: a guest that does not exist yet is the commitment's.
   const guest = added ? caps.flatMap((c) => c.guests).find((g) => g.vmid === added!.vmid) : undefined;
+  let resuming = false;
   if (added && guest?.status === "running") added = undefined;
-  else if (added && guest) added = { ...added, node: guest.node, mem: countedMem(guest, added.mem) };
+  else if (added && guest) {
+    added = { ...added, node: guest.node, mem: countedMem(guest, added.mem) };
+    resuming = true;
+  }
   const rows: CheckRow[] = [];
   const held: HeldGrowth[] = [];
   const rank: Record<CheckStatus, number> = { skip: 0, pass: 1, warn: 2, fail: 3 };
@@ -427,10 +437,19 @@ export function checkUpdateCapacity(
       }
     }
     let installOver = false;
+    let inUseNote = "";
     if (added && added.node === c.node) {
       projected += added.mem;
-      grows.push(`new ${added.module} ${gib(added.mem)}G`);
+      grows.push(`${resuming ? "start" : "new"} ${added.module} ${gib(added.mem)}G`);
       installOver = projected >= limit;
+      if (resuming && c.usedMem > 0 && c.physicalMem > 0) {
+        const live = c.usedMem + added.mem;
+        const livePct = (100 * live) / c.physicalMem;
+        if (live >= limit) {
+          installOver = true;
+          inUseNote = ` (in use now ${gib(c.usedMem)}G, guests, ZFS ARC and host: starting ${added.module} would reach ${livePct.toFixed(0)}%)`;
+        }
+      }
     }
     const pct = c.physicalMem > 0 ? (100 * projected) / c.physicalMem : 0;
     const over = pct >= threshold;
@@ -442,7 +461,8 @@ export function checkUpdateCapacity(
       text: `${c.node}: ${gib(projected)}/${gib(c.physicalMem)}G ${pct.toFixed(0)}% after the update` +
         (grows.length ? ` (grows ${grows.join(", ")}; ${nowPct.toFixed(0)}% now)` : "") +
         (heldHere.length ? ` (holds back ${heldHere.join(", ")})` : "") +
-        (over && !grows.length && !heldHere.length ? " (already so, nothing grows)" : ""),
+        (over && !grows.length && !heldHere.length ? " (already so, nothing grows)" : "") +
+        inUseNote,
       subject: nodeOf(c.node),
     });
   }
@@ -460,7 +480,9 @@ export function checkUpdateCapacity(
     name: "update-capacity",
     status: worst,
     detail: bad.length > 0
-      ? `${bad.map((r) => r.text).join("; ")} — starting ${adding} would reach ${threshold}%: put it on another node, give it less memory, or move a module off first`
+      ? resuming
+        ? `${bad.map((r) => r.text).join("; ")} — starting ${adding} would reach ${threshold}% of its node's RAM: it stays stopped; give it less memory, move it or another module to a node with room, or add RAM`
+        : `${bad.map((r) => r.text).join("; ")} — starting ${adding} would reach ${threshold}%: put it on another node, give it less memory, or move a module off first`
       : notes.length > 0
         ? notes.join(" · ")
         : `every node under ${threshold}% of its RAM after the update`,
