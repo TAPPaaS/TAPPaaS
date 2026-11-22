@@ -44,16 +44,21 @@ VM that collects logs from every TAPPaaS VM, the Proxmox nodes and the OPNsense 
 
 ## Availability
 
-Logging is not an HA module by default. When its node is down, the senders
-keep what they can and deliver it when it is back: NixOS guests from their
-journal, the firewall and the Proxmox nodes from their syslog buffers (in
-memory, so a long outage loses the oldest lines). Alert rules evaluated by Loki
-do not fire while it is down.
+Logging runs under `cluster:ha`, like identity, network and the mothership.
+When the node kills the VM (an out-of-memory kill) or the VM crashes,
+Proxmox HA starts it again; when its node fails, it starts on the failover
+node (`HANode`, by default the first other node with the same bridges and
+storage), from the disk replicated there every 15 minutes. On a single-node
+site HA does not apply and the update says so; the VM still starts at boot.
 
-On a site with two or more nodes an operator may make it HA, like any module:
-add `cluster:ha` to its `dependsOn` with an `HANode` (see
-[cluster:ha](../cluster/services/ha/README.md)); its disk then replicates to
-that node.
+While it is down the senders keep what they can and deliver it when it is
+back: NixOS guests from their journal, the firewall and the Proxmox nodes from
+their syslog buffers (in memory, so a long outage loses the oldest lines).
+Alert rules evaluated by Loki do not fire while it is down: the mothership's
+alert watchdog mails then, outside the logging VM.
+
+An existing site gets HA on the logging module's next update: the update adds
+`cluster:ha` to the deployed config and sets it up for the module.
 
 For installation steps see [INSTALL.md](./INSTALL.md).
 

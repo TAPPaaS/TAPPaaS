@@ -12,6 +12,7 @@
   "vmtag": "TAPPaaS,Foundation",
   "dependsOn": [
     "cluster:vm",
+    "cluster:ha",
     "templates:nixos",
     "backup:vm",
     "network:proxy"

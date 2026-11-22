@@ -4,7 +4,7 @@ Computed from every module's `<module>.json` (`dependsOn: "provider:service"`).
 Three views: the platform plumbing every module uses, the application topology
 worth drawing, and the complete per-module reference.
 
-_Generated: 2026-11-09 by generate-module-dependencies.sh from 31 modules / 132 dependencies — do not edit by hand._
+_Generated: 2026-11-22 by generate-module-dependencies.sh from 34 modules / 150 dependencies — do not edit by hand._
 
 ## 1. Platform plumbing
 
@@ -12,15 +12,15 @@ These foundation services are consumed near-universally; drawing them would
 bury the interesting structure. A module uses them unless its entry in the
 reference below says otherwise.
 
-| Service | Consumers (of 31 modules) |
+| Service | Consumers (of 34 modules) |
 |---------|----------|
-| `cluster:vm` | 22 |
-| `network:proxy` | 21 |
-| `backup:vm` | 20 |
-| `templates:nixos` | 17 |
-| `network:rules` | 17 |
-| `identity:identity` | 8 |
-| `cluster:ha` | 6 |
+| `cluster:vm` | 25 |
+| `network:proxy` | 24 |
+| `backup:vm` | 23 |
+| `templates:nixos` | 20 |
+| `network:rules` | 20 |
+| `identity:identity` | 10 |
+| `cluster:ha` | 7 |
 
 ## 2. Application topology
 
@@ -60,6 +60,7 @@ Every dependency of every module, verbatim from the json contracts.
 
 | Module | Depends on |
 |--------|------------|
+| **artifact-keeper** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules` `identity:identity`  |
 | **backup** | — |
 | **cluster** | — |
 | **console** | `network:proxy` `network:rules` `identity:accessControl`  |
@@ -75,11 +76,12 @@ Every dependency of every module, verbatim from the json contracts.
 | **karakeep** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules` `identity:identity`  |
 | **lazysite** | `cluster:vm` `templates:nixos` `network:proxy` `network:rules` `forgejo:repo`  |
 | **litellm** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules` `identity:identity`  |
-| **logging** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy`  |
+| **logging** | `cluster:vm` `cluster:ha` `templates:nixos` `backup:vm` `network:proxy`  |
 | **netbird-client** | `cluster:vm` `cluster:ha` `templates:debian` `backup:vm` `identity:identity` `network:proxy`  |
 | **network** | `cluster:vm` `cluster:ha` `network:proxy`  |
 | **nextcloud** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules` `identity:identity`  |
 | **nextcloud-hpb** | `backup:vm` `cluster:vm` `coturn:turn` `network:proxy` `network:rules` `nextcloud:fileservice` `templates:nixos`  |
+| **nix-cache** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules`  |
 | **nomad** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules` `identity:accessControl`  |
 | **openwebui** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `litellm:models` `network:rules` `identity:identity`  |
 | **pvehost** | — |
@@ -88,6 +90,7 @@ Every dependency of every module, verbatim from the json contracts.
 | **tappaas-cicd** | `cluster:vm` `cluster:ha`  |
 | **templates** | — |
 | **vaultwarden** | `cluster:vm` `cluster:ha` `templates:nixos` `backup:vm` `network:proxy` `network:rules`  |
+| **vikunja** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `network:rules` `identity:identity`  |
 | **vllm-amd** | `cluster:lxc` `backup:vm`  |
 | **windows-server** | `cluster:vm` `templates:windows` `backup:vm` `network:proxy`  |
 | **woodpecker** | `cluster:vm` `templates:nixos` `backup:vm` `network:proxy` `identity:accessControl` `network:rules` `forgejo:oauth`  |
