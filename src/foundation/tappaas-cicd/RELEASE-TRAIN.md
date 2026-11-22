@@ -485,76 +485,86 @@ file; the next scan and preview apply it.
 ## The boundary checklist: from T-3 to the boundary
 
 The order of work for every boundary. Start three days before the boundary. Steps 1–5 are the
-CVE runbook (ADR-045): the CVEs, the VEX files and the acks. Steps 6 and 7 make sure what is
-released is complete and described. Run it on the mothership that drives the train.
+CVE work (ADR-045, ADR-047): what the release ships, the decisions per component, and what is put
+off. Steps 6 and 7 make sure what is released is complete and described. Run it on the mothership
+that drives the train.
 
-**1. Preview (T-3).**
+**1. Preview and queues (T-3).**
 
 ```bash
 tappaas-train.sh preview                       # add --to nixos-XX.YY for a version move
+health-manager report security                 # the queues: Move a pin, Decide, Review
 ```
 
-Read the table from the top (the highest score first). For each module note OPEN, RISK,
-CARRIED and its SCORE and LEVEL. Under the table, read the VEX line (GONE statements the boundary
-will remove), the items that pass analysed, the stale acks, and *to acknowledge … why:*. The
-release score is on the MODULES line. For one module, CVE by CVE:
+The preview is the gate: per module its SCORE and LEVEL, the release score on the MODULES line,
+and under the table what passes without an ack and *to acknowledge … why:*. The report's
+maintainer queues are the work: **Move a pin** (an image move that clears CVEs), **Decide** (a
+component whose critical/high CVEs nobody has decided, worst first, each with the command to run)
+and **Review** (records whose review date has come). For one module, CVE by CVE:
 
 ```bash
-tappaas-train.sh preview --module immich       # NEW / FIXED / SAME, "fixed in", carried analyses
+tappaas-train.sh preview --module immich       # NEW / FIXED / SAME, "fixed in", the decisions
 ```
 
-**2. Fix first.** No module is acked while a tested update would clear its items.
+**2. Fix first.** No CVE is put off while a tested update would clear it.
 
-- A CVE with a fixed version (`fixed in …` in `preview --module`) is cleared by moving the
-  package or image to it. For an image, `python3 src/foundation/tappaas-cicd/scripts/image-pins.py`
-  shows how far each pin is behind upstream. A NixOS package moves with the pin, or with an
-  override in the module.
-- Land the bump on `main`, let this site run it (`update-module.sh <module>`, then
-  `test-module.sh <module>`), and confirm the module works.
-- Run `tappaas-train.sh preview` again. The item is now FIXED.
+- Every *Move a pin* card, and every image pin with a newer upstream version
+  (`python3 src/foundation/tappaas-cicd/scripts/image-pins.py`), moves before the boundary.
+  `tappaas-train.sh candidates apply <module>` writes a proposed move to a branch. A NixOS
+  package moves with the estate pin, or with an override in the module.
+- Land the move on `main`, let this site run it (`module-manager update <module>`, then its
+  tests), and confirm the module works.
+- Run `tappaas-train.sh preview` again. The items are now FIXED.
 
-**3. Confirm carried items.** For each module with CARRIED items, read every previous analysis in
-`preview --module <module>`. If it still holds for the version now shipped:
+**3. Decide the components, criticals first.** A decision is about a component (one upstream
+package as a module uses it), not one CVE: how the module uses it, and what that makes of its
+CVEs. Take the *Decide* queue from the top: critical before high, network-reachable
+(`AV:N/PR:N`) before the rest. Each card names its command:
 
 ```bash
-cve-triage.sh carry immich                     # every carried item of the module
-cve-triage.sh carry baseline CVE-2026-0861     # or one by one; --dry-run shows the change
+cve-triage.sh component nextcloud php --eco nix \
+    --use "PHP runs Nextcloud only; no user-supplied PHP" --reason not-used \
+    --cve CVE-2026-1234 --level none --state not_affected --justification code_not_reachable \
+    --why "<why, for how TAPPaaS deploys it>"
+cve-triage.sh read nextcloud php CVE-2026-5678  # a rule lowered it; a person read it and agrees
 ```
 
-If it no longer holds, triage the item afresh (step 4).
+- `--level none|same|<lower level>` reclassifies a CVE; `--rule "AV=N,UI=R"` lowers every CVE
+  of the component that matches. A known-exploited CVE is never lowered by a rule.
+- `--reason` sets when the record is reviewed: a reason in how the code is used (`not-used`,
+  `feature-disabled`, …) after 90 days, one in how TAPPaaS deploys it (`internal-only`, …) after a
+  year, with `--assume` checked on every site at every scan.
+- It writes `<module>-components.json` in the checkout `--repo` names (default `~/TAPPaaS`, the
+  site's own, which must stay clean). Work in a development clone,
+  `cve-triage.sh --repo ~/dev/TAPPaaS component …`, commit there, and get the commits onto `main`.
+  The VEX files are generated from the records; nobody edits them. The boundary regenerates them.
+- `health-manager cve preview` shows what the records make of the last scan before anything is
+  committed.
 
-**4. Triage open critical/high.** For each module with OPEN items:
+**4. Review the due records.** The *Review* queue: a record past its review date, or one whose
+assumption failed on a site. Re-read the use statement against the version now shipped, then write
+it again with `cve-triage.sh component` (a new review date), or change the decision.
 
-```bash
-cve-triage.sh open immich                      # the OPEN CVEs, descriptions, ?range first
-cve-triage.sh add immich CVE-2026-1234 --pkg ffmpeg-headless --state not_affected \
-    --justification code_not_reachable --detail "<why, for this deployment>"
-cve-triage.sh add immich CVE-2014-9826 --pkg imagemagick --state false_positive --detail "<why>"
-cve-triage.sh add immich CVE-2026-5678 --pkg libtiff --state exploitable --risk medium --detail "<why>"
-```
-
-An `exploitable` item rated low or medium passes the gate without an ack (it still counts in the
-score); rated high or critical, it still needs one. An item that would take more than a short
-analysis can be acked with a note saying so (step 5); put it on the roadmap.
-
-`cve-triage.sh` and `carry` write the VEX file in this checkout, so the next `preview` sees them
-at once. Commit the VEX files to `main` and get this checkout back to `origin/main` before the
-boundary: the boundary refuses a checkout with uncommitted changes, and it releases what is on
-`main`.
-
-**5. Ack the rest, one note per module.** Run `preview` once more, then for each module still
+**5. Defer the rest, one note per module.** Run `preview` once more, then for each module still
 listed under *to acknowledge*:
 
 ```bash
 tappaas-train.sh ack --module immich --note "brotli: no fix upstream yet; not reachable (no untrusted br streams); tracked on the roadmap"
 tappaas-train.sh ack --module logging --note "Grafana 14: read the upgrade notes, live-tested on this site"
-tappaas-train.sh ack --module baseline --note "glibc: decided for 2.42-103 in templates-vex.json"
 ```
 
-The note says what was accepted and why: no fix upstream, not reachable in practice, tracked in
-the roadmap. A failed match is acked without `--module` (`ack --note "<why>"`), and only when the
-deep test is to decide. `tappaas-train.sh boundary --dry-run` then says whether the gate would
-pass with the last preview.
+An ack for a CVE is a **deferral** (ADR-047 D6): the boundary writes it into the CVE's component
+record on the pin branch, with the note and the next boundary as its date. Every site then shows
+"known, put off until <date>: <note>" beside the CVE, and at the boundary after that date it is a
+gate item again. An ack for a major version change, or for a failed match, stays an ack in
+`release-train.json`, used up by the boundary. The note says what was put off and why: no fix
+upstream, not reachable in practice, tracked on the roadmap. A failed match is acked without
+`--module`, and only when the deep test is to decide. `tappaas-train.sh boundary --dry-run` then
+says whether the gate would pass.
+
+A site's own acceptance is a different thing: `health-manager accept <unit> <CVE> --note … --until …`
+is the operator's, for one installation, and lowers that site's score; it is no part of the
+release.
 
 **6. Branches, roadmap, issues and the release note (T-1).** The boundary releases what is on
 `main`, and only that.
