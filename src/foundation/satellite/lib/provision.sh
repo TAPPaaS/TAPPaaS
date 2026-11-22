@@ -21,6 +21,7 @@ SATELLITE_DEBIAN_SRC="${SATELLITE_DEBIAN_SRC:-${SATELLITE_SRC}/debian}"
 : "${SAT_PROXY_PROTOCOL:=false}"  # reverse-proxy: PROXY-protocol v2 (gate on until Caddy expects it)
 : "${SAT_SSH_TIMEOUT:=12h}"       # sshPort: nginx drops a relayed session idle this long
 : "${SAT_MAIL_OUT_PORTS:=25}"     # mail-relay: the TCP ports home's relayed modules send out through the satellite
+: "${SAT_TUNNEL_MTU:=1420}"       # wg-infra's MTU (wg-quick: the 1500 uplink less 80), both ends
 # The pull vault's settings (the `backup` role, set by --lockdown, ADR-010 §8.4.4)
 # live in `vault` — `backup` is the module's backup POLICY, which module add
 # writes on every module. A config from before the move kept them in `backup`.
@@ -206,6 +207,7 @@ sat_gen_debian_configs() {
         [[ -n "${relay}" ]] || { echo "ERROR: mail-relay: the relayed modules ($(sat_relay_modules "${cfg}" | paste -sd' ' -)) declare no natRules — nothing to forward" >&2; return 1; }
     fi
     relay_tcp="$(_sat_port_set tcp "${relay}")"; relay_udp="$(_sat_port_set udp "${relay}")"
+    local mss=$(( SAT_TUNNEL_MTU - 40 )); local mssover="$(( mss + 1 ))-65535"
     mkdir -p "${out}"
 
     printf 'ROLES="%s"\nMANAGEMENT="%s"\nSSH_PORT="%s"\n' "${roles}" "${mgmt}" "${ssh_port}" > "${out}/roles.env"
@@ -302,6 +304,16 @@ sat_gen_debian_configs() {
             echo "  chain postrouting {"
             echo "    type nat hook postrouting priority srcnat; policy accept;"
             echo "    oifname != \"wg-infra\" ip saddr ${SAT_HOME_ADDR} tcp dport ${relay_out} masquerade"
+            echo "  }"
+            echo "  # The tunnel's MTU is ${SAT_TUNNEL_MTU}, the outside 1500: a connection's SYN and SYN-ACK"
+            echo "  # announce at most ${mss} (the MTU less 40 bytes of IPv4 and TCP header), in both"
+            echo "  # directions, or a full-size segment (a TLS ClientHello) is lost in the tunnel."
+            echo "  # A fixed value, not 'rt mtu': the SYN-ACK leaves by the 1500 uplink, so the"
+            echo "  # route's MTU would not clamp the direction into the tunnel."
+            echo "  chain mss {"
+            echo "    type filter hook forward priority mangle; policy accept;"
+            echo "    iifname \"wg-infra\" tcp flags syn tcp option maxseg size ${mssover} tcp option maxseg size set ${mss}"
+            echo "    oifname \"wg-infra\" tcp flags syn tcp option maxseg size ${mssover} tcp option maxseg size set ${mss}"
             echo "  }"
             echo "}"
         fi

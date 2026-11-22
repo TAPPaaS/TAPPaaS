@@ -123,6 +123,9 @@ if [[ -n "${INST}" ]]; then
                 have="$(sat_ssh 'nft list table ip relay' 2>/dev/null | sed -n 's/.*tcp dport { *\([^}]*\) *}.*dnat.*/\1/p; s/.*tcp dport \([0-9]*\) .*dnat.*/\1/p' | head -1 | sed 's/ *$//')"
                 [[ -n "${have}" && "${have}" == "${want}" ]] && pass "mail-relay: the satellite forwards ${want} home, nothing else" \
                     || fail "mail-relay: the satellite forwards '${have:-nothing}', the relayed modules declare '${want}'"
+                [[ "$(sat_ssh 'nft list table ip relay' 2>/dev/null | grep -c 'maxseg size set')" == 2 ]] \
+                    && pass "mail-relay: TCP MSS clamped through the tunnel, both directions" \
+                    || fail "mail-relay: no MSS clamp on the satellite — TLS through the tunnel hangs; the next update re-provisions it"
                 [[ "$(sat_ssh 'sysctl -n net.ipv4.ip_forward' 2>/dev/null)" == 1 ]] && pass "mail-relay: forwarding on" \
                     || fail "mail-relay: net.ipv4.ip_forward is off on the satellite"
             else
@@ -690,6 +693,19 @@ if [[ "$(grep -c 'dport' "${tmp}/mo/nftables.conf")" == "$(( $(grep -c 'dport' "
     ok "mail-relay rendering: nothing beyond the declared ports; AllowedIPs unchanged; without the role no relay at all"
 else
     no "mail-relay rendering: extra or missing rules"
+fi
+#   the tunnel's MSS: SYNs into and out of wg-infra announce at most the tunnel
+#   MTU less 40 (1380), only lowered, in a forward chain of the relay's own table
+#   that runs before the filter; nothing of it without the role (#960)
+if grep -q 'type filter hook forward priority mangle; policy accept;' "${N}" \
+   && grep -q 'iifname "wg-infra" tcp flags syn tcp option maxseg size 1381-65535 tcp option maxseg size set 1380$' "${N}" \
+   && grep -q 'oifname "wg-infra" tcp flags syn tcp option maxseg size 1381-65535 tcp option maxseg size set 1380$' "${N}" \
+   && [[ "$(sed -n '/^table ip relay/,/^}/p' "${N}" | grep -c 'maxseg size set')" == 2 ]] \
+   && ! grep -q 'maxseg' "${tmp}/mo3/nftables.conf" "${tmp}/ao/nftables.conf" \
+   && [[ "$( ( lib; CONFIG_DIR="${M}"; SAT_TUNNEL_MTU=1400 sat_gen_debian_configs "${tmp}/m.json" "HPUB=" "${tmp}/mo5" "" ) >/dev/null 2>&1; grep -c 'maxseg size 1361-65535 tcp option maxseg size set 1360' "${tmp}/mo5/nftables.conf")" == 2 ]]; then
+    ok "mail-relay rendering: MSS clamped to the tunnel MTU less 40 in both directions through wg-infra; none without the role"
+else
+    no "mail-relay rendering: MSS clamp"
 fi
 out="$( ( lib; CONFIG_DIR="${M}"; echo '{"roles":["mail-relay"],"mailRelay":{"modules":["empty"]},"host":{"operatorSshKeys":["k"]}}' > "${tmp}/m4.json"
           sat_gen_debian_configs "${tmp}/m4.json" "HPUB=" "${tmp}/mo4" "" ) 2>&1 )"
