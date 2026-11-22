@@ -30,7 +30,7 @@
     ],
     "configureService": "artifact-keeper.service"
   },
-  "appVersion": "1.11.14",
+  "appVersion": "1.12.4",
   "artifactKeeperAdmins": [],
   "config": {
     "cluster:vm": {

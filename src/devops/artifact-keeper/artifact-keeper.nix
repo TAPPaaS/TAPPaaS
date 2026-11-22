@@ -33,8 +33,8 @@
 let
   # Pinned images (src/image-pins.json tracks them). Immutable tags. The web UI
   # is released on its own cadence (upstream #2708).
-  backendImage = "ghcr.io/artifact-keeper/artifact-keeper-backend:1.11.14";
-  webImage = "ghcr.io/artifact-keeper/artifact-keeper-web:1.11.2";
+  backendImage = "ghcr.io/artifact-keeper/artifact-keeper-backend:1.12.4";
+  webImage = "ghcr.io/artifact-keeper/artifact-keeper-web:1.12.1";
 
   state = "/var/lib/artifact-keeper";
 
