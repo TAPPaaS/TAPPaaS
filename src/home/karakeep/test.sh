@@ -46,6 +46,12 @@ _images="$(remote "sudo docker ps --format '{{.Image}}'" | grep -E 'karakeep|mei
 [[ "$(remote "sudo grep -vc '^MEILI_MASTER_KEY=' /run/karakeep/meili.env")" == "0" ]] \
     && pass "Meilisearch gets its master key and no other secret" || fail "Meilisearch's environment holds more than its key"
 
+# The web container resolves names: created before DHCP wrote the nameservers,
+# Docker's DNS has none to ask, and the crawler and the Authentik sign-in fail.
+remote "sudo docker exec karakeep_web node -e 'require(\"dns\").lookup(\"ghcr.io\",e=>process.exit(e?1:0))'" \
+    && pass "the web container resolves names" \
+    || fail "the web container cannot resolve names (sudo docker exec karakeep_web cat /etc/resolv.conf on the VM; restart karakeep)"
+
 # 3. Sign in with Authentik, through the published name.
 PUB="$(remote "jq -r 'select(.proxyPublished != false) | .proxyDomain // empty' /etc/nixos/karakeep.json")"
 FW4="$(getent ahostsv4 firewall.mgmt.internal | awk '{print $1; exit}')"

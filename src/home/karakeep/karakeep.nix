@@ -29,8 +29,8 @@
 
 let
   # Pinned images (src/image-pins.json tracks them, #750). Immutable tags.
-  karakeepImage = "ghcr.io/karakeep-app/karakeep:0.34.1";
-  chromeImage = "ghcr.io/karakeep-app/karakeep-chrome:157.0.8103.38-r1";
+  karakeepImage = "ghcr.io/karakeep-app/karakeep:0.35.0";
+  chromeImage = "ghcr.io/karakeep-app/karakeep-chrome:157.0.8103.78-r1";
   # Meilisearch ahead of Karakeep's own compose (v1.41.0): its Alpine base
   # carried OpenSSL, curl and musl fixes only in later releases.
   meiliImage = "getmeili/meilisearch:v1.56.0";
@@ -171,10 +171,17 @@ let
     # Meilisearch gets its master key and nothing else.
     grep '^MEILI_MASTER_KEY=' "$secrets" > /run/karakeep/meili.env
 
-    # A first boot can reach this before the VM resolves names: wait for DNS,
+    # A boot can reach this before DHCP writes the nameservers: wait for DNS,
     # and retry the pull rather than fail the activation on a transient.
+    # Docker copies /etc/resolv.conf's nameservers into each container when it
+    # creates it, and `down` at stop means every boot creates them anew: a
+    # stack created too early cannot resolve until it is recreated, so the
+    # crawler fails and Karakeep drops the Authentik sign-in at startup.
+    # The IPv6 nameserver (router advertisement) can land before DHCPv4's, and
+    # Docker drops IPv6 nameservers on its IPv4 network: wait for IPv4.
     for i in $(seq 1 30); do
-      ${pkgs.getent}/bin/getent hosts ghcr.io >/dev/null && break
+      grep -qE '^nameserver [0-9]+\.' /etc/resolv.conf \
+        && ${pkgs.getent}/bin/getent hosts ghcr.io >/dev/null && break
       sleep 10
     done
     for i in 1 2 3 4 5; do
@@ -219,7 +226,9 @@ in
 
   systemd.services.karakeep = {
     description = "Karakeep (web app, Chromium, Meilisearch)";
-    after = [ "docker.service" "network-online.target" ];
+    # After the baseline's DHCP re-acquire: it disconnects the NIC at every
+    # boot, and containers created in that gap get no nameservers (karakeepUp).
+    after = [ "docker.service" "network-online.target" "tappaas-dhcp-hostname.service" ];
     wants = [ "network-online.target" ];
     requires = [ "docker.service" ];
     wantedBy = [ "multi-user.target" ];
