@@ -1323,6 +1323,9 @@ do_phase_cve() {
     fi
     [[ "$(g rev-parse --abbrev-ref HEAD)" == "${br}" ]] || g checkout -q "${br}" \
         || { error "could not check out ${br}"; return 1; }
+    # The release's acks, as deferrals in their component records: committed below
+    # with the generated VEX.
+    defer_acked
     rm -f "${VEX_CLEAN_FILE}"
     out="$(python3 "${TRAIN_SCRIPTS}/cve-triage.py" --repo "${REPO_DIR}" clean --preview "${f}" --report "${VEX_CLEAN_FILE}" 2>&1)"; rc=$?
     [[ -n "${out}" ]] && sed 's/^/  /' <<<"${out}"
@@ -2228,19 +2231,33 @@ cmd_preview() {
 # ack [--module <m>] --note "<why>": accept the preview's gate items — all of them,
 # or one module's (its new CVEs, and the majors it ships). Acks add up: one module
 # accepted today, another tomorrow; each note is kept with what it accepted.
-defer_acked() {   # $1 = the acked gate items (JSON array)
-    local next until m ids
+# The release's acks become deferrals in the CVEs' component records (ADR-047 D6),
+# written on the pin branch by the boundary's cve phase, which commits them with
+# the generated VEX. Never at `ack` time: that would leave the site's checkout
+# with uncommitted changes, which the boundary's preflight refuses. Each CVE gets
+# the note of the ack that covered it, until the boundary after this one.
+defer_acked() {
+    local next until m note ids line
     next="$(jq -r '.nextBoundary // empty' "${STATE_FILE}" 2>/dev/null)"
     [[ -n "${next}" ]] || next="$(day_utc "$(now_epoch)")"
     until="$(day_utc $(( $(epoch_of "${next}T00:00:00Z") + 14 * 86400 )))"
-    while IFS= read -r m; do
-        [[ -n "${m}" ]] || continue
-        mapfile -t ids < <(jq -r --arg m "${m}" '.[] | select(startswith("cve " + $m + " ")) | split(" ")[2]' <<<"$1")
-        (( ${#ids[@]} )) || continue
+    # One line per module and note: module <TAB> note <TAB> CVE ids (space-separated);
+    # the note is never empty, so the tab-split cannot shift.
+    while IFS=$'\t' read -r m note line; do
+        [[ -n "${m}" && -n "${line}" ]] || continue
+        read -r -a ids <<<"${line}"
         python3 "${TRAIN_SCRIPTS}/cve-triage.py" --repo "${REPO_DIR}" defer "${m}" "${ids[@]}" --until "${until}" \
-            --note "${NOTE:-acknowledged for the release}" --release "$(jq -r '.channels.staging.version // empty' "${STATE_FILE}" 2>/dev/null)" \
+            --note "${note:-acknowledged for the release}" --release "$(jq -r '.channels.staging.version // empty' "${STATE_FILE}" 2>/dev/null)" \
             | sed 's/^/  /' || warn "  ${m}: the deferral could not be written into its component record"
-    done < <(jq -r '.[] | select(startswith("cve ")) | split(" ")[1]' <<<"$1" | sort -u)
+    done < <(\
+        jq -r '
+        (.ack.gate // []) as $g | (.ack.notes // []) as $n
+        | ((.ack.note // "") | if . == "" then "acknowledged for the release" else . end) as $d
+        | [ $g[] | select(startswith("cve ")) as $k | ($k | split(" ")) as $p
+            | { m: $p[1], id: $p[2],
+                note: (([ $n[] | select((.keys // []) | index($k)) | .note | select(. != "") ] | last) // $d) } ]
+        | group_by([.m, .note])[]
+        | "\(.[0].m)\t\(.[0].note)\t\(map(.id) | join(" "))"' "${STATE_FILE}" 2>/dev/null)
 }
 
 cmd_ack() {
@@ -2270,9 +2287,8 @@ cmd_ack() {
         info "  dropped $(grep -c . <<<"${stale}") stale ack(s) — no longer in the gate:"
         sed 's/^/    /' <<<"${stale}"
     fi
-    # An acked CVE is put off in its component's record until the boundary after
-    # this one: sites see it as known and deferred, and that boundary asks again.
-    defer_acked "${sel}"
+    # The boundary writes each acked CVE into its component's record as a deferral
+    # until the boundary after this one (sites see it as known and deferred).
     info "${GN}✓${CL} acknowledged ${n} item(s)${MODULE_SHOW:+ of ${MODULE_SHOW}} of the preview to ${BL}$(jq -r '.to[0:12]' "${PREVIEW_FILE}")${CL}:"
     jq -r '.[]' <<<"${sel}" | sed 's/^/    /'
     local left; left="$(unacked "${PREVIEW_FILE}")"

@@ -757,6 +757,9 @@ PATH="${TMP}/bin:${PATH}" TAPPAAS_REPO_DIR="${TMP}/w" TAPPAAS_CONFIG_DIR="${TMP}
 [[ "$(jq -c '.ack.gate' "${TMP}/cfg/release-train.json")" == '["cve identity CVE-7","major grafana 13->14"]' \
    && "$(jq -r '[.ack.notes[] | "\(.module): \(.note)"] | join("; ")' "${TMP}/cfg/release-train.json")" == *"identity: libxml2: no fix yet, low here; logging: Grafana 14 notes read"* ]] \
     && ok "…acks add up, each module's note kept" || bad "acks: $(jq -c .ack "${TMP}/cfg/release-train.json")"
+[[ -z "$(git -C "${TMP}/w" status --porcelain)" ]] \
+    && ok "…an ack leaves the site's checkout clean: the boundary writes the deferrals on the pin branch" \
+    || bad "ack dirtied the checkout: $(git -C "${TMP}/w" status --porcelain | head -3)"
 NOTE_OUT="$(PATH="${TMP}/bin:${PATH}" TAPPAAS_REPO_DIR="${TMP}/w" TAPPAAS_CONFIG_DIR="${TMP}/cfg" "${TRAIN}" ack --module coturn --note x --no-fetch 2>&1)"
 [[ "${NOTE_OUT}" == *"nothing to acknowledge for coturn"* ]] && ok "…a module with nothing to accept says so" || bad "ack coturn: ${NOTE_OUT}"
 unset TAPPAAS_PIN_FINDINGS
