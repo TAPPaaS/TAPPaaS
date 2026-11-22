@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-22",
     "component": {
       "type": "application",
       "name": "jellyfin",
@@ -383,6 +383,56 @@
       }
     },
     {
+      "id": "CVE-2019-1010022",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        },
+        {
+          "ref": "pkg:nix/glibc@2.44-25"
+        }
+      ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "method": "other",
+          "justification": "other: Disputed upstream: CVE-2019-1010022 is a stack-guard bypass that needs an overflow already exploited; CVE-2019-1010023 is ldd run on a malicious ELF, which glibc treats as a non-security bug. Neither record names affected versions; unchanged in 2.44. Kept counted, as glibc is.",
+          "severity": "low"
+        }
+      ],
+      "analysis": {
+        "state": "exploitable",
+        "detail": "jellyfin/nix:glibc. glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins. Disputed upstream: CVE-2019-1010022 is a stack-guard bypass that needs an overflow already exploited; CVE-2019-1010023 is ldd run on a malicious ELF, which glibc treats as a non-security bug. Neither record names affected versions; unchanged in 2.44. Kept counted, as glibc is. Decided by larsrossen 2026-11-22; review by 2027-02-20."
+      }
+    },
+    {
+      "id": "CVE-2019-1010023",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        },
+        {
+          "ref": "pkg:nix/glibc@2.44-25"
+        }
+      ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "method": "other",
+          "justification": "other: Disputed upstream: CVE-2019-1010022 is a stack-guard bypass that needs an overflow already exploited; CVE-2019-1010023 is ldd run on a malicious ELF, which glibc treats as a non-security bug. Neither record names affected versions; unchanged in 2.44. Kept counted, as glibc is.",
+          "severity": "low"
+        }
+      ],
+      "analysis": {
+        "state": "exploitable",
+        "detail": "jellyfin/nix:glibc. glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins. Disputed upstream: CVE-2019-1010022 is a stack-guard bypass that needs an overflow already exploited; CVE-2019-1010023 is ldd run on a malicious ELF, which glibc treats as a non-security bug. Neither record names affected versions; unchanged in 2.44. Kept counted, as glibc is. Decided by larsrossen 2026-11-22; review by 2027-02-20."
+      }
+    },
+    {
       "id": "CVE-2026-0861",
       "affects": [
         {
@@ -394,7 +444,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "jellyfin/nix:glibc. memalign alignment overflow in glibc 2.30 to 2.42 (the CVE's own text); the glibc 2.44 that Jellyfin 12.2's .NET runtime brings from nixos-unstable carries the fix. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "jellyfin/nix:glibc. glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins. memalign alignment overflow in glibc 2.30 to 2.42 (the CVE's own text); the glibc 2.44 that Jellyfin 12.2's .NET runtime brings from nixos-unstable carries the fix. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_present"
       }
     },
@@ -410,8 +460,24 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "jellyfin/nix:glibc. strfmon/strfmon_l width-padding overflow, real in glibc 2.44 (loaded by the Jellyfin process through its .NET runtime from nixos-unstable); reachable only through a call to strfmon, and neither the .NET runtime's native libraries, Jellyfin's own, nor jellyfin-ffmpeg and the libraries it links import strfmon (nm -D on the VM). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "jellyfin/nix:glibc. glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins. strfmon/strfmon_l width-padding overflow, real in glibc 2.44 (loaded by the Jellyfin process through its .NET runtime from nixos-unstable); reachable only through a call to strfmon, and neither the .NET runtime's native libraries, Jellyfin's own, nor jellyfin-ffmpeg and the libraries it links import strfmon (nm -D on the VM). Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-84243",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        },
+        {
+          "ref": "pkg:nix/glibc@2.44-25"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "jellyfin/nix:glibc. glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins. gettext loads a message catalog from a LANGUAGE value containing / or ..; an attacker must set LANGUAGE for a program that runs with other rights and without AT_SECURE. On the jellyfin VM nobody outside can: sshd accepts no client environment (AcceptEnv unset, PermitUserEnvironment no; checked 2026-11-22), the Jellyfin service runs with a fixed systemd environment, and sudo is setuid (AT_SECURE). Admins who log in already run code as themselves. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
+        "justification": "requires_environment"
       }
     },
     {

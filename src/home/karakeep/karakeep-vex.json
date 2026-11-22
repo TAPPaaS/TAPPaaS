@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-22",
     "component": {
       "type": "application",
       "name": "karakeep",
@@ -484,6 +484,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -519,6 +522,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -558,6 +564,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -593,6 +602,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -632,6 +644,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -667,6 +682,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -706,6 +724,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -741,6 +762,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -780,6 +804,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -815,6 +842,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -854,6 +884,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -889,6 +922,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -928,6 +964,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -963,6 +1002,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -1002,6 +1044,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -1037,6 +1082,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -1076,6 +1124,9 @@
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
         },
         {
@@ -1111,6 +1162,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@5.1.9-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:5.1.9-0+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec59@5.1.9-0+deb12u1"
@@ -2765,6 +2819,32 @@
       }
     },
     {
+      "id": "CVE-2026-56851",
+      "affects": [
+        {
+          "ref": "pkg:golang/golang.org/x/text@v0.38.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/go:golang.org/x/text. golang.org/x/text is in karakeep's image only inside Go build tools in the workers' node_modules (esbuild and the TypeScript 7 native compiler); the running container starts next-server and node dist/index.js, and nothing calls those tools at run time. A panic in the Nickname profile (56851) and a loop in norm.Iter on invalid UTF-8 (56852), both in golang.org/x/text. It ships only inside build tools that karakeep never runs (no esbuild or tsc process; checked 2026-11-22), so no Go code handles input here. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-56852",
+      "affects": [
+        {
+          "ref": "pkg:golang/golang.org/x/text@v0.38.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/go:golang.org/x/text. golang.org/x/text is in karakeep's image only inside Go build tools in the workers' node_modules (esbuild and the TypeScript 7 native compiler); the running container starts next-server and node dist/index.js, and nothing calls those tools at run time. A panic in the Nickname profile (56851) and a loop in norm.Iter on invalid UTF-8 (56852), both in golang.org/x/text. It ships only inside build tools that karakeep never runs (no esbuild or tsc process; checked 2026-11-22), so no Go code handles input here. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
       "id": "CVE-2023-39325",
       "affects": [
         {
@@ -2776,7 +2856,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2792,7 +2872,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2808,7 +2888,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2824,7 +2904,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2840,7 +2920,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2856,7 +2936,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2872,7 +2952,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2888,7 +2968,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2904,7 +2984,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2920,7 +3000,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2936,7 +3016,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2952,7 +3032,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2968,7 +3048,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -2984,7 +3064,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3000,7 +3080,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3016,7 +3096,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3032,7 +3112,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3048,7 +3128,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3064,7 +3144,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3080,7 +3160,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3096,7 +3176,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3112,7 +3192,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3128,7 +3208,23 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-46600",
+      "affects": [
+        {
+          "ref": "pkg:golang/stdlib@v1.20.7"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.23.10"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. A panic when Go parses a malformed SVCB or HTTPS DNS record. Go here is only in the build tools, which karakeep never runs (no esbuild or tsc process; checked 2026-11-22), so no Go code parses a DNS answer. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3144,7 +3240,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3160,7 +3256,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3176,7 +3272,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3192,7 +3288,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3208,7 +3304,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3224,7 +3320,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3240,7 +3336,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },
@@ -3256,7 +3352,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "karakeep/go:stdlib. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
       }
     },

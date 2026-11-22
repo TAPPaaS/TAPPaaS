@@ -1798,6 +1798,30 @@
     }
    }
   },
+  "karakeep/go:golang.org/x/text": {
+   "use": "golang.org/x/text is in karakeep's image only inside Go build tools in the workers' node_modules (esbuild and the TypeScript 7 native compiler); the running container starts next-server and node dist/index.js, and nothing calls those tools at run time.",
+   "reason": "not-used",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-56851": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A panic in the Nickname profile (56851) and a loop in norm.Iter on invalid UTF-8 (56852), both in golang.org/x/text. It ships only inside build tools that karakeep never runs (no esbuild or tsc process; checked 2026-11-22), so no Go code handles input here.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-22"
+    },
+    "CVE-2026-56852": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A panic in the Nickname profile (56851) and a loop in norm.Iter on invalid UTF-8 (56852), both in golang.org/x/text. It ships only inside build tools that karakeep never runs (no esbuild or tsc process; checked 2026-11-22), so no Go code handles input here.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-22"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-22",
+   "reviewBy": "2027-02-20"
+  },
   "karakeep/go:stdlib": {
    "use": "Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time.",
    "reason": "not-used",

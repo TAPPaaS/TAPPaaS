@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-22",
     "component": {
       "type": "application",
       "name": "templates",
@@ -34,6 +34,21 @@
       "analysis": {
         "state": "exploitable",
         "detail": "templates/nix:curl. HTTP/2 upload use-after-free when the server resets the stream (curl 8.21.0 to 8.22.0, fixed in 8.23.0). Needs a request with a body over HTTPS/HTTP2 to a malicious or compromised server. The base's libcurl users (git, nix, systemd, NetworkManager, elfutils, tpm2-tss) and TAPPaaS's curl calls upload only to TAPPaaS's own services and to the code forges over TLS. Fix: curl 8.23.0, in staging-next-26.05, not yet on the nixos-26.05 channel. Decided by migration 2026-11-12; review by 2027-05-11."
+      }
+    },
+    {
+      "id": "CVE-2019-12749",
+      "affects": [
+        {
+          "ref": "pkg:nix/dbus@1"
+        },
+        {
+          "ref": "pkg:nix/dbus@1.16.2"
+        }
+      ],
+      "analysis": {
+        "state": "false_positive",
+        "detail": "templates/nix:dbus. The match is the NixOS D-Bus configuration directory (/nix/store/\u2026-dbus-1, system.conf and session.conf only), read by name as dbus version 1. The guests run libdbus 1.16.2 and dbus-broker as the system bus. CVE-2019-12749 is the DBUS_COOKIE_SHA1 symlink flaw in libdbus before 1.10.28 / 1.12.16, fixed in 2019. The package matched is a directory of two config files with no code; the libdbus every guest ships is 1.16.2. Decided by larsrossen 2026-11-22; review by 2027-02-20."
       }
     },
     {
