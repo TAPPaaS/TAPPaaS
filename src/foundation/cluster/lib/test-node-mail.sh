@@ -87,7 +87,10 @@ out="$(FAKE_NEWALIASES_FAIL=1 run apply)"; rc=$?
 ck "newaliases failing: exit 1, said" "1 yes" "${rc} $(grep -q 'newaliases failed' <<<"${out}" && echo yes || echo no)"
 
 # 5. no Postfix: nothing to do
-out="$(PATH=/usr/bin:/bin bash "${S}" apply 2>&1)"; rc=$?
+# Hide only the directories holding postconf: a fixed PATH such as /usr/bin:/bin
+# has no bash on NixOS (the mothership), and the test then fails on bash itself.
+nopf="$(tr ':' '\n' <<<"${PATH}" | while IFS= read -r d; do [[ -x "${d}/postconf" ]] || printf '%s\n' "${d}"; done | paste -sd: -)"
+out="$(PATH="${nopf}" "${BASH}" "${S}" apply 2>&1)"; rc=$?
 ck "a node without postconf: exit 0, silent" "0|" "${rc}|${out}"
 
 echo
