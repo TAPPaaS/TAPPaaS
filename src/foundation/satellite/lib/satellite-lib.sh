@@ -149,6 +149,11 @@ sat_opnsense_uuid() {
 }
 
 # sat_install — provision the machine and wire the home side (ADR-010 §5, §8.4.1).
+# Everything that can refuse runs before anything is wired on OPNsense: the
+# config checks, the logins, the InterfaceAssign patch (mail-relay) and the
+# rendering of the machine's config. From the first OPNsense object on, a
+# failure takes what this run wired away again (sat_unwire), so the next `module
+# add` starts clean. A role whose home side cannot be set up fails the install.
 sat_install() {
     [[ -n "${ADDRESS}" ]] || die "${INSTANCE}: no address — give the satellite's public IPv4: module-manager module add satellite --address <public-ip>"
     # A satellite is Debian (ADR-010 §5.1). The NixOS option was retired in #712:
@@ -160,11 +165,6 @@ sat_install() {
     sat_check_ssh_config "${SAT_CFG}" || die "${INSTANCE}: the sshPort settings are refused (above)"
     sat_check_mail_config "${SAT_CFG}" || die "${INSTANCE}: the mail-relay settings are refused (above)"
     command -v jq >/dev/null || die "jq required"
-    if sat_has_role mail-relay; then
-        local relayed=()
-        mapfile -t relayed < <(sat_relay_modules "${SAT_CFG}")
-        sat_relay_mark ${relayed[@]+"${relayed[@]}"} || die "${INSTANCE}: the relayed modules could not be marked natVia=satellite (above) — nothing was wired"
-    fi
 
     local keys; keys="$(sat_operator_keys)"
     [[ -n "${keys}" ]] || die "no operator key — run 'module add' over 'ssh -A' so your workstation's key is forwarded, or set TAPPAAS_OPERATOR_KEY (a public key or a file)"
@@ -184,18 +184,31 @@ sat_install() {
         -o LogLevel=ERROR -o ConnectTimeout=10 -o BatchMode=yes "${target}" true 2>/dev/null \
         || die "cannot log in to ${target} — run 'module add' over 'ssh -A' so your operator key reaches it"
     [[ "${SAT_MGMT}" != managed || -f "${SAT_CICD_PUB}" ]] || die "no ${SAT_CICD_PUB} — a managed satellite authorizes the mothership's key"
+    if sat_has_role mail-relay; then
+        # The tunnel is assigned as an interface through the InterfaceAssign patch.
+        sat_patch_ensure || die "${INSTANCE}: mail-relay needs OPNsense's InterfaceAssign patch (above) — nothing was wired"
+        local relayed=()
+        mapfile -t relayed < <(sat_relay_modules "${SAT_CFG}")
+        sat_relay_mark ${relayed[@]+"${relayed[@]}"} || die "${INSTANCE}: the relayed modules could not be marked natVia=satellite (above) — nothing was wired"
+    fi
 
-    info "  [1/6] OPNsense home WG server ${sname}"
-    local kp home_priv home_pub srv
-    kp="$(ow_genkey)"; home_priv="${kp% *}"; home_pub="${kp#* }"
+    info "  [1/6] render Debian configs"
+    local kp home_priv home_pub cdir cicd_key=""
+    kp="$(ow_genkey)" || die "could not generate the tunnel's home key"
+    home_priv="${kp% *}"; home_pub="${kp#* }"
+    cdir="$(mktemp -d)"
+    [[ "${SAT_MGMT}" == managed ]] && cicd_key="${SAT_CICD_PUB}"
+    sat_gen_debian_configs "${SAT_CFG}" "${home_pub}" "${cdir}" "${cicd_key}" \
+        || die "Debian config generation failed — nothing was wired"
+
+    # From here a failure undoes what this run wired on OPNsense.
+    SAT_INSTALL_WIRED=1
+    trap '_sat_install_undo' EXIT
+    info "  [2/6] OPNsense home WG server ${sname}"
+    local srv
     srv="$(ow_add_server "${sname}" "${SAT_HOME_ADDR}/31" "${home_priv}" "${home_pub}")"
     [[ -n "${srv}" ]] || die "OPNsense addServer failed"
 
-    info "  [2/6] render Debian configs"
-    local cdir cicd_key=""; cdir="$(mktemp -d)"
-    [[ "${SAT_MGMT}" == managed ]] && cicd_key="${SAT_CICD_PUB}"
-    sat_gen_debian_configs "${SAT_CFG}" "${home_pub}" "${cdir}" "${cicd_key}" \
-        || die "Debian config generation failed"
     info "  [3/6] provision Debian on ${target}"
     sat_provision_debian "$(sat_assemble_debian_deploy "${cdir}")" "${target}" || die "Debian provisioning failed"
 
@@ -226,8 +239,10 @@ sat_install() {
     sat_edge_rules_ensure || warn "  edge rule setup reported an issue"
     sat_ssh_home ensure || warn "  the sshPort path to the mothership could not be set up — the next update retries"
     if sat_has_role mail-relay; then
-        { sat_mail_home ensure && sat_mail_modules_reconcile; } \
-            || warn "  the mail path through ${SAT_NAME} could not be set up at home — the next update retries"
+        # The role's home side — the tunnel's interface, gateway and outbound NAT —
+        # is what mail-relay is: without it the install has not succeeded.
+        sat_mail_home ensure || die "the mail path through ${SAT_NAME} could not be set up at home (above)"
+        sat_mail_modules_reconcile || warn "  some relayed modules' forwards could not be re-derived (above) — they are held, not on the WAN; the next update retries"
     fi
     sat_dns_ensure || warn "  the satellite's DNS entry could not be registered"
     sleep 12
@@ -238,16 +253,32 @@ sat_install() {
         info "  ${GN}✓${CL} managed: the mothership reaches ${ADDRESS}; the sweep patches it"
         sat_pulse_ensure || warn "  the satellite does not watch the home site yet — the next update retries"
     fi
+    SAT_INSTALL_WIRED=0
+    trap - EXIT
+    rm -rf "${cdir}"
     info "${GN}✓${CL} satellite ${INSTANCE} provisioned"
 }
 
-# sat_decommission — take the Site's side of the satellite down (ADR-010 §8.4.5):
-# the OPNsense peer and tunnel server, a vault's read access to the Site's PBS,
-# and the edge rules when no other satellite needs them. The machine itself — and
-# any copy a vault holds — is never touched.
-sat_decommission() {
+# _sat_install_undo — the EXIT trap of a failing install: take what it wired on
+# OPNsense away again. The machine keeps what was provisioned; adding it again
+# provisions it over.
+_sat_install_undo() {
+    local rc=$?
+    [[ "${rc}" -ne 0 && "${SAT_INSTALL_WIRED:-0}" == 1 ]] || return 0
+    SAT_INSTALL_WIRED=0
+    warn "  the install failed — taking what it wired on OPNsense away again"
+    ( sat_unwire ) || warn "  not all of it could be removed — finish with: module-manager module delete ${INSTANCE} --decommission"
+    return "${rc}"
+}
+
+# sat_unwire — the Site's side of the satellite, taken down: the relayed
+# modules' forwards (held, never moved to the WAN) and the tunnel's mail objects,
+# the OPNsense peer and tunnel server, the sshPort path, the DNS entry, a
+# vault's read access to the Site's PBS, and the edge rules when no other
+# satellite needs them. Found by name (tappaas-edge-<name>), so it works from
+# the name alone when the config is gone. The machine is never touched.
+sat_unwire() {
     local cli srv
-    sat_is_pbs_host && die "${INSTANCE} is the Site's PBS Host (backup.json node) — taking it down would cut every backup; move the PBS first"
     # Mail through it, first — its tunnel interface is found through the server.
     # The modules it relays are marked natVia=satellite, so they keep that after
     # this config is gone: their forwards and outbound SMTP are taken away, never
@@ -290,6 +321,14 @@ sat_decommission() {
         info "  edge rules kept — still used by: $(sat_other_satellites | tr '\n' ' ')"
     fi
     ow_enable_and_apply >/dev/null
+}
+
+# sat_decommission — take the Site's side of the satellite down (ADR-010 §8.4.5):
+# sat_unwire, for a satellite that is not the Site's PBS Host. The machine
+# itself — and any copy a vault holds — is never touched.
+sat_decommission() {
+    sat_is_pbs_host && die "${INSTANCE} is the Site's PBS Host (backup.json node) — taking it down would cut every backup; move the PBS first"
+    sat_unwire
     warn "  the machine at ${ADDRESS:-?} is untouched — destroying it is yours to do in the provider's console"
     info "${GN}✓${CL} ${INSTANCE}: the Site's side is taken down"
 }
@@ -774,6 +813,47 @@ _sat_gateway_row() {
         | jq -c --arg n "$(sat_tunnel_gw)" '[.rows[]? | select(.name == $n)] | first // empty'
 }
 
+# The tunnel is assigned as an OPNsense interface through TAPPaaS's
+# InterfaceAssign API patch, which opnsense-ensure-patches copies onto the
+# firewall — the control plane's update runs it, a network or satellite update
+# does not. So mail-relay checks the firewall's copy against this checkout's
+# before it assigns anything, runs opnsense-ensure-patches when it differs, and
+# fails with the command to run when that does not make it current.
+SAT_PATCH_DIR="${SAT_PATCH_DIR:-${SATELLITE_SRC}/../tappaas-cicd/controller/opnsense-controller/patches}"
+SAT_PATCH_FILES="InterfaceAssignController.php:/usr/local/opnsense/mvc/app/controllers/OPNsense/Interfaces/Api/InterfaceAssignController.php ACL.xml:/usr/local/opnsense/mvc/app/models/OPNsense/Interfaces/ACL/ACL.xml"
+
+# _sat_fw_sha256 <path> — the SHA-256 of a file on the firewall (root, by the
+# mothership's key, as opnsense-ensure-patches reaches it), or nothing.
+_sat_fw_sha256() {
+    ssh -n -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR \
+        "root@${OPNSENSE_HOST:-firewall.mgmt.internal}" "sha256 -q '$1'" 2>/dev/null
+}
+
+# sat_patch_current — rc 0 when the firewall carries this checkout's patch files.
+sat_patch_current() {
+    local f want have
+    for f in ${SAT_PATCH_FILES}; do
+        [[ -f "${SAT_PATCH_DIR}/${f%%:*}" ]] || return 1
+        want="$(sha256sum < "${SAT_PATCH_DIR}/${f%%:*}" | awk '{print $1}')"
+        have="$(_sat_fw_sha256 "${f#*:}")"
+        [[ -n "${have}" && "${have}" == "${want}" ]] || return 1
+    done
+    return 0
+}
+
+# sat_patch_ensure — the InterfaceAssign patch on the firewall: current, or made
+# current by opnsense-ensure-patches; rc 1 with the command to run when not.
+sat_patch_ensure() {
+    sat_patch_current && return 0
+    info "  OPNsense: the InterfaceAssign patch is not current — running opnsense-ensure-patches"
+    "${SAT_ENSURE_PATCHES_BIN:-opnsense-ensure-patches}" >/dev/null 2>&1 || true
+    sat_patch_current && return 0
+    error "OPNsense does not carry the current InterfaceAssign patch, which assigns the satellite's tunnel as an interface."
+    error "  Run on the mothership: opnsense-ensure-patches"
+    error "  then: module-manager module update ${INSTANCE:-<satellite>} (or add it again)"
+    return 1
+}
+
 # _sat_gateway_replyto_ok — rc 0 when OPNsense offers this satellite's gateway
 # as a filter rule's reply-to. A gateway created moments ago is not offered at
 # once, and a forward's filter rule naming it is refused until it is.
@@ -807,6 +887,8 @@ sat_mail_home() {
     local want="$1" ifname dev gw row uuid mode
     gw="$(sat_tunnel_gw)"
     if [[ "${want}" == ensure ]]; then
+        # Nothing is written before the patch the assignment needs is in place.
+        if [[ -z "$(sat_tunnel_ifname)" ]]; then sat_patch_ensure || return 1; fi
         [[ "$(_sat_wg_relay_set on)" == changed ]] \
             && info "  OPNsense: ${SAT_NAME}'s tunnel admits any source from the satellite (AllowedIPs 0.0.0.0/0, no routes installed)"
         ifname="$(sat_tunnel_ifname)"
@@ -816,7 +898,7 @@ sat_mail_home() {
             ifname="$(_ow_api -X POST -H 'Content-Type: application/json' \
                 -d "{\"assign\":{\"device\":\"${dev}\",\"description\":\"$(sat_tunnel_ifdescr)\",\"enable\":true}}" \
                 /api/interfaces/interface_assign/addItem | jq -r '.ifname // empty')"
-            [[ -n "${ifname}" ]] || { warn "  OPNsense did not assign ${dev} as an interface (is the InterfaceAssign patch current? opnsense-ensure-patches)"; return 1; }
+            [[ -n "${ifname}" ]] || { warn "  OPNsense did not assign ${dev} as an interface"; return 1; }
             info "  OPNsense: ${dev} assigned as ${ifname} ($(sat_tunnel_ifdescr))"
         fi
         row="$(_sat_gateway_row)"

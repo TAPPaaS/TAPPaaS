@@ -736,6 +736,7 @@ _ow_record() { if [[ "$1" == server ]]; then cat "${OW}/server"; else cat "${OW}
 ow_update() { echo "UPDATE $1 $3" >> "${OW}/log"; local f="${OW}/$1"; jq -c --argjson o "$3" '. + $o' "${f}" > "${f}.n" && mv "${f}.n" "${f}"; }
 ow_enable_and_apply() { echo "WGAPPLY" >> "${OW}/log"; }
 sleep() { :; }
+_sat_fw_sha256() { if [[ -f "${OW}/patch-stale" ]]; then echo stale; else sha256sum < "${SAT_PATCH_DIR}/${1##*/}" | awk '{print $1}'; fi; }
 _ow_api() {
     local path="${!#}" data=""; local a; for a in "$@"; do [[ "${prev:-}" == -d ]] && data="${a}"; prev="${a}"; done; prev=""
     case "${path}" in
@@ -779,6 +780,30 @@ if [[ "${e1}" == rc=0\ UPDATE\ server\ \{\"disableroutes\":\"1\"\}\|UPDATE\ clie
     ok "sat_mail_home: routes off before 0.0.0.0/0, tunnel interface + gateway + outbound NAT; idempotent; removed in reverse"
 else
     no "sat_mail_home: ensure='${e1}' again='${e2}' remove='${r1}' again='${r2}'"
+fi
+
+#   the InterfaceAssign patch: checked on the firewall before anything is
+#   written; a stale one is made current by opnsense-ensure-patches; one that
+#   stays stale fails ensure with the command to run, nothing written (#958)
+printf '#!/usr/bin/env bash\necho ENSURE >> "%s/log"\n[[ -n "${PATCH_STUCK:-}" ]] || rm -f "%s/patch-stale"\n' "${OW}" "${OW}" > "${tmp}/ensure-patches"
+chmod +x "${tmp}/ensure-patches"
+rm -f "${OW}/gw" "${OW}/snat" "${OW}/assigned" "${OW}/hybrid"
+echo '{"enabled":"1","name":"tappaas-edge-hel1","disableroutes":"0"}' > "${OW}/server"
+echo '{"enabled":"1","name":"tappaas-hel1","tunneladdress":"10.255.0.0/32"}' > "${OW}/client"
+touch "${OW}/patch-stale"
+pa1="$(SAT_ENSURE_PATCHES_BIN="${tmp}/ensure-patches" mh ensure)"
+rm -f "${OW}/gw" "${OW}/snat" "${OW}/assigned"
+echo '{"enabled":"1","name":"tappaas-edge-hel1","disableroutes":"0"}' > "${OW}/server"
+echo '{"enabled":"1","name":"tappaas-hel1","tunneladdress":"10.255.0.0/32"}' > "${OW}/client"
+touch "${OW}/patch-stale"
+pa2="$(PATCH_STUCK=1 SAT_ENSURE_PATCHES_BIN="${tmp}/ensure-patches" mh ensure)"
+pa2out="$( ( lib; CONFIG_DIR="${M}"; export OW; . "${tmp}/owstub.sh"; sat_load hel1; PATCH_STUCK=1 SAT_ENSURE_PATCHES_BIN="${tmp}/ensure-patches" sat_patch_ensure ) 2>&1 )"
+rm -f "${OW}/patch-stale"
+if [[ "${pa1}" == "rc=0 ENSURE|UPDATE server"* && "${pa2}" == "rc=1 ENSURE|" \
+      && "${pa2out}" == *"Run on the mothership: opnsense-ensure-patches"* && "${e1}" != *ENSURE* ]]; then
+    ok "sat_mail_home: the InterfaceAssign patch checked first, made current by opnsense-ensure-patches, else nothing written and the command named"
+else
+    no "sat_mail_home patch: fixed='${pa1}' stuck='${pa2}' (${pa2out}) current='${e1}'"
 fi
 
 #   a gateway created in this run is named by the forwards' reply-to only once
@@ -888,6 +913,52 @@ printf '%s,"moduleSource":"/r/satellite"}' "${MR}" > "${M}/fsn1.json"; w4="$(nw 
    && "${w6}" == "held: its natVia is satellite, and no satellite relays it"* ]] \
     && ok "network:nat: held, never the WAN — a satellite being taken down, a tunnel not wired yet, natVia satellite with no satellite" \
     || no "nat_where hold: excluded='${w3}' unwired='${w5}' marked='${w6}'"
+
+# 18. a failing install (#955, #957): what can refuse runs before anything is
+#     wired on OPNsense; a failure after that takes the wiring away again; a
+#     mail-relay whose home side cannot be set up fails the install
+ILOG="${tmp}/install.log"
+insrun() {  # <fail-at: none|render|patch|provision|mailhome|modules> [roles-json] → rc + the calls, '|'-joined
+    : > "${ILOG}"; rm -f "${tmp}/srv-added"
+    printf '{"moduleSource":"/r/satellite","address":"203.0.113.7","roles":%s,"mailRelay":{"modules":["mailserver"]},"sshKeyOnly":false,"host":{"operatorSshKeys":["ssh-ed25519 K op"]}}' \
+        "${2:-[\"reverse-proxy\",\"mail-relay\"]}" > "${M}/hel1.json"
+    touch "${tmp}/cicd.pub"
+    # shellcheck disable=SC2034  # read by sat_install
+    ( lib; CONFIG_DIR="${M}"; sat_load hel1; SAT_CICD_PUB="${tmp}/cicd.pub"; F="$1"
+      L() { echo "$*" >> "${ILOG}"; }
+      ssh() { return 0; }; sleep() { :; }
+      _ow_api() { case "$*" in *searchServer*) [[ -f "${tmp}/srv-added" ]] && echo '{"rows":[{"name":"tappaas-edge-hel1","uuid":"S1"}]}' || echo '{"rows":[]}' ;; *) L "API $*" ;; esac; }
+      ow_genkey() { echo "PRIV PUB"; }
+      sat_gen_debian_configs() { [[ "${F}" != render ]] || { echo "render refused" >&2; return 1; }; L RENDER; }
+      sat_patch_ensure() { [[ "${F}" != patch ]] || return 1; L PATCH; }
+      sat_relay_mark() { L "MARK $*"; }
+      ow_add_server() { touch "${tmp}/srv-added"; L ADDSERVER; echo S1; }
+      sat_assemble_debian_deploy() { echo "$1"; }
+      sat_provision_debian() { [[ "${F}" != provision ]] || return 1; L PROVISION; }
+      sat_read_pubkey() { echo SATPUB; }
+      ow_add_client() { L ADDCLIENT; echo C1; }; ow_link_server_peer() { :; }; ow_enable_and_apply() { :; }
+      sat_edge_rules_ensure() { L EDGE; }; sat_ssh_home() { :; }; sat_dns_ensure() { :; }; ow_peer_status() { echo up; }
+      sat_mail_home() { [[ "${F}" != mailhome ]] || return 1; L "MAILHOME $1"; }
+      sat_mail_modules_reconcile() { [[ "${F}" != modules ]] || return 1; L MODULES; }
+      sat_ssh() { return 0; }; sat_pulse_ensure() { :; }
+      sat_unwire() { L UNWIRE; }
+      sat_install; L DONE ) > "${tmp}/install.out" 2>&1
+    echo "rc=$? $(tr '\n' '|' < "${ILOG}")"
+}
+i0="$(insrun none)"; i1="$(insrun render)"; i2="$(insrun patch)"; i3="$(insrun provision)"
+i4="$(insrun mailhome)"; i5="$(insrun modules)"; i6="$(insrun mailhome '["reverse-proxy"]')"
+[[ "${i0}" == "rc=0 PATCH|MARK mailserver|RENDER|ADDSERVER|PROVISION|ADDCLIENT|EDGE|MAILHOME ensure|MODULES|DONE|" ]] \
+    && ok "install: checks, patch, marking and rendering before the first OPNsense object; the mail path's home side last" \
+    || no "install order: '${i0}'"
+[[ "${i1}" == "rc=1 PATCH|MARK mailserver|" && "${i2}" == "rc=1 " ]] \
+    && ok "install: a render or patch refusal stops it before anything is wired on OPNsense — nothing to undo" \
+    || no "install refusals: render='${i1}' patch='${i2}'"
+[[ "${i3}" == "rc=1 PATCH|MARK mailserver|RENDER|ADDSERVER|UNWIRE|" && "${i4}" == "rc=1 "*"|ADDCLIENT|EDGE|UNWIRE|" ]] \
+    && ok "install: a failure after the tunnel server exists takes the OPNsense wiring away again (provisioning, the mail path's home side)" \
+    || no "install undo: provision='${i3}' mailhome='${i4}'"
+[[ "${i5}" == "rc=0 "*"MAILHOME ensure|DONE|" && "${i5}" != *UNWIRE* && "${i6}" == "rc=0 "*"DONE|" && "${i6}" != *MAILHOME* ]] \
+    && ok "install: relayed modules that cannot be re-derived only warn (they are held); without mail-relay no mail path" \
+    || no "install: modules='${i5}' no-role='${i6}'"
 
 # 17. deep: reverse-proxy end-to-end through a live satellite (test-vm-creation/)
 if [[ "${TAPPAAS_TEST_DEEP:-0}" == "1" ]]; then
