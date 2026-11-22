@@ -1133,6 +1133,15 @@ in
   };
   systemd.services.prometheus.serviceConfig.EnvironmentFile = promEnvFile;
 
+  # Stop order follows the write path, sink last: systemd stops units in the
+  # reverse of `after`, so a writer stops (and flushes) while what it writes to
+  # is still up. Without it Prometheus went first and alloy's remote_write kept
+  # retrying a refused port until its one-minute shutdown deadline — every
+  # restart of this VM waited ~58 s on it. Prometheus feeds the trends store
+  # the same way.
+  systemd.services.alloy.after = [ "prometheus.service" ];
+  systemd.services.prometheus.after = [ "prometheus-trends.service" ];
+
   # The trends: a second, small Prometheus that receives only the 5-minute
   # recording rules and keeps them 90 days.
   systemd.services.prometheus-trends = {
