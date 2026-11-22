@@ -209,7 +209,9 @@ converge_side_effect_reboot() {
         REBOOT_SKIPPED=1
         return 0
     fi
-    debug "  Rebooting VM ${VMID} to apply the change..."
+    # Info, not debug: the restart and the wait after it take a minute or more,
+    # and a step that goes quiet that long looks hung.
+    info "  Restarting ${VMNAME:-VM ${VMID}} to apply the change (a minute or two)..."
     ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" "qm reboot ${VMID}" >/dev/null
 }
 
