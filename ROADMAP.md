@@ -120,7 +120,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 3 | 3 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 32 | 4 | 2 |
 | 3 | ✅ G3.2 Identity & SSO wiring | M | L | 14 | 3 | – |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 4 | 1 | 7 |
@@ -407,7 +407,7 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 32 · done for 2.5: 3 · open: 3
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 32 · done for 2.5: 4 · open: 2
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -418,7 +418,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | ✅ #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Closed 2026-11-21**: a guest under a strict rule moves by stop, node maintenance, relocate, start (`09b41c9f4`). Not yet live-proven |
-| #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe). **2026-11-22:** the watchdog did detect it; site-notify logged "sent" while the mail sat deferred on the node (ISP blocks outbound 25). A second OOM kill on 21 Nov during the sweep. In progress on `fix/946-logging-ha-mail-honest`: logging under `cluster:ha`, site-notify reports queued mail honestly plus a stuck-queue health finding, `check-siem-coverage` failures notified, memory headroom before the sweep starts a stopped guest. Node mail through a `mail-relay` satellite: follow-up |
+| ✅ #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Closed 2026-11-22** (`34aca21b7`..`80b3c182d`, fixes `537aca855`, `bf9264b39`), live-tested on hrossen: logging under `cluster:ha`; site-notify confirms delivery ("queued, not delivered" exit 3, no duplicate copies) and a `mail-queue` health finding names a node holding mail over an hour; `check-siem-coverage` failures are mailed outside Loki; the sweep starts a stopped guest only into memory in use now. Follow-up: node mail through a `mail-relay` satellite |
 
 ### ✅ G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 3
 
