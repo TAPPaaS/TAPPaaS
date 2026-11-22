@@ -108,7 +108,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | Wave | Group | Ease | Risk | released | done for 2.5 | open |
 |------|-------|:-:|:-:|---:|---:|---:|
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
-| 8 | G8.2 Module contract for many instances | M | M | – | – | 6 |
+| 8 | G8.2 Module contract for many instances | M | M | – | 1 | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 1 | 3 | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
@@ -233,7 +233,7 @@ Containers as full modules: volumes that keep snapshot rollback, linked clones w
 | #898 | cluster:lxc linked clones (`ctclone`) | M | L | Ties a clone to the template's node and storage, against #900 and migration. An optimisation, not a need: @AndreasJe's narrow version is linked clones only on the template's node and storage, a full clone elsewhere, never with `cluster:ha` (hosting) |
 | #900 | cluster:ha for containers | H | M | `ct:` resources, restart-mode migration only, `pvesr` replication; refused with `bindMounts` or passthrough. From @AndreasJe (hosting) |
 
-### G8.2 Module contract for many instances — Ease M · Risk M · open: 6
+### G8.2 Module contract for many instances — Ease M · Risk M · done for 2.5: 1 · open: 5
 
 One contract for many instances of a module and for modules from outside TAPPaaS: a VMID range per module, zone-aligned ranges on new installs, who owns a module's dependencies, a module's own validated configuration, and proxy routes with extra hostnames, redirects and wildcards.
 
@@ -244,7 +244,7 @@ One contract for many instances of a module and for modules from outside TAPPaaS
 | #250 | `dependsOn` ownership for community modules | M | L | Option D, `dependsOn.sh`. Out of G1.3 since 2026-09-20 (operator) |
 | #899 | schemas: module-owned config fields that validate | H | M | [ADR-038](docs/ADR/ADR-038%20-%20Component%20Declarations.md) Proposed v0.4, on hold: waits for the redesign of managers and controllers; questions 1–3 answered 2026-11-10, @AndreasJe's gaps (questions 4–9) parked as input to that design |
 | #897 | network:proxy: extra hostnames, redirects, wildcard routes | H | M | Design agreed on the issue (2026-10-30), no blockers, large. `proxyRoutes` entries take `name` or `domain`, with `aliases` (`mirror`, `redirect`); the environment's aliases applied by the same code. Certificates for a second DNS zone are the hard part, and hosting's preview needs them. First: does os-caddy have a redirect handler? Path routes to another module rejected. From @AndreasJe (hosting) |
-| #949 | A module's own `fields.json` is ignored by validation and by `module-manager add` | M | L | **Opened 2026-11-20** (@AndreasJe): catalog modules' fields are composed since #567; open for a module outside the site's catalogs and a cache that only watches foundation files. **2026-11-21:** asked @AndreasJe which module and repository, and whether it is in `site.json`'s catalogs — **waiting on his answer**. Related: #899 |
+| ✅ #949 | A module's own `fields.json` is ignored by validation and by `module-manager add` | M | L | **Closed 2026-11-22** (`2da070614`): @AndreasJe hit the cache gap (`mailserver`, Community repo). The schema cache now rebuilds when any registered repository's tier file, catalogue or `site.json` is newer; `compose-fields.sh --list-sources` lists them cheaply. Related: #899 |
 
 ### G8.3 Install from anywhere — Ease M · Risk L · open: 3
 
@@ -411,7 +411,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | ✅ #945 | Reboot pass cannot drain a node when a guest must cold-move under a strict HA rule | M | M | **Closed 2026-11-21**: a guest under a strict rule moves by stop, node maintenance, relocate, start (`09b41c9f4`). Not yet live-proven |
-| #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe): down 12 days on his site. Put logging under `cluster:ha`; `check-siem-coverage` has no `OnFailure`. The mothership alert watchdog already mails on a silent heartbeat. **2026-11-21:** asked @AndreasJe whether its mail arrived, with the checks to run — **waiting on his answer** before changing the alerting. Memory headroom warning optional |
+| #946 | logging VM is not HA-managed — an OOM kill leaves Loki down unnoticed | M | M | **Opened 2026-11-20** (@AndreasJe). **2026-11-22:** the watchdog did detect it; site-notify logged "sent" while the mail sat deferred on the node (ISP blocks outbound 25). A second OOM kill on 21 Nov during the sweep. In progress on `fix/946-logging-ha-mail-honest`: logging under `cluster:ha`, site-notify reports queued mail honestly plus a stuck-queue health finding, `check-siem-coverage` failures notified, memory headroom before the sweep starts a stopped guest. Node mail through a `mail-relay` satellite: follow-up |
 
 ### ✅ G3.2 Identity & SSO wiring — Ease M · Risk L · released: 14 · done for 2.5: 3
 
