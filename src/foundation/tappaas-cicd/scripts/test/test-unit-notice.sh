@@ -56,6 +56,16 @@ run --result success >/dev/null
 # no node takes it (site-notify exit 1): nothing recorded, tried on the next failure
 ck "a notice that does not go out: exit 1" "1" "$(FAKE_RC=1 MONITOR_SERVICE_RESULT=exit-code run)"
 ck "…and the next failure tries again" "0" "$(MONITOR_SERVICE_RESULT=exit-code run)"
+
+# systemd passes no result when one notice unit is both OnFailure= and OnSuccess=:
+# the script asks the unit (fake systemctl). A clean run must stay quiet.
+run --result success >/dev/null
+printf '#!/usr/bin/env bash\nprintf "Result=%%s\\nInvocationID=abc\\n" "${FAKE_UNIT_RESULT}"\n' > "${T}/systemctl"
+chmod +x "${T}/systemctl"
+n0="$(mails)"
+ck "no result from systemd, unit ended success: quiet" "0 ${n0}" "$(TAPPAAS_SYSTEMCTL="${T}/systemctl" FAKE_UNIT_RESULT=success run) $(mails)"
+ck "no result from systemd, unit ended exit-code: one ALERT" "0 $((n0+1))" "$(TAPPAAS_SYSTEMCTL="${T}/systemctl" FAKE_UNIT_RESULT=exit-code run) $(mails)"
+ck "no result and the unit unreadable: exit 1, nothing sent" "1 $((n0+1))" "$(TAPPAAS_SYSTEMCTL=false run) $(mails)"
 ck "a bad unit name: exit 2" "2" "$(bash "${U}" 'x;y' >/dev/null 2>&1; echo $?)"
 
 echo

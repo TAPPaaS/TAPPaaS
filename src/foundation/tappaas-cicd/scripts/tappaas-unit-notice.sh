@@ -41,6 +41,20 @@ done
 UNIT="${UNIT%.service}"
 [[ "${UNIT}" =~ ^[A-Za-z0-9@_.:-]{1,100}$ ]] || { echo "usage: $0 <unit> [--result success|failed]" >&2; exit 2; }
 
+# systemd passes no MONITOR_* variables when the same notice unit is in both
+# OnFailure= and OnSuccess= ("multiple trigger source candidates … skipping"),
+# and an empty result must never read as a failure: every clean run would mail
+# an ALERT. So ask the unit itself — its Result and InvocationID are final by
+# the time OnFailure/OnSuccess start this.
+if [[ -z "${RESULT}" || -z "${MONITOR_INVOCATION_ID:-}" ]]; then
+    _show="$(${TAPPAAS_SYSTEMCTL:-systemctl} show -p Result -p InvocationID "${UNIT}.service" 2>/dev/null || true)"
+    if [[ -z "${RESULT}" ]]; then
+        RESULT="$(sed -n 's/^Result=//p' <<<"${_show}")"
+        [[ -n "${RESULT}" ]] || { echo "unit-notice: cannot tell how ${UNIT} ended — nothing sent" >&2; exit 1; }
+    fi
+    [[ -n "${MONITOR_INVOCATION_ID:-}" ]] || MONITOR_INVOCATION_ID="$(sed -n 's/^InvocationID=//p' <<<"${_show}")"
+fi
+
 NOTIFY="${TAPPAAS_NOTIFY_CMD:-/home/tappaas/bin/site-notify.sh}"
 STATE_DIR="${TAPPAAS_ALERT_STATE:-/var/lib/tappaas/alerts-open}"
 BREADCRUMB="${TAPPAAS_ALERT_BREADCRUMB:-/home/tappaas/config/alerts.log}"
@@ -85,7 +99,10 @@ journal() {
     if [[ -n "${MONITOR_INVOCATION_ID:-}" ]]; then
         journalctl -q -o cat --no-pager "_SYSTEMD_INVOCATION_ID=${MONITOR_INVOCATION_ID}" -n 40 2>/dev/null
     else
-        journalctl -q -o cat --no-pager -u "${UNIT}.service" -n 40 --since "-1d" 2>/dev/null
+        # By unit, systemd's own lines about it come too ("Triggering OnSuccess=…"):
+        # keep only what the unit's processes wrote.
+        journalctl -q -o json --no-pager -u "${UNIT}.service" -n 60 --since "-1d" 2>/dev/null \
+            | jq -r 'select(._PID != "1") | .MESSAGE | if type == "array" then implode else . end' 2>/dev/null
     fi
 }
 lines="$(journal | tail -n 40)"
