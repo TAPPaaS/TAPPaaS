@@ -23,6 +23,9 @@ cat > "${TMP}/notify" <<EOF
 while [[ \$# -gt 0 ]]; do case "\$1" in --subject) S="\$2"; shift 2 ;; *) shift ;; esac; done
 cat > /dev/null
 [[ -e "${TMP}/fail" ]] && exit 1
+printf '%s\n' "\${S}" >> "${TMP}/attempts"
+# site-notify's exit 3 (#946): a node took it, it is queued, not delivered.
+[[ -e "${TMP}/queued" ]] && exit 3
 printf '%s\n' "\${S}" >> "${TMP}/subjects"
 EOF
 chmod +x "${TMP}/notify"
@@ -78,6 +81,26 @@ ck "back again: resolved" "0 5" "$(run $((T3 + 30))) $(mails)"
 printf 'loki=ok\ngrafana=down\n' > "${TMP}/probe"
 ck "Grafana down: one notice" "0 6" "$(run $((T3 + 2200))) $(mails)"
 ck "…naming Grafana" "Grafana does not answer" "$(tail -1 "${TMP}/subjects" | sed 's/^ALERT: log alerting is down: //; s/ (no heartbeat.*//')"
+
+# A notice that is queued, not delivered (site-notify exit 3, #946).
+attempts() { wc -l < "${TMP}/attempts" | tr -d ' '; }
+touch "${TMP}/hb"; T4="$(date -r "${TMP}/hb" +%s)"
+run $((T4 + 30)) >/dev/null   # resolves the Grafana notice
+a0="$(attempts)"
+: > "${TMP}/queued"
+ck "stale, the notice queued not delivered: exit 1" "1" "$(run $((T4 + 2200)))"
+ck "…recorded as queued" "queued" "$(awk '{print $3}' "${TMP}/state")"
+ck "five minutes later: not handed over again" "0 $((a0 + 1))" "$(run $((T4 + 2500))) $(attempts)"
+ck "an hour later: checked again (still queued)" "1 $((a0 + 2))" "$(run $((T4 + 2200 + 3600))) $(attempts)"
+rm -f "${TMP}/queued"
+m0="$(mails)"
+ck "the next check finds it delivered: notified" "0 $((m0 + 1))" "$(run $((T4 + 2200 + 7200))) $(mails)"
+ck "…and the state no longer says queued" "" "$(awk '{print $3}' "${TMP}/state")"
+ck "…then the daily repeat rule holds again" "0 $((m0 + 1))" "$(run $((T4 + 2200 + 7200 + 3700))) $(mails)"
+touch "${TMP}/hb"; T5="$(date -r "${TMP}/hb" +%s)"
+: > "${TMP}/queued"
+ck "a queued RESOLVED: exit 1, state cleared (no second copy)" "1 no" "$(run $((T5 + 30))) $([[ -e ${TMP}/state ]] && echo yes || echo no)"
+rm -f "${TMP}/queued"
 
 echo
 echo "── ${PASS} passed, ${FAIL} failed ──"

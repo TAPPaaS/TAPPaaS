@@ -23,6 +23,8 @@ case "${cmd}" in
   *sendmail*)
     for n in ${FAKE_DOWN:-}; do [[ "${n}" == "${host}" ]] && exit 75; done
     cat > "${FAKE_MAIL}" ;;
+  # site-notify's delivery check (#946): the node delivered it.
+  "bash -s"*) cat >/dev/null; printf 'qid=ABC123\nstatus=sent\nreason=relay mx.example.org\n' ;;
 esac
 FAKE
 chmod +x "${d}/fake-ssh"

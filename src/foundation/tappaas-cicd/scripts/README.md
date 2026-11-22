@@ -573,8 +573,18 @@ line in front. No `email` in `site.json`: nothing is sent, exit 0.
   in `/var/lib/tappaas/alerts-open/`; `--resolve` sends only while the key is open — as a
   reply to the ALERT, so the two thread in a mail client — and closes it. `--list-open`
   prints what is open.
+- Handing the mail to a node is not delivering it (#946). After the hand-off it asks the
+  node's Postfix (its mail log by Message-ID, then its queue) what became of the message,
+  waiting up to 20 s (`TAPPAAS_NOTIFY_WAIT`): delivered says "sent … (relay …)", exit 0;
+  deferred or still queued says "queued, not delivered (<reason>)" and rejected says
+  "rejected, not delivered (<reason>)", both exit 3; no record in the node's log says
+  "handed to <node>, delivery not confirmed", exit 0. Callers count exit 3 as not
+  delivered. A keyed notice whose last copy still waits in a node's queue is not handed
+  over again (a retry only asks whether it has gone out), and a bounced one is not sent
+  again within the hour. The `mail-queue` health gate reports mail a node has held for
+  over an hour, with the reason.
 
-Tests: `test/test-notify-update-failure.sh`.
+Tests: `test/test-notify-update-failure.sh`, `test/test-site-notify-delivery.sh`.
 
 ---
 

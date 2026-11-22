@@ -329,6 +329,12 @@ export class CliClusterClient implements ClusterClient {
     }
   }
 
+  // #946: what the node's mail system has not delivered yet.
+  mailQueue(node: string): string | null {
+    const r = ssh("root", `${node}.${mgmtDomain()}`, "command -v postqueue >/dev/null 2>&1 || exit 3; postqueue -j");
+    return r.ran && r.rc === 0 ? r.stdout : null;
+  }
+
   nodeTimezone(node: string): string | null {
     return readTimezone(ssh("root", `${node}.${mgmtDomain()}`, TZ_PROBE));
   }

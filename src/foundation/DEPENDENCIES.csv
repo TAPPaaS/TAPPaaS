@@ -90,6 +90,7 @@ remove-node.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh; remove-n
 sanity-check.sh,cluster/,
 setup-guest-hook.sh,cluster/,firewall-wait.env
 setup-host-hardening.sh,cluster/,
+setup-node-mail.sh,cluster/,
 setup-realtek-nic.sh,cluster/,
 setup-ssd-lifecycle.sh,cluster/,
 test.sh,cluster/,common-install-routines.sh; ha-cpu-lib.sh; reboot-node-lib.sh; Create-TAPPaaS-VM.sh; module-manager; dns-manager; update-tappaas; proxmox-controller; site.json; zones.json

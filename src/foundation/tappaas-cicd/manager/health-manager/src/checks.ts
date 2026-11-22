@@ -24,6 +24,8 @@
 //                       repository in a foundation manager — WARN)
 //   - ipv6-egress       (#875: the firewall's IPv6 router and a public IPv6
 //                       address answering from inside the site — WARN)
+//   - mail-queue        (#946: a node's Postfix holds mail it has not delivered
+//                       for over an hour — the site's notices — WARN)
 
 import { spawnGuarded } from "../../../lib/ts/src/exec";
 import { join } from "path";
@@ -1079,6 +1081,89 @@ export function checkSiteTimezone(client: ClusterClient, configDir: string, defa
   };
 }
 
+// ── mail-queue gate (#946) ─────────────────────────────────────────────
+// Every site notice (a failed sweep, a log alert, the alert watchdog, a health
+// notice) leaves through a node's Postfix. A node that takes the mail and cannot
+// pass it on keeps it in its queue — behind an ISP that blocks outbound port 25,
+// for days — and nobody hears of anything. Mail deferred for over an hour is a
+// finding per node, with the reason Postfix gives and what to do about it.
+// WARN, never FAIL: nothing is down, but the site's alerts do not reach anyone.
+export const MAIL_STUCK_S = 3600;
+
+export interface StuckMail {
+  count: number; // messages deferred for longer than MAIL_STUCK_S
+  oldestS: number; // the oldest one's age, seconds
+  reason: string; // the deferral reason most of them give
+}
+
+/** The deferred mail older than MAIL_STUCK_S in a `postqueue -j` answer. */
+export function parseMailQueue(raw: string, nowS: number): StuckMail {
+  let count = 0;
+  let oldestS = 0;
+  const reasons = new Map<string, number>();
+  for (const line of raw.split("\n")) {
+    if (!line.trim().startsWith("{")) continue;
+    let m: Record<string, unknown>;
+    try {
+      m = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (m.queue_name !== "deferred") continue;
+    const age = nowS - Number(m.arrival_time ?? nowS);
+    if (!Number.isFinite(age) || age < MAIL_STUCK_S) continue;
+    count++;
+    oldestS = Math.max(oldestS, age);
+    const rcpts = Array.isArray(m.recipients) ? (m.recipients as Record<string, unknown>[]) : [];
+    const why = String(rcpts.find((r) => typeof r.delay_reason === "string")?.delay_reason ?? "").trim();
+    if (why) reasons.set(why, (reasons.get(why) ?? 0) + 1);
+  }
+  const reason = [...reasons.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  return { count, oldestS, reason };
+}
+
+/** What a deferral reason asks of the operator. */
+export function mailHint(reason: string): string {
+  if (/alias database unavailable/i.test(reason)) return "the node's alias database is missing — the next cluster update rebuilds it (newaliases)";
+  if (/:25\b|port 25/i.test(reason) && /timed out|unreachable|refused/i.test(reason)) {
+    return "outbound port 25 does not get through (an ISP block?) — send the nodes' mail through a relay (smarthost)";
+  }
+  return "postqueue -p on the node lists it; postqueue -f tries again";
+}
+
+function ageWords(s: number): string {
+  return s >= 2 * 86400 ? `${Math.floor(s / 86400)} days` : s >= 7200 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 60)} min`;
+}
+
+export function checkMailQueue(client: ClusterClient, nowS: number = Math.floor(Date.now() / 1000)): CheckResult {
+  const rows: CheckRow[] = [];
+  const judged: CheckSubject[] = [];
+  let probed = 0;
+  for (const node of client.reachableNodes()) {
+    const raw = client.mailQueue(node);
+    if (raw === null) continue;
+    probed++;
+    judged.push(nodeOf(node));
+    const q = parseMailQueue(raw, nowS);
+    if (q.count === 0) continue;
+    const why = q.reason ? `: ${q.reason.length > 160 ? `${q.reason.slice(0, 157)}...` : q.reason}` : "";
+    rows.push({
+      status: "warn",
+      text: `${node.padEnd(16)}${q.count} mail(s) not delivered, the oldest for ${ageWords(q.oldestS)}${why} — ${mailHint(q.reason)}`,
+      subject: nodeOf(node),
+    });
+  }
+  if (probed === 0) return { name: "mail-queue", status: "skip", detail: "no node's mail queue could be read" };
+  if (rows.length === 0) return { name: "mail-queue", status: "pass", detail: `no mail waiting over an hour on ${probed} node(s)`, judged };
+  return {
+    name: "mail-queue",
+    status: "warn",
+    detail: `${rows.length} node(s) hold mail they have not delivered for over an hour — the site's notices may not reach anyone`,
+    rows,
+    judged,
+  };
+}
+
 // ── switch-ports gate (#853) ───────────────────────────────────────────
 // A switch port TAPPaaS does not use is parked: an access port in iotLocal,
 // where a device gets an address and reaches nothing. Two findings, from
@@ -1210,6 +1295,7 @@ export function runHealthGates(client: ClusterClient, opts: ValidateOpts): Healt
     gate(() => checkSiteTimezone(client, opts.configDir, opts.defaultNode)),
     gate(() => checkQuorum(client)),
     gate(() => checkLanUplink(client)),
+    gate(() => checkMailQueue(client)),
     gate(() => checkInternet()),
     gate(() => checkIpv6Egress(opts.configDir, opts.defaultNode)),
     gate(() => checkSwitchPorts(opts.configDir)),

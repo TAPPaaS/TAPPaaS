@@ -396,6 +396,24 @@ if [[ -f /home/tappaas/bin/site-locale.sh ]] && . /home/tappaas/bin/site-locale.
     done <<< "$NODES"
 fi
 
+# Step 5g: every node's Postfix can read its alias database (#946). Site
+#   notices leave through a node's Postfix; with the alias database unreadable
+#   (a hash: map on Debian 13's Postfix, or no database built) every mail to a
+#   local name is deferred. setup-node-mail.sh fixes the map type and builds the
+#   database. Report-and-continue, as Step 5b.
+debug "Step 5g: the nodes' mail alias database"
+while read -r node; do
+    [[ -n "${node}" ]] || continue
+    NODE_FQDN="$node.$MGMTVLAN.internal"
+    if _nm_out="$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no root@"$NODE_FQDN" \
+            'bash -s -- apply' < "${SCRIPT_DIR}/setup-node-mail.sh" 2>&1)"; then
+        while IFS= read -r _l; do [[ -n "${_l}" ]] && info "  ${GN}✓${CL} $node: ${_l}"; done <<<"${_nm_out}"
+    else
+        printf '%s\n' "${_nm_out}" >&2
+        warn "$node: its mail alias database is still unreadable — mail to root there is deferred"
+    fi
+done <<< "$NODES"
+
 # Step 6: Drift-heal the cluster storage `nodes` lists from the nodes' records.
 # The lists have only one-shot writers (config-storage at pool creation,
 # site-manager node add after a join) — a node that joined by any other

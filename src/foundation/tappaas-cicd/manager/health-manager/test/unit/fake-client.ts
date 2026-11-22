@@ -76,6 +76,10 @@ export class FakeClusterClient implements ClusterClient {
   quorum(): { expectedVotes: number; qdevice: boolean } | null {
     return this.quorumState ? { ...this.quorumState } : null;
   }
+  queues = new Map<string, string | null>(); // #946: node → postqueue -j (absent = cannot say)
+  mailQueue(node: string): string | null {
+    return this.queues.get(node) ?? null;
+  }
   nodeTimezone(node: string): string | null {
     return this.zones.get(node) ?? null;
   }

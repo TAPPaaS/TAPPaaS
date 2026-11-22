@@ -126,6 +126,8 @@ required=(
     lib/test-storage-resolve.sh
     lib/test-config-storage-free.sh
     lib/test-guest-hook.sh
+    setup-node-mail.sh
+    lib/test-node-mail.sh
     setup-guest-hook.sh
     lib/test-vm-net.sh
     lib/zfs-thin.sh
@@ -298,6 +300,19 @@ if [[ -x "${SCRIPT_DIR}/lib/test-guest-hook.sh" ]]; then
     fi
 else
     fail "lib/test-guest-hook.sh not found or not executable"
+fi
+
+# The nodes' mail alias database (#946): setup-node-mail.sh against a fake Postfix.
+info "${BOLD}Test 2a0d: node mail alias database (#946)${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-node-mail.sh" ]]; then
+    if nm_out=$("${SCRIPT_DIR}/lib/test-node-mail.sh" 2>&1); then
+        pass "$(tail -1 <<< "${nm_out}")"
+    else
+        fail "node mail unit tests failed"
+        indent <<< "${nm_out}"
+    fi
+else
+    fail "lib/test-node-mail.sh not found or not executable"
 fi
 
 # Removing a node (#417): what blocks it, the storage entries, the erase.

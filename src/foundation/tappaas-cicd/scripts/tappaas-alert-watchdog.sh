@@ -26,25 +26,37 @@
 # is created now: the first heartbeat then has MAX_AGE to arrive before this
 # says anything. A notice that does not go out is retried on the next run.
 #
+# A notice a node took but did not deliver (site-notify.sh exit 3: queued, for
+# instance behind an ISP that blocks outbound port 25, or rejected) is not
+# counted as sent (#946): the state file records it as "queued" and the next
+# check is RETRY_QUEUED later. site-notify.sh then says whether that copy has
+# gone out meanwhile, and adds no second one while it waits.
+#
 # Environment (tests):
 #   TAPPAAS_ALERT_HEARTBEAT   heartbeat file   (default /var/lib/tappaas/alert-heartbeat)
 #   TAPPAAS_ALERT_WATCHDOG_STATE  state file   (default /var/lib/tappaas/alert-watchdog.state)
 #   TAPPAAS_ALERT_MAX_AGE     seconds before stale (default 2100: the heartbeat repeats every
 #                             10 minutes, at most 15 apart, so one missed one stays quiet)
 #   TAPPAAS_ALERT_REPEAT      seconds between repeat notices while down (default 86400)
+#   TAPPAAS_ALERT_RETRY_QUEUED  seconds between checks of a notice that is queued,
+#                             not delivered (default 3600)
 #   TAPPAAS_NOTIFY_CMD        the mailer (default /home/tappaas/bin/site-notify.sh)
 #   TAPPAAS_BUNDLE_CMD        the support bundle (default /home/tappaas/bin/tappaas-support-bundle.sh)
 #   TAPPAAS_ALERT_PROBE_CMD   prints loki=ok|down and grafana=ok|down, nothing when the
 #                             logging VM does not answer (default: ssh to it)
 #   TAPPAAS_NOW               the time, in epoch seconds
 #
-# Exit: 0 nothing to do or notice sent · 1 a notice did not go out
+# State file: "<down since> <last notice> [queued]", epoch seconds.
+#
+# Exit: 0 nothing to do or notice sent · 1 a notice did not go out, or went
+# into a node's queue and is not delivered
 set -uo pipefail
 
 HB="${TAPPAAS_ALERT_HEARTBEAT:-/var/lib/tappaas/alert-heartbeat}"
 STATE="${TAPPAAS_ALERT_WATCHDOG_STATE:-/var/lib/tappaas/alert-watchdog.state}"
 MAX_AGE="${TAPPAAS_ALERT_MAX_AGE:-2100}"
 REPEAT="${TAPPAAS_ALERT_REPEAT:-86400}"
+RETRY_QUEUED="${TAPPAAS_ALERT_RETRY_QUEUED:-3600}"
 NOTIFY="${TAPPAAS_NOTIFY_CMD:-/home/tappaas/bin/site-notify.sh}"
 BUNDLE="${TAPPAAS_BUNDLE_CMD:-/home/tappaas/bin/tappaas-support-bundle.sh}"
 BREADCRUMB="${TAPPAAS_ALERT_BREADCRUMB:-/home/tappaas/config/alerts.log}"
@@ -62,8 +74,8 @@ age=$(( NOW - last ))
 when="$(date -d "@${last}" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || date -r "${last}" '+%Y-%m-%d %H:%M %Z')"
 # No state file is the healthy case; test for it rather than let the redirect
 # complain into the journal every 5 minutes.
-down_since=""; last_mail=""
-[[ -f "${STATE}" ]] && read -r down_since last_mail < "${STATE}"
+down_since=""; last_mail=""; queued=""
+[[ -f "${STATE}" ]] && read -r down_since last_mail queued < "${STATE}"
 
 probe() {  # Loki (localhost only, 3102) and Grafana (3000), asked on the logging VM
     if [[ -n "${TAPPAAS_ALERT_PROBE_CMD:-}" ]]; then ${TAPPAAS_ALERT_PROBE_CMD}; return; fi
@@ -92,7 +104,11 @@ notice() {  # notice <subject> [site-notify options…] — body on stdin
 }
 
 if (( age > MAX_AGE )); then
-    if [[ -n "${down_since}" ]] && (( NOW - last_mail < REPEAT )); then
+    if [[ -n "${down_since}" && "${queued}" == queued ]] && (( NOW - last_mail < RETRY_QUEUED )); then
+        echo "alert-watchdog: still no heartbeat (last ${when}); the notice is queued, not delivered — checking again later"
+        exit 0
+    fi
+    if [[ -n "${down_since}" && "${queued}" != queued ]] && (( NOW - last_mail < REPEAT )); then
         echo "alert-watchdog: still no heartbeat (last ${when}); notified already"
         exit 0
     fi
@@ -125,6 +141,14 @@ EOF
         printf '%s %s\n' "${down_since:-${NOW}}" "${NOW}" > "${STATE}"
         echo "alert-watchdog: no heartbeat since ${when} — notified"
         exit 0
+    else
+        rc=$?
+    fi
+    if [[ ${rc} -eq 3 ]]; then
+        # Not delivered, but a node holds it: check again later, not every run.
+        printf '%s %s queued\n' "${down_since:-${NOW}}" "${NOW}" > "${STATE}"
+        echo "alert-watchdog: no heartbeat since ${when} — the notice is queued, not delivered; checking again in $(( RETRY_QUEUED / 60 )) min" >&2
+        exit 1
     fi
     echo "alert-watchdog: no heartbeat since ${when} — the notice did NOT go out; retrying next run" >&2
     exit 1
@@ -141,6 +165,14 @@ EOF
         rm -f "${STATE}"
         echo "alert-watchdog: heartbeat is back — notified"
         exit 0
+    else
+        rc=$?
+    fi
+    if [[ ${rc} -eq 3 ]]; then
+        # The RESOLVED waits in a node's queue: sending it again adds nothing.
+        rm -f "${STATE}"
+        echo "alert-watchdog: heartbeat is back — the RESOLVED notice is queued, not delivered" >&2
+        exit 1
     fi
     echo "alert-watchdog: heartbeat is back, but the notice did NOT go out; retrying next run" >&2
     exit 1
