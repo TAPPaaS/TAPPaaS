@@ -2251,11 +2251,16 @@ tappaas_schema_file() {
     return 0
   fi
 
-  local newest
-  newest="$(find "${foundation}/schemas/module-fields.json" \
-                 "${foundation}"/*/fields.json \
-                 "${foundation}"/*/services/*/fields.json \
-                 -newer "${cache}" -print -quit 2>/dev/null || true)"
+  # Every source the composer reads — the catalogues and the tier files of every
+  # registered repository, not only foundation's — and site.json, which says
+  # which repositories those are. An app module's new fields.json must reach
+  # the schema before the next update, or `module add --<field>` refuses it.
+  local newest sources=()
+  mapfile -t sources < <(bash "${composer}" "${foundation}" --list-sources 2>/dev/null || true)
+  [[ ${#sources[@]} -gt 0 ]] || sources=("${foundation}/schemas/module-fields.json" \
+      "${foundation}"/*/fields.json "${foundation}"/*/services/*/fields.json)
+  sources+=("${CONFIG_DIR:-/home/tappaas/config}/site.json")
+  newest="$(find "${sources[@]}" -maxdepth 0 -newer "${cache}" -print -quit 2>/dev/null || true)"
   if [[ ! -s "${cache}" || -n "${newest}" ]]; then
     local tmp; tmp="$(mktemp "${TMPDIR:-/tmp}/module-fields.XXXXXX.json")"
     if bash "${composer}" "${foundation}" > "${tmp}" 2>/dev/null && [[ -s "${tmp}" ]]; then

@@ -775,6 +775,17 @@ if [[ -x "${SCRIPT_DIR}/scripts/test/test-module-ready.sh" ]]; then
 else
     skip "scripts/test/test-module-ready.sh not found"
 fi
+info "${BOLD}Test 10b2: module-field schema cache follows every repository${CL}"
+
+if [[ -x "${SCRIPT_DIR}/scripts/test/test-schema-cache.sh" ]]; then
+    if "${SCRIPT_DIR}/scripts/test/test-schema-cache.sh" >/dev/null 2>&1; then
+        pass "schema cache rebuilds when an app module's fields.json or its catalogue changes"
+    else
+        fail "schema cache test failed (run scripts/test/test-schema-cache.sh)"
+    fi
+else
+    skip "scripts/test/test-schema-cache.sh not found"
+fi
 # ── Test 10c: no test-service.sh hand-builds a pinhole rule (#689) ───────────
 # A provider's test asserted `tappaas-svcdep:<consumer>:…` directly, which
 # assumes a rule is due. Several legitimate topologies mean no rule is ever

@@ -17,13 +17,19 @@
 # fields.ts is the in-process twin for TypeScript callers; a unit test asserts
 # the two agree, because two implementations that disagree are worse than one.
 #
-# Usage: compose-fields.sh [<foundation-dir>] [--list-tiers]
+# Usage: compose-fields.sh [<foundation-dir>] [--list-tiers|--list-sources]
 #
 # --list-tiers prints the discovered tier files, one absolute path per line,
 # instead of the schema. Same discovery, same collision check: a consumer that
 # must visit the manifests themselves (gen-service-fields-doc.py) asks for the
 # list rather than re-deriving it, so there is one answer to "what is a manifest
 # here" and not two that drift.
+#
+# --list-sources prints every file the schema is built from — the base, each
+# repository's catalogue and every tier file — without composing anything. It
+# is cheap, so the schema cache can ask it on every read whether any source is
+# newer than the cache: an app module's own fields.json counts as much as a
+# foundation one, and a newly catalogued module shows up through its catalogue.
 #
 # Note on WHERE this may run: nothing on a Proxmox node needs it. Node-side
 # scripts (Create-TAPPaaS-VM.sh and friends, shipped to /root/tappaas/) are
@@ -32,11 +38,12 @@
 # The schema is a mothership concern.
 set -euo pipefail
 
-LIST_TIERS=0
+LIST_TIERS=0 LIST_SOURCES=0
 _args=()
 for _a in "$@"; do
     case "${_a}" in
         --list-tiers) LIST_TIERS=1 ;;
+        --list-sources) LIST_SOURCES=1 ;;
         *)            _args+=("${_a}") ;;
     esac
 done
@@ -77,10 +84,15 @@ _roots=()
 _site="${CONFIG_DIR:-/home/tappaas/config}/site.json"
 
 tier_files=()
+catalogs=()
 _seen=""
 _add_tier() {
     local f="$1"
     [[ -f "${f}" ]] || return 0
+    # --list-sources feeds a freshness check only (find -newer): a path spelled
+    # twice costs nothing there, so it skips the per-file subshell that makes
+    # the dedup exact — the check runs on every schema read and must stay cheap.
+    if [[ "${LIST_SOURCES}" -eq 1 ]]; then tier_files+=("${f}"); return 0; fi
     f="$(cd "$(dirname "${f}")" && pwd -P)/$(basename "${f}")"
     case " ${_seen} " in *" ${f} "*) return 0 ;; esac
     _seen+=" ${f}"
@@ -91,6 +103,7 @@ _scan_repo() { # _scan_repo <repo-root> <catalog-relative-path>
     local root="$1" cat_rel="${2:-src/module-catalog.json}"
     local cat="${root}/${cat_rel}"
     [[ -r "${cat}" ]] || return 0
+    catalogs+=("${cat}")
     local mj dir
     while IFS= read -r mj; do
         [[ -n "${mj}" ]] || continue
@@ -114,6 +127,13 @@ fi
 # fields still resolve and an install can proceed.
 if [[ "${#tier_files[@]}" -eq 0 ]]; then
     _scan_repo "$(cd "${FOUNDATION}/../.." && pwd -P)" "src/module-catalog.json"
+fi
+
+if [[ "${LIST_SOURCES}" -eq 1 ]]; then
+    printf '%s\n' "${BASE}"
+    [[ "${#catalogs[@]}" -gt 0 ]] && printf '%s\n' "${catalogs[@]}"
+    [[ "${#tier_files[@]}" -gt 0 ]] && printf '%s\n' "${tier_files[@]}"
+    exit 0
 fi
 
 # Compose in the shell: start from the base document and fold each tier file
