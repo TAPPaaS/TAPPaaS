@@ -278,8 +278,8 @@
    "migrated": true
   },
   "jellyfin/nix:glibc": {
-   "use": "",
-   "reason": "not-used",
+   "use": "glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins.",
+   "reason": "other",
    "versions": "2.*",
    "cves": {
     "CVE-2026-0861": {
@@ -293,12 +293,45 @@
      "state": "not_affected",
      "why": "strfmon/strfmon_l width-padding overflow, real in glibc 2.44 (loaded by the Jellyfin process through its .NET runtime from nixos-unstable); reachable only through a call to strfmon, and neither the .NET runtime's native libraries, Jellyfin's own, nor jellyfin-ffmpeg and the libraries it links import strfmon (nm -D on the VM).",
      "justification": "code_not_reachable"
+    },
+    "CVE-2019-1010022": {
+     "level": "low",
+     "why": "Disputed upstream: CVE-2019-1010022 is a stack-guard bypass that needs an overflow already exploited; CVE-2019-1010023 is ldd run on a malicious ELF, which glibc treats as a non-security bug. Neither record names affected versions; unchanged in 2.44. Kept counted, as glibc is.",
+     "read": "larsrossen 2026-11-22"
+    },
+    "CVE-2019-1010023": {
+     "level": "low",
+     "why": "Disputed upstream: CVE-2019-1010022 is a stack-guard bypass that needs an overflow already exploited; CVE-2019-1010023 is ldd run on a malicious ELF, which glibc treats as a non-security bug. Neither record names affected versions; unchanged in 2.44. Kept counted, as glibc is.",
+     "read": "larsrossen 2026-11-22"
+    },
+    "CVE-2026-84243": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "gettext loads a message catalog from a LANGUAGE value containing / or ..; an attacker must set LANGUAGE for a program that runs with other rights and without AT_SECURE. On the jellyfin VM nobody outside can: sshd accepts no client environment (AcceptEnv unset, PermitUserEnvironment no; checked 2026-11-22), the Jellyfin service runs with a fixed systemd environment, and sudo is setuid (AT_SECURE). Admins who log in already run code as themselves.",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-11-22"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true
+   "author": "larsrossen",
+   "decided": "2026-11-22",
+   "reviewBy": "2027-02-20",
+   "basis": {
+    "CVE-2019-1010022": {
+     "severity": "critical",
+     "vector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.03249
+    },
+    "CVE-2019-1010023": {
+     "severity": "high",
+     "vector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+     "epss": 0.03069
+    },
+    "CVE-2026-84243": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00297
+    }
+   }
   },
   "jellyfin/nix:jellyfin": {
    "use": "",
