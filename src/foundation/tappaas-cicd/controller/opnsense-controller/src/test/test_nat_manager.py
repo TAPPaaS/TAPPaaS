@@ -17,7 +17,8 @@ from opnsense_controller.nat_manager import NatManager, NatRule
 class FakeApi:
     """Records raw calls; answers the reads a NatManager makes."""
 
-    def __init__(self, nat_rules=None, filter_rows=None, interfaces=None):
+    def __init__(self, nat_rules=None, filter_rows=None, interfaces=None, filter_refuses=None):
+        self.filter_refuses = filter_refuses   # "raise" | "result" | None
         self.calls: list[tuple] = []
         self.nat_rules = nat_rules or {}
         self.filter_rows = filter_rows or []
@@ -34,6 +35,10 @@ class FakeApi:
             return {"DNat": {"rule": self.nat_rules}}
         if controller == "filter" and command == "searchRule":
             return {"rows": self.filter_rows}
+        if controller == "filter" and command.startswith(("addRule", "setRule")) and self.filter_refuses:
+            if self.filter_refuses == "raise":
+                raise RuntimeError("API call failed | {'rule.replyto': 'Specify a valid gateway'}")
+            return {"result": "failed", "validations": {"rule.replyto": "Specify a valid gateway"}}
         return {"result": "saved", "uuid": "NEW"}
 
     def writes(self, controller=None):
@@ -121,6 +126,31 @@ class TestTunnelForward(unittest.TestCase):
         for name in ("wan", "lan", "wireguard", "opt12"):
             self.assertEqual(mgr.resolve_interface(name), name)
         self.assertEqual(api.calls, [])
+
+
+class TestRefusedFilterRule(unittest.TestCase):
+    """A forward whose reply-to filter rule is refused leaves no rdr behind (#959)."""
+
+    def test_a_new_rdr_is_removed_when_its_filter_rule_raises(self):
+        api = FakeApi(filter_refuses="raise")
+        with self.assertRaises(RuntimeError):
+            _manager(api).add_rule(_relayed(), apply=True)
+        cmds = [(c[0], c[1]) for c in api.writes()]
+        self.assertEqual(cmds, [("d_nat", "addRule"), ("filter", "addRule"), ("d_nat", "delRule/NEW")])
+
+    def test_a_refusal_returned_as_a_result_counts_too(self):
+        api = FakeApi(filter_refuses="result")
+        with self.assertRaisesRegex(ValueError, "replyto"):
+            _manager(api).add_rule(_relayed(), apply=False)
+        self.assertIn(("d_nat", "delRule/NEW", "post", None), api.calls)
+
+    def test_an_updated_rdr_is_removed_too(self):
+        desc = "TAPPaaS: mailserver - SMTP (inbound MX)"
+        api = FakeApi(filter_refuses="raise", nat_rules={"N1": {"descr": desc, "interface": "opt7"}})
+        with self.assertRaises(RuntimeError):
+            _manager(api).add_rule(_relayed(), apply=False)
+        self.assertEqual([(c[0], c[1]) for c in api.writes()],
+                         [("d_nat", "setRule/N1"), ("filter", "addRule"), ("d_nat", "delRule/N1")])
 
 
 class TestDeleteAndApply(unittest.TestCase):

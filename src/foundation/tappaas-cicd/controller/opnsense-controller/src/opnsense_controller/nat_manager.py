@@ -284,9 +284,15 @@ class NatManager:
     def _set_filter_rule(self, rule: NatRule) -> dict:
         uuid = self._filter_rule_uuid(rule.description)
         if uuid:
-            return self._raw(f"setRule/{uuid}", action="post", data=rule.filter_payload(),
-                             controller="filter")
-        return self._raw("addRule", action="post", data=rule.filter_payload(), controller="filter")
+            res = self._raw(f"setRule/{uuid}", action="post", data=rule.filter_payload(),
+                            controller="filter")
+        else:
+            res = self._raw("addRule", action="post", data=rule.filter_payload(),
+                            controller="filter")
+        # A refusal may come back as a result rather than an exception.
+        if isinstance(res, dict) and (res.get("result") == "failed" or res.get("validations")):
+            raise ValueError(f"filter rule refused: {res.get('validations') or res}")
+        return res
 
     def _del_filter_rule(self, description: str) -> bool:
         uuid = self._filter_rule_uuid(description)
@@ -319,7 +325,15 @@ class NatManager:
         # A reply-to forward carries its filter rule; an rdr-pass one has none
         # left over from when it came through a tunnel.
         if rule.reply_to:
-            self._set_filter_rule(rule)
+            try:
+                self._set_filter_rule(rule)
+            except Exception:
+                # No half-made forward: the rdr goes with its refused filter rule
+                # (a gateway OPNsense does not offer for reply-to yet, #959).
+                uuid = existing.uuid if existing else (result or {}).get("uuid")
+                if uuid:
+                    self._raw(f"delRule/{uuid}", action="post")
+                raise
         else:
             self._del_filter_rule(rule.description)
 

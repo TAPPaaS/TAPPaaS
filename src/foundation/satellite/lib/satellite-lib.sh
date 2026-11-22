@@ -756,6 +756,30 @@ _sat_gateway_row() {
         | jq -c --arg n "$(sat_tunnel_gw)" '[.rows[]? | select(.name == $n)] | first // empty'
 }
 
+# _sat_gateway_replyto_ok — rc 0 when OPNsense offers this satellite's gateway
+# as a filter rule's reply-to. A gateway created moments ago is not offered at
+# once, and a forward's filter rule naming it is refused until it is.
+_sat_gateway_replyto_ok() {
+    _ow_api /api/firewall/filter/getRule \
+        | jq -e --arg g "$(sat_tunnel_gw)" '(.rule.replyto // {}) | type == "object" and has($g)' >/dev/null 2>&1
+}
+
+# _sat_gateway_wait — wait, bounded (SAT_GW_WAIT seconds, default 180), until
+# the gateway is offered as reply-to; every 30 s the interface is reloaded and
+# the routing reconfigured again. rc 1 when it never is.
+_sat_gateway_wait() {
+    local ifname="$1" waited=0 limit="${SAT_GW_WAIT:-180}" step="${SAT_GW_STEP:-5}"
+    while ! _sat_gateway_replyto_ok; do
+        (( waited < limit )) || return 1
+        if (( waited > 0 && waited % 30 == 0 )); then
+            _ow_api -X POST "/api/interfaces/overview/reloadInterface/${ifname}" >/dev/null
+            _ow_api -X POST /api/routing/settings/reconfigure >/dev/null
+        fi
+        sleep "${step}"; waited=$((waited + step))
+    done
+    return 0
+}
+
 # sat_mail_home <ensure|remove> — converge the tunnel's half at home. ensure:
 # the WireGuard settings, the tunnel assigned as an interface, its gateway (the
 # satellite's end; far gateway, not monitored), and the outbound NAT of TCP 25 to
@@ -787,6 +811,11 @@ sat_mail_home() {
                 || { warn "  OPNsense did not take the gateway ${gw}"; return 1; }
             _ow_api -X POST /api/routing/settings/reconfigure >/dev/null
             info "  OPNsense: gateway ${gw} → ${SAT_SAT_ADDR} on ${ifname}"
+        fi
+        # The forwards' filter rules reply through it: not before OPNsense offers it.
+        if ! _sat_gateway_wait "${ifname}"; then
+            warn "  OPNsense does not offer the gateway ${gw} for replies yet — no forward is moved onto the tunnel; the next update retries"
+            return 1
         fi
         mode="$(_sat_snat_mode)"
         case "${mode}" in

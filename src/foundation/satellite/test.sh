@@ -732,6 +732,7 @@ cat > "${tmp}/owstub.sh" <<'STUB'
 _ow_record() { if [[ "$1" == server ]]; then cat "${OW}/server"; else cat "${OW}/client"; fi; }
 ow_update() { echo "UPDATE $1 $3" >> "${OW}/log"; local f="${OW}/$1"; jq -c --argjson o "$3" '. + $o' "${f}" > "${f}.n" && mv "${f}.n" "${f}"; }
 ow_enable_and_apply() { echo "WGAPPLY" >> "${OW}/log"; }
+sleep() { :; }
 _ow_api() {
     local path="${!#}" data=""; local a; for a in "$@"; do [[ "${prev:-}" == -d ]] && data="${a}"; prev="${a}"; done; prev=""
     case "${path}" in
@@ -742,7 +743,11 @@ _ow_api() {
         */interface_assign/addItem) echo "ASSIGN ${data}" >> "${OW}/log"; touch "${OW}/assigned"; echo '{"result":"saved","ifname":"opt7"}' ;;
         */interface_assign/delItem/*) echo "UNASSIGN ${path##*/}" >> "${OW}/log"; rm -f "${OW}/assigned" ;;
         */searchGateway) if [[ -f "${OW}/gw" ]]; then echo '{"rows":[{"uuid":"G1","name":"SAT_HEL1_GW","interface":"opt7","gateway":"10.255.0.0"}]}'; else echo '{"rows":[]}'; fi ;;
-        */addGateway) echo "GWADD ${data}" >> "${OW}/log"; touch "${OW}/gw"; echo '{"result":"saved"}' ;;
+        */addGateway) echo "GWADD ${data}" >> "${OW}/log"; touch "${OW}/gw"; echo "${GW_LAG:-0}" > "${OW}/lag"; echo '{"result":"saved"}' ;;
+        */filter/getRule) local lag; lag="$(cat "${OW}/lag" 2>/dev/null || echo 0)"
+                          if [[ -f "${OW}/gw" && "${lag}" -le 0 ]]; then echo "REPLYTO ok" >> "${OW}/log"; echo '{"rule":{"replyto":{"":{"value":"none"},"SAT_HEL1_GW":{"value":"SAT_HEL1_GW - 10.255.0.0"}}}}'
+                          else echo "REPLYTO wait" >> "${OW}/log"; echo $((lag - 1)) > "${OW}/lag"; echo '{"rule":{"replyto":{"":{"value":"none"}}}}'; fi ;;
+        */reloadInterface/*) echo "RELOAD ${path##*/}" >> "${OW}/log" ;;
         */delGateway/*) echo "GWDEL ${path##*/}" >> "${OW}/log"; rm -f "${OW}/gw" ;;
         */source_nat/get) printf '{"filter":{"general":{"snat_mode":{"automatic":{"selected":%s},"hybrid":{"selected":%s}}},"snatrules":{"rule":%s}}}' \
                               "$([[ -f "${OW}/hybrid" ]] && echo 0 || echo 1)" "$([[ -f "${OW}/hybrid" ]] && echo 1 || echo 0)" \
@@ -759,7 +764,7 @@ mh() {  # <ensure|remove> → the calls made, one line each, '|'-joined (state k
     ( lib; CONFIG_DIR="${M}"; export OW; . "${tmp}/owstub.sh"
       printf '%s,"moduleSource":"/r/satellite","address":"203.0.113.7"}' "${MR}" > "${M}/hel1.json"; sat_load hel1
       sat_mail_home "$1" ) >/dev/null 2>&1
-    echo "rc=$? $(grep -v '^API .*apply$\|^API .*reconfigure$' "${OW}/log" | tr '\n' '|')"
+    echo "rc=$? $(grep -v '^API .*apply$\|^API .*reconfigure$\|^REPLYTO ok$' "${OW}/log" | tr '\n' '|')"
 }
 echo '{"enabled":"1","name":"tappaas-edge-hel1","disableroutes":"0"}' > "${OW}/server"
 echo '{"enabled":"1","name":"tappaas-hel1","tunneladdress":"10.255.0.0/32"}' > "${OW}/client"
@@ -771,6 +776,23 @@ if [[ "${e1}" == rc=0\ UPDATE\ server\ \{\"disableroutes\":\"1\"\}\|UPDATE\ clie
     ok "sat_mail_home: routes off before 0.0.0.0/0, tunnel interface + gateway + outbound NAT; idempotent; removed in reverse"
 else
     no "sat_mail_home: ensure='${e1}' again='${e2}' remove='${r1}' again='${r2}'"
+fi
+
+#   a gateway created in this run is named by the forwards' reply-to only once
+#   OPNsense offers it: ensure waits for it (bounded, nudging the interface and
+#   routing), and gives up without the outbound NAT when it never is (#959)
+rm -f "${OW}/gw" "${OW}/snat" "${OW}/assigned" "${OW}/hybrid"
+echo '{"enabled":"1","name":"tappaas-edge-hel1","disableroutes":"0"}' > "${OW}/server"
+echo '{"enabled":"1","name":"tappaas-hel1","tunneladdress":"10.255.0.0/32"}' > "${OW}/client"
+g1="$(GW_LAG=7 SAT_GW_STEP=5 SAT_GW_WAIT=180 mh ensure)"
+rm -f "${OW}/gw" "${OW}/snat"
+g2="$(GW_LAG=999 SAT_GW_STEP=5 SAT_GW_WAIT=20 mh ensure)"
+if [[ "${g1}" == rc=0* && "${g1}" == *"GWADD"*"REPLYTO wait|"*"RELOAD opt7|"*"SNATADD"* \
+      && "$(grep -o 'REPLYTO wait' <<< "${g1}" | wc -l | tr -d ' ')" == 7 \
+      && "${g2}" == rc=1* && "${g2}" == *GWADD* && "${g2}" != *SNATADD* ]]; then
+    ok "sat_mail_home: waits until the new gateway is offered for reply-to before going on; gives up, bounded, when it never is"
+else
+    no "sat_mail_home gateway wait: lagging='${g1}' never='${g2}'"
 fi
 
 #   the order of the paths: on — home, then the relayed modules, then the
