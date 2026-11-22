@@ -115,7 +115,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 15 | 2 | 12 |
 | 6 | G6.2 User interface & physical view | H | L | 6 | 2 | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
-| 5 | G5.1 Satellite & off-site | H | M | 1 | – | 7 |
+| 5 | G5.1 Satellite & off-site | H | M | 1 | 7 | 7 |
 | 5 | G5.2 Test coverage & conventions | H | L | – | – | 5 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
@@ -336,7 +336,7 @@ The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DA
 
 What a site needs beyond one node, and the tests, proofs and sign-offs on real systems, kept apart from development and bug fixes: what is built and waits for a real VPS, a real buddy, a second disk or a real failure, and the test conventions themselves.
 
-### G5.1 Satellite & off-site — Ease H · Risk M · released: 1 · open: 7
+### G5.1 Satellite & off-site — Ease H · Risk M · released: 1 · done for 2.5: 7 · open: 7
 
 Everything the satellite and the off-site copy still have to prove: the satellite as a module on a real VPS, makerfloss's satellite converted, the site-liveness watchers in a real outage, the buddy tunnel and relay, the SSH port passthrough, a mail module's ports and outbound mail through the satellite, and the hardening sign-off.
 
@@ -349,6 +349,13 @@ Everything the satellite and the off-site copy still have to prove: the satellit
 | #406 | ADR-010 P7 hardening + sign-off | H | L | |
 | #762 | satellite: build the `sshPort` SSH passthrough to `tappaas-cicd` (ADR-010 §4.4.2) | M | L | Designed in ADR-010, never built: a TCP relay satellite `:sshPort` → tunnel → mothership `:22` for sites with no public inbound address. Decide how to limit it; live test needs #671 |
 | #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Built 2026-11-21, on main** (`8e24aba85`..`eaa99d79c`): a `mail-relay` role (`mailRelay.modules`), combinable on a managed satellite, refused on a locked-down vault; the module's `natRules` forward from the tunnel without source NAT, outbound 25 leaves under the satellite's IPv4; ADR-010 §8.4.11. **Open until the live test on a VPS** (with #671): unconfirmed OPNsense API fields, real client IP, SPF/PTR mail test. Same pattern as #795 |
+| ✅ #954 | `mail-relay` and the module's natRules: chicken and egg | M | M | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`0bccef9fb`): a relayed module gets `natVia: satellite` and is never forwarded on the WAN; until a tunnel is ready its forwards are held |
+| ✅ #955 | A failed satellite install leaves its OPNsense side behind | M | L | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`281e55324`): every refusable check runs before the first OPNsense object; a later failure undoes the wiring |
+| ✅ #956 | Decommissioning after a failed install needs a hand-made config | M | L | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`58d631722`): `satellite/delete.sh <instance>` finds leftovers by name; decommission removes the config; relayed modules are held, not moved to the WAN |
+| ✅ #957 | mail-relay install reports success while the home side is missing | L | L | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`281e55324`): the install fails when the mail path's home side is not in place |
+| ✅ #958 | The InterfaceAssign patch comes only with the mothership's update | L | L | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`281e55324`): the satellite checks the patch before wiring, runs `opnsense-ensure-patches` if it differs, else fails naming it |
+| ✅ #959 | Port forward onto the tunnel fails on its reply-to gateway | M | M | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`38ae509da`): waits up to 180 s for the gateway to be a valid reply-to; a half-made forward is removed |
+| ✅ #960 | No MSS clamp on the satellite: TLS through the tunnel hangs | L | M | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`183d1ee6c`): MSS 1380 clamped both ways on the tunnel in the satellite's nftables, persistent |
 
 ### G5.2 Test coverage & conventions — Ease H · Risk L · open: 5
 
