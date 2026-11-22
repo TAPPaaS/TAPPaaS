@@ -129,7 +129,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 2 | G2.1 Firewall exposure & rule order | M | H | 26 | 2 | 5 |
 | 2 | G2.2 DNS resolver robustness | L | M | 7 | 1 | 2 |
 | 1 | ✅ G1.2 Backup placement model + managed machines (ADR-012, ADR-026) | M | H | 27 | 1 | – |
-| 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 5 |
+| 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 6 |
 | 1 | ✅ G1.7 Parked for Erik discussion | – | – | 1 | 1 | – |
 
 ## Planning items still open
@@ -516,7 +516,7 @@ Backups where the operator chooses — a node, a managed machine, an external PB
 |---|-------|:-:|:-:|------|
 | ✅ #948 | Module backup policy lives in two places; `backup-manager modify` breaks the next update | M | M | **Closed 2026-11-21**: `backup` always lives at the top level; a block copy converges on the next update (`698ec77f2`). Not yet live-proven |
 
-### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 5
+### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 6
 
 Least privilege on the platform: nodes hardened to the Proxmox guide, key-only SSH, encrypted backups and disks encrypted at rest, and a decided way for an AI agent to reach the mothership; the site's CA verified on the firewall API and on log ingest, and one way for every module to reach its secrets.
 
@@ -527,6 +527,7 @@ Least privilege on the platform: nodes hardened to the Proxmox guide, key-only S
 | #310 | Firewall API certificate verified, not skipped (`--no-ssl-verify`) | M | M | **Unblocked 2026-11-03:** the site CA exists (ADR-043), and `ca-manager cert to-firewall` already puts a certificate in the firewall's trust store. Next: a certificate for `firewall.mgmt.internal` on the API, and the controllers verify it. Rescoped 2026-10-08 out of G2.1 |
 | #58 | Secrets management | H | M | One secrets-access helper every module uses instead of reading `/etc/secrets`, OpenBao behind it later. Back from Future Work 2026-11-10 (operator) |
 | #928 | Disk encryption at rest on the nodes (ADR-051) | H | M | **Opened 2026-11-14** with [ADR-051](docs/ADR/ADR-051%20-%20Disk%20Encryption%20at%20Rest.md) (Proposed v0.7): LUKS2 under ZFS, `rpool` included (two disks: encrypted after the Proxmox install; one disk: plain for now); off at small, on at medium and large, per node and pool, addable later; TPM alone (protects disks, not a stolen server), TPM plus an alternative key held by tappaas-cicd (not for its own disk) or a LAN device (a Raspberry Pi on PoE that can also be the corosync QDevice, or a Mac), recovery key in the escrow and on the key backup for SSH or console; optional Secure Boot binding for TPM-only pools; makerfloss stays unencrypted; recovery keys escrowed and on the USB sticks; a restore never needs a disk key. P0 on lab2 first, no open questions |
+| #961 | Backup key compromise protection: the buddy detects a changed encryption key | M | M | **Opened 2026-11-22:** a hacked tappaas-cicd can swap the backup key, fake the #874 warnings and wait half a year. The buddy pins the key fingerprint at `peer add`, checks each pulled snapshot and alerts through its own mail. Open: the fingerprint is likely forgeable, so a master key or an offline-key restore drill from the buddy copy |
 
 ### ✅ G1.7 Parked for Erik discussion · released: 1 · done for 2.5: 1
 
