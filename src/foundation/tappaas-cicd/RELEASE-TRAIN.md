@@ -496,6 +496,12 @@ tappaas-train.sh preview                       # add --to nixos-XX.YY for a vers
 health-manager report security                 # the queues: Move a pin, Decide, Review
 ```
 
+The preview evaluates every module on the pin the boundary would take today and scans the images
+of both sides: it takes several minutes, so run it in tmux. It reads the component records of the
+site's own checkout, so a decision counts in it only once it is on `main`, pushed, and this site
+has pulled it (`refresh-control-plane.sh`). The queues come from the last nightly scan, which
+still sees the running versions.
+
 The preview is the gate: per module its SCORE and LEVEL, the release score on the MODULES line,
 and under the table what passes without an ack and *to acknowledge … why:*. The report's
 maintainer queues are the work: **Move a pin** (an image move that clears CVEs), **Decide** (a
@@ -512,8 +518,17 @@ tappaas-train.sh preview --module immich       # NEW / FIXED / SAME, "fixed in",
   (`python3 src/foundation/tappaas-cicd/scripts/image-pins.py`), moves before the boundary.
   `tappaas-train.sh candidates apply <module>` writes a proposed move to a branch. A NixOS
   package moves with the estate pin, or with an override in the module.
+- **The pin move is a fix too.** The boundary takes the current head of the estate pin's channel,
+  which often carries the fix already. Before deciding a NixOS package's card, check what the
+  channel ships now (`nix eval --raw github:NixOS/nixpkgs/<channel>#<package>.version` against the
+  CVE's fixed version), or read the card's module in `preview --module`: what shows as FIXED there
+  needs no record.
 - Land the move on `main`, let this site run it (`module-manager update <module>`, then its
   tests), and confirm the module works.
+- **A move tested from a branch must reach `main` before the next nightly update** (02:00 by
+  default): the nightly rebuilds every module from the site's checkout, so a site that runs the
+  branch while its checkout is on `main` goes back to the old pins. An image whose update migrated
+  its database (Artifact Keeper 1.11 to 1.12) then stops working.
 - Run `tappaas-train.sh preview` again. The items are now FIXED.
 
 **3. Decide the components, criticals first.** A decision is about a component (one upstream
@@ -529,17 +544,36 @@ cve-triage.sh component nextcloud php --eco nix \
 cve-triage.sh read nextcloud php CVE-2026-5678  # a rule lowered it; a person read it and agrees
 ```
 
+- **Read what each CVE needs against what the guest runs.** Take the CVE's text (`grype db search
+  vuln <CVE>` on the mothership has it) and the component's own changelog, and check the feature it
+  needs on the running guest: the module's config as its unit starts it (for nginx, the
+  `nginx.conf` its systemd unit names: HTTP/2 or HTTP/3, mail, `resolver`, SSI), the PHP-FPM pool
+  and `php.ini`, `sshd -T`, the process list and `/proc/<pid>/maps` for which library a process
+  loads. The same CVE can apply on one module and not on another: one record per module.
+- A scanner match is not always the package: NixOS's `dbus-1` configuration directory reads as
+  dbus version 1. Such a match is `--state false_positive`, with what the path really is.
 - `--level none|same|<lower level>` reclassifies a CVE; `--rule "AV=N,UI=R"` lowers every CVE
   of the component that matches. A known-exploited CVE is never lowered by a rule.
 - `--reason` sets when the record is reviewed: a reason in how the code is used (`not-used`,
   `feature-disabled`, …) after 90 days, one in how TAPPaaS deploys it (`internal-only`, …) after a
   year, with `--assume` checked on every site at every scan.
-- It writes `<module>-components.json` in the checkout `--repo` names (default `~/TAPPaaS`, the
-  site's own, which must stay clean). Work in a development clone,
-  `cve-triage.sh --repo ~/dev/TAPPaaS component …`, commit there, and get the commits onto `main`.
-  The VEX files are generated from the records; nobody edits them. The boundary regenerates them.
-- `health-manager cve preview` shows what the records make of the last scan before anything is
-  committed.
+- It needs the site's scan data, so it runs on the mothership, and it writes
+  `<module>-components.json` in the checkout `--repo` names (default `~/TAPPaaS`, the site's own,
+  which must stay clean). Clone the site's checkout and write there:
+
+  ```bash
+  git clone -q ~/TAPPaaS ~/dev/scratch-cve
+  cve-triage.sh --repo ~/dev/scratch-cve component …   # --dry-run first
+  git -C ~/dev/scratch-cve diff > ~/dev/records.patch   # apply it on a workstation, commit to main
+  ```
+
+  The scanner and the preview read the records, so a decision needs no VEX file to count;
+  `cve-triage.sh export` regenerates the VEX files from them, and the boundary does that anyway.
+  Nobody edits a VEX file by hand.
+- `--dry-run` (and `health-manager cve preview`) shows what the records make of the last scan. For
+  a baseline record its "would change" count also lists CVEs the scan settles in other ways (a
+  patch nixpkgs applies, a module's own record), which it cannot see: trust the written diff, which
+  holds only the record you wrote.
 
 **4. Review the due records.** The *Review* queue: a record past its review date, or one whose
 assumption failed on a site. Re-read the use statement against the version now shipped, then write
@@ -552,6 +586,13 @@ listed under *to acknowledge*:
 tappaas-train.sh ack --module immich --note "brotli: no fix upstream yet; not reachable (no untrusted br streams); tracked on the roadmap"
 tappaas-train.sh ack --module logging --note "Grafana 14: read the upgrade notes, live-tested on this site"
 ```
+
+A major version change that is no break for TAPPaaS belongs in `release/pin-watch-ignore.json`,
+with the reason, rather than in an ack: the preview still reports it but stops gating it, now and
+at later boundaries. That is the case for libraries that move together in every closure, such as
+GCC's runtime, or the AWS C runtime that nix links for S3 stores (`nix why-depends` on a guest
+shows where a package comes from). A major that a module uses directly (Forgejo 16 to 17) is read,
+tested and acked.
 
 An ack for a CVE is a **deferral** (ADR-047 D6): the boundary writes it into the CVE's component
 record on the pin branch, with the note and the next boundary as its date. Every site then shows
