@@ -1,7 +1,7 @@
 Program,Install Location,Source Path,Type
 # ==========================================================================================
 # TAPPaaS Foundation Layer - Executable Programs and Scripts
-# Generated: 2026-11-09 by src/foundation/generate-dependencies.py — do not edit by hand
+# Generated: 2026-11-22 by src/foundation/generate-dependencies.py — do not edit by hand
 # ==========================================================================================
 # Source paths are relative to src/foundation/. A path ending in / is a built package's
 # source tree (TypeScript under src/, Python under its package). Type: program (a built
@@ -28,9 +28,12 @@ environment-manager,/home/tappaas/bin/environment-manager,tappaas-cicd/manager/e
 #
 # --- manager: health-manager ---
 check-disk-threshold.sh,/home/tappaas/bin/check-disk-threshold.sh,tappaas-cicd/manager/health-manager/check-disk-threshold.sh,program
+check-egress-baseline.sh,/home/tappaas/bin/check-egress-baseline.sh,tappaas-cicd/manager/health-manager/check-egress-baseline.sh,program
 check-firewall-cert.sh,/home/tappaas/bin/check-firewall-cert.sh,tappaas-cicd/manager/health-manager/check-firewall-cert.sh,program
 check-ha-health.sh,/home/tappaas/bin/check-ha-health.sh,tappaas-cicd/manager/health-manager/check-ha-health.sh,program
+check-pve-unmanaged.sh,/home/tappaas/bin/check-pve-unmanaged.sh,tappaas-cicd/manager/health-manager/check-pve-unmanaged.sh,program
 check-repo-signatures.sh,/home/tappaas/bin/check-repo-signatures.sh,tappaas-cicd/manager/health-manager/check-repo-signatures.sh,program
+check-siem-coverage.sh,/home/tappaas/bin/check-siem-coverage.sh,tappaas-cicd/manager/health-manager/check-siem-coverage.sh,program
 health-manager,/home/tappaas/bin/health-manager,tappaas-cicd/manager/health-manager/src/,program
 reboot-guest.sh,/home/tappaas/bin/reboot-guest.sh,tappaas-cicd/manager/health-manager/reboot-guest.sh,program
 update-os.sh,/home/tappaas/bin/update-os.sh,tappaas-cicd/manager/health-manager/update-os.sh,program
@@ -154,12 +157,15 @@ foundation-placement.sh,/home/tappaas/bin/foundation-placement.sh,tappaas-cicd/l
 ha-vm-lib.sh,/home/tappaas/bin/ha-vm-lib.sh,tappaas-cicd/lib/ha-vm-lib.sh,library
 locations.sh,/home/tappaas/bin/locations.sh,tappaas-cicd/lib/locations.sh,library
 log-shipping.sh,/home/tappaas/bin/log-shipping.sh,tappaas-cicd/lib/log-shipping.sh,library
+metrics-shipping.sh,/home/tappaas/bin/metrics-shipping.sh,tappaas-cicd/lib/metrics-shipping.sh,library
 module-catalog-lib.sh,/home/tappaas/bin/module-catalog-lib.sh,tappaas-cicd/lib/module-catalog-lib.sh,library
 module-sizing.sh,/home/tappaas/bin/module-sizing.sh,tappaas-cicd/lib/module-sizing.sh,library
 nix-site-key.sh,/home/tappaas/bin/nix-site-key.sh,tappaas-cicd/lib/nix-site-key.sh,library
 opnsense-wg.sh,/home/tappaas/bin/opnsense-wg.sh,tappaas-cicd/lib/opnsense-wg.sh,library
 repo-hold.sh,/home/tappaas/bin/repo-hold.sh,tappaas-cicd/lib/repo-hold.sh,library
 repo-sync.sh,/home/tappaas/bin/repo-sync.sh,tappaas-cicd/lib/repo-sync.sh,script
+security-monitoring.sh,/home/tappaas/bin/security-monitoring.sh,tappaas-cicd/lib/security-monitoring.sh,script
+service-metrics.sh,/home/tappaas/bin/service-metrics.sh,tappaas-cicd/lib/service-metrics.sh,library
 simulate-gate.sh,/home/tappaas/bin/simulate-gate.sh,tappaas-cicd/lib/simulate-gate.sh,library
 site-locale.sh,/home/tappaas/bin/site-locale.sh,tappaas-cicd/lib/site-locale.sh,library
 test-common-install-routines.sh,/home/tappaas/bin/test-common-install-routines.sh,tappaas-cicd/lib/test-common-install-routines.sh,script
@@ -168,7 +174,10 @@ test-converge-lib.sh,/home/tappaas/bin/test-converge-lib.sh,tappaas-cicd/lib/tes
 test-foundation-placement.sh,/home/tappaas/bin/test-foundation-placement.sh,tappaas-cicd/lib/test-foundation-placement.sh,library
 test-ha-vm-lib.sh,/home/tappaas/bin/test-ha-vm-lib.sh,tappaas-cicd/lib/test-ha-vm-lib.sh,script
 test-log-shipping.sh,/home/tappaas/bin/test-log-shipping.sh,tappaas-cicd/lib/test-log-shipping.sh,script
+test-metrics-shipping.sh,/home/tappaas/bin/test-metrics-shipping.sh,tappaas-cicd/lib/test-metrics-shipping.sh,script
 test-repo-sync.sh,/home/tappaas/bin/test-repo-sync.sh,tappaas-cicd/lib/test-repo-sync.sh,script
+test-security-monitoring.sh,/home/tappaas/bin/test-security-monitoring.sh,tappaas-cicd/lib/test-security-monitoring.sh,script
+test-service-metrics.sh,/home/tappaas/bin/test-service-metrics.sh,tappaas-cicd/lib/test-service-metrics.sh,script
 test-simulate.sh,/home/tappaas/bin/test-simulate.sh,tappaas-cicd/lib/test-simulate.sh,script
 test-unbound-prune.sh,/home/tappaas/bin/test-unbound-prune.sh,tappaas-cicd/lib/test-unbound-prune.sh,script
 test-verify-repo.sh,/home/tappaas/bin/test-verify-repo.sh,tappaas-cicd/lib/test-verify-repo.sh,script
@@ -199,6 +208,7 @@ tappaas-alert-watchdog.sh,/home/tappaas/bin/tappaas-alert-watchdog.sh,tappaas-ci
 tappaas-cluster-state.sh,/home/tappaas/bin/tappaas-cluster-state.sh,tappaas-cicd/scripts/tappaas-cluster-state.sh,script
 tappaas-collation-reconcile.sh,/home/tappaas/bin/tappaas-collation-reconcile.sh,tappaas-cicd/scripts/tappaas-collation-reconcile.sh,script
 tappaas-maintenance.sh,/home/tappaas/bin/tappaas-maintenance.sh,tappaas-cicd/scripts/tappaas-maintenance.sh,script
+tappaas-metrics-target.sh,/home/tappaas/bin/tappaas-metrics-target.sh,tappaas-cicd/scripts/tappaas-metrics-target.sh,script
 tappaas-render-fragments.sh,/home/tappaas/bin/tappaas-render-fragments.sh,tappaas-cicd/scripts/tappaas-render-fragments.sh,script
 tappaas-repair-ownership.sh,/home/tappaas/bin/tappaas-repair-ownership.sh,tappaas-cicd/scripts/tappaas-repair-ownership.sh,script
 tappaas-self-prepare.sh,/home/tappaas/bin/tappaas-self-prepare.sh,tappaas-cicd/scripts/tappaas-self-prepare.sh,script
@@ -207,6 +217,7 @@ tappaas-selfcheck.sh,/home/tappaas/bin/tappaas-selfcheck.sh,tappaas-cicd/scripts
 tappaas-support-bundle.sh,/home/tappaas/bin/tappaas-support-bundle.sh,tappaas-cicd/scripts/tappaas-support-bundle.sh,script
 tappaas-switch-read.sh,/home/tappaas/bin/tappaas-switch-read.sh,tappaas-cicd/scripts/tappaas-switch-read.sh,script
 tappaas-train.sh,/home/tappaas/bin/tappaas-train.sh,tappaas-cicd/scripts/tappaas-train.sh,script
+tappaas-unit-notice.sh,/home/tappaas/bin/tappaas-unit-notice.sh,tappaas-cicd/scripts/tappaas-unit-notice.sh,script
 tappaas-unit-run.sh,/home/tappaas/bin/tappaas-unit-run.sh,tappaas-cicd/scripts/tappaas-unit-run.sh,script
 test-tappaas-repair-ownership.sh,/home/tappaas/bin/test-tappaas-repair-ownership.sh,tappaas-cicd/scripts/test-tappaas-repair-ownership.sh,script
 update-tappaas-schedule.sh,/home/tappaas/bin/update-tappaas-schedule.sh,tappaas-cicd/scripts/update-tappaas-schedule.sh,script

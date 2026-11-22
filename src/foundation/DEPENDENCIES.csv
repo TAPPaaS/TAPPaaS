@@ -1,7 +1,7 @@
 File,Location,Direct Dependencies
 # ==========================================================================================
 # TAPPaaS Foundation Layer - Direct Dependencies
-# Generated: 2026-11-09 by src/foundation/generate-dependencies.py — do not edit by hand
+# Generated: 2026-11-22 by src/foundation/generate-dependencies.py — do not edit by hand
 # ==========================================================================================
 # One row per non-test code file (.sh, extensionless bash, .py, .ts/.tsx, .nix); a module's own
 # test.sh is kept. Direct dependencies, semicolon-separated: bash files sourced, TAPPaaS
@@ -152,13 +152,14 @@ debianhost-lib.sh,debianhost/lib/,module-manager; ssh-key-only.sh
 # === identity ===
 ak-step.nix,identity/,module-manager
 build-facts.sh,identity/,
+check-config.sh,identity/,
 identity.nix,identity/,
 install.sh,identity/,update.sh
 test.sh,identity/,common-install-routines.sh; authentik-controller; identity-manager; site.json; environments/
 update.sh,identity/,common-install-routines.sh; ensure-authentik-creds.sh; app-tile.sh; authentik-controller; identity-manager; site.json; environments/
 #
 # === identity/lib ===
-app-tile.sh,identity/lib/,environments/
+app-tile.sh,identity/lib/,
 ensure-authentik-creds.sh,identity/lib/,dns-manager; authentik-controller; opnsense-controller
 oidc-consumer.sh,identity/lib/,network-manager
 #
@@ -173,31 +174,51 @@ install-service.sh,identity/services/identity/,common-install-routines.sh; ensur
 update-service.sh,identity/services/identity/,
 #
 # === logging ===
+dashboards.nix,logging/,
+delete.sh,logging/,common-install-routines.sh; metrics-shipping.sh
 guest-memory-report.sh,logging/,log-shipping.sh
 install.sh,logging/,update.sh
 logging.nix,logging/,ca-manager
 ready.sh,logging/,
-test.sh,logging/,common-install-routines.sh; log-shipping.sh; ca-manager; update-module.sh
-update.sh,logging/,common-install-routines.sh; log-shipping.sh; ca-manager; site.json
+test.sh,logging/,common-install-routines.sh; log-shipping.sh; metrics-shipping.sh; ca-manager; update-module.sh; tappaas-metrics-target.sh; health-manager
+update.sh,logging/,common-install-routines.sh; log-shipping.sh; metrics-shipping.sh; security-monitoring.sh; ca-manager; module-manager; site.json
 #
 # === logging/services/logs ===
-_common.sh,logging/services/logs/,common-install-routines.sh; log-shipping.sh; update-module.sh
-delete-service.sh,logging/services/logs/,log-shipping.sh
+_common.sh,logging/services/logs/,common-install-routines.sh; log-shipping.sh; metrics-shipping.sh; module-manager; update-module.sh
+delete-service.sh,logging/services/logs/,log-shipping.sh; metrics-shipping.sh
 install-service.sh,logging/services/logs/,log-shipping.sh
 update-service.sh,logging/services/logs/,
+#
+# === logging/services/metrics ===
+_common.sh,logging/services/metrics/,common-install-routines.sh; metrics-shipping.sh
+delete-service.sh,logging/services/metrics/,
+install-service.sh,logging/services/metrics/,
+update-service.sh,logging/services/metrics/,
+#
+# === logging/services/traces ===
+_common.sh,logging/services/traces/,common-install-routines.sh; metrics-shipping.sh
+delete-service.sh,logging/services/traces/,
+install-service.sh,logging/services/traces/,
+update-service.sh,logging/services/traces/,
+#
+# === logging/sigma ===
+convert.py,logging/sigma/,
+convert.sh,logging/sigma/,
 #
 # === network ===
 config-firewall.sh,network/,Create-TAPPaaS-VM.sh; opnsense-controller; network.json
 install.sh,network/,common-install-routines.sh
 migrate-firewall-to-network.sh,network/,common-install-routines.sh; dns-manager; site.json
-test.sh,network/,common-install-routines.sh; vm-net.sh; cmdb-report.sh; test-module.sh; opnsense-firewall; zone-manager; dns-manager; caddy-manager; rules-manager; proxmox-controller; switch-manager; ap-manager; network-manager; test-network-manager; opnsense-controller; snat-manager; delete-module.sh; setup-switches.sh; install-module.sh; update-module.sh; site.json; zones.json; environments/; network.json
+test.sh,network/,common-install-routines.sh; vm-net.sh; cmdb-report.sh; test-module.sh; opnsense-firewall; zone-manager; dns-manager; caddy-manager; rules-manager; proxmox-controller; switch-manager; ap-manager; network-manager; unbound-manager; test-network-manager; opnsense-controller; snat-manager; delete-module.sh; setup-switches.sh; install-module.sh; update-module.sh; site.json; zones.json; environments/; network.json
 update.sh,network/,common-install-routines.sh; zone-manager; ipv6-manager; unbound-manager; acme-manager; network-manager; rules-manager; mdns-manager; proxmox-manager; site.json; zones.json; network.json
 #
 # === network/lib ===
 dns-sample.sh,network/lib/,
 #
 # === network/scripts ===
-crowdsec-converge.sh,network/scripts/,common-install-routines.sh
+crowdsec-converge.sh,network/scripts/,common-install-routines.sh; security-monitoring.sh
+log-retention-converge.sh,network/scripts/,common-install-routines.sh
+suricata-converge.sh,network/scripts/,common-install-routines.sh; security-monitoring.sh; module-manager
 #
 # === network/scripts/switch-controller ===
 default.nix,network/scripts/switch-controller/,switch-controller
@@ -219,7 +240,7 @@ update-service.sh,network/services/dns/,common-install-routines.sh
 # === network/services/nat ===
 delete-service.sh,network/services/nat/,common-install-routines.sh; nat-common.sh; nat-manager; opnsense-controller; network.json
 install-service.sh,network/services/nat/,common-install-routines.sh; nat-common.sh; nat-manager; opnsense-controller; network.json
-nat-common.sh,network/services/nat/,network-manager; nat-manager; zones.json
+nat-common.sh,network/services/nat/,network-manager; nat-manager; module-manager; zones.json
 update-service.sh,network/services/nat/,common-install-routines.sh; nat-common.sh; nat-manager; opnsense-controller; network.json
 #
 # === network/services/proxy ===
@@ -257,7 +278,7 @@ delete.sh,satellite/,common-install-routines.sh; satellite-lib.sh
 install.sh,satellite/,common-install-routines.sh; satellite-lib.sh
 lockdown.sh,satellite/,common-install-routines.sh; satellite-lib.sh
 pbs-path.sh,satellite/,common-install-routines.sh; satellite-lib.sh
-test.sh,satellite/,common-install-routines.sh; satellite-lib.sh; site-manager; module-manager; backup-manager; dns-manager; site.json; zones.json
+test.sh,satellite/,common-install-routines.sh; satellite-lib.sh; nat-common.sh; site-manager; module-manager; backup-manager; dns-manager; opnsense-ensure-patches; site.json; zones.json
 update.sh,satellite/,common-install-routines.sh; satellite-lib.sh
 #
 # === satellite/debian ===
@@ -266,8 +287,8 @@ provision-debian.sh,satellite/debian/,roles.env
 set-management.sh,satellite/debian/,roles.env
 #
 # === satellite/lib ===
-provision.sh,satellite/lib/,
-satellite-lib.sh,satellite/lib/,provision.sh; tunnel.sh; opnsense-wg.sh; module-manager; backup-manager; dns-manager; zones.json
+provision.sh,satellite/lib/,module-manager
+satellite-lib.sh,satellite/lib/,provision.sh; tunnel.sh; opnsense-wg.sh; module-manager; backup-manager; dns-manager; opnsense-ensure-patches; network-manager; zones.json
 tunnel.sh,satellite/lib/,
 #
 # === satellite/test-vm-creation ===
@@ -296,7 +317,7 @@ install.sh,tappaas-cicd/,common-install-routines.sh; network-manager; environmen
 pre-update.sh,tappaas-cicd/,common-install-routines.sh; ca-manager; compose-fields.sh; opnsense-ensure-patches; network-manager; zones.json
 tappaas-cicd.nix,tappaas-cicd/,tappaas-self-prepare.sh; update-tappaas; notify-update-failure.sh; cmdb-controller; tappaas-switch-read.sh; node-provisioner; site.json
 test.sh,tappaas-cicd/,common-install-routines.sh; update-schedule.sh; copy-update-json.sh; install-module.sh; update-module.sh; delete-module.sh; test-module.sh; migrate-vm.sh; migrate-node.sh; snapshot-vm.sh; update-os.sh; resize-disk.sh; check-disk-threshold.sh; setup-caddy.sh; repository.sh; create-configuration.sh; caddy-manager; opnsense-firewall; validate-site.sh; update-tappaas; opnsense-controller; validate-identities.sh; identity-manager; authentik-controller; network-manager; backup-manager; pbs-controller; tappaas-selfcheck.sh; site.json; zones.json; environments/
-update.sh,tappaas-cicd/,common-install-routines.sh; update-tappaas
+update.sh,tappaas-cicd/,common-install-routines.sh; update-tappaas; health-manager
 #
 # === tappaas-cicd/controller ===
 install.sh,tappaas-cicd/controller/,
@@ -311,6 +332,7 @@ update.sh,tappaas-cicd/controller/authentik-controller/,
 #
 # === tappaas-cicd/controller/authentik-controller/src/identity_controller ===
 __init__.py,tappaas-cicd/controller/authentik-controller/src/identity_controller/,
+app_passwords.py,tappaas-cicd/controller/authentik-controller/src/identity_controller/,
 authentik_cli.py,tappaas-cicd/controller/authentik-controller/src/identity_controller/,
 authentik_manager.py,tappaas-cicd/controller/authentik-controller/src/identity_controller/,
 people_primitives.py,tappaas-cicd/controller/authentik-controller/src/identity_controller/,tappaas
@@ -319,18 +341,18 @@ simulate.py,tappaas-cicd/controller/authentik-controller/src/identity_controller
 # === tappaas-cicd/controller/cmdb-controller ===
 default.nix,tappaas-cicd/controller/cmdb-controller/,cmdb-controller
 install.sh,tappaas-cicd/controller/cmdb-controller/,component-install-lib.sh; cmdb-controller
-test.sh,tappaas-cicd/controller/cmdb-controller/,cmdb-controller; site-manager; health-manager; asset-manager; module-manager; network-manager; switch-manager; cmdb.sh; backup-manager; identity-manager; storage-manager; cmdb; site.json; zones.json; components.json
+test.sh,tappaas-cicd/controller/cmdb-controller/,cmdb-controller; site-manager; health-manager; asset-manager; module-manager; storage-manager; network-manager; switch-manager; cmdb.sh; backup-manager; identity-manager; cmdb; site.json; zones.json; components.json
 update.sh,tappaas-cicd/controller/cmdb-controller/,
 #
 # === tappaas-cicd/controller/cmdb-controller/src ===
 cli.ts,tappaas-cicd/controller/cmdb-controller/src/,components.json
 main.ts,tappaas-cicd/controller/cmdb-controller/src/,
-metamodel.ts,tappaas-cicd/controller/cmdb-controller/src/,
+metamodel.ts,tappaas-cicd/controller/cmdb-controller/src/,health-manager
 node.d.ts,tappaas-cicd/controller/cmdb-controller/src/,
 pg.ts,tappaas-cicd/controller/cmdb-controller/src/,
 rescan.ts,tappaas-cicd/controller/cmdb-controller/src/,components.json
 server.ts,tappaas-cicd/controller/cmdb-controller/src/,
-store.ts,tappaas-cicd/controller/cmdb-controller/src/,
+store.ts,tappaas-cicd/controller/cmdb-controller/src/,asset-manager
 sweep.ts,tappaas-cicd/controller/cmdb-controller/src/,module-manager; zones.json; environments/
 #
 # === tappaas-cicd/controller/node-provisioner ===
@@ -371,22 +393,24 @@ config.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 dhcp_manager.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 dhcp_manager_cli.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,node-provisioner
 dns_manager_cli.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,dhcp-manager
-dnsbl_plan.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,zones.json
+dnsbl_plan.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,site.json; zones.json
 dual_stack.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 firewall_cli.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,network-manager
 firewall_discover.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 firewall_identity.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 firewall_manager.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 instance.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
+ipbl_plan.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 ipv6_cli.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,setup-caddy.sh; site.json; zones.json
 ipv6_plan.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 log.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 main.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 mdns_cli.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,zones.json
 nat_cli.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
-nat_manager.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
+nat_manager.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,module-manager
 rule_overlap.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
-rules_manager.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,network-manager; module-manager; zones.json
+rules_manager.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,network-manager; module-manager; site.json; zones.json
+satellite_relay.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 segments.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 service_health.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
 simulate.py,tappaas-cicd/controller/opnsense-controller/src/opnsense_controller/,
@@ -415,7 +439,7 @@ update.sh,tappaas-cicd/controller/pbs-controller/,
 install.sh,tappaas-cicd/controller/proxmox-controller/,component-install-lib.sh
 migrate-node.sh,tappaas-cicd/controller/proxmox-controller/,common-install-routines.sh
 migrate-vm.sh,tappaas-cicd/controller/proxmox-controller/,common-install-routines.sh; ha-vm-lib.sh; proxmox-controller
-proxmox-controller,tappaas-cicd/controller/proxmox-controller/,common-install-routines.sh; vm-net.sh; zones.json
+proxmox-controller,tappaas-cicd/controller/proxmox-controller/,common-install-routines.sh; zones.json
 resize-disk.sh,tappaas-cicd/controller/proxmox-controller/,common-install-routines.sh
 test.sh,tappaas-cicd/controller/proxmox-controller/,component-install-lib.sh
 update.sh,tappaas-cicd/controller/proxmox-controller/,
@@ -440,13 +464,16 @@ deployed-drift.sh,tappaas-cicd/lib/,
 foundation-placement.sh,tappaas-cicd/lib/,
 ha-vm-lib.sh,tappaas-cicd/lib/,
 locations.sh,tappaas-cicd/lib/,site-manager; site.json
-log-shipping.sh,tappaas-cicd/lib/,syslog-manager; ca-manager
+log-shipping.sh,tappaas-cicd/lib/,syslog-manager; ca-manager; site.json
+metrics-shipping.sh,tappaas-cicd/lib/,cmdb; site.json; environments/
 module-catalog-lib.sh,tappaas-cicd/lib/,module-catalog.json
 module-sizing.sh,tappaas-cicd/lib/,site.json; environments/
 nix-site-key.sh,tappaas-cicd/lib/,site.json
 opnsense-wg.sh,tappaas-cicd/lib/,
 repo-hold.sh,tappaas-cicd/lib/,
 repo-sync.sh,tappaas-cicd/lib/,site-manager; site.json; channels.json
+security-monitoring.sh,tappaas-cicd/lib/,site.json
+service-metrics.sh,tappaas-cicd/lib/,cmdb; tappaas
 simulate-gate.sh,tappaas-cicd/lib/,
 site-locale.sh,tappaas-cicd/lib/,site.json; zones.json
 update-schedule.sh,tappaas-cicd/lib/,site-manager
@@ -464,11 +491,14 @@ cmdb-source.ts,tappaas-cicd/lib/ts/src/,
 cmdb.ts,tappaas-cicd/lib/ts/src/,cmdb-controller
 compose-fields.ts,tappaas-cicd/lib/ts/src/,site.json; module-catalog.json
 config-io.ts,tappaas-cicd/lib/ts/src/,
+cve-decisions.ts,tappaas-cicd/lib/ts/src/,
 desired.ts,tappaas-cicd/lib/ts/src/,
 drift.ts,tappaas-cicd/lib/ts/src/,
 env.d.ts,tappaas-cicd/lib/ts/src/,ca-manager
 exec.ts,tappaas-cicd/lib/ts/src/,simulate-gate.sh
 guest-conf.ts,tappaas-cicd/lib/ts/src/,
+health-migrate.ts,tappaas-cicd/lib/ts/src/,
+health-records.ts,tappaas-cicd/lib/ts/src/,
 health-rules.ts,tappaas-cicd/lib/ts/src/,
 help.ts,tappaas-cicd/lib/ts/src/,network-manager
 instance.ts,tappaas-cicd/lib/ts/src/,
@@ -478,6 +508,9 @@ locations.ts,tappaas-cicd/lib/ts/src/,site-manager; site.json
 module-discovery.ts,tappaas-cicd/lib/ts/src/,
 nfs-shares.ts,tappaas-cicd/lib/ts/src/,storage-manager
 nodes.ts,tappaas-cicd/lib/ts/src/,site.json
+perf-changes.ts,tappaas-cicd/lib/ts/src/,
+perf-declaration.ts,tappaas-cicd/lib/ts/src/,
+perf-signals.ts,tappaas-cicd/lib/ts/src/,
 positions-cmdb.ts,tappaas-cicd/lib/ts/src/,
 positions.ts,tappaas-cicd/lib/ts/src/,network-manager; asset-manager; site-manager; site.json
 scope.ts,tappaas-cicd/lib/ts/src/,
@@ -495,7 +528,7 @@ test.sh,tappaas-cicd/manager/,
 update.sh,tappaas-cicd/manager/,
 #
 # === tappaas-cicd/manager/ap-manager ===
-ap-manager,tappaas-cicd/manager/ap-manager/,common-install-routines.sh; vm-net.sh; cli-gate.sh; wlan-lib.sh; asset-role.sh; controller-lib.sh; locations.sh; cmdb-report.sh; asset-manager; site-manager; network-manager; zones.json
+ap-manager,tappaas-cicd/manager/ap-manager/,common-install-routines.sh; cli-gate.sh; wlan-lib.sh; asset-role.sh; controller-lib.sh; locations.sh; cmdb-report.sh; asset-manager; site-manager; network-manager; zones.json
 install.sh,tappaas-cicd/manager/ap-manager/,component-install-lib.sh
 setup-wlan-secrets.sh,tappaas-cicd/manager/ap-manager/,common-install-routines.sh; ap-manager; zones.json
 test.sh,tappaas-cicd/manager/ap-manager/,component-install-lib.sh
@@ -522,7 +555,7 @@ update.sh,tappaas-cicd/manager/backup-manager/,
 validate.sh,tappaas-cicd/manager/backup-manager/,backup-manager
 #
 # === tappaas-cicd/manager/backup-manager/src ===
-client.ts,tappaas-cicd/manager/backup-manager/src/,pbs-controller
+client.ts,tappaas-cicd/manager/backup-manager/src/,pbs-controller; tappaas-metrics-target.sh
 cmdbreport.ts,tappaas-cicd/manager/backup-manager/src/,
 config.ts,tappaas-cicd/manager/backup-manager/src/,site.json
 keys.ts,tappaas-cicd/manager/backup-manager/src/,
@@ -562,60 +595,81 @@ bootstrap.ts,tappaas-cicd/manager/environment-manager/src/,site.json
 clients.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; module-manager; unbound-manager; acme-manager; ca-manager; zones.json
 cmdb-report.ts,tappaas-cicd/manager/environment-manager/src/,site.json; environments/
 config.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; zones.json
-main.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; unbound-manager; acme-manager; site.json; zones.json; environments/
+main.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; health-manager; unbound-manager; acme-manager; tappaas-metrics-target.sh; site.json; zones.json; environments/
 reconcile.ts,tappaas-cicd/manager/environment-manager/src/,ca-manager; network-manager; zones.json
 types.ts,tappaas-cicd/manager/environment-manager/src/,
 validate.ts,tappaas-cicd/manager/environment-manager/src/,zones.json
 #
 # === tappaas-cicd/manager/health-manager ===
 check-disk-threshold.sh,tappaas-cicd/manager/health-manager/,common-install-routines.sh; module-manager
+check-egress-baseline.sh,tappaas-cicd/manager/health-manager/,metrics-shipping.sh
 check-firewall-cert.sh,tappaas-cicd/manager/health-manager/,
 check-ha-health.sh,tappaas-cicd/manager/health-manager/,common-install-routines.sh; ha-vm-lib.sh
+check-pve-unmanaged.sh,tappaas-cicd/manager/health-manager/,common-install-routines.sh; log-shipping.sh
 check-repo-signatures.sh,tappaas-cicd/manager/health-manager/,channels-lib.sh; verify-repo.sh; health-manager; site.json
+check-siem-coverage.sh,tappaas-cicd/manager/health-manager/,metrics-shipping.sh
 default.nix,tappaas-cicd/manager/health-manager/,health-manager
 install.sh,tappaas-cicd/manager/health-manager/,component-install-lib.sh; health-manager
 reboot-guest.sh,tappaas-cicd/manager/health-manager/,update-os.sh; health-manager
-test.sh,tappaas-cicd/manager/health-manager/,health-manager; check-ha-health.sh; update-os.sh; check-disk-threshold.sh; resize-disk.sh; module-manager
-update-os.sh,tappaas-cicd/manager/health-manager/,common-install-routines.sh; health-manager; module-manager
+test.sh,tappaas-cicd/manager/health-manager/,check-egress-baseline.sh; check-pve-unmanaged.sh; health-manager; check-ha-health.sh; update-os.sh; check-disk-threshold.sh; resize-disk.sh; module-manager
+update-os.sh,tappaas-cicd/manager/health-manager/,common-install-routines.sh; tappaas-maintenance.sh; health-manager; module-manager
 update.sh,tappaas-cicd/manager/health-manager/,
 #
 # === tappaas-cicd/manager/health-manager/src ===
 ack.ts,tappaas-cicd/manager/health-manager/src/,
 alerts.ts,tappaas-cicd/manager/health-manager/src/,tappaas
+annotate.ts,tappaas-cicd/manager/health-manager/src/,tappaas
 assess-model.ts,tappaas-cicd/manager/health-manager/src/,
 assess-observations.ts,tappaas-cicd/manager/health-manager/src/,
+assess-performance.ts,tappaas-cicd/manager/health-manager/src/,
 assess-sources.ts,tappaas-cicd/manager/health-manager/src/,
 assess-validate.ts,tappaas-cicd/manager/health-manager/src/,
 assess.ts,tappaas-cicd/manager/health-manager/src/,
 balloon.ts,tappaas-cicd/manager/health-manager/src/,
+baseline-ci.ts,tappaas-cicd/manager/health-manager/src/,
 checks.ts,tappaas-cicd/manager/health-manager/src/,backup-manager; storage-manager; proxmox-controller; site-manager; switch-manager; site.json
+classify.ts,tappaas-cicd/manager/health-manager/src/,
 client.ts,tappaas-cicd/manager/health-manager/src/,module-manager; tappaas
 cmdbsweep.ts,tappaas-cicd/manager/health-manager/src/,
 config.ts,tappaas-cicd/manager/health-manager/src/,
 controlplane.ts,tappaas-cicd/manager/health-manager/src/,control-plane.json
+cve-verb.ts,tappaas-cicd/manager/health-manager/src/,components.json
 derive.ts,tappaas-cicd/manager/health-manager/src/,
 digest.ts,tappaas-cicd/manager/health-manager/src/,
 emit-cmdb.ts,tappaas-cicd/manager/health-manager/src/,
 emit-read.ts,tappaas-cicd/manager/health-manager/src/,
-emit-verbs.ts,tappaas-cicd/manager/health-manager/src/,
+emit-verbs.ts,tappaas-cicd/manager/health-manager/src/,site-notify.sh; tappaas-metrics-target.sh
 emit.ts,tappaas-cicd/manager/health-manager/src/,site.json
 events.ts,tappaas-cicd/manager/health-manager/src/,
 guests.ts,tappaas-cicd/manager/health-manager/src/,
 inspect.ts,tappaas-cicd/manager/health-manager/src/,
 internet.ts,tappaas-cicd/manager/health-manager/src/,
 ipv6egress.ts,tappaas-cicd/manager/health-manager/src/,network-manager; ipv6-manager; tappaas; site.json; zones.json
-main.ts,tappaas-cicd/manager/health-manager/src/,update-os.sh; reboot-guest.sh; module-manager; site-notify.sh; site.json
+main.ts,tappaas-cicd/manager/health-manager/src/,update-os.sh; reboot-guest.sh; module-manager; site-notify.sh; site.json; components.json
 memcount.ts,tappaas-cicd/manager/health-manager/src/,
+metrics-read.ts,tappaas-cicd/manager/health-manager/src/,
+migrate-types.ts,tappaas-cicd/manager/health-manager/src/,
 mlag.ts,tappaas-cicd/manager/health-manager/src/,switch-manager
+notices.ts,tappaas-cicd/manager/health-manager/src/,site-notify.sh
+perf.ts,tappaas-cicd/manager/health-manager/src/,
 room.ts,tappaas-cicd/manager/health-manager/src/,
+rule-text.ts,tappaas-cicd/manager/health-manager/src/,
+rules-tools.ts,tappaas-cicd/manager/health-manager/src/,
+rules-verbs.ts,tappaas-cicd/manager/health-manager/src/,site.json
 rules.ts,tappaas-cicd/manager/health-manager/src/,
+rulestore.ts,tappaas-cicd/manager/health-manager/src/,control-plane.json
+scenarios.ts,tappaas-cicd/manager/health-manager/src/,
 score-verb.ts,tappaas-cicd/manager/health-manager/src/,
 security-alerts.ts,tappaas-cicd/manager/health-manager/src/,
-security.ts,tappaas-cicd/manager/health-manager/src/,site.json; module-catalog.json
+security-queues.ts,tappaas-cicd/manager/health-manager/src/,update-tappaas; tappaas-train.sh; cve-triage.sh; tappaas
+security.ts,tappaas-cicd/manager/health-manager/src/,site.json; components.json; module-catalog.json
+siem.ts,tappaas-cicd/manager/health-manager/src/,
 signatures.ts,tappaas-cicd/manager/health-manager/src/,
+site-decisions.ts,tappaas-cicd/manager/health-manager/src/,zones.json
 site-score.ts,tappaas-cicd/manager/health-manager/src/,zones.json
 types.ts,tappaas-cicd/manager/health-manager/src/,module-manager
 vlanreach.ts,tappaas-cicd/manager/health-manager/src/,zones.json
+windows.ts,tappaas-cicd/manager/health-manager/src/,
 #
 # === tappaas-cicd/manager/identity-manager ===
 default.nix,tappaas-cicd/manager/identity-manager/,identity-manager
@@ -643,17 +697,17 @@ types.ts,tappaas-cicd/manager/identity-manager/src/,
 adopt-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; site-manager; install-module.sh; site.json; zones.json
 copy-update-json.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; install-module.sh; convert-json-to-config.sh
 default.nix,tappaas-cicd/manager/module-manager/,module-manager
-delete-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; dns-manager; module-manager; pbs-controller; backup-manager; site.json; control-plane.json
-install-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; copy-update-json.sh; delete-module.sh; module-manager; environment-manager; backup-manager; health-manager; update-module.sh; site.json; zones.json; environments/
+delete-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; module-manager; dns-manager; health-manager; pbs-controller; backup-manager; site.json; control-plane.json
+install-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; copy-update-json.sh; delete-module.sh; module-manager; health-manager; environment-manager; backup-manager; update-module.sh; site.json; zones.json; environments/
 install.sh,tappaas-cicd/manager/module-manager/,component-install-lib.sh; module-manager
 module-format.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh
 rename-instance.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; module-manager
 resolve-module.sh,tappaas-cicd/manager/module-manager/,module-catalog-lib.sh; site.json
-set-module-field.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh
+set-module-field.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; module-manager
 snapshot-vm.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; ha-vm-lib.sh
 suspend-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; ha-vm-lib.sh; module-manager
-test.sh,tappaas-cicd/manager/module-manager/,module-manager; install-module.sh; dns-manager; resolve-module.sh; update-module.sh; test-validate-module-tier-source.sh; ha-vm-lib.sh; snapshot-vm.sh; delete-module.sh; common-install-routines.sh; apply-json-merge.sh; set-module-field.sh; site.json; zones.json; environments/; module-catalog.json
-update-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; apply-json-merge.sh; module-manager; site.json
+test.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; convert-json-to-config.sh; module-manager; install-module.sh; dns-manager; resolve-module.sh; update-module.sh; test-validate-module-tier-source.sh; ha-vm-lib.sh; snapshot-vm.sh; delete-module.sh; apply-json-merge.sh; set-module-field.sh; site.json; zones.json; environments/; module-catalog.json
+update-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; apply-json-merge.sh; health-manager; module-manager; site.json
 update.sh,tappaas-cicd/manager/module-manager/,
 validate-module-tier-source.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; module-catalog-lib.sh
 validate-modules-mandatory.sh,tappaas-cicd/manager/module-manager/,
@@ -717,7 +771,7 @@ wgvpn.sh,tappaas-cicd/manager/network-manager/wgvpn/,wgvpn-lib.sh; cli-gate.sh; 
 # === tappaas-cicd/manager/site-manager ===
 convert-json-to-config.sh,tappaas-cicd/manager/site-manager/,
 create-configuration.sh,tappaas-cicd/manager/site-manager/,common-install-routines.sh; validate-configuration.sh
-create-site.sh,tappaas-cicd/manager/site-manager/,common-install-routines.sh; run-migrations.sh; site-manager; validate-site.sh; environment-manager; site.json; module-catalog.json
+create-site.sh,tappaas-cicd/manager/site-manager/,common-install-routines.sh; run-migrations.sh; site-manager; validate-site.sh; environment-manager; site.json; zones.json; module-catalog.json
 default.nix,tappaas-cicd/manager/site-manager/,site-manager
 install.sh,tappaas-cicd/manager/site-manager/,component-install-lib.sh; site-manager
 repository.sh,tappaas-cicd/manager/site-manager/,module-catalog-lib.sh; site-manager; refresh-control-plane.sh; module-manager; validate-catalog.sh; site.json; channels.json; module-catalog.json
@@ -730,20 +784,22 @@ validate.sh,tappaas-cicd/manager/site-manager/,
 #
 # === tappaas-cicd/manager/site-manager/src ===
 asset.ts,tappaas-cicd/manager/site-manager/src/,asset-manager
-client.ts,tappaas-cicd/manager/site-manager/src/,validate-site.sh; identity-manager; network-manager; module-manager; environment-manager; create-site.sh; repository.sh; update-tappaas; adopt-module.sh; site.json
+client.ts,tappaas-cicd/manager/site-manager/src/,validate-site.sh; identity-manager; network-manager; tappaas-metrics-target.sh; module-manager; environment-manager; create-site.sh; repository.sh; update-tappaas; adopt-module.sh; site.json
 cmdb-discover.ts,tappaas-cicd/manager/site-manager/src/,health-manager
 cmdb-report.ts,tappaas-cicd/manager/site-manager/src/,network-manager; site.json
 config.ts,tappaas-cicd/manager/site-manager/src/,module-manager; site.json
 evacuate.ts,tappaas-cicd/manager/site-manager/src/,
 hold.ts,tappaas-cicd/manager/site-manager/src/,
 location.ts,tappaas-cicd/manager/site-manager/src/,site.json
-main.ts,tappaas-cicd/manager/site-manager/src/,health-manager; asset-manager; prepare-netboot.sh; module-manager; repository.sh; create-site.sh; update-tappaas; validate-site.sh; copy-update-json.sh; site.json; channels.json; module-catalog.json
+main.ts,tappaas-cicd/manager/site-manager/src/,health-manager; asset-manager; prepare-netboot.sh; module-manager; repository.sh; create-site.sh; update-tappaas; validate-site.sh; copy-update-json.sh; tappaas-metrics-target.sh; site.json; channels.json; module-catalog.json
 media.ts,tappaas-cicd/manager/site-manager/src/,prepare-netboot.sh; node-provisioner
 nodeasset.ts,tappaas-cicd/manager/site-manager/src/,asset-manager
+nodecis.ts,tappaas-cicd/manager/site-manager/src/,
 port.ts,tappaas-cicd/manager/site-manager/src/,switch-manager; zones.json
 provision.ts,tappaas-cicd/manager/site-manager/src/,adopt-module.sh; module-manager; node-provisioner; update-module.sh; site.json
 reconcile.ts,tappaas-cicd/manager/site-manager/src/,module-manager; site.json
 storage.ts,tappaas-cicd/manager/site-manager/src/,storage-manager; module-manager
+support.ts,tappaas-cicd/manager/site-manager/src/,tappaas-support-bundle.sh; site-notify.sh
 testrun.ts,tappaas-cicd/manager/site-manager/src/,
 types.ts,tappaas-cicd/manager/site-manager/src/,
 unitrun.ts,tappaas-cicd/manager/site-manager/src/,update-tappaas
@@ -766,7 +822,7 @@ verbs.ts,tappaas-cicd/manager/storage-manager/src/,
 # === tappaas-cicd/manager/switch-manager ===
 install.sh,tappaas-cicd/manager/switch-manager/,component-install-lib.sh
 setup-switches.sh,tappaas-cicd/manager/switch-manager/,common-install-routines.sh; controller-lib.sh; switch-manager; install-module.sh; zones.json
-switch-manager,tappaas-cicd/manager/switch-manager/,common-install-routines.sh; vm-net.sh; cli-gate.sh; controller-lib.sh; locations.sh; asset-role.sh; cmdb-report.sh; asset-manager; site-manager; ap-manager; network-manager; zones.json
+switch-manager,tappaas-cicd/manager/switch-manager/,common-install-routines.sh; cli-gate.sh; controller-lib.sh; locations.sh; asset-role.sh; cmdb-report.sh; asset-manager; site-manager; ap-manager; network-manager; zones.json
 test.sh,tappaas-cicd/manager/switch-manager/,component-install-lib.sh
 update.sh,tappaas-cicd/manager/switch-manager/,
 #
@@ -804,8 +860,9 @@ acme-setup.sh,tappaas-cicd/scripts/,common-install-routines.sh; environment-mana
 cicd-key.sh,tappaas-cicd/scripts/,common-install-routines.sh; update-tappaas
 compose-fields.sh,tappaas-cicd/scripts/,site.json; module-catalog.json
 control-plane-registry.sh,tappaas-cicd/scripts/,common-install-routines.sh; site.json; components.json; control-plane.json
-cve-triage.py,tappaas-cicd/scripts/,tappaas-train.sh; cve-triage.sh; module-catalog.json
+cve-triage.py,tappaas-cicd/scripts/,tappaas-train.sh; cve-triage.sh; health-manager; components.json; module-catalog.json
 cve-triage.sh,tappaas-cicd/scripts/,
+cve_components.py,tappaas-cicd/scripts/,components.json
 flake-pin-audit.sh,tappaas-cicd/scripts/,
 gen-service-fields-doc.py,tappaas-cicd/scripts/,compose-fields.sh; module-catalog.json
 gen-stack-readme.py,tappaas-cicd/scripts/,module-catalog.json
@@ -815,7 +872,8 @@ migrate-drop-variant.sh,tappaas-cicd/scripts/,environments/
 move-module.sh,tappaas-cicd/scripts/,module-catalog.json
 nixos-baseline-eval.sh,tappaas-cicd/scripts/,
 notify-update-failure.sh,tappaas-cicd/scripts/,update-tappaas
-pin-preview.py,tappaas-cicd/scripts/,health-manager; cve-triage.sh
+pin-candidates.py,tappaas-cicd/scripts/,tappaas-train.sh; health-manager
+pin-preview.py,tappaas-cicd/scripts/,health-manager; cve-triage.sh; components.json
 prepare-netboot.sh,tappaas-cicd/scripts/,node-provisioner; site-manager
 refresh-control-plane.sh,tappaas-cicd/scripts/,common-install-routines.sh; repo-sync.sh; repo-hold.sh; control-plane-components.sh; site-manager; update-tappaas; site.json; control-plane.json
 release-images.py,tappaas-cicd/scripts/,
@@ -826,20 +884,21 @@ site-notify.sh,tappaas-cicd/scripts/,site-manager; site.json; environments/
 ssh-key-only.sh,tappaas-cicd/scripts/,
 support-anonymize.py,tappaas-cicd/scripts/,site.json; zones.json; network.json; control-plane.json
 tappaas-alert-receiver.py,tappaas-cicd/scripts/,health-manager; tappaas-cluster-state.sh; site.json
-tappaas-alert-rules.py,tappaas-cicd/scripts/,
+tappaas-alert-rules.py,tappaas-cicd/scripts/,site.json
 tappaas-alert-watchdog.sh,tappaas-cicd/scripts/,module-manager
 tappaas-cluster-state.sh,tappaas-cicd/scripts/,cluster-nodes.sh
 tappaas-collation-reconcile.sh,tappaas-cicd/scripts/,
 tappaas-maintenance.sh,tappaas-cicd/scripts/,
+tappaas-metrics-target.sh,tappaas-cicd/scripts/,metrics-shipping.sh; common-install-routines.sh; network.json
 tappaas-render-fragments.sh,tappaas-cicd/scripts/,site.json
 tappaas-repair-ownership.sh,tappaas-cicd/scripts/,common-install-routines.sh
 tappaas-self-prepare.sh,tappaas-cicd/scripts/,site-manager; update-tappaas; refresh-control-plane.sh; ca-manager
 tappaas-self-rebuild.sh,tappaas-cicd/scripts/,tappaas-selfcheck.sh; tappaas-train.sh; site.json
 tappaas-selfcheck.sh,tappaas-cicd/scripts/,update-tappaas; module-manager; site-manager; network-manager; backup-manager; health-manager; identity-manager; environment-manager; storage-manager; asset-manager; ca-manager; control-plane.json
-tappaas-support-bundle.sh,tappaas-cicd/scripts/,update-tappaas; module-manager; site.json
+tappaas-support-bundle.sh,tappaas-cicd/scripts/,update-tappaas; site-manager; module-manager; site.json
 tappaas-switch-read.sh,tappaas-cicd/scripts/,common-install-routines.sh; switch-manager; health-manager; site-notify.sh
-tappaas-train.sh,tappaas-cicd/scripts/,site-manager; module-manager; update-tappaas; health-manager; site.json; channels.json
-tappaas-unit-notice.sh,tappaas-cicd/scripts/,site-notify.sh
+tappaas-train.sh,tappaas-cicd/scripts/,site-manager; module-manager; update-tappaas; health-manager; site.json; channels.json; components.json
+tappaas-unit-notice.sh,tappaas-cicd/scripts/,
 tappaas-unit-run.sh,tappaas-cicd/scripts/,update-tappaas
 update-tappaas-schedule.sh,tappaas-cicd/scripts/,update-schedule.sh; update-tappaas; site.json
 #
@@ -894,8 +953,11 @@ main.ts,tappaas-cicd/ui/src/,backup-manager; rest-of-foundation.sh; module-manag
 manifest.ts,tappaas-cicd/ui/src/,module-manager; site-manager; network-manager; environment-manager; identity-manager; backup-manager; health-manager; storage-manager; asset-manager; ca-manager; control-plane.json
 model.ts,tappaas-cicd/ui/src/,
 node.d.ts,tappaas-cicd/ui/src/,
-operations.ts,tappaas-cicd/ui/src/,
+openevents.ts,tappaas-cicd/ui/src/,
 owner.ts,tappaas-cicd/ui/src/,
+perf.ts,tappaas-cicd/ui/src/,health-manager; environment-manager; site.json
+perffixture.ts,tappaas-cicd/ui/src/,
+perfwire.ts,tappaas-cicd/ui/src/,health-manager
 reads.ts,tappaas-cicd/ui/src/,health-manager; module-manager; backup-manager; ap-manager; environment-manager; identity-manager; site-manager; asset-manager; storage-manager; network-manager; node-provisioner; rest-of-foundation.sh; ipv6-manager; update-tappaas; site.json; zones.json
 run.ts,tappaas-cicd/ui/src/,
 secrets.ts,tappaas-cicd/ui/src/,ca-manager; ap-manager; backup-manager; site-manager; identity-manager; rest-of-foundation.sh
@@ -903,6 +965,7 @@ sections.ts,tappaas-cicd/ui/src/,
 security.ts,tappaas-cicd/ui/src/,
 server.ts,tappaas-cicd/ui/src/,ap-manager; module-manager
 setup.ts,tappaas-cicd/ui/src/,ap-manager; network-manager; health-manager; module-manager; site.json; zones.json
+threats.ts,tappaas-cicd/ui/src/,
 #
 # === tappaas-cicd/ui/web ===
 vite.config.ts,tappaas-cicd/ui/web/,
@@ -925,19 +988,23 @@ assetview.ts,tappaas-cicd/ui/web/src/,
 assistant.tsx,tappaas-cicd/ui/web/src/,
 backupruns.ts,tappaas-cicd/ui/web/src/,
 breakpoints.ts,tappaas-cicd/ui/web/src/,
+classsymbol.gen.ts,tappaas-cicd/ui/web/src/,
+classsymbol.ts,tappaas-cicd/ui/web/src/,
 colors.ts,tappaas-cicd/ui/web/src/,
 columns.ts,tappaas-cicd/ui/web/src/,
-consoletargets.ts,tappaas-cicd/ui/web/src/,site-manager; environment-manager; module-manager; network-manager; ap-manager; backup-manager; identity-manager; asset-manager; site.json
-details.ts,tappaas-cicd/ui/web/src/,
+consoletargets.ts,tappaas-cicd/ui/web/src/,site-manager; environment-manager; module-manager; network-manager; ap-manager; backup-manager; identity-manager; asset-manager; site.json; environments/
+details.ts,tappaas-cicd/ui/web/src/,environments/
 diskview.ts,tappaas-cicd/ui/web/src/,
 envcards.ts,tappaas-cicd/ui/web/src/,
 fieldlogic.ts,tappaas-cicd/ui/web/src/,
 fields.tsx,tappaas-cicd/ui/web/src/,
 fieldsform.tsx,tappaas-cicd/ui/web/src/,
 flows.tsx,tappaas-cicd/ui/web/src/,
+focus.ts,tappaas-cicd/ui/web/src/,
 forms.ts,tappaas-cicd/ui/web/src/,zones.json
 graph.tsx,tappaas-cicd/ui/web/src/,
 healthgraph.ts,tappaas-cicd/ui/web/src/,
+healthwords.ts,tappaas-cicd/ui/web/src/,
 instances.ts,tappaas-cicd/ui/web/src/,
 jobs.tsx,tappaas-cicd/ui/web/src/,
 locations.tsx,tappaas-cicd/ui/web/src/,switch-manager; ap-manager
@@ -948,7 +1015,13 @@ noderemove.ts,tappaas-cicd/ui/web/src/,site-manager; module-manager; backup-mana
 opener.ts,tappaas-cicd/ui/web/src/,
 operate.tsx,tappaas-cicd/ui/web/src/,
 overview.ts,tappaas-cicd/ui/web/src/,module-manager
+perfchart.tsx,tappaas-cicd/ui/web/src/,
+perfpanel.tsx,tappaas-cicd/ui/web/src/,health-manager
+perfroots.ts,tappaas-cicd/ui/web/src/,
+perftypes.ts,tappaas-cicd/ui/web/src/,environment-manager; health-manager
+perfverbs.tsx,tappaas-cicd/ui/web/src/,health-manager; site-manager; environment-manager; module-manager
 placement.ts,tappaas-cicd/ui/web/src/,
+reconnect.ts,tappaas-cicd/ui/web/src/,
 relations.ts,tappaas-cicd/ui/web/src/,
 run.ts,tappaas-cicd/ui/web/src/,
 sectionview.ts,tappaas-cicd/ui/web/src/,
@@ -992,18 +1065,21 @@ ModulePage.tsx,tappaas-cicd/ui/web/src/pages/,module-manager; backup-manager; up
 ModuleSections.tsx,tappaas-cicd/ui/web/src/pages/,
 Modules.tsx,tappaas-cicd/ui/web/src/pages/,module-manager
 NodeUplinks.tsx,tappaas-cicd/ui/web/src/pages/,site-manager
-Operations.tsx,tappaas-cicd/ui/web/src/pages/,health-manager
 Overview.tsx,tappaas-cicd/ui/web/src/pages/,update-tappaas; health-manager
+Performance.tsx,tappaas-cicd/ui/web/src/pages/,environment-manager; health-manager
 Physical.tsx,tappaas-cicd/ui/web/src/pages/,storage-manager; network-manager; asset-manager
 RemoveNode.tsx,tappaas-cicd/ui/web/src/pages/,site-manager
 ResetPassword.tsx,tappaas-cicd/ui/web/src/pages/,identity-manager
 RestOfFoundation.tsx,tappaas-cicd/ui/web/src/pages/,rest-of-foundation.sh
+Rules.tsx,tappaas-cicd/ui/web/src/pages/,health-manager
 Satellite.tsx,tappaas-cicd/ui/web/src/pages/,module-manager
-Security.tsx,tappaas-cicd/ui/web/src/pages/,health-manager
-Setup.tsx,tappaas-cicd/ui/web/src/pages/,ap-manager; module-manager; environment-manager
+Security.tsx,tappaas-cicd/ui/web/src/pages/,health-manager; tappaas
+Setup.tsx,tappaas-cicd/ui/web/src/pages/,ap-manager; module-manager; environment-manager; site-manager
 Site.tsx,tappaas-cicd/ui/web/src/pages/,site-manager; tappaas-train.sh; update-tappaas; site.json
+Sweep.tsx,tappaas-cicd/ui/web/src/pages/,
+Threats.tsx,tappaas-cicd/ui/web/src/pages/,health-manager
 Wifi.tsx,tappaas-cicd/ui/web/src/pages/,ap-manager; zones.json
-Zones.tsx,tappaas-cicd/ui/web/src/pages/,network-manager; site.json; zones.json
+Zones.tsx,tappaas-cicd/ui/web/src/pages/,network-manager; site.json; zones.json; environments/
 #
 # === tappaas-cicd/ui/web/src/physical ===
 SidePanel.tsx,tappaas-cicd/ui/web/src/physical/,ap-manager; asset-manager; zones.json
@@ -1028,7 +1104,7 @@ state.tsx,tappaas-cicd/ui/web/src/physical/,
 states.ts,tappaas-cicd/ui/web/src/physical/,
 storage.ts,tappaas-cicd/ui/web/src/physical/,
 storageview.tsx,tappaas-cicd/ui/web/src/physical/,storage-manager
-views.ts,tappaas-cicd/ui/web/src/physical/,
+views.ts,tappaas-cicd/ui/web/src/physical/,environments/
 #
 # === tappaas-cicd/update-tappaas ===
 default.nix,tappaas-cicd/update-tappaas/,update-tappaas

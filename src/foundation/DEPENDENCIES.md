@@ -1,38 +1,38 @@
 # TAPPaaS Foundation Layer - Dependency Documentation
 
-Generated: 2026-11-09 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
+Generated: 2026-11-22 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
 
 What a foundation program is, and what each code file under `src/foundation/` depends on: the bash files it sources, the TAPPaaS programs its code names, and the site config files it reads. Read from the code, so a program called through a variable is missed and a name that only appears in a message counts; the generator's docstring has the exact rules.
 
 ## Summary
 
-162 programs, 845 code files read (414 bash, 335 typescript, 70 python, 26 nix), 1541 direct dependencies.
+173 programs, 917 code files read (436 bash, 378 typescript, 76 python, 27 nix), 1644 direct dependencies.
 
 | Area | Bash | Python | TypeScript | Nix | Files |
 |------|-----:|-------:|-----------:|----:|------:|
-| `tappaas-cicd/ui` | 5 | 0 | 150 | 1 | 156 |
-| `tappaas-cicd/lib` | 31 | 0 | 31 | 1 | 63 |
-| `cluster` | 53 | 0 | 0 | 0 | 53 |
-| `tappaas-cicd/controller/opnsense-controller` | 5 | 43 | 0 | 1 | 49 |
-| `tappaas-cicd/manager/health-manager` | 9 | 0 | 36 | 1 | 46 |
-| `tappaas-cicd/scripts` | 32 | 10 | 0 | 0 | 42 |
+| `tappaas-cicd/ui` | 5 | 0 | 167 | 1 | 173 |
+| `tappaas-cicd/lib` | 34 | 0 | 37 | 1 | 72 |
+| `tappaas-cicd/manager/health-manager` | 12 | 0 | 54 | 1 | 67 |
+| `cluster` | 54 | 0 | 0 | 0 | 54 |
+| `tappaas-cicd/controller/opnsense-controller` | 5 | 45 | 0 | 1 | 51 |
+| `tappaas-cicd/scripts` | 34 | 12 | 0 | 0 | 46 |
 | `backup` | 41 | 0 | 0 | 0 | 41 |
 | `tappaas-cicd/manager/module-manager` | 17 | 0 | 17 | 1 | 35 |
-| `tappaas-cicd/manager/site-manager` | 11 | 0 | 20 | 1 | 32 |
-| `network` | 28 | 0 | 2 | 1 | 31 |
+| `tappaas-cicd/manager/site-manager` | 11 | 0 | 22 | 1 | 34 |
+| `network` | 30 | 0 | 2 | 1 | 33 |
 | `tappaas-cicd/manager/network-manager` | 7 | 0 | 22 | 1 | 30 |
 | `tappaas-cicd/migrations` | 27 | 0 | 0 | 0 | 27 |
+| `logging` | 19 | 1 | 0 | 2 | 22 |
 | `tappaas-cicd/manager/backup-manager` | 4 | 0 | 14 | 1 | 19 |
 | `tappaas-cicd/manager/identity-manager` | 5 | 0 | 12 | 1 | 18 |
 | `templates` | 15 | 0 | 0 | 3 | 18 |
-| `identity` | 13 | 0 | 0 | 2 | 15 |
+| `identity` | 14 | 0 | 0 | 2 | 16 |
 | `satellite` | 14 | 0 | 0 | 0 | 14 |
 | `tappaas-cicd/controller/cmdb-controller` | 3 | 0 | 9 | 1 | 13 |
 | `tappaas-cicd/controller/node-provisioner` | 3 | 9 | 0 | 1 | 13 |
 | `tappaas-cicd/manager/environment-manager` | 4 | 0 | 8 | 1 | 13 |
-| `logging` | 9 | 0 | 0 | 1 | 10 |
 | `storage` | 10 | 0 | 0 | 0 | 10 |
-| `tappaas-cicd/controller/authentik-controller` | 3 | 5 | 0 | 1 | 9 |
+| `tappaas-cicd/controller/authentik-controller` | 3 | 6 | 0 | 1 | 10 |
 | `tappaas-cicd/manager/asset-manager` | 4 | 0 | 4 | 1 | 9 |
 | `tappaas-cicd/manager/ca-manager` | 3 | 0 | 5 | 1 | 9 |
 | `tappaas-cicd/manager/storage-manager` | 3 | 0 | 5 | 1 | 9 |
@@ -54,7 +54,7 @@ What a foundation program is, and what each code file under `src/foundation/` de
 
 ## Programs
 
-86 programs, 50 scripts and 26 sourced libraries (PROGRAMS.csv lists each with its source). The front doors are the managers; controllers plug into them; the services run beside them.
+89 programs, 56 scripts and 28 sourced libraries (PROGRAMS.csv lists each with its source). The front doors are the managers; controllers plug into them; the services run beside them.
 
 | Component | Kind | Programs |
 |-----------|------|----------|
@@ -64,7 +64,7 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | `environment-manager` | manager | `environment-manager` |
 | `identity-manager` | manager | `identity-manager`, `validate-identities.sh`, `validate-people.sh`, `people-manager` |
 | `backup-manager` | manager | `backup-manager` |
-| `health-manager` | manager | `health-manager`, `check-disk-threshold.sh`, `check-firewall-cert.sh`, `check-ha-health.sh`, `check-repo-signatures.sh`, `reboot-guest.sh`, `update-os.sh` |
+| `health-manager` | manager | `health-manager`, `check-disk-threshold.sh`, `check-egress-baseline.sh`, `check-firewall-cert.sh`, `check-ha-health.sh`, `check-pve-unmanaged.sh`, `check-repo-signatures.sh`, `check-siem-coverage.sh`, `reboot-guest.sh`, `update-os.sh` |
 | `storage-manager` | manager | `storage-manager` |
 | `ca-manager` | manager | `ca-manager` |
 | `asset-manager` | manager | `asset-manager`, `position-manager`, `rack-manager` |
@@ -83,25 +83,25 @@ What a foundation program is, and what each code file under `src/foundation/` de
 
 | File or program | Files that name it | What it is |
 |-----------------|------------------:|------------|
-| `common-install-routines.sh` | 151 | script — tappaas-cicd/lib |
-| `site.json` | 122 | config file |
-| `module-manager` | 92 | program — manager: module-manager |
-| `zones.json` | 91 | config file |
-| `site-manager` | 67 | program — manager: site-manager |
-| `network-manager` | 54 | program — manager: network-manager |
+| `common-install-routines.sh` | 158 | script — tappaas-cicd/lib |
+| `site.json` | 130 | config file |
+| `module-manager` | 100 | program — manager: module-manager |
+| `zones.json` | 93 | config file |
+| `site-manager` | 70 | program — manager: site-manager |
+| `network-manager` | 55 | program — manager: network-manager |
 | `backup-manager` | 52 | program — manager: backup-manager |
-| `health-manager` | 34 | program — manager: health-manager |
-| `asset-manager` | 30 | program — manager: asset-manager |
-| `environments/` | 29 | config file |
-| `update-tappaas` | 26 | program — service: update-tappaas |
+| `health-manager` | 49 | program — manager: health-manager |
+| `environments/` | 34 | config file |
+| `asset-manager` | 31 | program — manager: asset-manager |
+| `update-tappaas` | 27 | program — service: update-tappaas |
+| `environment-manager` | 26 | program — manager: environment-manager |
 | `dns-manager` | 24 | program — controller: opnsense-controller |
 | `ap-manager` | 24 | program — manager: ap-manager |
 | `opnsense-controller` | 23 | program — controller: opnsense-controller |
+| `network.json` | 22 | config file |
 | `switch-manager` | 22 | program — manager: switch-manager |
 | `identity-manager` | 22 | program — manager: identity-manager |
-| `environment-manager` | 22 | program — manager: environment-manager |
 | `component-install-lib.sh` | 22 | script — tappaas-cicd/lib |
-| `network.json` | 21 | config file |
 | `ca-manager` | 21 | program — manager: ca-manager |
 | `storage-manager` | 20 | program — manager: storage-manager |
 | `module-catalog.json` | 19 | config file |
@@ -110,22 +110,22 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | `node-provisioner` | 15 | program — controller: node-provisioner |
 | `install-module.sh` | 15 | program — manager: module-manager |
 | `authentik-controller` | 15 | program — controller: authentik-controller |
+| `control-plane.json` | 14 | config file |
 | `pbs-namespace.sh` | 14 | sourced file |
-| `control-plane.json` | 13 | config file |
-| `caddy-manager` | 12 | program — controller: opnsense-controller |
+| `components.json` | 13 | config file |
 
 ## Entry points
 
 Programs and scripts no other foundation code names: what an operator, a timer, a node or another repository runs.
 
 - **manager: ap-manager:** `ap-controller`, `setup-wlan-secrets.sh`
-- **manager: health-manager:** `check-firewall-cert.sh`, `check-repo-signatures.sh`
+- **manager: health-manager:** `check-firewall-cert.sh`, `check-repo-signatures.sh`, `check-siem-coverage.sh`
 - **manager: module-manager:** `module-format.sh`, `validate-module-tier-source.sh`, `validate-modules-mandatory.sh`
 - **manager: site-manager:** `test-create-site.sh`
 - **controller: opnsense-controller:** `opnsense-manager`
 - **controller: pbs-controller:** `backup-controller`
-- **tappaas-cicd/lib:** `audit-jq-readers.sh`, `test-common-install-routines.sh`, `test-config-readers.sh`, `test-converge-lib.sh`, `test-ha-vm-lib.sh`, `test-log-shipping.sh`, `test-repo-sync.sh`, `test-simulate.sh`, `test-unbound-prune.sh`, `test-verify-repo.sh`
-- **tappaas-cicd/scripts:** `control-plane-registry.sh`, `flake-pin-audit.sh`, `migrate-drop-variant.sh`, `move-module.sh`, `nixos-baseline-eval.sh`, `tappaas-alert-watchdog.sh`, `tappaas-render-fragments.sh`, `tappaas-support-bundle.sh`, `tappaas-unit-run.sh`, `test-tappaas-repair-ownership.sh`, `update-tappaas-schedule.sh`
+- **tappaas-cicd/lib:** `audit-jq-readers.sh`, `test-common-install-routines.sh`, `test-config-readers.sh`, `test-converge-lib.sh`, `test-ha-vm-lib.sh`, `test-log-shipping.sh`, `test-metrics-shipping.sh`, `test-repo-sync.sh`, `test-security-monitoring.sh`, `test-service-metrics.sh`, `test-simulate.sh`, `test-unbound-prune.sh`, `test-verify-repo.sh`
+- **tappaas-cicd/scripts:** `control-plane-registry.sh`, `flake-pin-audit.sh`, `migrate-drop-variant.sh`, `move-module.sh`, `nixos-baseline-eval.sh`, `tappaas-alert-watchdog.sh`, `tappaas-render-fragments.sh`, `tappaas-unit-notice.sh`, `tappaas-unit-run.sh`, `test-tappaas-repair-ownership.sh`, `update-tappaas-schedule.sh`
 
 ## What each front door calls
 
@@ -165,23 +165,26 @@ graph LR
     n0 --> n2["validate-site.sh"]
     n0 --> n3["identity-manager"]
     n0 --> n4["network-manager"]
-    n0 --> n5["module-manager"]
-    n0 --> n6["environment-manager"]
-    n0 --> n7["create-site.sh"]
-    n0 --> n8["repository.sh"]
-    n0 --> n9["update-tappaas"]
-    n0 --> n10["adopt-module.sh"]
-    n0 --> n11["site.json"]
-    n0 --> n12["health-manager"]
-    n0 --> n13["prepare-netboot.sh"]
-    n0 --> n14["copy-update-json.sh"]
-    n0 --> n15["channels.json"]
-    n0 --> n16["module-catalog.json"]
-    n0 --> n17["node-provisioner"]
-    n0 --> n18["switch-manager"]
-    n0 --> n19["zones.json"]
-    n0 --> n20["update-module.sh"]
-    n0 --> n21["storage-manager"]
+    n0 --> n5["tappaas-metrics-target.sh"]
+    n0 --> n6["module-manager"]
+    n0 --> n7["environment-manager"]
+    n0 --> n8["create-site.sh"]
+    n0 --> n9["repository.sh"]
+    n0 --> n10["update-tappaas"]
+    n0 --> n11["adopt-module.sh"]
+    n0 --> n12["site.json"]
+    n0 --> n13["health-manager"]
+    n0 --> n14["prepare-netboot.sh"]
+    n0 --> n15["copy-update-json.sh"]
+    n0 --> n16["channels.json"]
+    n0 --> n17["module-catalog.json"]
+    n0 --> n18["node-provisioner"]
+    n0 --> n19["switch-manager"]
+    n0 --> n20["zones.json"]
+    n0 --> n21["update-module.sh"]
+    n0 --> n22["storage-manager"]
+    n0 --> n23["tappaas-support-bundle.sh"]
+    n0 --> n24["site-notify.sh"]
 ```
 
 ### `network-manager` (manager)
@@ -224,6 +227,8 @@ graph LR
     n0 --> n6["ca-manager"]
     n0 --> n7["zones.json"]
     n0 --> n8["environments/"]
+    n0 --> n9["health-manager"]
+    n0 --> n10["tappaas-metrics-target.sh"]
 ```
 
 ### `identity-manager` (manager)
@@ -240,13 +245,14 @@ graph LR
 graph LR
     n0["backup-manager"]
     n0 --> n1["pbs-controller"]
-    n0 --> n2["site.json"]
-    n0 --> n3["update-module.sh"]
-    n0 --> n4["cmdb-controller"]
-    n0 --> n5["site-manager"]
-    n0 --> n6["environment-manager"]
-    n0 --> n7["module-manager"]
-    n0 --> n8["zones.json"]
+    n0 --> n2["tappaas-metrics-target.sh"]
+    n0 --> n3["site.json"]
+    n0 --> n4["update-module.sh"]
+    n0 --> n5["cmdb-controller"]
+    n0 --> n6["site-manager"]
+    n0 --> n7["environment-manager"]
+    n0 --> n8["module-manager"]
+    n0 --> n9["zones.json"]
 ```
 
 ### `health-manager` (manager)
@@ -263,13 +269,18 @@ graph LR
     n0 --> n7["site.json"]
     n0 --> n8["module-manager"]
     n0 --> n9["control-plane.json"]
-    n0 --> n10["network-manager"]
-    n0 --> n11["ipv6-manager"]
-    n0 --> n12["zones.json"]
-    n0 --> n13["update-os.sh"]
-    n0 --> n14["reboot-guest.sh"]
-    n0 --> n15["site-notify.sh"]
-    n0 --> n16["module-catalog.json"]
+    n0 --> n10["components.json"]
+    n0 --> n11["site-notify.sh"]
+    n0 --> n12["tappaas-metrics-target.sh"]
+    n0 --> n13["network-manager"]
+    n0 --> n14["ipv6-manager"]
+    n0 --> n15["zones.json"]
+    n0 --> n16["update-os.sh"]
+    n0 --> n17["reboot-guest.sh"]
+    n0 --> n18["update-tappaas"]
+    n0 --> n19["tappaas-train.sh"]
+    n0 --> n20["cve-triage.sh"]
+    n0 --> n21["module-catalog.json"]
 ```
 
 ### `storage-manager` (manager)
@@ -312,17 +323,16 @@ graph LR
 graph LR
     n0["ap-manager"]
     n0 --> n1["common-install-routines.sh"]
-    n0 --> n2["vm-net.sh"]
-    n0 --> n3["cli-gate.sh"]
-    n0 --> n4["wlan-lib.sh"]
-    n0 --> n5["asset-role.sh"]
-    n0 --> n6["controller-lib.sh"]
-    n0 --> n7["locations.sh"]
-    n0 --> n8["cmdb-report.sh"]
-    n0 --> n9["asset-manager"]
-    n0 --> n10["site-manager"]
-    n0 --> n11["network-manager"]
-    n0 --> n12["zones.json"]
+    n0 --> n2["cli-gate.sh"]
+    n0 --> n3["wlan-lib.sh"]
+    n0 --> n4["asset-role.sh"]
+    n0 --> n5["controller-lib.sh"]
+    n0 --> n6["locations.sh"]
+    n0 --> n7["cmdb-report.sh"]
+    n0 --> n8["asset-manager"]
+    n0 --> n9["site-manager"]
+    n0 --> n10["network-manager"]
+    n0 --> n11["zones.json"]
 ```
 
 ### `switch-manager` (manager)
@@ -331,17 +341,16 @@ graph LR
 graph LR
     n0["switch-manager"]
     n0 --> n1["common-install-routines.sh"]
-    n0 --> n2["vm-net.sh"]
-    n0 --> n3["cli-gate.sh"]
-    n0 --> n4["controller-lib.sh"]
-    n0 --> n5["locations.sh"]
-    n0 --> n6["asset-role.sh"]
-    n0 --> n7["cmdb-report.sh"]
-    n0 --> n8["asset-manager"]
-    n0 --> n9["site-manager"]
-    n0 --> n10["ap-manager"]
-    n0 --> n11["network-manager"]
-    n0 --> n12["zones.json"]
+    n0 --> n2["cli-gate.sh"]
+    n0 --> n3["controller-lib.sh"]
+    n0 --> n4["locations.sh"]
+    n0 --> n5["asset-role.sh"]
+    n0 --> n6["cmdb-report.sh"]
+    n0 --> n7["asset-manager"]
+    n0 --> n8["site-manager"]
+    n0 --> n9["ap-manager"]
+    n0 --> n10["network-manager"]
+    n0 --> n11["zones.json"]
 ```
 
 ### `pbs-controller` (controller)
@@ -376,8 +385,7 @@ Names no other program or config file.
 graph LR
     n0["proxmox-controller"]
     n0 --> n1["common-install-routines.sh"]
-    n0 --> n2["vm-net.sh"]
-    n0 --> n3["zones.json"]
+    n0 --> n2["zones.json"]
 ```
 
 ### `cmdb-controller` (controller)
@@ -386,9 +394,11 @@ graph LR
 graph LR
     n0["cmdb-controller"]
     n0 --> n1["components.json"]
-    n0 --> n2["module-manager"]
-    n0 --> n3["zones.json"]
-    n0 --> n4["environments/"]
+    n0 --> n2["health-manager"]
+    n0 --> n3["asset-manager"]
+    n0 --> n4["module-manager"]
+    n0 --> n5["zones.json"]
+    n0 --> n6["environments/"]
 ```
 
 ### `update-tappaas` (service)
