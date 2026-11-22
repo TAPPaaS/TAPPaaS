@@ -1175,8 +1175,14 @@ in
 
   # check-siem-coverage — the security monitoring's coverage report (ADR-050 D9):
   # /var/lib/tappaas/siem-coverage.json, and a line per host it misses (UnmonitoredHost).
+  # #946: it fails when Loki does not answer, and a failed unit only reaches the
+  # journal — which goes to Loki. So its failure is mailed directly through
+  # site-notify.sh (tappaas-unit-notice@, below), once, with a RESOLVED when it
+  # runs clean again.
   systemd.services.check-siem-coverage = {
     description = "TAPPaaS: what the security monitoring does not cover";
+    unitConfig.OnFailure = [ "tappaas-unit-notice@check-siem-coverage.service" ];
+    unitConfig.OnSuccess = [ "tappaas-unit-notice@check-siem-coverage.service" ];
     serviceConfig = {
       Type = "oneshot";
       User = "tappaas";
@@ -1192,6 +1198,27 @@ in
       PrivateTmp = true;
     };
   };
+  # #946: the notice for a check unit's failure and its RESOLVED, by site-notify.sh
+  # (scripts/tappaas-unit-notice.sh). Started by the unit's OnFailure/OnSuccess;
+  # systemd passes the result in MONITOR_SERVICE_RESULT. It needs ssh and jq, as
+  # the sweep's failure notice does.
+  systemd.services."tappaas-unit-notice@" = {
+    description = "Mail the site owner when %i fails, and when it runs clean again";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/bin/tappaas-unit-notice.sh %i";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      ProtectSystem = "strict";
+      # config/ for the breadcrumb, /var/lib/tappaas for the open conditions.
+      ReadWritePaths = [ "/home/tappaas/config" "/var/lib/tappaas" ];
+    };
+  };
+
   systemd.timers.check-siem-coverage = {
     description = "Trigger for check-siem-coverage";
     wantedBy = [ "timers.target" ];

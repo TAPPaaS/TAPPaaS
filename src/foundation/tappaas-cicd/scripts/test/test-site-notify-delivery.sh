@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2015  # `cond && ok || bad`: ok never fails
 # test-site-notify-delivery.sh — site-notify.sh says "sent" only for a delivered
 # mail (#946). A fake ssh stands in for the node: it takes the mail, and runs the
 # delivery check site-notify sends it with a fake journalctl and postqueue that

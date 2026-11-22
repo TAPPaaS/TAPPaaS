@@ -586,6 +586,18 @@ line in front. No `email` in `site.json`: nothing is sent, exit 0.
 
 Tests: `test/test-notify-update-failure.sh`, `test/test-site-notify-delivery.sh`.
 
+### tappaas-unit-notice.sh — mail a check unit's failure, outside the logs
+
+For a check whose failure the logs cannot carry: `check-siem-coverage` fails when Loki does
+not answer, and a failed unit only reaches the journal, which goes to Loki. The unit's
+`OnFailure` and `OnSuccess` start `tappaas-unit-notice@<unit>.service`, which mails through
+`site-notify.sh` under the key `unit:<unit>`: "ALERT: <unit> failed: <its last line>" once
+per condition (with the run's last journal lines), and "RESOLVED: <unit> runs clean again"
+on the first clean run. A failure notice that is queued on a node, not delivered, is handed
+to `site-notify.sh` again on the next failure, which says whether it has gone out since.
+
+Tests: `test/test-unit-notice.sh`.
+
 ---
 
 ### tappaas-support-bundle.sh — the package an alert carries (#883)
