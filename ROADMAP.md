@@ -554,7 +554,19 @@ summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
 
-TAPPaaS can now host its own development: a published module can limit sign-in to named groups and answer on extra names that redirect, a pipeline can push to a site's repository, and the documentation can be served by lazysite and published by Woodpecker. New DevOps modules: Artifact Keeper and a Nix cache.
+TAPPaaS can now host its own development: a published module can limit sign-in to named groups and answer on extra names that redirect to its own, a pipeline can push to a site's repository, and the documentation can be served by lazysite and published by Woodpecker. New DevOps modules: Artifact Keeper, a Nix cache, and Vikunja, a kanban and backlog board that mirrors Forgejo's issues.
+
+Medium and large sites get security monitoring. Caddy's and CrowdSec's logs, the guests' audit records and Suricata's alerts (an alert-only intrusion detection on the WAN) reach Loki; a security rule pack, part of it taken from Sigma, raises findings as threat conditions on the module or node they concern, and CrowdSec bans at the firewall what the logs show. The console's Security page lists the findings under Threats, each with its own Ack. Security logs are kept 90 days on a medium site and 180 on a large one; a small site keeps monitoring off.
+
+Medium and large sites also get performance monitoring: a metrics store on the logging VM takes the nodes', the guests' and the backup server's numbers, and each published service's traffic, errors and response time (`performance.level` in `site.json`; off by default on a small site). The console gains a Performance view and a Performance tab per module, CMDB changes show as annotations on the dashboards, and traces are kept only while a module is raised to trace level.
+
+CVE work moves from one statement per CVE to one decision per component: how a module uses an upstream package, and what that makes of its CVEs. The VEX files are generated from those decisions. A release acknowledgement becomes a dated deferral that every site sees beside the CVE, and a site can accept a remaining CVE for itself, with a note and an end date (`health-manager accept`), which lowers that site's score. The Security page and `health-manager report security` open with what to do: an update to take, a decision waiting with TAPPaaS or with upstream. A CVE that becomes known-exploited is mailed, and a daily check says when moving an image pin would clear CVEs.
+
+Health follows rule sets that a site can extend in `config/health`: `health-manager` explains why a condition holds and simulates a rule before it applies, and the console has a Health rules page. Conditions are of three types (upkeep, vulnerability, threat), the NixOS baseline is a CI of its own, and a guest that runs something other than what TAPPaaS built is flagged.
+
+The console's menu is shorter: zones and assets are tabs, the Operations page is gone, and the Site page has a Support section; `site-manager` makes, mails and tests a support bundle. The logging VM is HA-managed, and alert mail is confirmed as delivered, with a finding when a node holds mail for more than an hour. DNS blocklists refresh daily and a new site starts with a threat-only list; IP blocklists in `site.json` are blocked in and out. A satellite can relay a module's mail ports, and a failed satellite install undoes its firewall side.
+
+App passwords are no longer cut off after 30 minutes: TAPPaaS revokes them after `appPasswordMaxAge`, 180 days by default. Identity's start page groups the tiles by environment. Images move to Authentik 2026.8.6, Open WebUI 0.13.4, Karakeep 0.35.0, the Euro-Office document server 9.3.8 and Artifact Keeper 1.12; Artifact Keeper migrates its database on the update, and 1.11 cannot read it afterwards.
 
 <!-- /next-release summary -->
 
