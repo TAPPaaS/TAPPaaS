@@ -1701,9 +1701,45 @@ class TestMailRelayPolicyRoute(unittest.TestCase):
         self._satellite("hel1", ["reverse-proxy"], ["mailserver"])
         self.assertIsNone(self._egress()[25].gateway)
 
-    def test_a_satellite_being_taken_down_is_ignored(self):
+    def test_a_satellite_being_taken_down_holds_the_smtp_egress(self):
+        # Never out of the WAN instead: no TCP 25 rule at all (#954/#956).
         os.environ["TAPPAAS_RELAY_EXCLUDE"] = "other hel1"
+        with patch.object(rm, "warn") as w:
+            eg = self._egress()
+        self.assertNotIn(25, eg)
+        self.assertIsNone(eg[443].gateway)                     # the rest is untouched
+        self.assertTrue(any("held" in str(c) and "being taken down" in str(c) for c in w.call_args_list))
+
+    def test_natvia_satellite_without_a_satellite_holds_the_smtp_egress(self):
+        (self.dir / "hel1.json").unlink()
+        mod = json.loads(json.dumps(MAILSERVER_FIXTURE))
+        mod["config"]["network:nat"]["natVia"] = "satellite"
+        (self.dir / "mailserver.json").write_text(json.dumps(mod))
+        with patch.object(rm, "warn"):
+            eg = self._egress()
+        self.assertNotIn(25, eg)
+        self.assertIn(443, eg)
+
+    def test_natvia_wan_without_a_satellite_is_a_plain_egress(self):
+        (self.dir / "hel1.json").unlink()
+        mod = dict(MAILSERVER_FIXTURE, natVia="wan")
+        (self.dir / "mailserver.json").write_text(json.dumps(mod))
         self.assertIsNone(self._egress()[25].gateway)
+
+    def test_a_gateway_missing_on_the_firewall_holds_the_smtp_egress(self):
+        class _Client:
+            def __init__(self, rows): self.rows = rows
+            def run_module(self, *_a, **_k): return {"result": {"response": {"rows": self.rows}}}
+        class _Fw:
+            def __init__(self, rows): self.client = _Client(rows)
+        self.mgr._fw = _Fw([{"name": "WAN_DHCP"}])
+        with patch.object(rm, "warn") as w:
+            eg = self._egress()
+        self.assertNotIn(25, eg)
+        self.assertTrue(any("SAT_HEL1_GW is not on the firewall yet" in str(c) for c in w.call_args_list))
+        self.mgr._fw = _Fw([{"name": "SAT_HEL1_GW"}])
+        self.assertEqual(self._egress()[25].gateway, "SAT_HEL1_GW")
+        self.mgr._fw = None
 
     def test_the_gateway_follows_the_satellite_name(self):
         self._satellite("hel1", ["mail-relay"], ["mailserver"], name="satellite-1.x")

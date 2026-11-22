@@ -117,8 +117,9 @@ identity outpost), `--upstream-tls` (HTTPS upstream), `--upstream-http1` +
 ```
 nat-manager add-rule --description <d> --external-port <p> --target <ip> --internal-port <p>
         [--protocol tcp|udp] [--interface <if>] [--destination <addr>] [--source <addr>]
-        [--ip-protocol inet|inet6|inet46] [--disabled] [--no-apply]
+        [--ip-protocol inet|inet6|inet46] [--reply-to <gateway>] [--disabled] [--no-apply]
 nat-manager list-rules [--search <s>]
+nat-manager resolve-interface --name <identifier|description>   # exit 1: no such interface
 nat-manager delete-rule (--description <d> | --uuid <u>) [--no-apply]
 nat-manager apply
 nat-manager test

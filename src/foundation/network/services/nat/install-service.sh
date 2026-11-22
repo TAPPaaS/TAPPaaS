@@ -6,7 +6,8 @@
 # module, exposing internal service ports on the firewall's WAN interface.
 # Each rule is created as an rdr-pass rule via the nat-manager CLI: OPNsense
 # translates the destination AND passes the traffic in one atomic rule, so no
-# separate WAN filter rule is required.
+# separate WAN filter rule is required. A module a satellite relays gets its
+# forwards on the tunnel instead, or none while no tunnel is ready (natVia).
 #
 # Driving example (issue #285): forgejo exposing SSH as mydomain.org:2022 -> :22.
 #
@@ -81,8 +82,14 @@ debug "  Target: ${BL}${TARGET}${CL} (${RULE_COUNT} rule(s))"
 
 # ── Where the forwards arrive: the WAN, or a satellite relaying the module ──
 
-NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"
+NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"; NAT_HOLD=""
 [[ "${RULE_COUNT}" -gt 0 ]] && nat_where "${MODULE}"
+# A relayed module with no satellite tunnel ready gets no forward at all — never
+# the WAN. Its install goes on; the forwards come with the satellite's update.
+if [[ -n "${NAT_HOLD}" ]]; then
+    warn "  ${MODULE}: its port forwards are held, not put on the WAN — ${NAT_HOLD}"
+    exit 0
+fi
 [[ "${NAT_VIA}" == WAN ]] || info "  ${MODULE}'s ports arrive through ${NAT_VIA} (mail-relay), not on the WAN"
 
 # ── Check firewallType ───────────────────────────────────────────────

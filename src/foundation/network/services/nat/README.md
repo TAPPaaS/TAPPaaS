@@ -87,10 +87,18 @@ arrive is the Site's choice, not the module's:
   through the satellite, not out of the WAN. `network:rules` routes the module's egress on TCP
   25 to that gateway; the satellite sends it on under its own address.
 
-The module is the same in both: no listener, port or field changes. The satellite forwards
-exactly the declared ports and reads them from here, so they are never restated. Switching
-between the two is the satellite's update (it re-runs this service for the modules it relays,
-or relayed), not the module's.
+The module is the same in both: no listener or port changes. The satellite forwards exactly
+the declared ports and reads them from here, so they are never restated.
+
+**A relayed module never falls back to the WAN.** It is relayed when a satellite names it or
+its `natVia` is `satellite` — which the satellite sets on the modules it names, and which stays
+when the satellite goes. While no satellite tunnel is ready for it (none names it, the tunnel is
+not wired yet, the satellite is being taken down) it is **held**: no port forwards at all, and
+no outbound TCP 25 rule, with a warning; its install and update still succeed. To keep a module
+off the WAN before any satellite exists, set `natVia` first:
+`module-manager module modify <module> --set natVia=satellite`. To put a once-relayed module
+on the WAN: `--set natVia=wan`. The satellite's update re-runs this service for the modules it
+relays, or relayed.
 
 ## Lifecycle
 
@@ -122,7 +130,7 @@ set for this module is re-derived and anything no longer declared is removed.
 
 ## Fields
 
-`network:nat` owns **1** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`network:nat` owns **2** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `natRules`
 
@@ -138,8 +146,27 @@ Destination-NAT (port-forward) mappings that expose an internal service port on 
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 
-**About the field.** Activated when network:nat is in dependsOn. Rules are created as rdr-pass on the WAN interface, so no separate network:rules ingress entry is needed for the forwarded port. A module a satellite relays (its mailRelay.modules names it) has its forwards on that satellite's tunnel instead, each with a filter rule passing only the target port and replying through the tunnel; the satellite forwards exactly these ports from its public address.
+**About the field.** Activated when network:nat is in dependsOn. Rules are created as rdr-pass on the WAN interface, so no separate network:rules ingress entry is needed for the forwarded port. A module a satellite relays (its mailRelay.modules names it, or natVia is satellite) has its forwards on that satellite's tunnel instead, each with a filter rule passing only the target port and replying through the tunnel; the satellite forwards exactly these ports from its public address. While no satellite tunnel is ready for it, it has none (natVia).
 
 **Why this change class.** Each entry publishes an inside service on an outside address/port. A NAT change is a live firewall change: existing connections may reset, but no guest is rebooted, so it needs no disruption authorization.
+
+### `natVia`
+
+Where the module's port forwards arrive: wan (the default) — on the firewall's WAN address; satellite — only through a satellite with the mail-relay role that names the module (its tunnel), and never on the WAN: while no such satellite's tunnel is ready (none names the module, it is not wired yet, or it is being taken down) the module has no port forwards at all, and its outbound SMTP (an egress to the internet on TCP 25) no rule. The module's install and update go on either way.
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Default | `wan` |
+| Allowed values | `wan` — On the WAN, unless a satellite relays the module<br>`satellite` — Through a relaying satellite only; held (no forwards) while none is ready |
+| Example | `satellite` |
+| Required by | *(none)* |
+| Used by | `network:nat`, `network:rules` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** A satellite sets it to satellite on the modules in its mailRelay.modules, and keeps it when the satellite goes: a module once relayed stays off the home line until the operator decides otherwise. Set it before declaring natRules to keep a module off the WAN from the start: module-manager module modify mailserver --set natVia=satellite. Back to the WAN: --set natVia=wan.
+
+**Why this change class.** Moves or removes the module's port forwards and its outbound SMTP rule on the firewall; no guest is rebooted.
 
 <!-- END GENERATED FIELDS -->

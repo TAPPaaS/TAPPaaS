@@ -86,9 +86,9 @@ fi
 
 # ── Where the forwards arrive: the WAN, or a satellite relaying the module ──
 
-NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"
+NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"; NAT_HOLD=""
 [[ "${RULE_COUNT}" -gt 0 ]] && nat_where "${MODULE}"
-[[ "${NAT_VIA}" == WAN ]] || debug "  ${MODULE}'s ports arrive through ${NAT_VIA} (mail-relay), not on the WAN"
+[[ "${NAT_VIA}" == WAN || -n "${NAT_HOLD}" ]] || debug "  ${MODULE}'s ports arrive through ${NAT_VIA} (mail-relay), not on the WAN"
 
 # ── Check firewallType ───────────────────────────────────────────────
 
@@ -97,6 +97,10 @@ if [[ -f "${FIREWALL_JSON}" ]]; then
     FIREWALL_TYPE=$(jq -r '.firewallType // "opnsense"' "${FIREWALL_JSON}")
 fi
 
+if [[ "${FIREWALL_TYPE}" == "NONE" && -n "${NAT_HOLD}" ]]; then
+    warn "  ${MODULE}: its port forwards are held, not put on the WAN — ${NAT_HOLD}"
+    exit 0
+fi
 if [[ "${FIREWALL_TYPE}" == "NONE" ]]; then
     warn "${BOLD}OPNsense firewall is not deployed (firewallType=NONE).${CL}"
     warn "Ensure the following port-forward rules exist for module '${MODULE}':"
@@ -124,6 +128,13 @@ REMOVED=$(nat_purge_module_rules "${MODULE}")
 debug "  Removed ${BL}${REMOVED}${CL} existing rule(s)"
 
 # ── Recreate from current config ────────────────────────────────────
+
+# A relayed module with no satellite tunnel ready keeps no forward at all —
+# never the WAN (the sweep above took any it had). The module's update goes on.
+if [[ -n "${NAT_HOLD}" ]]; then
+    warn "  ${MODULE}: its port forwards are held, not put on the WAN — ${NAT_HOLD}"
+    exit 0
+fi
 
 if [[ "${RULE_COUNT}" -eq 0 ]]; then
     debug "${GN}network:nat update-service completed for ${MODULE} (no rules configured)${CL}"

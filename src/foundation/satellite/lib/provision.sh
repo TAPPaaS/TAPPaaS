@@ -93,15 +93,16 @@ sat_relay_modules() {
 
 # sat_relay_ports <config-json> — the ports the relayed modules declare, as
 # "<tcp|udp> <port>" lines, sorted and unique: each natRules entry's externalPort
-# (what arrives on the outside), TCP/UDP as both. A module with no config, or a
-# port the satellite uses itself, is refused (rc 1, the reason on stderr).
+# (what arrives on the outside), TCP/UDP as both. A module not installed yet adds
+# none (said on stderr): the satellite may come first. A port the satellite uses
+# itself is refused (rc 1, the reason on stderr).
 sat_relay_ports() {
     local cfg="$1" dir="${CONFIG_DIR:-/home/tappaas/config}" m mc out="" ssh_port taken
     ssh_port="$(sat_cfg_ssh_port "${cfg}")"
     while IFS= read -r m; do
         [[ -n "${m}" ]] || continue
         mc="${dir}/${m}.json"
-        [[ -f "${mc}" ]] || { echo "satellite: mailRelay names '${m}', which has no config (${mc}) — install the module first, or take it off mailRelay.modules" >&2; return 1; }
+        [[ -f "${mc}" ]] || { echo "satellite: mailRelay names '${m}', which is not installed yet — nothing is forwarded for it until it is" >&2; continue; }
         out+="$(jq -r '(.natRules // .config["network:nat"].natRules // [])[]
                 | (.externalPort | tostring) as $p
                 | ((.protocol // "TCP") | ascii_downcase) as $proto
@@ -204,7 +205,9 @@ sat_gen_debian_configs() {
         relay="$(sat_relay_ports "${cfg}")" || return 1
         # shellcheck disable=SC2086  # a list of ports, split on purpose
         relay_out="$(_sat_port_set tcp "$(printf 'tcp %s\n' ${SAT_MAIL_OUT_PORTS})")"
-        [[ -n "${relay}" ]] || { echo "ERROR: mail-relay: the relayed modules ($(sat_relay_modules "${cfg}" | paste -sd' ' -)) declare no natRules — nothing to forward" >&2; return 1; }
+        # The satellite may come before the modules declare their ports: nothing
+        # is forwarded yet, and their forwards are held at home meanwhile.
+        [[ -n "${relay}" ]] || echo "mail-relay: the relayed modules ($(sat_relay_modules "${cfg}" | paste -sd' ' -)) declare no natRules yet — nothing is forwarded until they do (then: module-manager module update <satellite>)" >&2
     fi
     relay_tcp="$(_sat_port_set tcp "${relay}")"; relay_udp="$(_sat_port_set udp "${relay}")"
     local mss=$(( SAT_TUNNEL_MTU - 40 )); local mssover="$(( mss + 1 ))-65535"

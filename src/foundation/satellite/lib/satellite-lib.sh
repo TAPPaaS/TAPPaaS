@@ -160,6 +160,11 @@ sat_install() {
     sat_check_ssh_config "${SAT_CFG}" || die "${INSTANCE}: the sshPort settings are refused (above)"
     sat_check_mail_config "${SAT_CFG}" || die "${INSTANCE}: the mail-relay settings are refused (above)"
     command -v jq >/dev/null || die "jq required"
+    if sat_has_role mail-relay; then
+        local relayed=()
+        mapfile -t relayed < <(sat_relay_modules "${SAT_CFG}")
+        sat_relay_mark ${relayed[@]+"${relayed[@]}"} || die "${INSTANCE}: the relayed modules could not be marked natVia=satellite (above) — nothing was wired"
+    fi
 
     local keys; keys="$(sat_operator_keys)"
     [[ -n "${keys}" ]] || die "no operator key — run 'module add' over 'ssh -A' so your workstation's key is forwarded, or set TAPPAAS_OPERATOR_KEY (a public key or a file)"
@@ -243,13 +248,20 @@ sat_install() {
 sat_decommission() {
     local cli srv
     sat_is_pbs_host && die "${INSTANCE} is the Site's PBS Host (backup.json node) — taking it down would cut every backup; move the PBS first"
-    # Mail through it, first — its tunnel interface is found through the server:
-    # the relayed modules' forwards go back to the WAN and their outbound SMTP to
-    # the default route, then the tunnel's objects go.
-    if [[ -n "$(sat_tunnel_ifname)" ]]; then
+    # Mail through it, first — its tunnel interface is found through the server.
+    # The modules it relays are marked natVia=satellite, so they keep that after
+    # this config is gone: their forwards and outbound SMTP are taken away, never
+    # moved to the WAN (another satellite naming them takes them over). Then the
+    # tunnel's objects go.
+    local mods=() ifn
+    ifn="$(sat_tunnel_ifname)"
+    mapfile -t mods < <({ sat_relay_modules "${SAT_CFG}"; [[ -z "${ifn}" ]] || sat_mail_tunnel_modules; } | sort -u | grep .)
+    if [[ ${#mods[@]} -gt 0 ]]; then
+        sat_relay_mark "${mods[@]}" \
+            || die "${INSTANCE}: the modules it relays could not all be marked natVia=satellite (above) — nothing is taken down, so none of them moves to the WAN"
         TAPPAAS_RELAY_EXCLUDE="${TAPPAAS_RELAY_EXCLUDE:+${TAPPAAS_RELAY_EXCLUDE} }${INSTANCE}" sat_mail_modules_reconcile || true
-        sat_mail_home remove || true
     fi
+    [[ -z "${ifn}" ]] || sat_mail_home remove || true
     cli="$(sat_opnsense_uuid client)"; srv="$(sat_opnsense_uuid server)"
     [[ -n "${cli}" ]] && { ow_del_client "${cli}"; info "  removed OPNsense peer tappaas-${SAT_NAME}"; }
     [[ -n "${srv}" ]] && { ow_del_server "${srv}"; info "  removed OPNsense server tappaas-edge-${SAT_NAME}"; }
@@ -646,13 +658,19 @@ sat_paths_converge() {
     sat_check_ssh_config "${SAT_CFG}" || return 1
     sat_check_mail_config "${SAT_CFG}" || return 1
     if [[ -n "$(sat_ssh_port)" ]]; then sat_ssh_home ensure || return 1; fi
+    local mods=()
     if sat_has_role mail-relay; then
+        mapfile -t mods < <(sat_relay_modules "${SAT_CFG}")
+        sat_relay_mark ${mods[@]+"${mods[@]}"} || return 1
         sat_mail_home ensure || return 1
         sat_mail_modules_reconcile || return 1
     fi
     sat_relay_converge || return 1
     [[ -n "$(sat_ssh_port)" ]] || sat_ssh_home remove || return 1
     if ! sat_has_role mail-relay && [[ -n "$(sat_tunnel_ifname)" ]]; then
+        # The modules still on the tunnel lose their forwards; none goes to the WAN.
+        mapfile -t mods < <(sat_mail_tunnel_modules)
+        sat_relay_mark ${mods[@]+"${mods[@]}"} || return 1
         sat_mail_modules_reconcile || return 1
         sat_mail_home remove || return 1
     fi
@@ -858,6 +876,28 @@ sat_mail_home() {
     return 0
 }
 
+# sat_relay_mark <module>... — natVia "satellite" on each module that has a
+# config and does not say so yet: from then on its forwards arrive through a
+# satellite or not at all — never on the WAN, also when this satellite goes.
+# Written by module-manager's writer, so it is an operator's field the module's
+# own updates keep; taking it back is the operator's (--set natVia=wan). rc 1
+# when one cannot be marked.
+sat_relay_mark() {
+    local dir="${CONFIG_DIR:-/home/tappaas/config}" m rc=0 out
+    for m in "$@"; do
+        [[ -n "${m}" && -f "${dir}/${m}.json" ]] || continue
+        [[ "$(jq -r '.natVia // .config["network:nat"].natVia // "wan"' "${dir}/${m}.json" 2>/dev/null)" == satellite ]] && continue
+        if out="$("${TAPPAAS_SET_FIELD_BIN:-set-module-field.sh}" "${m}" --set natVia=satellite 2>&1)"; then
+            info "  ${m}: natVia=satellite — its port forwards arrive through a satellite or not at all"
+        else
+            printf '%s\n' "${out}" >&2
+            warn "  could not set natVia=satellite on ${m}: module-manager module modify ${m} --set natVia=satellite"
+            rc=1
+        fi
+    done
+    return "${rc}"
+}
+
 # sat_mail_tunnel_modules — the modules whose port forwards sit on this
 # satellite's tunnel interface now, one per line (network:nat names them
 # "TAPPaaS: <module> ...").
@@ -873,9 +913,10 @@ sat_mail_tunnel_modules() {
 # sat_mail_modules_reconcile — re-derive, through their own services, the
 # forwards (network:nat) and rules (network:rules) of every module this satellite
 # relays or relayed: those it names, and those still forwarded on its tunnel. A
-# module that is relayed lands on the tunnel, one that no longer is goes back to
-# the WAN. TAPPAAS_RELAY_EXCLUDE (instances) makes them ignore a satellite that is
-# being taken down.
+# module that is relayed lands on the tunnel; one no satellite carries any more
+# is held — no forwards, no outbound SMTP — and goes to the WAN only once the
+# operator sets its natVia to wan. TAPPAAS_RELAY_EXCLUDE (instances) makes them
+# ignore a satellite that is being taken down.
 sat_mail_modules_reconcile() {
     local dir="${CONFIG_DIR:-/home/tappaas/config}" svc="${SATELLITE_SRC}/../network/services" m rc=0
     while IFS= read -r m; do

@@ -7,8 +7,12 @@ policy-routes its outbound SMTP to that gateway (network:rules). The satellite
 module owns the interface and the gateway; this derives their names exactly as
 it does (satellite/lib/satellite-lib.sh: sat_tunnel_ifdescr, sat_tunnel_gw).
 
-TAPPAAS_RELAY_EXCLUDE lists satellite instances to ignore — one being taken down,
-whose modules must go back to the WAN while its config still names them.
+TAPPAAS_RELAY_EXCLUDE lists satellite instances to ignore — one being taken down.
+
+A relayed module never falls back to the WAN: it is relayed when its natVia is
+"satellite" (the satellite sets it on the modules it names) or a satellite's
+config names it. While no satellite carries it, it is HELD (`held_reason`): no
+forwards (network:nat) and no outbound SMTP rule (network:rules) at all.
 """
 
 from __future__ import annotations
@@ -84,3 +88,39 @@ def relaying_satellite(config_dir: Path, module: str) -> Relay | None:
             f"{module} is relayed by more than one satellite "
             f"({', '.join(r.instance for r in found)}) — name it in one mailRelay.modules only")
     return found[0] if found else None
+
+
+def nat_via(data: dict) -> str:
+    """The module's natVia ("wan" by default): top-level, or in its network:nat block."""
+    v = data.get("natVia") or ((data.get("config") or {}).get("network:nat") or {}).get("natVia")
+    return v if isinstance(v, str) and v else "wan"
+
+
+def naming_satellites(config_dir: Path, module: str) -> list[str]:
+    """Every satellite instance whose mail-relay names `module`, an excluded one too."""
+    out: list[str] = []
+    for path in sorted(Path(config_dir).glob("*.json")):
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if (isinstance(data, dict) and RELAY_ROLE in (data.get("roles") or [])
+                and module in ((data.get("mailRelay") or {}).get("modules") or [])):
+            out.append(path.stem)
+    return out
+
+
+def held_reason(config_dir: Path, module: str, data: dict) -> str:
+    """Why a relayed module's mail is held — no satellite carries it — or "".
+
+    "" also when a satellite does relay it: whether its tunnel is wired is for
+    the caller to ask the firewall.
+    """
+    if relaying_satellite(config_dir, module):
+        return ""
+    named = naming_satellites(config_dir, module)
+    if named:
+        return f"satellite {', '.join(named)} is being taken down"
+    if nat_via(data) == "satellite":
+        return "its natVia is satellite, and no satellite relays it"
+    return ""

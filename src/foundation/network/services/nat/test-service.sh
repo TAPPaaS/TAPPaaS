@@ -87,6 +87,16 @@ nat_where "${MODULE}"
 # Fetch this module's port-forwards once.
 NAT_LIST=$(nat-manager list-rules --no-ssl-verify --json --search "TAPPaaS: ${MODULE}" 2>/dev/null) || NAT_LIST="[]"
 
+# Held (relayed, no tunnel ready): the one thing to check is that none is on the WAN.
+if [[ -n "${NAT_HOLD}" ]]; then
+    info "    ${YW:-}⊘${CL} forwards held — ${NAT_HOLD}"
+    onwan="$(echo "${NAT_LIST}" | jq -r --arg p "TAPPaaS: ${MODULE}" '[.[] | select((.description | startswith($p)) and .interface == "wan") | .description] | join(", ")')"
+    if [[ -z "${onwan}" ]]; then pass "no port forward of ${MODULE} on the WAN"
+    else fail "held, but on the WAN: ${onwan} — the next update of ${MODULE} removes them"; fi
+    info "  Results: ${GN}${PASS} passed${CL}, ${RD}${FAIL} failed${CL}"
+    [[ "${FAIL}" -eq 0 ]]; exit $?
+fi
+
 while IFS= read -r rule; do
     [[ -z "${rule}" ]] && continue
     ext=$(nat_rule_external_port "${rule}")

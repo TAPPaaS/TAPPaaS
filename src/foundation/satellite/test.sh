@@ -660,7 +660,8 @@ ports="$( ( lib; CONFIG_DIR="${M}"; printf '%s' "${MR},\"mailRelay\":{\"modules\
     && ok "sat_relay_ports: the relayed modules' natRules, outside ports, TCP/UDP as both" || no "sat_relay_ports: '${ports}'"
 out="$( ( lib; CONFIG_DIR="${M}"; printf '%s' "${MR},\"mailRelay\":{\"modules\":[\"mailserver\",\"gone\"]}}" > "${tmp}/mp.json"
           sat_relay_ports "${tmp}/mp.json" ) 2>&1 )"
-grep -q "'gone', which has no config" <<< "${out}" && ok "sat_relay_ports refuses a relayed module with no config" || no "sat_relay_ports missing module: ${out}"
+grep -q "'gone', which is not installed yet" <<< "${out}" && grep -q '^tcp 25$' <<< "${out}" \
+    && ok "sat_relay_ports: a relayed module not installed yet adds no port, said; the others' ports stand" || no "sat_relay_ports missing module: ${out}"
 
 #   rendering: the declared ports DNATed to the tunnel's home end from outside
 #   the tunnel only, forwarded without source NAT; outbound 25 from home allowed
@@ -707,9 +708,11 @@ if grep -q 'type filter hook forward priority mangle; policy accept;' "${N}" \
 else
     no "mail-relay rendering: MSS clamp"
 fi
-out="$( ( lib; CONFIG_DIR="${M}"; echo '{"roles":["mail-relay"],"mailRelay":{"modules":["empty"]},"host":{"operatorSshKeys":["k"]}}' > "${tmp}/m4.json"
-          sat_gen_debian_configs "${tmp}/m4.json" "HPUB=" "${tmp}/mo4" "" ) 2>&1 )"
-grep -q 'declare no natRules' <<< "${out}" && ok "mail-relay rendering refuses relayed modules that declare no ports" || no "mail-relay with no ports: ${out}"
+out="$( ( lib; CONFIG_DIR="${M}"; echo '{"roles":["mail-relay"],"mailRelay":{"modules":["empty","not-yet"]},"host":{"operatorSshKeys":["k"]}}' > "${tmp}/m4.json"
+          sat_gen_debian_configs "${tmp}/m4.json" "HPUB=" "${tmp}/mo4" "" ) 2>&1 )"; rc4=$?
+[[ "${rc4}" == 0 ]] && grep -q 'declare no natRules yet' <<< "${out}" \
+   && ! grep -q 'table ip relay\|maxseg' "${tmp}/mo4/nftables.conf" && [[ ! -f "${tmp}/mo4/99-tappaas-ipforward.conf" ]] \
+    && ok "mail-relay rendering: relayed modules with no ports yet are accepted, said, and nothing is forwarded" || no "mail-relay with no ports: rc=${rc4} ${out}"
 grep -q 'if \[\[ -f 99-tappaas-ipforward.conf \]\]' "${here}/debian/provision-debian.sh" && grep -q 'net.ipv4.ip_forward=0' "${here}/debian/provision-debian.sh" \
     && ok "provision-debian: forwarding on exactly while a role renders it, off again after" || no "provision-debian ip_forward gating"
 
@@ -805,6 +808,8 @@ pathsrun() {  # <config-json> <tunnel-assigned:0|1>
       sat_mail_home() { echo "MAILHOME $1" >> "${PLOG2}"; }
       sat_mail_modules_reconcile() { echo "MODULES" >> "${PLOG2}"; }
       sat_relay_converge() { echo "SATELLITE" >> "${PLOG2}"; }
+      sat_relay_mark() { echo "MARK $*" >> "${PLOG2}"; }
+      sat_mail_tunnel_modules() { echo oldmail; }
       _assigned="$2"; sat_tunnel_ifname() { [[ "${_assigned}" == 1 ]] && echo opt7; return 0; }
       sat_paths_converge ) >/dev/null 2>&1
     echo "rc=$? $(tr '\n' '|' < "${PLOG2}")"
@@ -812,9 +817,9 @@ pathsrun() {  # <config-json> <tunnel-assigned:0|1>
 p1="$(pathsrun "${MR},\"moduleSource\":\"/r/satellite\",\"address\":\"203.0.113.7\"}" 1)"
 p2="$(pathsrun '{"moduleSource":"/r/satellite","address":"203.0.113.7","roles":["reverse-proxy"],"host":{"operatorSshKeys":["k"]}}' 1)"
 p3="$(pathsrun '{"moduleSource":"/r/satellite","address":"203.0.113.7","roles":["reverse-proxy"],"host":{"operatorSshKeys":["k"]}}' 0)"
-[[ "${p1}" == "rc=0 MAILHOME ensure|MODULES|SATELLITE|SSHHOME remove|" \
-   && "${p2}" == "rc=0 SATELLITE|SSHHOME remove|MODULES|MAILHOME remove|" && "${p3}" == "rc=0 SATELLITE|SSHHOME remove|" ]] \
-    && ok "sat_paths_converge: mail on opens home first, off closes the satellite first; nothing when never on" \
+[[ "${p1}" == "rc=0 MARK mailserver|MAILHOME ensure|MODULES|SATELLITE|SSHHOME remove|" \
+   && "${p2}" == "rc=0 SATELLITE|SSHHOME remove|MARK oldmail|MODULES|MAILHOME remove|" && "${p3}" == "rc=0 SATELLITE|SSHHOME remove|" ]] \
+    && ok "sat_paths_converge: relayed modules marked first; mail on opens home first, off closes the satellite first; nothing when never on" \
     || no "sat_paths_converge: on='${p1}' off='${p2}' never='${p3}'"
 
 #   the relayed modules are re-derived by their own services: those named, and
@@ -833,33 +838,56 @@ printf '%s,"moduleSource":"/r/satellite","address":"203.0.113.7"}' "${MR}" > "${
     && ok "sat_mail_modules_reconcile: named and still-forwarded modules, through the services they use" \
     || no "sat_mail_modules_reconcile: $(tr '\n' '|' < "${tmp}/svc.log")"
 
-#   decommission sends the modules back to the WAN (this satellite excluded),
-#   then takes the tunnel's objects down
-: > "${tmp}/svc.log"; : > "${OW}/log"; touch "${OW}/assigned" "${OW}/gw" "${OW}/snat"
-# shellcheck disable=SC2034  # read by sat_decommission
-( lib; CONFIG_DIR="${M}"; export OW; . "${tmp}/owstub.sh"; sat_load hel1; SATELLITE_SRC="${FAKE}/satellite"
-  sat_mail_tunnel_modules() { echo mailserver; }
-  sat_decommission ) >/dev/null 2>&1
-[[ "$(tr '\n' '|' < "${tmp}/svc.log")" == "nat mailserver ex=hel1|rules mailserver ex=hel1|" ]] \
+#   decommission marks the relayed modules natVia=satellite first, then
+#   re-derives them with this satellite excluded (held: no forwards, never the
+#   WAN), then takes the tunnel's objects down; when marking fails nothing is
+#   taken down (#956)
+printf '#!/usr/bin/env bash\n[[ -n "${MARK_FAILS:-}" ]] && exit 3\necho "mark $1 $3" >> "%s/svc.log"\n' "${tmp}" > "${FAKE}/set-module-field.sh"
+chmod +x "${FAKE}/set-module-field.sh"
+decrun() {
+    : > "${tmp}/svc.log"; : > "${OW}/log"; touch "${OW}/assigned" "${OW}/gw" "${OW}/snat"
+    # shellcheck disable=SC2034  # read by sat_decommission
+    ( lib; CONFIG_DIR="${M}"; export OW; . "${tmp}/owstub.sh"; sat_load hel1; SATELLITE_SRC="${FAKE}/satellite"
+      TAPPAAS_SET_FIELD_BIN="${FAKE}/set-module-field.sh"
+      sat_mail_tunnel_modules() { echo mailserver; echo oldmail; }
+      sat_decommission ) >/dev/null 2>&1
+}
+decrun
+[[ "$(tr '\n' '|' < "${tmp}/svc.log")" == "mark mailserver natVia=satellite|mark oldmail natVia=satellite|nat mailserver ex=hel1|rules mailserver ex=hel1|nat oldmail ex=hel1|" ]] \
    && grep -q 'SNATDEL N9' "${OW}/log" && grep -q 'GWDEL G1' "${OW}/log" \
    && [[ "$(grep -n 'UNASSIGN opt7' "${OW}/log" | cut -d: -f1)" -lt "$(grep -n 'delServer/S1' "${OW}/log" | cut -d: -f1)" ]] \
-    && ok "decommission: the relayed modules back to the WAN (the satellite excluded), the tunnel's objects removed before its server" \
+    && ok "decommission: relayed modules marked natVia=satellite, then re-derived held (the satellite excluded); the tunnel's objects before its server" \
     || no "decommission mail-relay: $(tr '\n' '|' < "${tmp}/svc.log") / $(tr '\n' '|' < "${OW}/log")"
+MARK_FAILS=1 decrun
+[[ ! -s "${tmp}/svc.log" ]] && ! grep -q 'delServer\|delClient\|UNASSIGN\|GWDEL' "${OW}/log" \
+    && ok "decommission: a relayed module that cannot be marked stops it before anything is taken down" \
+    || no "decommission with marking refused: $(tr '\n' '|' < "${tmp}/svc.log") / $(tr '\n' '|' < "${OW}/log")"
 
-#   network:nat picks the tunnel for a relayed module, the WAN otherwise
-nw() {  # <module> → NAT_IFACE NAT_DEST NAT_REPLY_TO
+#   network:nat picks the tunnel for a relayed module, the WAN otherwise — and
+#   for a relayed module with no tunnel ready (not wired, being taken down,
+#   natVia satellite with no satellite) neither: held, never the WAN
+nw() {  # <module> [natVia] → NAT_IFACE NAT_DEST NAT_REPLY_TO, or "held: <reason>"
     # shellcheck disable=SC2034  # JSON and die are nat-common.sh's
-    ( die() { echo "DIE: $*" >&2; exit 1; }; CONFIG_DIR="${M}"; JSON='{}'
+    ( die() { echo "DIE: $*" >&2; exit 1; }; CONFIG_DIR="${M}"; JSON="{\"natVia\":\"${2:-}\"}"
+      [[ -n "${2:-}" ]] || JSON='{}'
       # shellcheck source=../network/services/nat/nat-common.sh
       . "${here}/../network/services/nat/nat-common.sh"
-      nat_where "$1"; echo "${NAT_IFACE} ${NAT_DEST} ${NAT_REPLY_TO:-none}" )
+      nat_relay_iface_present() { [[ "${NO_IFACE:-}" != 1 ]]; }
+      nat_where "$1"
+      if [[ -n "${NAT_HOLD}" ]]; then echo "held: ${NAT_HOLD}"; else echo "${NAT_IFACE} ${NAT_DEST} ${NAT_REPLY_TO:-none}"; fi )
 }
 printf '%s,"moduleSource":"/r/satellite","name":"sat-1"}' "${MR}" > "${M}/hel1.json"
 w1="$(nw mailserver)"; w2="$(nw voip)"; w3="$(TAPPAAS_RELAY_EXCLUDE=hel1 nw mailserver)"
+w5="$(NO_IFACE=1 nw mailserver)"; w6="$(nw voip satellite)"; w7="$(nw voip wan)"
 printf '%s,"moduleSource":"/r/satellite"}' "${MR}" > "${M}/fsn1.json"; w4="$(nw mailserver 2>&1)"; rm -f "${M}/fsn1.json"
-[[ "${w1}" == "SAT_SAT_1 10.255.0.1 SAT_SAT_1_GW" && "${w2}" == "wan wanip none" && "${w3}" == "wan wanip none" && "${w4}" == DIE:*"more than one satellite"* ]] \
-    && ok "network:nat: a relayed module's forwards on the tunnel (reply-to its gateway); others, or an excluded satellite, the WAN; two relays refused" \
-    || no "nat_where: relayed='${w1}' other='${w2}' excluded='${w3}' two='${w4}'"
+[[ "${w1}" == "SAT_SAT_1 10.255.0.1 SAT_SAT_1_GW" && "${w2}" == "wan wanip none" && "${w7}" == "wan wanip none" \
+   && "${w4}" == DIE:*"more than one satellite"* ]] \
+    && ok "network:nat: a relayed module's forwards on the tunnel (reply-to its gateway); others the WAN; two relays refused" \
+    || no "nat_where: relayed='${w1}' other='${w2}' natVia-wan='${w7}' two='${w4}'"
+[[ "${w3}" == "held: satellite hel1 is being taken down" && "${w5}" == "held: satellite hel1 has no tunnel interface SAT_SAT_1"* \
+   && "${w6}" == "held: its natVia is satellite, and no satellite relays it"* ]] \
+    && ok "network:nat: held, never the WAN — a satellite being taken down, a tunnel not wired yet, natVia satellite with no satellite" \
+    || no "nat_where hold: excluded='${w3}' unwired='${w5}' marked='${w6}'"
 
 # 17. deep: reverse-proxy end-to-end through a live satellite (test-vm-creation/)
 if [[ "${TAPPAAS_TEST_DEEP:-0}" == "1" ]]; then

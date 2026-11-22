@@ -57,7 +57,7 @@ from .firewall_manager import (
     RuleDirection,
 )
 from .instance import module_source_of
-from .satellite_relay import MAIL_OUT_PORTS, relaying_satellite
+from .satellite_relay import MAIL_OUT_PORTS, held_reason, relaying_satellite
 from .log import debug, error, info, warn
 from .service_health import _firewall_ssh
 from .vlan_manager import VlanManager
@@ -166,6 +166,10 @@ class ModuleSpec:
     # (mail-relay, ADR-010 §8.4.11): its egress to the internet on TCP 25 is
     # policy-routed there. Empty when no satellite relays it.
     relay_gateway: str = ""
+    # Why its outbound SMTP is held — relayed (natVia satellite, or named by a
+    # satellite), but no satellite carries it: no TCP 25 egress rule at all,
+    # rather than one out of the WAN. Empty when not held.
+    relay_held: str = ""
 
 
 @dataclass
@@ -583,6 +587,7 @@ def load_module(modules_dir: Path, name: str) -> ModuleSpec:
         location=module_source_of(data),
         address=data.get("address", "") if data.get("kind") == "machine" else "",
         relay_gateway=_relay_gateway(modules_dir, name),
+        relay_held=held_reason(modules_dir, name, data),
     )
 
 
@@ -1364,6 +1369,25 @@ class RulesManager:
 
     # ── Compilation ──────────────────────────────────────────────────────
 
+    def _gateway_missing(self, name: str) -> bool:
+        """True only when the firewall is read and has no gateway `name`. Offline,
+        or when the gateways cannot be read, it is not called missing: a rule
+        naming an absent gateway is refused by OPNsense, it never goes out of
+        the WAN."""
+        if self._fw is None:
+            return False
+        try:
+            res = self.fw.client.run_module("raw", params={
+                "module": "routing", "controller": "settings",
+                "command": "searchGateway", "action": "get"})
+        except Exception as exc:  # network/API error — unknown, not missing
+            debug(f"could not read the gateways: {exc}")
+            return False
+        rows = res.get("result", {}).get("response", {}).get("rows")
+        if not isinstance(rows, list):
+            return False
+        return not any(isinstance(r, dict) and r.get("name") == name for r in rows)
+
     def _compile(self, module: ModuleSpec) -> tuple[list[ModuleFirewallRule], list[ValidationError]]:
         try:
             return self._compile_rules(module)
@@ -1421,6 +1445,14 @@ class RulesManager:
                     )
                 )
 
+        # A relayed module's outbound SMTP leaves through its satellite or not at
+        # all: held while none carries it, or while the tunnel's gateway is not
+        # on the firewall yet.
+        held = module.relay_held
+        if module.relay_gateway and not held and self._gateway_missing(module.relay_gateway):
+            held = f"the satellite tunnel's gateway {module.relay_gateway} is not on the firewall yet"
+        held_ports: list[str] = []
+
         for idx, entry in enumerate(module.egress):
             peer = entry["to"]
             protocol = _normalize_protocol(entry.get("protocol"))
@@ -1436,6 +1468,9 @@ class RulesManager:
                 dst_net = NOT_INTERNET_ALIAS
 
             for port in entry["ports"]:
+                if held and _is_mail_out(peer, port, protocol):
+                    held_ports.append(str(port))
+                    continue
                 # mail-relay: outbound SMTP leaves through the satellite (IPv4 only).
                 relayed = bool(module.relay_gateway) and _is_mail_out(peer, port, protocol)
                 seq = self._assign_sequence("egress", slot, sum(
@@ -1471,7 +1506,10 @@ class RulesManager:
                     )
                 )
 
-        if module.relay_gateway and not any(r.gateway for r in rules):
+        if held_ports:
+            warn(f"{module.vmname}: its outbound mail (TCP {', '.join(held_ports)} to the internet) "
+                 f"is held, not sent from the WAN — {held}")
+        elif module.relay_gateway and not any(r.gateway for r in rules):
             warn(f"{module.vmname}: a satellite relays its mail, but it declares no egress to "
                  f"the internet on TCP 25 — its outbound mail does not go through the satellite "
                  f'(add {{"to": "internet", "ports": [25], "protocol": "TCP"}} to its egress)')

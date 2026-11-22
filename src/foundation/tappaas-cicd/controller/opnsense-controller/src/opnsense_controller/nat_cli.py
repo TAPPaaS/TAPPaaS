@@ -11,6 +11,7 @@ Usage:
     nat-manager list-rules
     nat-manager delete-rule --description "TAPPaaS: forgejo SSH"
     nat-manager apply
+    nat-manager resolve-interface --name SAT_HEL1
 """
 
 import argparse
@@ -176,6 +177,26 @@ def cmd_apply(args) -> int:
         return 1
 
 
+def cmd_resolve_interface(args) -> int:
+    """Print the interface identifier for a name (rc 1 when there is none):
+    network:nat asks whether a satellite tunnel is assigned yet."""
+    config = get_config(args)
+    try:
+        with NatManager(config) as manager:
+            ident = manager.resolve_interface(args.name)
+    except ValueError as e:
+        if args.json:
+            print(json.dumps({"error": str(e)}))
+        else:
+            print(str(e), file=sys.stderr)
+        return 1
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps({"name": args.name, "identifier": ident}) if args.json else ident)
+    return 0
+
+
 def cmd_test(args) -> int:
     """Test connection to OPNsense."""
     config = get_config(args)
@@ -297,6 +318,18 @@ def main():
         "--no-apply", action="store_true", help="Don't apply changes immediately",
     )
     add_parser.set_defaults(func=cmd_add_rule)
+
+    # resolve-interface command
+    ri_parser = subparsers.add_parser(
+        "resolve-interface",
+        parents=[gp],
+        help="Print the identifier of an interface named by its description",
+        description="Print the interface identifier for a name (an identifier as it is, a "
+                    "description such as a satellite tunnel's SAT_<NAME> looked up); exit 1 "
+                    "when the firewall has no such interface",
+    )
+    ri_parser.add_argument("--name", "-n", required=True, help="Interface identifier or description")
+    ri_parser.set_defaults(func=cmd_resolve_interface)
 
     # list-rules command
     list_parser = subparsers.add_parser(

@@ -140,21 +140,42 @@ nat_purge_module_rules() {
 # opnsense_controller/satellite_relay.py derives the same names for
 # rules-manager. TAPPAAS_RELAY_EXCLUDE lists satellite instances to ignore (one
 # being taken down).
+#
+# A relayed module never falls back to the WAN: it is relayed when its natVia is
+# "satellite" (the satellite sets it on the modules it names) or a satellite's
+# config names it, and while no satellite tunnel is ready for it — none names
+# it, it is not wired yet, or it is being taken down — its forwards are HELD:
+# none at all, rather than on the home line.
+
+# nat_relay_named <module> — every satellite instance whose mail-relay names the
+# module, one per line, an excluded one too.
+nat_relay_named() {
+    local module="$1" f
+    for f in "${CONFIG_DIR}"/*.json; do
+        [[ -f "${f}" ]] || continue
+        jq -e --arg m "${module}" '((.roles // []) | index("mail-relay")) and ((.mailRelay.modules // []) | index($m))' \
+            "${f}" >/dev/null 2>&1 && basename "${f}" .json
+    done
+    return 0
+}
 
 # nat_relay_satellite <module> — the instance of the satellite relaying the
 # module, or nothing. Dies when two satellites name it.
 nat_relay_satellite() {
-    local module="$1" f inst found=""
-    for f in "${CONFIG_DIR}"/*.json; do
-        [[ -f "${f}" ]] || continue
-        jq -e --arg m "${module}" '((.roles // []) | index("mail-relay")) and ((.mailRelay.modules // []) | index($m))' \
-            "${f}" >/dev/null 2>&1 || continue
-        inst="$(basename "${f}" .json)"
+    local module="$1" inst found=""
+    while IFS= read -r inst; do
+        [[ -n "${inst}" ]] || continue
         [[ " ${TAPPAAS_RELAY_EXCLUDE:-} " == *" ${inst} "* ]] && continue
         [[ -z "${found}" ]] || die "${module} is relayed by more than one satellite (${found}, ${inst}) — name it in one mailRelay.modules only"
         found="${inst}"
-    done
+    done < <(nat_relay_named "${module}")
     printf '%s' "${found}"
+}
+
+# nat_relay_marked — rc 0 when the loaded module config ($JSON) says natVia
+# "satellite": its forwards arrive through a satellite or not at all.
+nat_relay_marked() {
+    [[ "$(echo "${JSON}" | jq -r '.natVia // "wan"' 2>/dev/null)" == satellite ]]
 }
 
 # nat_relay_iface <satellite-instance> / nat_relay_gw <satellite-instance> —
@@ -169,18 +190,39 @@ nat_relay_gw() { printf '%s_GW' "$(nat_relay_iface "$1")"; }
 # The tunnel's home end, where the satellite delivers the relayed ports.
 nat_relay_dest() { printf '%s' "${SAT_HOME_ADDR:-10.255.0.1}"; }
 
+# nat_relay_iface_present <interface-description> — rc 0 when OPNsense has the
+# tunnel assigned as that interface (nat-manager resolves it).
+nat_relay_iface_present() {
+    command -v nat-manager >/dev/null 2>&1 || return 1
+    nat-manager resolve-interface --no-ssl-verify --name "$1" >/dev/null 2>&1
+}
+
 # nat_where <module> — sets NAT_IFACE, NAT_DEST, NAT_REPLY_TO and NAT_VIA (a
-# label for messages): the WAN, or the relaying satellite's tunnel.
+# label for messages): the WAN, or the relaying satellite's tunnel. For a
+# relayed module with no tunnel ready, NAT_HOLD says why and NAT_VIA is "held":
+# the caller creates no forward at all.
 # shellcheck disable=SC2034  # read by the service scripts that source this
 nat_where() {
-    local sat
-    sat="$(nat_relay_satellite "$1")" || exit 1
+    local module="$1" sat named
+    NAT_HOLD=""
+    sat="$(nat_relay_satellite "${module}")" || exit 1
+    named="$(nat_relay_named "${module}" | paste -sd' ' -)"
     if [[ -n "${sat}" ]]; then
         NAT_IFACE="$(nat_relay_iface "${sat}")"
         NAT_DEST="$(nat_relay_dest)"
         NAT_REPLY_TO="$(nat_relay_gw "${sat}")"
         NAT_VIA="satellite ${sat}"
+        nat_relay_iface_present "${NAT_IFACE}" \
+            || NAT_HOLD="satellite ${sat} has no tunnel interface ${NAT_IFACE} on the firewall yet (it is wired by: module-manager module update ${sat})"
+    elif [[ -n "${named}" ]]; then
+        NAT_HOLD="satellite ${named// /, } is being taken down"
+    elif nat_relay_marked; then
+        NAT_HOLD="its natVia is satellite, and no satellite relays it (name it in a satellite's mailRelay.modules, or --set natVia=wan to forward it on the WAN)"
     else
         NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"
     fi
+    if [[ -n "${NAT_HOLD}" ]]; then
+        NAT_IFACE=""; NAT_DEST=""; NAT_REPLY_TO=""; NAT_VIA="held"
+    fi
+    return 0
 }
