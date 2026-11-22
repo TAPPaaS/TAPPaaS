@@ -363,6 +363,33 @@ grep -q 'delClient/C1' "${DEC}" && grep -q 'delServer/S1' "${DEC}" && ! grep -q 
 dec 0
 grep -q 'delRule/R1' "${DEC}" && ok "decommission of the last satellite removes the edge rules" || no "decommission (last): $(tr '\n' ' ' < "${DEC}")"
 
+# 11b. decommission with the config gone (#956): by the name alone, the
+#     satellite's OPNsense objects go; a name OPNsense has nothing under takes
+#     nothing down — not even the shared edge rules
+decnc() {  # <instance> [name]
+    : > "${DEC}"; rm -rf "${tmp}/ncfg"; mkdir -p "${tmp}/ncfg"
+    ( lib; CONFIG_DIR="${tmp}/ncfg"; sat_load_or_name "$1" "${2:-}"
+      _ow_api() {
+          case "$*" in
+              *searchClient*) echo '{"rows":[{"name":"tappaas-satellite","uuid":"C1"}]}' ;;
+              *searchServer*) echo '{"rows":[{"name":"tappaas-edge-satellite","uuid":"S1"}]}' ;;
+              *searchRule*)   echo '{"rows":[{"description":"tappaas-satellite edge->caddy 80","uuid":"R1"}]}' ;;
+              *getServer*)    echo '{"server":{"instance":"3"}}' ;;
+              *interfacesInfo*) echo '{"rows":[]}' ;;
+              *)              printf '%s\n' "$*" >> "${DEC}" ;;
+          esac; }
+      sat_decommission ) > "${tmp}/decnc.out" 2>&1
+    echo "rc=$?"
+}
+n1="$(decnc satellite)"; n1log="$(tr '\n' ' ' < "${DEC}")"
+n2="$(decnc hel1)"; n2log="$(tr '\n' ' ' < "${DEC}")"; n2out="$(cat "${tmp}/decnc.out")"
+n3="$(decnc hel1 satellite)"; n3log="$(tr '\n' ' ' < "${DEC}")"
+[[ "${n1}" == rc=0 && "${n1log}" == *delClient/C1* && "${n1log}" == *delServer/S1* && "${n1log}" == *delRule/R1* ]] \
+   && [[ "${n2}" == rc=1 && -z "${n2log}" && "${n2out}" == *"nothing named tappaas-edge-hel1"* ]] \
+   && [[ "${n3}" == rc=0 && "${n3log}" == *delServer/S1* ]] \
+    && ok "decommission without a config: by name its peer, server and edge rules go; an unknown name takes nothing down; another name can be given" \
+    || no "decommission without config: named='${n1}' ${n1log} / unknown='${n2}' ${n2log} ${n2out} / given='${n3}' ${n3log}"
+
 # 12. lockdown (ADR-010 §8.4.4) — its refusals, before anything is touched
 L="${tmp}/lcfg"; mkdir -p "${L}"
 lk() {  # <backup.json> <instance.json> → the lockdown's output (lib stubbed; nothing real is reached)

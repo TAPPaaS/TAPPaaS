@@ -646,6 +646,39 @@ else
 fi
 rm -f "${DWORK}/cfg/satellite.json"
 
+# --decommission removes the config unless --archive is given: an archived one
+# would block the next `module add` under the same name (#956).
+printf '#!/usr/bin/env bash\necho "$1" > "%s/DECOMMISSIONED"\n' "${DWORK}" > "${DWORK}/src/satellite/delete.sh"
+printf '{"kind":"machine","tier":"app","moduleSource":"%s/src/satellite"}\n' "${DWORK}" > "${DWORK}/cfg/satellite.json"
+del_r="$( bash "$DSTUB" satellite --yes --decommission 2>&1 )"; del_r_rc=$?
+if [[ $del_r_rc -eq 0 && ! -e "${DWORK}/cfg/satellite.json" ]]; then
+    ok "delete --decommission: the config is removed, not archived — the name is free for the next add"
+else
+    bad "delete --decommission default mode (rc=${del_r_rc}, config kept=$([[ -e ${DWORK}/cfg/satellite.json ]] && echo yes || echo no))"
+fi
+rm -f "${DWORK}/DECOMMISSIONED"
+
+# --decommission with the config gone (a failed install removed it): the module
+# the instance is named after decommissions by name; an instance named after no
+# machine module is refused, naming the module's own delete.sh (#956).
+printf '{"kind":"machine"}\n' > "${DWORK}/src/satellite/satellite.json"
+printf 'module_source_dir(){ [[ "$1" == satellite ]] && { printf "%%s" "%s/src/satellite"; return 0; }; [[ "$1" == amod ]] && { printf "%%s" "%s/src/amod"; return 0; }; return 1; }\n' "${DWORK}" "${DWORK}" \
+    >> "${DWORK}/sbin/common-install-routines.sh"
+mkdir -p "${DWORK}/src/amod"; printf '{"kind":"vm"}\n' > "${DWORK}/src/amod/amod.json"
+del_n="$( bash "$DSTUB" satellite --yes --decommission 2>&1 )"; del_n_rc=$?
+del_u="$( bash "$DSTUB" hel1 --yes --decommission 2>&1 )"; del_u_rc=$?
+rm -f "${DWORK}/cfg/amod.json.bak"; mv "${DWORK}/cfg/amod.json" "${DWORK}/cfg/amod.json.bak" 2>/dev/null
+del_v="$( bash "$DSTUB" amod --yes --decommission 2>&1 )"; del_v_rc=$?
+mv "${DWORK}/cfg/amod.json.bak" "${DWORK}/cfg/amod.json" 2>/dev/null
+if [[ $del_n_rc -eq 0 && "$(cat "${DWORK}/DECOMMISSIONED" 2>/dev/null)" == "satellite" ]] \
+   && [[ $del_u_rc -ne 0 ]] && grep -q 'delete.sh hel1' <<< "${del_u}" \
+   && [[ $del_v_rc -ne 0 ]] && grep -q 'not a machine' <<< "${del_v}"; then
+    ok "delete --decommission without a config: decommissions by the module's name; another name is refused with the delete.sh to run; a non-machine refused"
+else
+    bad "delete --decommission without config: named rc=${del_n_rc} (${del_n##*$'\n'}) / other rc=${del_u_rc} (${del_u##*$'\n'}) / vm rc=${del_v_rc} (${del_v##*$'\n'})"
+fi
+rm -f "${DWORK}/DECOMMISSIONED" "${DWORK}/src/satellite/satellite.json"
+
 # --decommission is refused for a module that is not a machine.
 del_g="$( bash "$DSTUB" amod --decommission 2>&1 )"; del_g_rc=$?
 if [[ $del_g_rc -ne 0 ]] && grep -q 'is for a machine' <<< "${del_g}"; then

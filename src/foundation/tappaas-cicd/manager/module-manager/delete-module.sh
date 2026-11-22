@@ -35,7 +35,11 @@
 #                  delete.sh, which takes the Site's side of it down (for a
 #                  satellite: the OPNsense peer, tunnel and edge rules). Without
 #                  it a machine is only unregistered. The machine itself is never
-#                  touched either way.
+#                  touched either way. Implies --remove unless --archive is
+#                  given: the instance's name is free for the next `module add`.
+#                  Works when the config is gone (a failed install): the module
+#                  is the one the instance is named after, and its delete.sh
+#                  takes down what the Site has under that name.
 #   -h, --help     Show this help message
 #
 # Examples:
@@ -120,7 +124,9 @@ Options:
     --decommission A machine only: also run its module's delete.sh, which takes the
                    Site's side of it down (a satellite: OPNsense peer, tunnel, edge
                    rules). Without it a machine is only unregistered; the machine
-                   itself is never touched.
+                   itself is never touched. Implies --remove unless --archive is
+                   given. Works with the config gone, for an instance named after
+                   its module (otherwise: <module-dir>/delete.sh <instance>).
     -h, --help     Show this help message
 
 Examples:
@@ -268,6 +274,26 @@ drop_guest_build() {
     fi
 }
 
+# decommission_without_config <instance> — `--decommission` of a machine whose
+# config is gone (a failed install removed it, an archive was moved away, #956).
+# Its module is the one the instance is named after (the catalogue), and that
+# module's delete.sh takes down what the Site still has under the name. There is
+# nothing to unregister or archive.
+decommission_without_config() {
+    local instance="$1" dir mod
+    dir="$(module_source_dir "${instance}" 2>/dev/null)" \
+        || die "Module config not found: ${CONFIG_DIR}/${instance}.json, and no module is named '${instance}' — a machine instance named otherwise is decommissioned by its module's own delete.sh: <module-dir>/delete.sh ${instance} (a satellite: src/foundation/satellite/delete.sh ${instance})"
+    mod="$(basename "${dir}")"
+    [[ "$(jq -r '.kind // empty' "${dir}/${mod}.json" 2>/dev/null)" == machine ]] \
+        || die "Module config not found: ${CONFIG_DIR}/${instance}.json — '${mod}' is not a machine, so --decommission does not apply"
+    [[ -f "${dir}/delete.sh" ]] \
+        || die "Module config not found: ${CONFIG_DIR}/${instance}.json — ${mod} has no delete.sh, there is nothing to decommission"
+    info "  no config for '${instance}' — decommissioning what the Site still has under that name (module ${mod}); nothing to unregister or archive"
+    ensure_scripts_executable "${dir}"
+    ( cd "${dir}" && ./delete.sh "${instance}" ) || die "Module delete.sh failed"
+    info "${GN}${BOLD}  '${instance}' decommissioned; config/ has nothing under that name — 'module-manager module add ${mod}' can use it again${CL}"
+}
+
 # release_machine_dns <machine> <zone> — best effort; a failure is a stale
 # record, never a failed delete.
 release_machine_dns() {
@@ -340,6 +366,11 @@ main() {
     if [[ "${OPT_FORCE}" == true && "${OPT_MODE_EXPLICIT}" == false ]]; then
         OPT_MODE="remove"
     fi
+    # A decommissioned machine has nothing at the Site left to restore, and an
+    # archived config would block adding it again under its name (#956).
+    if [[ "${OPT_DECOMMISSION}" == true && "${OPT_MODE_EXPLICIT}" == false ]]; then
+        OPT_MODE="remove"
+    fi
 
     # ADR-007 P5: map a base module + --environment to the installed config name
     # (<module>-<env> for a non-default/non-mgmt env). Only remap when the plain
@@ -367,6 +398,7 @@ main() {
     info "\n${BOLD}Step 1: Validate module configuration${CL}"
 
     if [[ ! -f "${module_json}" ]]; then
+        [[ "${OPT_DECOMMISSION}" == true ]] && { decommission_without_config "${module}"; return 0; }
         die "Module config not found: ${module_json} — is the module installed?"
     fi
 

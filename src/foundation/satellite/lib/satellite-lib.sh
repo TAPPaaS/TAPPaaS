@@ -49,6 +49,23 @@ sat_load() {
     return 0
 }
 
+# sat_load_or_name <instance> [name] — sat_load, or, when the config is gone (a
+# failed install removed it, an archive was moved away), the satellite known by
+# its name alone: what decommission needs to find its OPNsense objects
+# (tappaas-edge-<name>, tappaas-<name>, its tunnel). The name defaults to the
+# instance. SAT_NO_CONFIG=1 then.
+sat_load_or_name() {
+    local dir="${CONFIG_DIR:-/home/tappaas/config}"
+    SAT_NO_CONFIG=0
+    if [[ -f "${dir}/${1}.json" || -f "${dir}/satellite-${1}.json" ]]; then sat_load "$1"; return 0; fi
+    INSTANCE="${1:?usage: <instance> [name]}"
+    SAT_CFG="${dir}/${INSTANCE}.json"   # absent: every config read finds nothing
+    SAT_NAME="${2:-${INSTANCE}}"
+    ADDRESS=""; SAT_USER="root"; SAT_ROLES=""; SAT_OS="debian"; SAT_MGMT="managed"
+    SAT_NO_CONFIG=1
+    return 0
+}
+
 # sat_has_role <role>
 sat_has_role() { [[ ",${SAT_ROLES}," == *",$1,"* ]]; }
 
@@ -175,7 +192,7 @@ sat_install() {
 
     local sname="tappaas-edge-${SAT_NAME}" cname="tappaas-${SAT_NAME}" target="${SAT_USER}@${ADDRESS}"
     if [[ -n "$(sat_opnsense_uuid server)" ]]; then
-        die "OPNsense already has ${sname} — this satellite is wired. To provision it again: module-manager module delete ${INSTANCE} --decommission, then add it"
+        die "OPNsense already has ${sname} — a satellite of this name is wired. To provision it again, take that down first: module-manager module delete ${INSTANCE} --decommission (works with its config gone; for an instance not named after the module: ${SATELLITE_SRC}/delete.sh ${INSTANCE}), then add it"
     fi
 
     info "${BOLD}Satellite ${BL}${INSTANCE}${CL}${BOLD}: ${ADDRESS}, os ${SAT_OS}, roles ${SAT_ROLES}, ${SAT_MGMT}${CL}"
@@ -328,6 +345,13 @@ sat_unwire() {
 # itself — and any copy a vault holds — is never touched.
 sat_decommission() {
     sat_is_pbs_host && die "${INSTANCE} is the Site's PBS Host (backup.json node) — taking it down would cut every backup; move the PBS first"
+    if [[ "${SAT_NO_CONFIG:-0}" == 1 ]]; then
+        # By name alone: only when OPNsense has something under it, so a mistyped
+        # name takes nothing down (not even the shared edge rules).
+        [[ -n "$(sat_opnsense_uuid server)$(sat_opnsense_uuid client)" ]] \
+            || die "no config for '${INSTANCE}', and OPNsense has nothing named tappaas-edge-${SAT_NAME} or tappaas-${SAT_NAME} — nothing to take down (another name? ${0##*/} ${INSTANCE} <name>)"
+        info "  no config for '${INSTANCE}' — taking down what OPNsense has under the name ${SAT_NAME}"
+    fi
     sat_unwire
     warn "  the machine at ${ADDRESS:-?} is untouched — destroying it is yours to do in the provider's console"
     info "${GN}✓${CL} ${INSTANCE}: the Site's side is taken down"
