@@ -568,7 +568,12 @@ delete-module.sh <module-name> [--archive|--remove] [--vmid <id>] [--decommissio
 - `--decommission` — a machine only: run its module's `delete.sh` first, which takes the Site's
   side of it down (a satellite: the OPNsense peer, tunnel server and edge rules), then
   unregister. A failed decommission keeps the instance registered. The machine itself is still
-  never touched (ADR-010 §8.4.5). Refused for a module that is not a machine.
+  never touched (ADR-010 §8.4.5). Refused for a module that is not a machine. It removes the
+  config unless `--archive` is given — an archived config would block adding the machine again
+  under its name. With the config already gone (a failed install), it still works for an
+  instance named after its module (`module delete satellite --decommission`): the module's
+  `delete.sh` takes down what the Site has under that name; another instance name is
+  decommissioned by the module's own `delete.sh <instance>`.
 
 ### `adopt-module.sh` — a running machine becomes a module
 

@@ -234,7 +234,7 @@ export const HELP: HelpSpec = {
         ["--archive", "Archive the module config (default; mutually exclusive with --remove)."],
         ["--remove", "Fully remove the module config (mutually exclusive with --archive)."],
         ["--vmid ID", "Target a specific VM id."],
-        ["--decommission", "A machine only: also run its module's delete.sh, taking the Site's side of it down (a satellite: OPNsense peer, tunnel, edge rules). Without it a machine is only unregistered; the machine itself is never touched."],
+        ["--decommission", "A machine only: also run its module's delete.sh, taking the Site's side of it down (a satellite: OPNsense peer, tunnel, edge rules). Removes the config unless --archive is given, so the name is free for the next add; works with the config gone for an instance named after its module. Without it a machine is only unregistered; the machine itself is never touched."],
         ["--environment ENV", "Target environment to delete from."],
         ["--yes", "Skip the VM-destroy confirmation prompt, for automation (also -y)."],
         ["--force", "Proceed despite warnings; also implies --yes + --remove."],
