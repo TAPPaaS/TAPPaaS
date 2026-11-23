@@ -112,7 +112,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 4 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | – | 12 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | – | 14 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
@@ -284,7 +284,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · open: 12
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · open: 14
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -302,6 +302,9 @@ The links a site stands on: node uplinks bonded under `lan`, switch ports and tr
 | #934 | debianhost: ship logs and audit records to the logging module | M | M | **Opened 2026-11-18** from #843: a `debianhost` declares no `logging:logs` and the Debian log client is for guests, so its audit records reach nothing. A log client for machines (Alloy, own push credential), the guest audit rules, a live test on a real `debianhost` (none on a test site yet). The Wazuh module (ADR-050 layer 2) would also cover it |
 | #883 | A debug bundle for support: the log and an anonymized `~/config`, attached to the failure mail | M | L | **Opened 2026-10-26.** PII removed from the configs; the mail suggests forwarding it to a support address. First trigger: a failed update |
 | #918 | A repository that fails to sync stops the nightly update with no alert that names it | M | L | **Waiting on @ErikDaniel007 (2026-11-06).** The failure mail already goes out every failed night, so it is open why none arrived on the reported site; the likeliest cause is that the notifier scripts were among the files a hard stop emptied (#920). Asked to check `~/config/update-tappaas.failures`. Still to do either way: the mail names the repository and the last git error |
+| #962 | update-tappaas: switch firmware upgrades are not gated or declared | H | H | **Opened 2026-11-22** (@ErikDaniel007, from an incident on his site: the UniFi controller's own auto-upgrade rebooted both switches, both nodes lost quorum and reset, two VMs stayed down 4.5 days). Proposal: optional `firmware` policy and per-controller `autoUpgrade` (default false) in the switch schema, a `firmware` controller capability, and a disruptive firmware step in the sweep, one device at a time, deferred unless HA is drained or every lan uplink is redundant. Related: #914, #590, #40, Community#36. hrossen: auto-upgrade already off |
+| #963 | switch-manager: STP settings are not declared or drift-checked | M | M | **Opened 2026-11-22** (@ErikDaniel007): no STP field anywhere; on his site the controller said `stp`, the switches ran `rstp`, equal default priorities. Proposal: optional `stp {version, root, edgeDetection}` per fabric, read and drift-checked; health warns on mixed versions or equal priorities with no root. health-manager already reads STP priority for MikroTik MLAG peers (`mlag.ts`). hrossen: consistent `rstp` |
+| Community#36 | unifi-os: install leaves controller auto-upgrade on and unmanaged | L | L | **Opened 2026-11-23** (@ErikDaniel007): `install.sh` never sets `mgmt.auto_upgrade` (it was true on his install); the plugin cannot read settings or firmware (capabilities `vlans, lag, park, ap`). Fix: set it false at install and test it; then `settings`/`firmware` capabilities for #962/#963 |
 
 ### G6.2 User interface & physical view — Ease H · Risk L · released: 8 · open: 2
 
