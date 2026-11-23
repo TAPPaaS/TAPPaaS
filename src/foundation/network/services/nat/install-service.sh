@@ -80,6 +80,11 @@ if ! TARGET=$(nat_resolve_target "${MODULE}"); then
 fi
 debug "  Target: ${BL}${TARGET}${CL} (${RULE_COUNT} rule(s))"
 
+# ── The forwarded ports' public name, inside the site (natDomain) ───
+# Independent of where the forwards arrive: inside clients reach the module
+# directly, so this holds even while the forwards are held.
+nat_inside_name "${MODULE}" "${TARGET}"
+
 # ── Where the forwards arrive: the WAN, or a satellite relaying the module ──
 
 NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"; NAT_HOLD=""

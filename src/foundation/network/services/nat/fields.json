@@ -77,6 +77,19 @@
       "class": "in-place",
       "apply": "reconcile",
       "changeNote": "Moves or removes the module's port forwards and its outbound SMTP rule on the firewall; no guest is rebooted."
+    },
+    "natDomain": {
+      "description": "The public name clients use for the forwarded ports (e.g. mail.example.org). Inside the site it resolves to the module's own address, so the same name — and the certificate issued for it — works from inside and outside: an inside client connects straight to the module on the internal ports, without the port forward. Unset: the module's ports get no inside name from network:nat.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "network:nat"
+      ],
+      "example": "mail.example.org",
+      "note": "Pick a name of its own: the name a module publishes through network:proxy points at the reverse proxy and is not given to the forwarded ports. Inside clients use the internal ports, so a forward whose externalPort differs from its internalPort is reached inside on the internalPort. The firewall must also let inside clients reach the module on those ports: the module declares them as network:rules ingress, for each zone that connects (the dmz accepts openings from the zones its pinhole-allowed-from lists; by default internet and home). Every other name and record type of the domain — MX, TXT, SPF, DKIM, DMARC — is answered by public DNS, inside as outside.",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Adds, moves or removes one inside DNS record; nothing on the guest changes."
     }
   }
 }

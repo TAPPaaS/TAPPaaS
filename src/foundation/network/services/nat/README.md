@@ -100,13 +100,48 @@ off the WAN before any satellite exists, set `natVia` first:
 on the WAN: `--set natVia=wan`. The satellite's update re-runs this service for the modules it
 relays, or relayed.
 
+## The same name inside the site (`natDomain`)
+
+Port forwards serve clients outside. Inside the site there is no NAT reflection,
+so a client that resolves the public name to the public address cannot use it.
+A module names its public name in `natDomain`, and that name gets its own inside
+DNS record pointing at the module's address:
+
+```json
+"config": {
+  "network:nat": {
+    "natDomain": "mail.example.org",
+    "natRules": [ { "externalPort": 993, "protocol": "TCP", "description": "IMAPS" } ]
+  }
+}
+```
+
+- Inside clients then connect straight to the module, on the **internal** ports.
+  With `externalPort` equal to `internalPort` (as for mail) the name works the
+  same from everywhere, with the same certificate.
+- The firewall must let them: the module declares those ports as `network:rules`
+  ingress from each zone whose clients connect, as coturn does. The dmz accepts
+  openings only from the zones its `pinhole-allowed-from` lists — by default
+  `internet` and `home` — so a server zone such as `srvWork` cannot open into the
+  dmz until the site adds it there (`network-manager modify dmz --set
+  'pinhole-allowed-from=[...]'`).
+- Every other name and record type of the domain (MX, TXT, SPF, DKIM, DMARC)
+  is answered by public DNS, inside as outside, so the module can read its own
+  records.
+- The name must be one of its own: a name the module publishes through
+  `network:proxy` points at the reverse proxy, and `natDomain` refuses it.
+
+The record is written at install and update (also while the forwards are held),
+moved when `natDomain` changes, and removed when it is unset, when the module
+has no `natRules`, and at delete.
+
 ## Lifecycle
 
 | Script               | Behaviour                                                                 |
 |----------------------|--------------------------------------------------------------------------|
-| `install-service.sh` | Creates a port-forward per `natRules` entry, applies once.               |
-| `update-service.sh`  | Clean sweep: removes all `TAPPaaS: <module>` rules, recreates from config.|
-| `delete-service.sh`  | Removes all `TAPPaaS: <module>` port-forwards.                            |
+| `install-service.sh` | Creates a port-forward per `natRules` entry, applies once; the `natDomain` record. |
+| `update-service.sh`  | Clean sweep: removes all `TAPPaaS: <module>` rules, recreates from config; reconciles the `natDomain` record.|
+| `delete-service.sh`  | Removes all `TAPPaaS: <module>` port-forwards and the `natDomain` record. |
 | `test-service.sh`    | Verifies each configured rule exists (deep mode also checks ports).       |
 
 Rules are identified by a `TAPPaaS: <module> ...` description, so operations are
@@ -130,7 +165,7 @@ set for this module is re-derived and anything no longer declared is removed.
 
 ## Fields
 
-`network:nat` owns **2** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`network:nat` owns **3** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `natRules`
 
@@ -168,5 +203,22 @@ Where the module's port forwards arrive: wan (the default) — on the firewall's
 **About the field.** A satellite sets it to satellite on the modules in its mailRelay.modules, and keeps it when the satellite goes: a module once relayed stays off the home line until the operator decides otherwise. Set it before declaring natRules to keep a module off the WAN from the start: module-manager module modify mailserver --set natVia=satellite. Back to the WAN: --set natVia=wan.
 
 **Why this change class.** Moves or removes the module's port forwards and its outbound SMTP rule on the firewall; no guest is rebooted.
+
+### `natDomain`
+
+The public name clients use for the forwarded ports (e.g. mail.example.org). Inside the site it resolves to the module's own address, so the same name — and the certificate issued for it — works from inside and outside: an inside client connects straight to the module on the internal ports, without the port forward. Unset: the module's ports get no inside name from network:nat.
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Example | `mail.example.org` |
+| Required by | *(none)* |
+| Used by | `network:nat` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** Pick a name of its own: the name a module publishes through network:proxy points at the reverse proxy and is not given to the forwarded ports. Inside clients use the internal ports, so a forward whose externalPort differs from its internalPort is reached inside on the internalPort. The firewall must also let inside clients reach the module on those ports: the module declares them as network:rules ingress, for each zone that connects (the dmz accepts openings from the zones its pinhole-allowed-from lists; by default internet and home). Every other name and record type of the domain — MX, TXT, SPF, DKIM, DMARC — is answered by public DNS, inside as outside.
+
+**Why this change class.** Adds, moves or removes one inside DNS record; nothing on the guest changes.
 
 <!-- END GENERATED FIELDS -->

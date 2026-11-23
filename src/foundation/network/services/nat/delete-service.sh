@@ -72,4 +72,7 @@ debug "  Removing ${MODULE} port-forwards..."
 REMOVED=$(nat_purge_module_rules "${MODULE}")
 debug "  Removed ${BL}${REMOVED}${CL} rule(s)"
 
+# Its inside name (natDomain), if it had one.
+nat_prune_inside_name "${MODULE}"
+
 debug "${GN}network:nat delete-service completed for ${MODULE}${CL}"

@@ -84,6 +84,15 @@ if [[ "${RULE_COUNT}" -gt 0 ]]; then
     debug "  Target: ${BL}${TARGET}${CL}"
 fi
 
+# ── The forwarded ports' public name, inside the site (natDomain) ───
+# Independent of where the forwards arrive; with no natRules any inside name
+# this module had goes.
+if [[ "${RULE_COUNT}" -gt 0 ]]; then
+    nat_inside_name "${MODULE}" "${TARGET}"
+elif [[ ! -f "${FIREWALL_JSON}" || "$(jq -r '.firewallType // "opnsense"' "${FIREWALL_JSON}")" != "NONE" ]]; then
+    nat_prune_inside_name "${MODULE}"
+fi
+
 # ── Where the forwards arrive: the WAN, or a satellite relaying the module ──
 
 NAT_IFACE="wan"; NAT_DEST="wanip"; NAT_REPLY_TO=""; NAT_VIA="WAN"; NAT_HOLD=""

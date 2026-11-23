@@ -226,3 +226,82 @@ nat_where() {
     fi
     return 0
 }
+
+# ── natDomain: the forwarded ports' public name, inside the site ────────────
+# Inside DNS is one record per published name, and everything else resolves
+# publicly. A module that serves another protocol than HTTP names its public
+# name in natDomain; inside the site that name resolves to the module's own
+# address, so the name (and its certificate) works from inside and outside. The
+# record's description marks it as this module's, so only its own is removed.
+
+nat_inside_desc() { printf 'TAPPaaS: %s natDomain' "$1"; }
+
+# nat_inside_name_value — the module's natDomain, lower-case, no trailing dot.
+nat_inside_name_value() {
+    local n
+    n="$(echo "${JSON}" | jq -r '.natDomain // empty')"
+    n="${n,,}"
+    printf '%s' "${n%.}"
+}
+
+# nat_prune_inside_name <module> [<keep-fqdn>]
+# Remove this module's natDomain records, except <keep-fqdn>.
+nat_prune_inside_name() {
+    local module="$1" keep="${2:-}" desc h z
+    desc="$(nat_inside_desc "${module}")"
+    command -v unbound-manager >/dev/null 2>&1 || return 0
+    while read -r h z; do
+        [[ -n "${h}" ]] || continue
+        [[ "${h}.${z}" == "${keep}" ]] && continue
+        unbound_prune_owned "${h}" "${z}" "${desc}"
+        info "  ${module}: inside name ${h}.${z} removed"
+    done < <(unbound-manager --no-ssl-verify list 2>/dev/null | awk -v d="${desc}" '
+        NR > 1 {
+            s = $0
+            for (i = 0; i < 4; i++) sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "", s)
+            sub(/[[:space:]]+$/, "", s)
+            if (s == d && $3 == "A") print tolower($1), tolower($2)
+        }')
+}
+
+# nat_inside_name <module> <target-ip>
+# Point the module's natDomain at <target-ip> inside the site (or remove its
+# record when it has none). Warns and goes on when it cannot: the forwards do
+# not depend on it.
+nat_inside_name() {
+    local module="$1" target="$2" name vmname proxied
+    if [[ -f "${FIREWALL_JSON:-}" && "$(jq -r '.firewallType // "opnsense"' "${FIREWALL_JSON}" 2>/dev/null)" == "NONE" ]]; then
+        name="$(nat_inside_name_value)"
+        [[ -n "${name}" ]] && warn "  ${module}: no OPNsense — point ${name} at ${target} in your inside DNS yourself"
+        return 0
+    fi
+    name="$(nat_inside_name_value)"
+    nat_prune_inside_name "${module}" "${name}"
+    [[ -n "${name}" ]] || return 0
+    if [[ ! "${name}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+        warn "  ${module}: natDomain '${name}' is not a host name — no inside name"
+        return 0
+    fi
+    proxied="$(echo "${JSON}" | jq -r '(.dependsOn // []) | index("network:proxy") // empty')"
+    if [[ -n "${proxied}" ]]; then
+        vmname="$(get_config_value 'vmname' "${module}")"
+        if [[ "$(module_public_domain "${vmname}" "$(get_config_value 'environment' '')" "${JSON}")" == "${name}" ]]; then
+            warn "  ${module}: natDomain ${name} is also its reverse-proxy name, which points at the proxy — give the forwarded ports a name of their own"
+            return 0
+        fi
+    fi
+    if [[ ! "${target}" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+        warn "  ${module}: no IPv4 address for ${name} (target '${target}') — no inside name"
+        return 0
+    fi
+    if ! command -v unbound-manager >/dev/null 2>&1; then
+        warn "  unbound-manager not on PATH — register manually: ${name} -> ${target}"
+        return 0
+    fi
+    if unbound_set_inside_name "${name}" "${target}" "$(nat_inside_desc "${module}")"; then
+        debug "  inside DNS ${name} -> ${target} (Unbound)"
+    else
+        warn "  ${module}: could not register ${name} -> ${target} in Unbound — register manually:"
+        warn "    unbound-manager --no-ssl-verify add '${name%%.*}' '${name#*.}' '${target}'"
+    fi
+}
