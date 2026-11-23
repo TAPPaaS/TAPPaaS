@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-23",
     "component": {
       "type": "application",
       "name": "identity",
@@ -28,10 +28,10 @@
       "id": "CVE-2026-109518",
       "affects": [
         {
-          "ref": "pkg:deb/debian/apt@3.0.3"
+          "ref": "pkg:deb/debian/apt@3.0.4"
         },
         {
-          "ref": "pkg:deb/debian/libapt-pkg7.0@3.0.3"
+          "ref": "pkg:deb/debian/libapt-pkg7.0@3.0.4"
         }
       ],
       "analysis": {
@@ -44,7 +44,12 @@
       "id": "CVE-2026-111497",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libbrotli1@1.1.0-2+b7"
+          "ref": "tappaas:component:identity/deb:brotli",
+          "versions": [
+            {
+              "range": "vers:deb/>=1|<2"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -57,7 +62,12 @@
       "id": "CVE-2026-88647",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libgnutls30t64@3.8.9-3+deb13u4"
+          "ref": "tappaas:component:identity/deb:gnutls28",
+          "versions": [
+            {
+              "range": "vers:deb/>=3|<4"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -70,7 +80,12 @@
       "id": "CVE-2026-88648",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libgnutls30t64@3.8.9-3+deb13u4"
+          "ref": "tappaas:component:identity/deb:gnutls28",
+          "versions": [
+            {
+              "range": "vers:deb/>=3|<4"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -245,16 +260,16 @@
       "id": "CVE-2026-75804",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u2"
+          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u2"
+          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
         },
         {
           "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u2"
+          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
         }
       ],
       "analysis": {
@@ -267,16 +282,16 @@
       "id": "CVE-2026-84782",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u2"
+          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u2"
+          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
         },
         {
           "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u2"
+          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
         }
       ],
       "analysis": {
@@ -505,7 +520,7 @@
       "id": "CVE-2026-76844",
       "affects": [
         {
-          "ref": "pkg:deb/debian/zlib1g@1.3.dfsg+really1.3.1-1+b1"
+          "ref": "pkg:deb/debian/zlib1g@1.3.dfsg+really1.3.1-1+deb13u1"
         }
       ],
       "analysis": {
@@ -518,7 +533,7 @@
       "id": "CVE-2026-85091",
       "affects": [
         {
-          "ref": "pkg:deb/debian/zlib1g@1.3.dfsg+really1.3.1-1+b1"
+          "ref": "pkg:deb/debian/zlib1g@1.3.dfsg+really1.3.1-1+deb13u1"
         }
       ],
       "analysis": {
@@ -531,7 +546,7 @@
       "id": "CVE-2026-113351",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -544,7 +559,7 @@
       "id": "CVE-2026-115506",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -557,7 +572,7 @@
       "id": "CVE-2026-117610",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -570,7 +585,7 @@
       "id": "CVE-2026-118370",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -583,7 +598,7 @@
       "id": "CVE-2026-66046",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -596,7 +611,7 @@
       "id": "CVE-2026-76641",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -609,7 +624,7 @@
       "id": "CVE-2026-76956",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -622,7 +637,7 @@
       "id": "CVE-2026-76957",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -635,7 +650,7 @@
       "id": "CVE-2026-77214",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -648,7 +663,7 @@
       "id": "CVE-2026-93990",
       "affects": [
         {
-          "ref": "pkg:generic/expat@2.8.2"
+          "ref": "pkg:generic/expat@2.9.0"
         }
       ],
       "analysis": {
@@ -662,6 +677,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/aiohttp@3.14.3"
+        },
+        {
+          "ref": "pkg:pypi/aiohttp@3.14.4"
         }
       ],
       "analysis": {
@@ -675,6 +693,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/aiohttp@3.14.3"
+        },
+        {
+          "ref": "pkg:pypi/aiohttp@3.14.4"
         }
       ],
       "analysis": {
@@ -688,6 +709,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/aiohttp@3.14.3"
+        },
+        {
+          "ref": "pkg:pypi/aiohttp@3.14.4"
         }
       ],
       "analysis": {
@@ -701,6 +725,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/djangorestframework@3.17.1"
+        },
+        {
+          "ref": "pkg:pypi/djangorestframework@3.18.3"
         }
       ],
       "analysis": {
@@ -714,6 +741,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/djangorestframework@3.17.1"
+        },
+        {
+          "ref": "pkg:pypi/djangorestframework@3.18.3"
         }
       ],
       "analysis": {
@@ -727,6 +757,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/djangorestframework@3.17.1"
+        },
+        {
+          "ref": "pkg:pypi/djangorestframework@3.18.3"
         }
       ],
       "ratings": [
@@ -749,6 +782,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/dnspython@2.8.0"
+        },
+        {
+          "ref": "pkg:pypi/dnspython@2.9.2"
         }
       ],
       "analysis": {
@@ -761,10 +797,10 @@
       "id": "CVE-2026-114613",
       "affects": [
         {
-          "ref": "pkg:pypi/msgpack@1.1.2"
+          "ref": "pkg:pypi/msgpack@1.2.3"
         },
         {
-          "ref": "pkg:pypi/msgpack@1.2.1"
+          "ref": "pkg:pypi/msgpack@1.2.4"
         }
       ],
       "analysis": {
@@ -777,10 +813,10 @@
       "id": "GHSA-6v7p-g79w-8964",
       "affects": [
         {
-          "ref": "pkg:pypi/msgpack@1.1.2"
+          "ref": "pkg:pypi/msgpack@1.2.3"
         },
         {
-          "ref": "pkg:pypi/msgpack@1.2.1"
+          "ref": "pkg:pypi/msgpack@1.2.4"
         }
       ],
       "analysis": {
@@ -793,7 +829,12 @@
       "id": "CVE-2026-118669",
       "affects": [
         {
-          "ref": "pkg:pypi/oauthlib@3.3.1"
+          "ref": "tappaas:component:identity/pypi:oauthlib",
+          "versions": [
+            {
+              "range": "vers:pypi/>=3|<4"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -806,7 +847,12 @@
       "id": "CVE-2026-49272",
       "affects": [
         {
-          "ref": "pkg:pypi/oauthlib@3.3.1"
+          "ref": "tappaas:component:identity/pypi:oauthlib",
+          "versions": [
+            {
+              "range": "vers:pypi/>=3|<4"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -820,6 +866,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/pyasn1@0.6.4"
+        },
+        {
+          "ref": "pkg:pypi/pyasn1@0.6.5"
         }
       ],
       "ratings": [
@@ -842,6 +891,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/pyasn1@0.6.4"
+        },
+        {
+          "ref": "pkg:pypi/pyasn1@0.6.5"
         }
       ],
       "ratings": [
@@ -864,6 +916,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/pyasn1@0.6.4"
+        },
+        {
+          "ref": "pkg:pypi/pyasn1@0.6.5"
         }
       ],
       "ratings": [
@@ -886,6 +941,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/pyasn1@0.6.4"
+        },
+        {
+          "ref": "pkg:pypi/pyasn1@0.6.5"
         }
       ],
       "ratings": [
@@ -921,6 +979,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/urllib3@2.7.0"
+        },
+        {
+          "ref": "pkg:pypi/urllib3@2.8.0"
         }
       ],
       "analysis": {
@@ -934,6 +995,9 @@
       "affects": [
         {
           "ref": "pkg:pypi/urllib3@2.7.0"
+        },
+        {
+          "ref": "pkg:pypi/urllib3@2.8.0"
         }
       ],
       "ratings": [

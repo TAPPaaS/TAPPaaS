@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-22",
+    "timestamp": "2026-11-23",
     "component": {
       "type": "application",
       "name": "templates",
@@ -39,9 +39,6 @@
     {
       "id": "CVE-2019-12749",
       "affects": [
-        {
-          "ref": "pkg:nix/dbus@1"
-        },
         {
           "ref": "pkg:nix/dbus@1.16.2"
         }

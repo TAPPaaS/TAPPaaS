@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-23",
     "component": {
       "type": "application",
       "name": "euro-office",
@@ -15,10 +15,10 @@
       "id": "CVE-2026-109518",
       "affects": [
         {
-          "ref": "pkg:deb/ubuntu/apt@2.8.3"
+          "ref": "pkg:deb/ubuntu/apt@2.8.4ubuntu0.1"
         },
         {
-          "ref": "pkg:deb/ubuntu/libapt-pkg6.0t64@2.8.3"
+          "ref": "pkg:deb/ubuntu/libapt-pkg6.0t64@2.8.4ubuntu0.1"
         }
       ],
       "analysis": {
@@ -31,7 +31,7 @@
       "id": "CVE-2026-111497",
       "affects": [
         {
-          "ref": "pkg:deb/ubuntu/libbrotli1@1.1.0-2build2"
+          "ref": "pkg:deb/ubuntu/libbrotli1@1.1.0-2ubuntu0.1"
         }
       ],
       "analysis": {

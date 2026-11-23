@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-22",
+    "timestamp": "2026-11-23",
     "component": {
       "type": "application",
       "name": "karakeep",
@@ -146,13 +146,13 @@
       "id": "CVE-2026-109518",
       "affects": [
         {
-          "ref": "pkg:deb/debian/apt@2.6.1"
+          "ref": "pkg:deb/debian/apt@2.6.2"
         },
         {
           "ref": "pkg:deb/debian/apt@3.0.3"
         },
         {
-          "ref": "pkg:deb/debian/libapt-pkg6.0@2.6.1"
+          "ref": "pkg:deb/debian/libapt-pkg6.0@2.6.2"
         },
         {
           "ref": "pkg:deb/debian/libapt-pkg7.0@3.0.3"
@@ -168,7 +168,7 @@
       "id": "CVE-2026-111497",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libbrotli1@1.0.9-2+b6"
+          "ref": "pkg:deb/debian/libbrotli1@1.0.9-2+deb12u1"
         },
         {
           "ref": "pkg:deb/debian/libbrotli1@1.1.0-2+deb13u1"
@@ -385,7 +385,7 @@
       "id": "CVE-2025-59375",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u4"
+          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libexpat1@2.9.0-1~deb13u1"
@@ -401,7 +401,7 @@
       "id": "CVE-2026-113351",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u4"
+          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libexpat1@2.9.0-1~deb13u1"
@@ -417,7 +417,7 @@
       "id": "CVE-2026-115506",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u4"
+          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libexpat1@2.9.0-1~deb13u1"
@@ -433,7 +433,7 @@
       "id": "CVE-2026-117610",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u4"
+          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libexpat1@2.9.0-1~deb13u1"
@@ -449,7 +449,7 @@
       "id": "CVE-2026-118370",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u4"
+          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libexpat1@2.9.0-1~deb13u1"
@@ -465,7 +465,7 @@
       "id": "CVE-2026-77214",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u4"
+          "ref": "pkg:deb/debian/libexpat1@2.5.0-1+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libexpat1@2.9.0-1~deb13u1"
@@ -2142,7 +2142,7 @@
       "id": "CVE-2026-84782",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libssl3@3.0.22-1~deb12u1"
+          "ref": "pkg:deb/debian/libssl3@3.0.22-1~deb12u2"
         },
         {
           "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
@@ -2151,7 +2151,7 @@
           "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/openssl@3.0.22-1~deb12u1"
+          "ref": "pkg:deb/debian/openssl@3.0.22-1~deb12u2"
         },
         {
           "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
@@ -2852,6 +2852,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2868,6 +2871,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2884,6 +2890,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2900,6 +2909,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2916,6 +2928,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2932,6 +2947,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2948,6 +2966,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2964,6 +2985,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2980,6 +3004,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -2996,6 +3023,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3012,6 +3042,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3028,6 +3061,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3044,6 +3080,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3060,6 +3099,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3076,6 +3118,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3092,6 +3137,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3108,6 +3156,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3124,6 +3175,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3140,6 +3194,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3156,6 +3213,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3172,6 +3232,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3188,6 +3251,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3204,6 +3270,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3220,6 +3289,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3236,6 +3308,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3252,6 +3327,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3268,6 +3346,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3284,6 +3365,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3300,6 +3384,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3316,6 +3403,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3332,6 +3422,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3348,6 +3441,9 @@
         },
         {
           "ref": "pkg:golang/stdlib@v1.23.10"
+        },
+        {
+          "ref": "pkg:golang/stdlib@v1.26.4"
         }
       ],
       "analysis": {
@@ -3359,6 +3455,9 @@
     {
       "id": "CVE-2026-34601",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3373,6 +3472,9 @@
       "id": "CVE-2026-41672",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3385,6 +3487,9 @@
     {
       "id": "CVE-2026-41673",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3408,6 +3513,9 @@
       "id": "CVE-2026-41674",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3420,6 +3528,9 @@
     {
       "id": "CVE-2026-41675",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3434,6 +3545,9 @@
       "id": "CVE-2026-83605",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3446,6 +3560,9 @@
     {
       "id": "CVE-2026-83606",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3469,6 +3586,9 @@
       "id": "CVE-2026-83607",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3481,6 +3601,9 @@
     {
       "id": "CVE-2026-83608",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3495,6 +3618,9 @@
       "id": "CVE-2026-83609",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3507,6 +3633,9 @@
     {
       "id": "CVE-2026-83612",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3521,6 +3650,9 @@
       "id": "CVE-2026-83613",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3533,6 +3665,9 @@
     {
       "id": "CVE-2026-83614",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3556,6 +3691,9 @@
       "id": "CVE-2026-83615",
       "affects": [
         {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
+        {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
       ],
@@ -3577,6 +3715,9 @@
     {
       "id": "CVE-2026-83616",
       "affects": [
+        {
+          "ref": "pkg:npm/%40xmldom/xmldom@0.9.12"
+        },
         {
           "ref": "pkg:npm/%40xmldom/xmldom@0.9.6"
         }
@@ -3629,7 +3770,7 @@
       "id": "GHSA-cg2g-xh64-v4q7",
       "affects": [
         {
-          "ref": "pkg:npm/dompurify@3.4.16"
+          "ref": "pkg:npm/dompurify@3.4.17"
         }
       ],
       "analysis": {
@@ -3642,7 +3783,7 @@
       "id": "GHSA-mrv2-3pqr-j5jr",
       "affects": [
         {
-          "ref": "pkg:npm/dompurify@3.4.16"
+          "ref": "pkg:npm/dompurify@3.4.17"
         }
       ],
       "analysis": {
@@ -3655,7 +3796,12 @@
       "id": "CVE-2026-115895",
       "affects": [
         {
-          "ref": "pkg:npm/happy-dom@20.11.15"
+          "ref": "tappaas:component:karakeep/npm:happy-dom",
+          "versions": [
+            {
+              "range": "vers:npm/>=20|<21"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3668,7 +3814,12 @@
       "id": "CVE-2026-118660",
       "affects": [
         {
-          "ref": "pkg:npm/happy-dom@20.11.15"
+          "ref": "tappaas:component:karakeep/npm:happy-dom",
+          "versions": [
+            {
+              "range": "vers:npm/>=20|<21"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3684,13 +3835,13 @@
           "ref": "pkg:npm/undici@6.28.0"
         },
         {
-          "ref": "pkg:npm/undici@6.28.1"
+          "ref": "pkg:npm/undici@6.29.1"
         },
         {
-          "ref": "pkg:npm/undici@7.29.1"
+          "ref": "pkg:npm/undici@7.30.2"
         },
         {
-          "ref": "pkg:npm/undici@8.10.2"
+          "ref": "pkg:npm/undici@8.12.4"
         }
       ],
       "analysis": {
@@ -3706,13 +3857,13 @@
           "ref": "pkg:npm/undici@6.28.0"
         },
         {
-          "ref": "pkg:npm/undici@6.28.1"
+          "ref": "pkg:npm/undici@6.29.1"
         },
         {
-          "ref": "pkg:npm/undici@7.29.1"
+          "ref": "pkg:npm/undici@7.30.2"
         },
         {
-          "ref": "pkg:npm/undici@8.10.2"
+          "ref": "pkg:npm/undici@8.12.4"
         }
       ],
       "analysis": {
@@ -3728,13 +3879,13 @@
           "ref": "pkg:npm/undici@6.28.0"
         },
         {
-          "ref": "pkg:npm/undici@6.28.1"
+          "ref": "pkg:npm/undici@6.29.1"
         },
         {
-          "ref": "pkg:npm/undici@7.29.1"
+          "ref": "pkg:npm/undici@7.30.2"
         },
         {
-          "ref": "pkg:npm/undici@8.10.2"
+          "ref": "pkg:npm/undici@8.12.4"
         }
       ],
       "analysis": {
@@ -3750,13 +3901,13 @@
           "ref": "pkg:npm/undici@6.28.0"
         },
         {
-          "ref": "pkg:npm/undici@6.28.1"
+          "ref": "pkg:npm/undici@6.29.1"
         },
         {
-          "ref": "pkg:npm/undici@7.29.1"
+          "ref": "pkg:npm/undici@7.30.2"
         },
         {
-          "ref": "pkg:npm/undici@8.10.2"
+          "ref": "pkg:npm/undici@8.12.4"
         }
       ],
       "analysis": {
@@ -3772,13 +3923,13 @@
           "ref": "pkg:npm/undici@6.28.0"
         },
         {
-          "ref": "pkg:npm/undici@6.28.1"
+          "ref": "pkg:npm/undici@6.29.1"
         },
         {
-          "ref": "pkg:npm/undici@7.29.1"
+          "ref": "pkg:npm/undici@7.30.2"
         },
         {
-          "ref": "pkg:npm/undici@8.10.2"
+          "ref": "pkg:npm/undici@8.12.4"
         }
       ],
       "analysis": {

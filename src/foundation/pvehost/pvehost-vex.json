@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-23",
     "component": {
       "type": "application",
       "name": "pvehost",
@@ -119,7 +119,7 @@
       "id": "CVE-2026-33630",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libcares2@1.34.5-1+deb13u1"
+          "ref": "pkg:deb/debian/libcares2@1.34.9-1~deb13u1"
         }
       ],
       "analysis": {
@@ -132,7 +132,7 @@
       "id": "CVE-2026-69184",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libcares2@1.34.5-1+deb13u1"
+          "ref": "pkg:deb/debian/libcares2@1.34.9-1~deb13u1"
         }
       ],
       "analysis": {
@@ -145,7 +145,7 @@
       "id": "CVE-2026-69186",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libcares2@1.34.5-1+deb13u1"
+          "ref": "pkg:deb/debian/libcares2@1.34.9-1~deb13u1"
         }
       ],
       "analysis": {
@@ -739,7 +739,7 @@
       "id": "CVE-2026-81928",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libnet-dns-perl@1.56-0+deb13u1"
+          "ref": "pkg:deb/debian/libnet-dns-perl@1.57-0+deb13u1"
         }
       ],
       "ratings": [
@@ -1133,7 +1133,7 @@
       "id": "CVE-2026-55995",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libisns0t64@0.101-1+b1"
+          "ref": "pkg:deb/debian/libisns0t64@0.101-1+deb13u1"
         }
       ],
       "analysis": {
@@ -1471,10 +1471,10 @@
       "id": "CVE-2026-16313",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libsgutils2-1.48@1.48-3~deb13u1"
+          "ref": "pkg:deb/debian/libsgutils2-1.48@1.48-3+pmx2"
         },
         {
-          "ref": "pkg:deb/debian/sg3-utils@1.48-3~deb13u1"
+          "ref": "pkg:deb/debian/sg3-utils@1.48-3+pmx2"
         }
       ],
       "analysis": {
@@ -1487,7 +1487,7 @@
       "id": "CVE-2026-96512",
       "affects": [
         {
-          "ref": "pkg:deb/debian/sudo@1.9.16p2-3+deb13u2"
+          "ref": "pkg:deb/debian/sudo@1.9.16p2-3+deb13u5"
         }
       ],
       "analysis": {

@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-11-23",
     "component": {
       "type": "application",
       "name": "openwebui",
@@ -360,6 +360,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -395,6 +398,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -434,6 +440,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -469,6 +478,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -508,6 +520,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -543,6 +558,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -582,6 +600,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -617,6 +638,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -656,6 +680,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -691,6 +718,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -730,6 +760,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -765,6 +798,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -804,6 +840,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -839,6 +878,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -878,6 +920,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -913,6 +958,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -952,6 +1000,9 @@
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
         },
         {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
         },
         {
@@ -987,6 +1038,9 @@
       "affects": [
         {
           "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
         },
         {
           "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
@@ -3403,7 +3457,12 @@
       "id": "CVE-2026-23949",
       "affects": [
         {
-          "ref": "pkg:pypi/jaraco.context@5.3.0"
+          "ref": "tappaas:component:openwebui/pypi:jaraco.context",
+          "versions": [
+            {
+              "range": "vers:pypi/>=5|<6"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -4091,7 +4150,12 @@
       "id": "CVE-2025-47273",
       "affects": [
         {
-          "ref": "pkg:pypi/setuptools@78.1.0"
+          "ref": "tappaas:component:openwebui/pypi:setuptools",
+          "versions": [
+            {
+              "range": "vers:pypi/>=78|<79"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -4156,7 +4220,7 @@
       "id": "CVE-2026-24049",
       "affects": [
         {
-          "ref": "pkg:pypi/wheel@0.45.1"
+          "ref": "pkg:pypi/wheel@0.46.3"
         }
       ],
       "analysis": {
