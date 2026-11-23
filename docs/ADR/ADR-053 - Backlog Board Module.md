@@ -414,7 +414,24 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
 - **P6** — the Leantime trial (D12): the `vikunja:tasks` service and read-only user in the vikunja
   module, the `leantime` module (`Experimental`), the one-way sync from Vikunja, installed in
   hrossen's `tappaas` environment, a week's use by the operator and Erik, then O9 decided and the
-  loser removed.
+  loser removed. **Built, not installed yet** (2026-11-23, offline against fakes): vikunja 0.3.0
+  makes `tasks-reader` (read-only token: projects, views, view tasks, tasks, task labels and
+  comments, labels, users) and provides `vikunja:tasks` (the consumer names the team it joins,
+  `tasksTeam`); `src/devops/leantime` (VMID 355) runs `leantime/leantime:3.17.0` pinned by digest
+  under Podman, MariaDB on loopback, nginx in front that answers 404 to `/api/jsonrpc` in every
+  spelling and to `/mcp` (the proxy cannot refuse a path, a `none` rule is rejected); the sync
+  `vikunja-to-leantime` runs on the VM every ten minutes as an API user (role admin, used on
+  127.0.0.1 only). `test-vikunja-to-leantime.py` 47/47: first import, rename, close and reopen,
+  labels, a new group as a milestone, hand-made items left alone, drift written back, a deleted task,
+  quiet second runs. Learnt from Leantime's source (v3.17.0): goals *are* in the API
+  (`Goalcanvas.createGoal`, `addMilestoneToGoal`), so waves are goals on a board *TAPPaaS waves*
+  that track their groups' milestones; a milestone is per project, so a group is one milestone in
+  each project with its tasks; a milestone's `tags` field is its colour, so a group's labels are not
+  tags on it; dates go in the API user's format (en-US `m/d/Y`, UTC set on the VM); an open task
+  leaves its ticket in any open status (New, In progress …), only done is enforced; no API maps
+  Authentik groups to Leantime teams or roles, so the copied projects are open to every Leantime
+  user (`psettings: all`) and `leantimeAdmins` raises named users to owner; the MCP server is a
+  marketplace plugin, not in the free core, so it is not installed.
 
 ## Revisit
 
