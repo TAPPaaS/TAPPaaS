@@ -40,7 +40,9 @@ and links to other tasks. People sign in with the site's Authentik account.
 
 ## Services offered (`provides`)
 
-None.
+| Service | What a consumer gets |
+|---|---|
+| [`vikunja:tasks`](services/tasks/README.md) | A token that can only read projects, views, tasks, labels and comments, of the local user `tasks-reader`, which joins the team the consumer names. Used by the Leantime trial's sync |
 
 ## Data and backup
 

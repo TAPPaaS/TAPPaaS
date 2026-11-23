@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../foundation/schemas/service-fields.json",
+  "service": "vikunja:tasks",
+  "description": "Reading Vikunja's projects, tasks and labels from another module: which team's shared projects the reader sees.",
+  "fields": {
+    "tasksTeam": {
+      "description": "The Authentik group whose Vikunja team the read-only user tasks-reader joins, so the consumer sees the projects shared with that team (the Forgejo link's projects, the Roadmap project).",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "vikunja:tasks"
+      ],
+      "default": "devops",
+      "example": "tappaas-developers",
+      "note": "The team exists in Vikunja once a member of the group has signed in; until then the reader sees nothing shared, and joins within ten minutes after.",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "The reader joins the new team; it stays in the old one until removed in Vikunja."
+    }
+  }
+}

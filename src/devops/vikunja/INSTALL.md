@@ -49,6 +49,13 @@ module-manager module update vikunja
 
 To stop the link, set `issueOrgs=[]` and update: the webhooks go, and the tasks stay.
 
+## Read-only consumers
+
+The module also makes a local user `tasks-reader` with a token that can only read. A module that
+lists `vikunja:tasks` in `integratesWith` (the Leantime trial) gets that token, and
+`tasks-reader` joins the team the consumer names (`tasksTeam`), so it sees that team's shared
+projects. Nothing to do by hand; `./test.sh` checks that the token reads and may not write.
+
 ## Settings of your own
 
 Put settings in `/var/lib/vikunja-secrets/local.env` on the VM, one `VIKUNJA_…=value` per line
@@ -94,6 +101,7 @@ panel, make a user an instance admin with `sudo vikunja-admin user set-admin <na
 | sign-in | Authentik only, local login off; the team scope asked for and offered |
 | `https://vikunja.<domain>` | answers through the proxy, links built from that name |
 | the Forgejo link (when wired) | relay running, organisations linked, team found, signed check accepted, unsigned refused |
+| `tasks-reader` (vikunja:tasks) | setup active, its token reads and may not write, consumers listed |
 
 ## Troubleshooting
 

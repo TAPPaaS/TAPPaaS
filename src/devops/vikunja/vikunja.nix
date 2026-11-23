@@ -32,7 +32,12 @@
 #     turns "task 123" in commits and pull requests into comments. It acts in
 #     Vikunja as the local user forgejo-link, with an API token this file's
 #     forgejo-link-setup makes and writes into Vikunja's token table (Vikunja has
-#     no CLI for tokens and keeps only their SHA-256).
+#     no CLI for tokens and keeps only their SHA-256);
+#   - read-only consumers (vikunja:tasks): the local user tasks-reader, made
+#     the same way, with a token that may only read projects, views, tasks,
+#     labels, comments and users. vikunja:tasks hands it to the modules that
+#     list the service in integratesWith and adds the reader to the team they
+#     name (vikunja-reader-setup, vikunja-reader-team).
 # ============================================================================
 
 { config, lib, pkgs, ... }:
@@ -155,6 +160,90 @@ let
     fi
     printf 'VIKUNJA_TOKEN=%s\n' "$token" > ${linkRun}/env
     ${linkTeam}
+  '';
+
+  # -- Read-only consumers (vikunja:tasks) ------------------------------------
+  # A second module-made local user, tasks-reader, whose API token may only
+  # read. The vikunja:tasks service hands the token to the modules that list
+  # it in integratesWith (the Leantime trial's sync, the roadmap generator).
+  # Route groups as Vikunja 2.7.1 names them (pkg/models/api_routes.go).
+  readerUser = "tasks-reader";
+  readerSecrets = "/var/lib/vikunja-reader-secrets";
+  readerRun = "/run/vikunja-reader";
+  # The Authentik groups whose Vikunja teams the reader joins: one file per
+  # consumer, written by vikunja:tasks install-service (its tasksTeam).
+  readerTeamsDir = "/etc/vikunja-tasks/teams";
+  readerPermissions = pkgs.writeText "tasks-reader-permissions.json" (builtins.toJSON {
+    projects = [ "read_all" "read_one" ];
+    projects_views = [ "read_all" "read_one" ];
+    projects_views_tasks = [ "read_all" ];
+    tasks = [ "read_all" "read_one" ];
+    tasks_labels = [ "read_all" ];
+    tasks_comments = [ "read_all" "read_one" ];
+    labels = [ "read_all" "read_one" ];
+    users = [ "read_all" ];
+  });
+
+  # The reader joins each named team (a row in team_members, like linkTeam):
+  # Vikunja lets a user read a shared project only as a member of the team it
+  # is shared with. Teams exist once a member has signed in, so this runs again
+  # every ten minutes (vikunja-reader-team.timer).
+  readerTeam = pkgs.writeShellScript "vikunja-reader-team" ''
+    set -euo pipefail
+    [ -d ${readerTeamsDir} ] || exit 0
+    for f in ${readerTeamsDir}/*; do
+      [ -f "$f" ] || continue
+      group="$(head -1 "$f")"
+      case "$group" in *[!A-Za-z0-9_-]*|"") continue ;; esac
+      id="$(runuser -u postgres -- ${psql} -d vikunja -Atc "select id from teams where external_id = '$group' order by id limit 1")"
+      [ -n "$id" ] || continue
+      runuser -u postgres -- ${psql} -d vikunja -Atc "insert into team_members (team_id, user_id, admin, created)
+        select $id, u.id, false, now() from users u where u.username = '${readerUser}'
+        and not exists (select 1 from team_members m where m.team_id = $id and m.user_id = u.id)" >/dev/null
+    done
+  '';
+
+  # The reader's account and token, made the way forgejo-link-setup makes its
+  # own: the CLI for the user, the token row written by SQL (Vikunja keeps only
+  # a token's SHA-256). The token is kept in ${readerSecrets}/token, which
+  # vikunja:tasks reads over ssh.
+  readerSetup = pkgs.writeShellScript "vikunja-reader-setup" ''
+    set -euo pipefail
+    umask 077
+    install -d -m 0700 ${readerSecrets}
+    q() { runuser -u postgres -- ${psql} -v ON_ERROR_STOP=1 -d vikunja -Atc "$1"; }
+    for _ in $(seq 1 60); do
+      curl -sf --max-time 5 http://127.0.0.1:${toString port}/api/v1/info >/dev/null && break
+      sleep 2
+    done
+
+    uid="$(q "select id from users where username = '${readerUser}'")"
+    if [ -z "$uid" ]; then
+      systemd-run --quiet --wait --pipe --collect \
+        --property=DynamicUser=yes --property=User=vikunja --property=StateDirectory=vikunja \
+        --property=EnvironmentFile=${envDir}/env --working-directory=/var/lib/vikunja \
+        ${vikunjaPkg}/bin/vikunja user create --username ${readerUser} \
+          --email ${readerUser}@tappaas.invalid --password "$(openssl rand -hex 24)" >/dev/null
+      uid="$(q "select id from users where username = '${readerUser}'")"
+      [ -n "$uid" ] || { echo "vikunja-reader-setup: could not make the Vikunja user ${readerUser}" >&2; exit 1; }
+      echo "vikunja-reader-setup: Vikunja user ${readerUser} made ($uid)"
+    fi
+
+    perms="$(cat ${readerPermissions})"
+    token=""
+    [ -s ${readerSecrets}/token ] && token="$(cat ${readerSecrets}/token)"
+    case "$token" in tk_*) ;; *) token="tk_$(openssl rand -hex 20)"; printf '%s' "$token" > ${readerSecrets}/token ;; esac
+    sha="$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
+    last8="$(printf '%s' "$token" | tail -c 8)"
+    if [ -z "$(q "select id from api_tokens where token_sha256 = '$sha' and owner_id = $uid")" ]; then
+      q "delete from api_tokens where owner_id = $uid and title = '${readerUser}'" >/dev/null
+      q "insert into api_tokens (title, token_last_eight, token_sha256, permissions, expires_at, created, owner_id)
+         values ('${readerUser}', '$last8', '$sha', '$perms', '2099-12-31 00:00:00', now(), $uid)" >/dev/null
+      echo "vikunja-reader-setup: API token of ${readerUser} written"
+    else
+      q "update api_tokens set permissions = '$perms' where token_sha256 = '$sha'" >/dev/null
+    fi
+    ${readerTeam}
   '';
 
   # Builds Vikunja's environment from the kept secret, the Authentik client
@@ -363,6 +452,32 @@ in
     serviceConfig = { Type = "oneshot"; ExecStart = linkTeam; };
   };
   systemd.timers.forgejo-link-team = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "10min"; };
+  };
+
+  # -- Read-only consumers (vikunja:tasks) -------------------------------------
+  # Always made, so the token is there before a consumer is wired.
+  systemd.services.vikunja-reader-setup = {
+    description = "Vikunja account and read-only token for vikunja:tasks consumers";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "vikunja.service" ];
+    wants = [ "vikunja.service" ];
+    path = [ pkgs.coreutils pkgs.gnused pkgs.curl pkgs.openssl pkgs.systemd pkgs.util-linux ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = readerSetup;
+    };
+  };
+
+  systemd.services.vikunja-reader-team = {
+    description = "Add the read-only Vikunja user to the teams its consumers name";
+    after = [ "postgresql.target" ];
+    path = [ pkgs.coreutils pkgs.util-linux ];
+    serviceConfig = { Type = "oneshot"; ExecStart = readerTeam; };
+  };
+  systemd.timers.vikunja-reader-team = {
     wantedBy = [ "timers.target" ];
     timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "10min"; };
   };

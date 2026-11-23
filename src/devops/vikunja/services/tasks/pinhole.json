@@ -1,0 +1,6 @@
+{
+  "_comment": "Auto-pinhole for vikunja:tasks. The consumer reads Vikunja's API at Vikunja's own address: rules-manager opens TCP 3456 from the consumer to Vikunja when the zone policy permits a pinhole and the two are in different zones.",
+  "ports": [
+    { "port": 3456, "protocol": "TCP", "description": "Vikunja's API, read by the consumer with the read-only token" }
+  ]
+}

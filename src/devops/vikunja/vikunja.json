@@ -2,7 +2,7 @@
   "description": "Vikunja — kanban boards, backlogs and task lists for the team, with Gantt and table views, CalDAV and an API; sign-in with the site's Authentik.",
   "displayName": "Vikunja",
   "kind": "vm",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "stack": "devops",
   "appVersion": "2.8.0",
   "releaseDate": "2026-11-18",
@@ -23,7 +23,9 @@
     "logging:logs",
     "forgejo:issues"
   ],
-  "provides": [],
+  "provides": [
+    "tasks"
+  ],
   "identity": {
     "launchPath": "/",
     "oidcRedirectPaths": [

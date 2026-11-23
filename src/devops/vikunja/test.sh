@@ -118,6 +118,27 @@ EOSH
         && pass "an unsigned event is refused" || fail "the relay takes an unsigned event"
 fi
 
+# 6. The read-only user for vikunja:tasks consumers: always made, and its token
+#    may read but not write (checked on every update, so a Vikunja upgrade that
+#    changes the token table is caught).
+[[ "$(remote "systemctl is-active vikunja-reader-setup")" == "active" ]] && pass "vikunja-reader-setup is active" \
+    || fail "vikunja-reader-setup is not active (journalctl -u vikunja-reader-setup on the VM)"
+_rc="$(remote 'bash -s' <<'EOSH'
+t=$(sudo cat /var/lib/vikunja-reader-secrets/token 2>/dev/null)
+r=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: Bearer $t" 'http://127.0.0.1:3456/api/v1/projects?per_page=1')
+w=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X PUT -H "Authorization: Bearer $t" -H 'Content-Type: application/json' \
+    --data-raw '{"title":"tasks-reader write check"}' http://127.0.0.1:3456/api/v1/projects)
+echo "$r $w"
+EOSH
+)"
+read -r _rr _rw <<<"${_rc}"
+[[ "${_rr}" == "200" ]] && pass "the read-only token of tasks-reader reads projects" \
+    || fail "Vikunja refuses the read-only token of tasks-reader (HTTP ${_rr:-?})"
+[[ "${_rw}" == "401" || "${_rw}" == "403" ]] && pass "the read-only token may not write (HTTP ${_rw})" \
+    || fail "a write with the read-only token answered HTTP ${_rw:-?}"
+_teams="$(remote "ls /etc/vikunja-tasks/teams 2>/dev/null | paste -sd' ' -")"
+[[ -n "${_teams}" ]] && pass "vikunja:tasks consumers: ${_teams}" || skipt "no vikunja:tasks consumer wired"
+
 echo ""
 info "Results: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]
