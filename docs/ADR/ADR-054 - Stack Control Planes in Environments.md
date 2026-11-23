@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.3 |
+| **Version** | 0.4 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
-| **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-022e (a foundation module with `scope: environment`), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
+| **Changelog** | v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -93,8 +93,11 @@ subscriptions, so Stack management is installed only when the operator asks for 
 
 ### D3. One control-plane VM per Environment, installed as a module
 
-The **control-plane VM** is a foundation module instance in the Environment's service zone,
-installed by `module-manager add` like any module. `environment-manager` calls module-manager:
+The **control-plane VM** is an instance of the foundation module **`env-control`**
+(`src/foundation/env-control/`), in the Environment's service zone, installed by
+`module-manager add` like any module. Its instance in Environment `foo` is `env-control-foo`
+(ADR-007b); in the default Environment it is `env-control`. The name avoids the `-manager` and
+`-controller` endings, which name components (ADR-035 D3). `environment-manager` calls module-manager:
 `environment-manager add` installs it when the Environment gets Stack management (D2: by default
 where a subscription exists, not by default at `small`, otherwise on request), and
 `environment-manager delete` removes it. When an Environment that has no control-plane VM is
@@ -106,6 +109,13 @@ Environment, one or more per Stack. It holds nothing for any other Environment.
 
 The foundation owns the VM like any other module: its declaration, sizing (ADR-044), firewall,
 backup and updates. What runs on it belongs to the Stacks.
+
+**A foundation module installed per Environment.** Today `stack: foundation` means `scope: site`:
+installed in `mgmt`, official only, deleted only with `--force` (ADR-022e). `env-control` keeps
+`stack: foundation` and the official-only rule, and declares **`scope: environment`**: one instance
+per Environment, installed in that Environment's zone, and removed only through
+`environment-manager` (or with `--force`). This amends ADR-022e: scope is derived from the Stack
+unless the module declares it, and only a foundation module may declare `scope: environment`.
 
 ### D4. Isolation is between Environments
 
@@ -231,8 +241,9 @@ No code before the 2.6 boundary (2026-12-07).
 
 ## Open questions
 
-1. **Names.** The control-plane VM's module name and instance name (`<module>-<env>`, ADR-007b).
-   (Settled in v0.2: the existing `environment-manager` drives it through module-manager.)
+1. ~~**Names.**~~ Settled in v0.4: the module is `env-control`, instance `env-control-<env>`, a
+   foundation module with `scope: environment` (D3); `environment-manager` drives it through
+   module-manager (v0.2).
 2. **The component registry on the control-plane VM.** The Environment Console reads a registry
    of the managers on its VM (D7). module-manager writes it as it does `control-plane.json`
    (ADR-035 D5), but on the VM. (Settled in v0.3: Stack managers are application modules from the
@@ -257,6 +268,7 @@ No code before the 2.6 boundary (2026-12-07).
 ## Documentation impact (ADR-013)
 
 - ADR-007f and ADR-009: a Stack is installed and brings its management.
+- ADR-022e: a foundation module may declare `scope: environment`.
 - ADR-035: where an application controller runs.
 - ADR-034: the Environment Console beside the site console.
 - `GLOSSARY.md`: Stack, control-plane VM, stack manager, Environment Console.
