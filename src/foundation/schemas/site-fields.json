@@ -107,6 +107,8 @@
     "security": {
       "description": "Security monitoring (ADR-050): security sources into the logging module, the security alert rules, and the findings they raise on the CMDB's objects.",
       "type": "object",
+      "changeClass": "manual",
+      "changeNote": "No site modify option yet: set security.monitoring or security.retentionDays in site.json; logging's next update applies them.",
       "additionalProperties": false,
       "properties": {
         "monitoring": {

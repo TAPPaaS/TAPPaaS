@@ -48,7 +48,7 @@ is legible.
 
 ## Fields
 
-`identity:identity` owns **1** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`identity:identity` owns **2** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `identity`
 
@@ -64,5 +64,23 @@ OIDC integration contract for a module that dependsOn identity:identity. Consume
 | Apply mode | `reconcile` |
 
 **Why this change class.** The whole SSO block — provider type, redirect URIs, the groups bound to the application. Re-applying it updates Authentik; sessions already issued keep working, so there is no downtime to authorize.
+
+### `gateGroups`
+
+The Authentik groups whose members may sign in to the module: through its gate (identity:accessControl) or its own single sign-on (identity:identity). Unset: the team group `users` is bound, and other bindings an operator made on the application are left as they are. Set: exactly these groups are bound (with identity:identity, plus <module>-admins when the module declares an admin role) — a binding to any other group is removed, a binding to a user (a service account) stays.
+
+| Attribute | Value |
+|---|---|
+| Type | `array` |
+| Default | `<unset: users, additive>` |
+| Example | `admin` |
+| Required by | *(none)* |
+| Used by | `identity:accessControl`, `identity:identity` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** A role reaches Authentik as a group of the same name (identity/USERS.md), so `admin` is everyone with the admin role. Use it for a module whose UI can change the machine it runs on (NOMAD's Command Center starts containers).
+
+**Why this change class.** Defined by identity:accessControl. Here it sets which groups are bound to the module's own single sign-on application; install-service.sh re-applies the bindings live.
 
 <!-- END GENERATED FIELDS -->

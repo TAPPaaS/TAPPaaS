@@ -239,6 +239,21 @@
       "class": "manual",
       "apply": "none",
       "changeNote": "Where the satellite's VPS comes from (provider, portal or api). Changing it is a new VPS — a reinstall."
+    },
+    "artifactKeeperAdmins": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by artifact-keeper's update: a name added becomes an administrator at the next update after that person's first sign-in. Nothing else on the guest changes."
+    },
+    "mailRelay": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by the satellite's update, which sets the forwards and the outbound mail path for the modules listed. The modules themselves do not change."
+    },
+    "repoBranch": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Built into lazysite's configuration: the branch served changes at the module's next update."
     }
   }
 }

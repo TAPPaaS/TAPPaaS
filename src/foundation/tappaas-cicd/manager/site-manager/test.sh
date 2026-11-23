@@ -274,13 +274,14 @@ if [[ -f "${_cjc}" ]] && [[ -f "${CONFIG_DIR:-/home/tappaas/config}/module-field
   "kind": "module",
   "dependsOn": ["cluster:vm"],
   "integratesWith": ["backup:vm"],
-  "backup": { "enabled": true }
+  "alwaysBackup": true
 }
 JSON
     # #683 made the merge SILENT about orphans (validate reports them, once);
     # the classification itself is still made, and shows at debug level. So
     # the verdict is read from the debug line, and a plain run must say nothing.
-    _orphan_re="field 'backup' is usedBy=.* and none is wired"
+    # Not `backup`: that is pinned at the top level and is never classified at all.
+    _orphan_re="field 'alwaysBackup' is usedBy=.* and none is wired"
     _out="$(TAPPAAS_DEBUG=1 bash "${_cjc}" --dry-run "${_tmpdir}/m.json" 2>&1)"
     if grep -q "${_orphan_re}" <<<"${_out}"; then
         bad "a field owned by an integratesWith provider is classified as an orphan (#501)"
@@ -289,7 +290,7 @@ JSON
     fi
     # And the opposite still holds: a module wired to NEITHER is an orphan.
     cat > "${_tmpdir}/n.json" <<'JSON'
-{ "vmname": "n", "vmid": 901, "kind": "module", "dependsOn": ["cluster:vm"], "backup": { "enabled": true } }
+{ "vmname": "n", "vmid": 901, "kind": "module", "dependsOn": ["cluster:vm"], "alwaysBackup": true }
 JSON
     _out="$(TAPPAAS_DEBUG=1 bash "${_cjc}" --dry-run "${_tmpdir}/n.json" 2>&1)"
     if grep -q "${_orphan_re}" <<<"${_out}"; then

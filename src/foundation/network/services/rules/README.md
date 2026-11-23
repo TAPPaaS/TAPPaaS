@@ -20,7 +20,7 @@ this module on every pass and deletes what is no longer declared.
 
 ## Fields
 
-`network:rules` owns **6** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`network:rules` owns **7** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `ingress`
 
@@ -131,5 +131,24 @@ Type of firewall in use. Set to 'NONE' when the TAPPaaS OPNsense firewall is not
 **About the field.** When set to 'NONE', network:proxy prints manual configuration instructions instead of calling caddy-manager. Owned by network:rules, which is the only service that reads it from a MODULE's config. network:proxy's delete-service.sh reads a firewallType too, but from the estate's config/firewall.json — a different value in a different place, so it is not a usedBy of the module field.
 
 **Why this change class.** Which firewall implementation serves this estate. 'NONE' makes the service print manual instructions instead of calling a controller; that branch is the non-field logic update-service.sh keeps.
+
+### `natVia`
+
+Where the module's port forwards arrive: wan (the default) — on the firewall's WAN address; satellite — only through a satellite with the mail-relay role that names the module (its tunnel), and never on the WAN: while no such satellite's tunnel is ready (none names the module, it is not wired yet, or it is being taken down) the module has no port forwards at all, and its outbound SMTP (an egress to the internet on TCP 25) no rule. The module's install and update go on either way.
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Default | `wan` |
+| Allowed values | `wan` — On the WAN, unless a satellite relays the module<br>`satellite` — Through a relaying satellite only; held (no forwards) while none is ready |
+| Example | `satellite` |
+| Required by | *(none)* |
+| Used by | `network:nat`, `network:rules` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** A satellite sets it to satellite on the modules in its mailRelay.modules, and keeps it when the satellite goes: a module once relayed stays off the home line until the operator decides otherwise. Set it before declaring natRules to keep a module off the WAN from the start: module-manager module modify mailserver --set natVia=satellite. Back to the WAN: --set natVia=wan.
+
+**Why this change class.** Defined by network:nat. Here it decides where the module's outbound mail leaves: through the relaying satellite's tunnel, or held while that tunnel is not ready. rules-manager rewrites the egress rules live.
 
 <!-- END GENERATED FIELDS -->
