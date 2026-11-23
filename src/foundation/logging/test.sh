@@ -213,11 +213,15 @@ check_push_receiver() {
     if [[ "${code}" == "204" || "${code}" == "200" ]]; then check_pass "Authenticated push accepted (HTTP ${code})"
     else check_fail "Authenticated push got ${code:-no answer}"; return; fi
 
-    sleep 2
-    n="$(log_shipping_curl_admin -s --max-time 10 -G "http://${VM_HOST}:3100/loki/api/v1/query_range" \
-            --data-urlencode "query={job=\"tappaas-test\",host=\"tappaas-cicd\"} |= \"${mark}\"" \
-            --data-urlencode "start=$(( now - 60000000000 ))" 2>/dev/null \
-         | jq -r '[.data.result[].values[]] | length' 2>/dev/null || echo "")"
+    # Loki may take a few seconds to make a pushed line queryable: ask for up to 20s.
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 2
+        n="$(log_shipping_curl_admin -s --max-time 10 -G "http://${VM_HOST}:3100/loki/api/v1/query_range" \
+                --data-urlencode "query={job=\"tappaas-test\",host=\"tappaas-cicd\"} |= \"${mark}\"" \
+                --data-urlencode "start=$(( now - 60000000000 ))" 2>/dev/null \
+             | jq -r '[.data.result[].values[]] | length' 2>/dev/null || echo "")"
+        [[ "${n}" == "1" ]] && break
+    done
     if [[ "${n}" == "1" ]]; then check_pass "The line is stored as host=tappaas-cicd, not the host it claimed"
     else check_fail "The test line was not found as host=tappaas-cicd (found: ${n:-query failed})"; fi
 }

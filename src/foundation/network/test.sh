@@ -2536,7 +2536,7 @@ EVIDENCE
     rules-manager --no-ssl-verify ip-blocklists --config-dir "${CONFIG_DIR}" >/dev/null 2>&1 \
         || fail "Deep 13: putting the IP blocklists back to site.json failed"
     if [[ "${_ib_had}" == "0" ]]; then
-        _ib_left="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "${_ib_fw}" /bin/sh -s <<<"pfctl -sr 2>/dev/null | grep -c '<${_ib_t}>'; pfctl -s Tables | grep -c '${_ib_t}'" 2>/dev/null | awk '{s += $1} END {if (NR) print s}')"
+        _ib_left="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "${_ib_fw}" /bin/sh -s <<<"pfctl -sr 2>/dev/null | grep -c '<${_ib_t}>'; pfctl -s Tables | grep -c '${_ib_t}'" 2>/dev/null | awk '{s += $1} END {if (NR) print s}')" || true  # grep -c exits 1 on none
         _ib_left="${_ib_left:-?}"
         if [[ "${_ib_left}" == "0" ]] && rules-manager --no-ssl-verify --check-mode ip-blocklists --config-dir "${CONFIG_DIR}" 2>&1 | grep -c "no IP blocklists — matches site.json" >/dev/null; then
             pass "Deep 13: without the field, the aliases and both rules are gone"
