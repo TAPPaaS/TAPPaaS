@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.2 |
+| **Version** | 0.3 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Changelog** | v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -63,25 +63,28 @@ A stack manager never installs, updates or removes a module, and never touches w
 declaration owns: firewall, proxy, backup, identity, sizing. When it needs any of that, it is a
 change to the module's declaration, made through the foundation.
 
-### D2. A Stack brings its management, and only where it is installed
+### D2. A Stack brings its management as modules, and only where it is installed
 
-A Stack declares its managers and controllers. There can be several per Stack. They are deployed
-into an Environment when the Stack's management is installed there, and removed when it is
-removed. A site that never installs the AI stack has no AI manager anywhere.
+**A Stack manager or controller is an application module.** It is a module of `kind:
+application` (ADR-022d): software installed onto a Host that owns no system of its own. Its Host
+(`node`) is the Environment's control-plane VM (D3), and its `stack` is the Stack it manages. The
+console module already works this way on the mothership.
+
+- module-manager installs, updates and deletes it like any module, with `--environment`. Its
+  `<module>.json` declares what every module declares (what it depends on, its route if it has
+  one, its fields), and its basic controller (ADR-027) puts the component in place on the VM.
+- A Stack can have several such modules, and an Environment holds one or more per Stack it
+  manages. A site that never installs the AI stack's manager modules has no AI manager anywhere.
+- **The announcement is the module catalog.** A Stack manager is released in a repository like
+  any module, free (the TAPPaaS release, a community repository) or paid (D8). The repositories
+  the site has registered (`site.json` `repositories`) are what the site can install. No list in
+  the foundation, and no separate announcement mechanism.
+- **No `stack-manager`.** module-manager already installs, updates and removes modules from
+  registered repositories, so no new foundation manager is needed. It comes back only if a need
+  appears that module-manager does not cover.
 
 The foundation is the one Stack installed once per site. Its managers stay on the mothership as
-today. Every other Stack is installed per Environment.
-
-**A foundation `stack-manager` installs them.** It is a new foundation manager on the mothership.
-It installs, updates and removes the managers and controllers a Stack contributes, on an
-Environment's control-plane VM (D3), and records them in that VM's registry. It does for Stack
-components what module-manager does for modules: it puts code in place, and configures nothing
-inside an application.
-
-**Stacks announce their components to `stack-manager`.** It learns from an announcement which
-Stack components exist, from which source (the release, a community repository, the paid feed),
-and in which version, rather than from a list written into the foundation. The mechanism is open
-question 2.
+today.
 
 **Stack management is optional.** Installing a Stack's modules never requires its managers. They
 are installed by default where a subscription covers them (D10), and not by default on a `small`
@@ -156,21 +159,22 @@ administrator's. Both are built from one code base.
 
 Its route, its gate and its pages are open question 7.
 
-### D8. Delivered compiled, built upstream
+### D8. Delivered compiled, from a free or a paid repository
 
-- Stack managers and controllers are built by the release train, not on the site. They are signed
-  and fetched like every other release artefact (ADR-033).
+- A Stack manager module is released in a repository like any module. A paid one is released in
+  a paid repository on the private forge, which the site registers with its token (ADR-048 D7).
+  What arrives is verified as every repository is (ADR-033).
 - A paid component is delivered as a **single binary built from its TypeScript**, without its
   source. Rust is a possible later step, for everything.
-- Paid components are fetched from the private forge with the site's token (ADR-048 D7).
-- The foundation managers stay open source, and keep being built as today until a later change
-  moves them to the same upstream build.
+- The binary is built before the release, not on the site, so the source never reaches the site.
+- The foundation managers stay open source, and keep being built as today.
 
 ### D9. Updates come from the foundation's nightly run
 
 The control-plane VM is updated by the foundation's nightly run, as part of that Environment's
-update: its OS, and the Stack components on it, to the release the site runs. Stack components
-move with the release train, at the boundary, as everything else does.
+update, as every module of the Environment is. Its OS is updated like any VM's, and each Stack
+manager module by module-manager. A Stack manager module always runs **the version in the
+repository it was installed from**, on the channel the site follows for that repository.
 
 ### D10. Licensing is designed separately
 
@@ -180,9 +184,10 @@ virtual tokens. Not in this ADR.
 
 ### D11. What moves first
 
-- **Erik's AI stack managers** are the first Stack components to move onto a control-plane VM.
+- **Erik's AI stack managers** are the first to become Stack manager modules on a control-plane
+  VM.
 - **ADR-035 application controllers that serve one Environment's modules** (the planned LiteLLM
-  controller) move to the control-plane VM.
+  controller) become Stack manager modules on the control-plane VM.
 - **Components that plug into a foundation manager** stay on the mothership as ADR-035 says:
   `unifi-controller` serves `switch-manager` and `ap-manager`, which manage the site's network.
 - ADR-038's parked questions (hosting) are taken up against this model.
@@ -192,14 +197,16 @@ virtual tokens. Not in this ADR.
 - A Stack becomes something that is installed, not only a grouping: ADR-007f and ADR-009 are
   amended to say so.
 - An Environment with Stack management costs one more VM. One without it costs nothing.
-- The foundation gains a manager, `stack-manager`.
+- No new foundation manager: module-manager installs and updates Stack managers as modules. It
+  must be able to install an application module onto a VM in an Environment's zone, not only onto
+  the mothership.
 - The foundation gains two things it does not have: credentials handed to a component outside the
   mothership, and a callback that takes requests from an Environment.
 - Two consoles share one code base.
 - A Stack manager author writes against two contracts: the module's admin interface, and the
   callback. Both need versions, as `switch/1` has (ADR-035 D4).
-- The train builds and signs artefacts for Stack components, and the private forge serves the
-  paid ones.
+- A paid Stack manager is a module in a paid repository; the private forge serves it with the
+  site's token.
 
 ## Alternatives considered
 
@@ -216,21 +223,20 @@ No code before the 2.6 boundary (2026-12-07).
 
 | Phase | What |
 |---|---|
-| P1 | The control-plane VM as a foundation module, installed and removed through `environment-manager`, updated by the nightly run; `stack-manager` and the announcement of Stack components |
+| P1 | The control-plane VM as a foundation module, installed and removed through `environment-manager`, updated by the nightly run; application modules installed onto it |
 | P2 | The callback (reads, events, requests) and the credential handover at module install |
-| P3 | Erik's AI stack managers on the control-plane VM, built by the train |
+| P3 | Erik's AI stack managers as application modules on the control-plane VM |
 | P4 | The Environment Console |
-| P5 | Compiled delivery of paid components from the private forge |
+| P5 | Paid Stack manager modules as compiled binaries in a paid repository on the private forge |
 
 ## Open questions
 
 1. **Names.** The control-plane VM's module name and instance name (`<module>-<env>`, ADR-007b).
-   (Settled in v0.2: the existing `environment-manager` drives it through module-manager; the new
-   manager is `stack-manager`.)
-2. **How Stacks announce their components to `stack-manager`.** A declaration per Stack
-   (`src/<stack>/stack.json`) in each registered repository, an index on the paid feed, or both;
-   how a version is chosen; and whether `stack-manager` is told on install of a Stack's first
-   module or only when the operator asks.
+   (Settled in v0.2: the existing `environment-manager` drives it through module-manager.)
+2. **The component registry on the control-plane VM.** The Environment Console reads a registry
+   of the managers on its VM (D7). module-manager writes it as it does `control-plane.json`
+   (ADR-035 D5), but on the VM. (Settled in v0.3: Stack managers are application modules from the
+   registered repositories; the module catalog is the announcement.)
 3. **The callback.** Which reads, which events, which requests; how the Environment authenticates;
    its version.
 4. **The credential handover.** The module's admin API token or an SSH user on the module; a
@@ -244,7 +250,7 @@ No code before the 2.6 boundary (2026-12-07).
    a versioned foundation contract.
 9. **Erik's AI managers.** Where they are today and what they manage, as input to P3.
 10. **The switch for Stack management.** Where the operator's choice lives (a field on the
-    Environment, a flag on `environment-manager add`, a `stack-manager` verb), and how the default
+    Environment, a flag on `environment-manager add`), and how the default
     reads the subscription once D10 exists. (Settled in v0.2: optional, on by default with a
     subscription, not by default at `small`.)
 
