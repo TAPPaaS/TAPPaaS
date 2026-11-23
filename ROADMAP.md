@@ -120,14 +120,15 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | – | 2 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | – | 3 |
+| 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | – | 5 |
-| 2 | G2.2 DNS resolver robustness | L | M | 8 | – | 2 |
-| 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 6 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | – | 6 |
+| 2 | G2.2 DNS resolver robustness | L | M | 8 | – | 3 |
+| 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
 
 ## Planning items still open
 
@@ -388,7 +389,7 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · open: 2
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · open: 3
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -396,6 +397,15 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 |---|-------|:-:|:-:|------|
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
+| #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
+
+### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 17 · open: 1
+
+Every app wired to the identity provider the same way: OIDC for Nextcloud and forgejo, a site-specific login page, logging's SSO dependency, a test for forward-auth, and Jellyfin behind forward-auth with Authentik sign-in.
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| #968 | A dmz module with an LDAP outpost can read the whole Authentik directory | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): his module runs its own LDAP outpost (verbs on his fork); its lookup account lists every account and group, and the outpost token reaches the same by API. Options: a foundation LDAP outpost next to Authentik over LDAPS, or push the group's members and bind per user. Group-scoped search in Authentik is to verify. **Needs a decision** |
 
 ### G3.3 App module fixes — Ease L · Risk L · released: 15 · open: 9
 
@@ -450,7 +460,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · open: 5
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · open: 6
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -461,8 +471,9 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #925 | IP blocklists from `site.json`: URL-table alias, blocked in and out | M | M | **Opened 2026-11-09** from #157: `ipBlocklists` (Spamhaus DROP as the example, empty by default) as an alias, a WAN inbound and zone outbound block; lists stay their publishers' |
 | #911 | network:rules: `egressPolicy: restricted`, a module's egress below its zone's `access-to` | M | M | Worth building; the proposal needs four changes. Module egress (band 7) runs before the zone baseline (band 8), so the block must come with passes for the gateway's DNS, NTP, DHCP and ICMP. Slots may be shared because all rules are passes, so the block needs a reserved last position and a pass through `rule_overlap.py`. Traffic within a zone probably never reaches the firewall, so sites in one zone may still reach each other, and `to: hosting` in the same zone would have no effect: test that first. IPv4 and IPv6 both; an unresolved host alias makes the block fail open; a restricted NixOS guest loses its package source. From @AndreasJe (hosting) |
 | #926 | CrowdSec community blocklist as an opt-in per site | L | L | **Opened 2026-11-09.** Off by default: enrolling sends each local ban (attacker IP, scenario, time) to CrowdSec SAS, and shared reputation can block CGNAT and VPN users. #925 covers known-bad networks without sharing |
+| #967 | Do IDS and bans cover traffic arriving through a mail-relay satellite tunnel? | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** Suricata watches the WAN only (tunnel not inspected); CrowdSec's pf bans apply on every interface, the tunnel included; nothing bans on mail logins yet — next: module-supplied CrowdSec acquisitions (Postfix/Dovecot from Loki), like module alert rules |
 
-### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · open: 2
+### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · open: 3
 
 A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSSEC with split horizon, and DNS blocklists kept fresh, with one threat-only list on by default for new sites.
 
@@ -470,6 +481,7 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 |---|-------|:-:|:-:|------|
 | #923 | DNS blocklists: refresh them daily, drop `atf`, skip an unknown list code | L | M | **Opened 2026-11-09** from #157: no cron refreshes the lists; OPNsense 26.7.8 drops `atf`, which our docs and tests use. Before sites move to 26.7. Guide rewritten here |
 | #924 | A threat-only DNS blocklist on by default for new sites | L | M | **Opened 2026-11-09** from #157: hagezi `hgz011` for home and guest zones on fresh installs; existing sites untouched. After #923 |
+| #964 | A non-HTTP service cannot be reached by its public name from inside a wildcard site | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): under the internal wildcard `mail.<domain>` resolves to Caddy, where nothing answers on the mail ports; and the resolver returns only A records for the domain (TXT/MX/SOA empty), so a VM cannot read its own SPF/DKIM/DMARC or find the zone for DNS-01. Proposal: also apply a module's `natRules` forwards on the zone gateways; the empty non-A answers are a separate fix in how the wildcard zone is set |
 
 ---
 
@@ -477,7 +489,7 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 
 Everything that renames, re-schemas or rebuilds, landed while few installations depend on today's shapes — each change with its migration and an upgrade test from the current `stable`, not only a fresh install.
 
-### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 6
+### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 8
 
 Least privilege on the platform: nodes hardened to the Proxmox guide, key-only SSH, encrypted backups and disks encrypted at rest, and a decided way for an AI agent to reach the mothership; the site's CA verified on the firewall API and on log ingest, and one way for every module to reach its secrets.
 
@@ -489,6 +501,8 @@ Least privilege on the platform: nodes hardened to the Proxmox guide, key-only S
 | #58 | Secrets management | H | M | One secrets-access helper every module uses instead of reading `/etc/secrets`, OpenBao behind it later. Back from Future Work 2026-11-10 (operator) |
 | #928 | Disk encryption at rest on the nodes (ADR-051) | H | M | **Opened 2026-11-14** with [ADR-051](docs/ADR/ADR-051%20-%20Disk%20Encryption%20at%20Rest.md) (Proposed v0.7): LUKS2 under ZFS, `rpool` included (two disks: encrypted after the Proxmox install; one disk: plain for now); off at small, on at medium and large, per node and pool, addable later; TPM alone (protects disks, not a stolen server), TPM plus an alternative key held by tappaas-cicd (not for its own disk) or a LAN device (a Raspberry Pi on PoE that can also be the corosync QDevice, or a Mac), recovery key in the escrow and on the key backup for SSH or console; optional Secure Boot binding for TPM-only pools; makerfloss stays unencrypted; recovery keys escrowed and on the USB sticks; a restore never needs a disk key. P0 on lab2 first, no open questions |
 | #961 | Backup key compromise protection: the buddy detects a changed encryption key | M | M | **Opened 2026-11-22:** a hacked tappaas-cicd can swap the backup key, fake the #874 warnings and wait half a year. The buddy pins the key fingerprint at `peer add`, checks each pulled snapshot and alerts through its own mail. Open: the fingerprint is likely forgeable, so a master key or an offline-key restore drill from the buddy copy |
+| #965 | Encryption at rest for guest disks: status and priority | H | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): a question on #928 (ADR-051, Proposed v0.7, no release yet) and whether an interim per-guest encrypted data volume (key on the mothership) would be accepted for modules holding personal data. **Needs a decision** |
+| #966 | Certificates for non-HTTP modules without a DNS credential on the module's VM | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): the DNS-provider key sits on the dmz VM for DNS-01. ca-manager already keeps provider credentials on the mothership, runs ACME on the firewall and delivers/renews certificates to guests (`cert deliver`); missing is a named public certificate (`acme` gets only an environment's wildcard) delivered to a guest. Fits ADR-043 |
 
 ## Next release
 
