@@ -47,8 +47,9 @@ def debug(msg: str) -> None:
 
 
 def warn(msg: str) -> None:
-    """Print a [Warning] message (always shown)."""
-    print(f"{_YW}[Warning]{_CL} {msg}")
+    """Print a [Warning] message (always shown). Under TAPPAAS_SILENT=1 — the
+    JSON output modes — it goes to stderr, so stdout stays the document."""
+    print(f"{_YW}[Warning]{_CL} {msg}", file=sys.stderr if _is_silent() else sys.stdout)
 
 
 def error(msg: str) -> None:

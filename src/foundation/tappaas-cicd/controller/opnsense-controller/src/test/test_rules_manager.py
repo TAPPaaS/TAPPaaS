@@ -2430,3 +2430,24 @@ class TestReresolveAliasTables(unittest.TestCase):
     def test_a_name_that_is_not_an_alias_name_is_never_put_in_a_command(self):
         self.mgr._reresolve_alias_tables(["x; reboot"])
         rm._firewall_ssh.assert_not_called()
+
+
+class TestWarnKeepsJsonClean(unittest.TestCase):
+    """--output json sets TAPPAAS_SILENT; a warning then goes to stderr, so a
+    shared slot's warning cannot break `list-slots --output json | jq`."""
+
+    def test_warn_goes_to_stderr_when_silent(self):
+        from opnsense_controller.log import warn
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, {"TAPPAAS_SILENT": "1"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            warn("slot 48 is shared by a, b")
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("slot 48 is shared", err.getvalue())
+
+    def test_warn_stays_on_stdout_otherwise(self):
+        from opnsense_controller.log import warn
+        out = io.StringIO()
+        with patch.dict(os.environ, {"TAPPAAS_SILENT": "0"}), contextlib.redirect_stdout(out):
+            warn("plain")
+        self.assertIn("plain", out.getvalue())
