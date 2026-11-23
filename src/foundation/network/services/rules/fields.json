@@ -270,6 +270,11 @@
       "class": "in-place",
       "apply": "reconcile",
       "changeNote": "Which firewall implementation serves this estate. 'NONE' makes the service print manual instructions instead of calling a controller; that branch is the non-field logic update-service.sh keeps."
+    },
+    "natVia": {
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Defined by network:nat. Here it decides where the module's outbound mail leaves: through the relaying satellite's tunnel, or held while that tunnel is not ready. rules-manager rewrites the egress rules live."
     }
   }
 }

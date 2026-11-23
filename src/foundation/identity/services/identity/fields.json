@@ -62,6 +62,11 @@
       "class": "in-place",
       "apply": "reconcile",
       "changeNote": "The whole SSO block — provider type, redirect URIs, the groups bound to the application. Re-applying it updates Authentik; sessions already issued keep working, so there is no downtime to authorize."
+    },
+    "gateGroups": {
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Defined by identity:accessControl. Here it sets which groups are bound to the module's own single sign-on application; install-service.sh re-applies the bindings live."
     }
   }
 }
