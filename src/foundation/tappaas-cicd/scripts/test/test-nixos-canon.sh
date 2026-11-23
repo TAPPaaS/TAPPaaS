@@ -63,7 +63,7 @@ done
 
 # #324: every module NixOS config imports the baseline and restates none of it.
 # The options below are the baseline's alone; a module that sets one is
-# carrying a copy. (Module-specific values the baseline yields to — stateVersion,
+# carrying a copy; reading one (config.time.timeZone) is not a copy. (Module-specific values the baseline yields to — stateVersion,
 # the SSH lockdown, a gc cadence, extra groups and packages — are not listed.)
 BASELINE_ONLY='security\.sudo\.wheelNeedsPassword|services\.cloud-init|nix\.settings\.(trusted-users|experimental-features)|services\.qemuGuest|programs\.ssh\.startAgent|nixpkgs\.config\.allowUnfree|boot\.growPartition|boot\.loader\.(systemd-boot|efi)|systemd\.network\.|networking\.networkmanager|serial-getty@ttyS0|zramSwap|systemd\.oomd|time\.timeZone|users\.users\.tappaas[[:space:]]*=|systemd\.(services|timers)\.tappaas-fs-backup'
 echo "── every module NixOS config: imports the baseline, restates none of it (#324) ──"
@@ -72,7 +72,7 @@ while IFS= read -r f; do
     ck "${name} imports the baseline" "yes" \
        "$( (( $(live "$f" | grep -c '/etc/nixos/tappaas-common\.nix') > 0 )) && echo yes || echo no)"
     ck "${name} restates none of it" "" \
-       "$(live "$f" | grep -oE "${BASELINE_ONLY}" | sort -u | paste -sd, -)"
+       "$(live "$f" | sed -E 's/config\.[A-Za-z0-9_.]+//g' | grep -oE "${BASELINE_ONLY}" | sort -u | paste -sd, -)"
 done < <(grep -rl --include='*.nix' 'system\.stateVersion' "${SRC}" \
            | grep -v -e '/foundation/templates/' -e '/flake\.nix$' -e '/foundation/tappaas-cicd/tappaas-cicd\.nix$' | sort)
 
