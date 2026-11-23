@@ -943,35 +943,32 @@ zone_gateway_ip() {
     printf '%s\n' "${gw}"
 }
 
-# The DMZ zone's gateway — the split-horizon target for the wildcard path
-# (acme-setup). Thin wrapper over zone_gateway_ip; never hardcode the IP.
+# The DMZ zone's gateway. Thin wrapper over zone_gateway_ip; never hardcode the IP.
 dmz_gateway_ip() {
     zone_gateway_ip dmz
 }
 
-# Prune a stale per-service Unbound host override (#505). Deletes only the
-# specific <host>.<zone> record — never the shared '*' wildcard, which is owned
-# by acme-setup — and is a harmless no-op when the record is absent. Used when a
-# wildcard now covers <host>.<zone>, so a lingering per-service record is
-# redundant and, inside a wildcard "redirect" zone, FATAL to Unbound (#474):
-# a redirect zone permits local-data only at the apex. Nothing else pruned these
-# overrides on a mode change, so they stranded until manual teardown (#505).
+# Inside DNS is a plain list: each published name has its own Unbound host
+# override, and every other name and record type is answered by public DNS.
+# An override is bare local-data for its own name, so it hides nothing else.
+
+# Remove a per-name Unbound host override, if there is one. Never a '*' row;
+# a harmless no-op when the record is absent.
 #   unbound_prune_host_override <host> <zone>
 unbound_prune_host_override() {
     local host="$1" zone="$2"
     [[ -z "${host}" || "${host}" == "*" ]] && return 0
     if unbound-manager --no-ssl-verify list 2>/dev/null \
          | awk -v h="${host}" -v z="${zone}" '$1==h && $2==z {f=1} END{exit !f}'; then
-        debug "  Pruning stale per-service Unbound override ${host}.${zone}..."
+        debug "  Removing Unbound override ${host}.${zone}..."
         unbound-manager --no-ssl-verify delete "${host}" "${zone}" >/dev/null 2>&1 \
-            || warn "  Could not prune Unbound override ${host}.${zone} (may not exist)"
+            || warn "  Could not remove Unbound override ${host}.${zone} (may not exist)"
     fi
 }
 
-# Is <host>.<zone> inside the redirect zone of an existing '*' Unbound override?
-# Checks EVERY ancestor, not only <zone>: *.example.com also covers
-# svc.demo.example.com, and a per-service record there is just as fatal (#649).
-# Prints the covering wildcard's domain (the deepest one) and returns 0 if so.
+# Is <host>.<zone> below an existing '*' Unbound override (a site from before
+# per-name DNS)? Checks every ancestor, not only <zone>. Prints the covering
+# wildcard's domain (the deepest one) and returns 0 if so.
 #   unbound_wildcard_covers <host> <zone>
 unbound_wildcard_covers() {
     unbound-manager --no-ssl-verify list 2>/dev/null \
@@ -983,6 +980,81 @@ unbound_wildcard_covers() {
                     && length(w) > length(best)) best = w
             }
             END { if (best == "") exit 1; print best }'
+}
+
+# Replace the '*' override of <domain> with one record per name the reverse
+# proxy serves below it, plus the extra names given. One reload: the names never
+# stop resolving. Idempotent: no '*' left is success.
+#   unbound_retire_wildcard <domain> [<fqdn>...]
+unbound_retire_wildcard() {
+    local domain="$1" out rc=0 n
+    shift
+    local -a extra=()
+    for n in "$@"; do extra+=(--name "${n}"); done
+    out="$(unbound-manager --no-ssl-verify retire-wildcard "${domain}" --from-caddy \
+        "${extra[@]+"${extra[@]}"}" 2>&1)" || rc=$?
+    if [[ ${rc} -eq 0 ]]; then
+        if grep -q '^Retired ' <<<"${out}"; then
+            info "  inside DNS for ${domain}: the wildcard record became one record per published name"
+            while IFS= read -r n; do debug "    ${n}"; done <<<"${out}"
+        fi
+        return 0
+    fi
+    printf '%s\n' "${out}" >&2
+    warn "  Could not replace the wildcard record *.${domain} with per-name records:"
+    warn "    unbound-manager --no-ssl-verify retire-wildcard '${domain}' --from-caddy"
+    return 1
+}
+
+# Make room for <host>.<zone>'s own record: retire every '*' it lies below,
+# deepest first, and <host>.<zone> with it. Returns 1 when one stays.
+#   unbound_clear_wildcards <host> <zone>
+unbound_clear_wildcards() {
+    local wc _
+    for _ in 1 2 3 4 5; do
+        wc="$(unbound_wildcard_covers "$1" "$2")" || return 0
+        unbound_retire_wildcard "${wc}" "$1.$2" || return 1
+    done
+    return 1
+}
+
+# Point <fqdn> at <ip> inside the site, as its own Unbound host override.
+# unbound-manager's narration is detail on success; on failure it is printed.
+#   unbound_set_inside_name <fqdn> <ip> <description>
+unbound_set_inside_name() {
+    local fqdn="$1" ip="$2" desc="$3" out rc=0
+    unbound_clear_wildcards "${fqdn%%.*}" "${fqdn#*.}" || return 1
+    out="$(unbound-manager --no-ssl-verify add "${fqdn%%.*}" "${fqdn#*.}" "${ip}" \
+        --description "${desc}" 2>&1)" || rc=$?
+    if [[ ${rc} -eq 0 ]]; then
+        [[ -n "${out}" ]] && while IFS= read -r _l; do debug "    ${_l}"; done <<< "${out}"
+    else
+        printf '%s\n' "${out}" >&2
+    fi
+    return ${rc}
+}
+
+# Remove <host>.<zone>'s Unbound override if its description is <description>
+# (or starts with it, when prefix=1): only the owner's record goes.
+# `unbound-manager list` columns: HOST DOMAIN TYPE VALUE DESCRIPTION — the
+# description may contain spaces.
+#   unbound_prune_owned <host> <zone> <description> [prefix:0|1]
+unbound_prune_owned() {
+    local host="$1" zone="$2" desc="$3" prefix="${4:-0}"
+    [[ -z "${host}" || "${host}" == "*" || -z "${desc}" ]] && return 0
+    if unbound-manager --no-ssl-verify list 2>/dev/null | awk -v h="${host}" -v z="${zone}" \
+        -v d="${desc}" -v p="${prefix}" '
+            $1 == h && $2 == z {
+                s = $0
+                for (i = 0; i < 4; i++) sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "", s)
+                sub(/[[:space:]]+$/, "", s)
+                if (s == d || (p == 1 && index(s, d) == 1)) f = 1
+            }
+            END { exit !f }'; then
+        debug "  Removing Unbound override ${host}.${zone}..."
+        unbound-manager --no-ssl-verify delete "${host}" "${zone}" >/dev/null 2>&1 \
+            || warn "  Could not remove Unbound override ${host}.${zone}"
+    fi
 }
 
 # Resolve a dependency's provider module name, honoring same-environment

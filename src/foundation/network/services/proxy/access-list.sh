@@ -114,24 +114,9 @@ proxy_prune_domains() {
 
 # proxy_unbound_prune_owned <host> <zone> <description> <prefix:0|1>
 # Delete the Unbound override <host>.<zone> if its description is <description>
-# (or starts with it, when prefix=1). `unbound-manager list` columns:
-# HOST DOMAIN TYPE VALUE DESCRIPTION — the description may contain spaces.
+# (or starts with it, when prefix=1). See unbound_prune_owned.
 proxy_unbound_prune_owned() {
-    local host="$1" zone="$2" desc="$3" prefix="$4"
-    [[ -z "${host}" || "${host}" == "*" || -z "${desc}" ]] && return 0
-    if unbound-manager --no-ssl-verify list 2>/dev/null | awk -v h="${host}" -v z="${zone}" \
-        -v d="${desc}" -v p="${prefix}" '
-            $1 == h && $2 == z {
-                s = $0
-                for (i = 0; i < 4; i++) sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "", s)
-                sub(/[[:space:]]+$/, "", s)
-                if (s == d || (p == 1 && index(s, d) == 1)) f = 1
-            }
-            END { exit !f }'; then
-        debug "  Pruning per-service Unbound override ${host}.${zone}..."
-        unbound-manager --no-ssl-verify delete "${host}" "${zone}" >/dev/null 2>&1 \
-            || warn "  Could not prune Unbound override ${host}.${zone}"
-    fi
+    unbound_prune_owned "$@"
 }
 
 # proxy_cidr_kind <entry> — "cidr" for a well-formed IPv4 or IPv6 network
@@ -380,21 +365,43 @@ proxy_split_horizon_target() {
 
 # proxy_unbound_add <host> <domain> <ip> <description>
 #
-# Register a split-horizon host override. unbound-manager narrates every call
-# ("Already up to date: …"); on success that is detail, so it goes to [Debug],
-# and on failure it is printed as-is for the caller's warning to point at.
+# Register a name's own inside record (see unbound_set_inside_name): a wildcard
+# record it lies below, from a site before per-name DNS, is replaced first.
 proxy_unbound_add() {
-    local out rc=0
-    out="$(unbound-manager --no-ssl-verify add "$1" "$2" "$3" --description "$4" 2>&1)" || rc=$?
-    if [[ ${rc} -eq 0 ]]; then
-        [[ -n "${out}" ]] && while IFS= read -r _l; do debug "    ${_l}"; done <<< "${out}"
-    else
-        printf '%s\n' "${out}" >&2
-    fi
-    return ${rc}
+    unbound_set_inside_name "$1.$2" "$3" "$4"
 }
 
-# proxy_add_routes <description> <domain> <upstream> <dns_mode>
+# proxy_register_dns <fqdn> <description>
+#
+# Give a published name its own inside record, pointing at the DMZ gateway
+# (from the one resolver), whatever the environment's dnsMode: inside DNS is one
+# record per published name, and everything else is answered by public DNS.
+# Returns 0 written, 3 the name is not published (its record, if any, removed),
+# 1 failed (warned). Uses $ZONES_FILE when set.
+proxy_register_dns() {
+    local fqdn="$1" desc="$2" gw rc=0
+    gw="$(proxy_split_horizon_target "${fqdn}" "${ZONES_FILE:-}")" || rc=$?
+    case ${rc} in
+        0)
+            if proxy_unbound_add "${fqdn%%.*}" "${fqdn#*.}" "${gw}" "${desc}"; then
+                debug "  ${GN}✓${CL} inside DNS ${fqdn} -> ${gw} (Unbound)"
+                return 0
+            fi
+            warn "  Could not register ${fqdn} in Unbound — register manually:"
+            warn "    unbound-manager --no-ssl-verify add '${fqdn%%.*}' '${fqdn#*.}' '${gw}'"
+            return 1 ;;
+        3)
+            # Not published: its record is "none" — remove one that is there, so
+            # a caller gets NXDOMAIN rather than a Caddy holding no certificate.
+            unbound_prune_host_override "${fqdn%%.*}" "${fqdn#*.}"
+            return 3 ;;
+        *)
+            warn "  Could not derive the inside address for ${fqdn} — register DNS manually"
+            return 1 ;;
+    esac
+}
+
+# proxy_add_routes <description> <domain> <upstream> [<dns_mode>]
 #
 # Publish the module's additional proxyRoutes (#597). Each {name, port} entry in
 # the module config becomes a route <name>.<domain> → <upstream>:<port> with its
@@ -406,15 +413,14 @@ proxy_unbound_add() {
 # its own access list, tappaas-<module>#<route>. Without one it inherits the
 # module's access list (ACL_ARGS), as before. Routes take TLS/domain settings
 # (CADDY_DOMAIN_ARGS) from the caller, and the proxyUpstream* upstream flags from
-# the module config. Under per-service TLS each route FQDN also gets a
-# split-horizon Unbound override, with the same wildcard-redirect-zone collision
-# guard as the primary (#474/#504). Finally any previously-published route no
+# the module config. Each route FQDN also gets its own inside record, like the
+# primary. Finally any previously-published route no
 # longer declared is swept (prefix prune) — an empty proxyRoutes removes them all.
 #
 # Reads the module config from $JSON. Uses caller globals: MODULE, MODULE_JSON,
 # ZONES_FILE, ACL_ARGS, CADDY_DOMAIN_ARGS.
 proxy_add_routes() {
-    local description="$1" domain="$2" upstream="$3" dns_mode="$4"
+    local description="$1" domain="$2" upstream="$3"
 
     # Upstream flags, re-derived from the module config so a route gets them even
     # in code paths (update) that do not build them for the primary handler.
@@ -433,7 +439,7 @@ proxy_add_routes() {
     # Lists the routes' path rules keep (tappaas-<module>#<route>:<zones>): they
     # share the route lists' prefix, so the route-list prune below must keep them.
     PATH_RULE_LISTS=()
-    local name port zones_json access_json fqdn route_desc wc route_acl
+    local name port zones_json access_json fqdn route_desc route_acl
     # Fields joined by US (\x1f), not tab: bash merges consecutive tabs, so an
     # absent zones field (empty) would shift the rules into its place.
     while IFS=$'\x1f' read -r name port zones_json access_json; do
@@ -471,21 +477,15 @@ proxy_add_routes() {
         keep_fqdns+=(--keep "${fqdn}")
         debug "  Additional route: ${BL}${fqdn}${CL} -> ${BL}${upstream}:${port}${CL} (${route_desc})"
 
-        if [[ "${dns_mode}" == "per-service" ]]; then
-            if wc="$(unbound_wildcard_covers "${name}" "${domain}")"; then
-                debug "    wildcard *.${wc} already covers ${fqdn} — skipping per-service override"
-            else
-                if (( ! gw_looked )); then
-                    gw="$(proxy_split_horizon_target "${domain}" "${ZONES_FILE}" || true)"
-                    gw_looked=1
-                fi
-                if [[ -n "${gw}" ]]; then
-                    proxy_unbound_add "${name}" "${domain}" "${gw}" "${route_desc}" \
-                        || warn "    Could not register ${fqdn} in Unbound (register manually)"
-                else
-                    warn "    No split-horizon gateway for ${fqdn} — register DNS manually"
-                fi
-            fi
+        if (( ! gw_looked )); then
+            gw="$(proxy_split_horizon_target "${domain}" "${ZONES_FILE}" || true)"
+            gw_looked=1
+        fi
+        if [[ -n "${gw}" ]]; then
+            proxy_unbound_add "${name}" "${domain}" "${gw}" "${route_desc}" \
+                || warn "    Could not register ${fqdn} in Unbound (register manually)"
+        else
+            warn "    No inside address for ${fqdn} — register DNS manually"
         fi
 
         run_caddy add-domain "${fqdn}" \
@@ -535,8 +535,10 @@ proxy_add_routes() {
 # TLS: the environment's certificate when it covers the alias (wildcard, local),
 # otherwise Caddy's own HTTP-01 certificate - which needs a public A record, so an
 # alias without one is not published (warned, skipped), as for the primary.
-# Aliases are for clients outside the site; no split-horizon record is made for
-# them (an apex has no host label to override), inside the site use proxyDomain.
+# An alias below the environment's domain gets its own inside record, like the
+# primary; any other alias (an apex, another domain) gets none — a record at a
+# domain itself would hide its MX and TXT records — so inside the site it is
+# reached by proxyDomain.
 #
 # Reads $JSON, $VCFG and $ENVIRONMENT; sets CHANGES_MADE=true when it adds or
 # removes an alias route.
@@ -572,6 +574,9 @@ proxy_add_aliases() {
             "${tls_args[@]+"${tls_args[@]}"}" --no-ssl-verify || die "Failed to create Caddy domain ${alias}"
         run_caddy add-handler "${alias}" --redir "https://${canonical}" \
             --description "${description}@${alias}" --no-ssl-verify || die "Failed to create the redirect for ${alias}"
+        if [[ -n "${env_domain}" && "${alias}" == *".${env_domain,,}" ]]; then
+            proxy_register_dns "${alias}" "${description}@${alias}" || true
+        fi
     done
     debug "  Pruning undeclared aliases for ${MODULE:-?} (prefix '${description}@')..."
     out="$(caddy-manager prune-domains --description-prefix "${description}@" "${keep[@]+"${keep[@]}"}" --no-ssl-verify 2>&1)" \
@@ -685,9 +690,9 @@ proxy_prune_route_lists() {
 # proxy_unpublish <module> <proxy-domain> <environment-domain> <module-json>
 #
 # Removes everything network:proxy publishes for a module: its handler, access
-# list, domain, extra proxyRoutes, and their per-service split-horizon records
-# (never the shared '*' wildcard). The one removal path — delete-service uses it
-# to delete a module, install/update to withdraw one that is not published
+# list, domain, extra proxyRoutes, aliases, and their inside DNS records. The
+# one removal path — delete-service uses it to delete a module, install/update
+# to withdraw one that is not published
 # (#778): a per-service name with no public A record gets no certificate, so a
 # Caddy route for it only makes Caddy fail ACME on every reload (and spend Let's
 # Encrypt's failed-validation allowance) while serving no one. Every step is

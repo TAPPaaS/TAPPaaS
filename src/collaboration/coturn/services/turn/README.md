@@ -31,7 +31,7 @@ backend use when two parties cannot reach each other directly.
 
 ### `turnHost`
 
-host:port of the TURN relay EXTERNAL clients use: coturn's publicDomain, which public DNS resolves to the WAN IP. A site's wildcard split-horizon answers that same name with the reverse proxy internally, which runs no TURN, so consumers advertise this alongside turnHostInternal and let ICE choose.
+host:port of the TURN relay EXTERNAL clients use: coturn's publicDomain, which public DNS resolves to the WAN IP and the site's resolver to coturn's own address. Consumers advertise this alongside turnHostInternal and let ICE choose.
 
 | Attribute | Value |
 |---|---|

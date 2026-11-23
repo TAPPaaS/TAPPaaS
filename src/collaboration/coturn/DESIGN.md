@@ -64,10 +64,9 @@ Client A (NAT) ─[UDP 3478]─▶ coturn (dmz) ─[UDP 3478]─▶ Client B (NA
 
 Two endpoints, not one: `turnHost` is coturn's public name (`publicDomain:3478`, falling
 back to the internal FQDN if `publicDomain` is unset); `turnHostInternal` is
-`<vmname>.<zone0>.internal:3478`. A site's wildcard split-horizon answers every public name
-with the reverse proxy, which runs no TURN, so one name cannot serve both sides. Consumers
-get both endpoints and let ICE pick: the public one works from outside, the internal one
-from any zone with a pinhole into `dmz`.
+`<vmname>.<zone0>.internal:3478`. Inside the site the public name resolves to coturn's own
+address (its own Unbound record). Consumers get both endpoints and let ICE pick: the public
+one works from outside, the internal one from any zone with a pinhole into `dmz`.
 
 ### Allow-listing a media server
 

@@ -345,10 +345,8 @@ nc_apply_env() {
 #           coturn's install.sh / its turn service.
 #   host:   coturn's publicDomain (one name in every horizon), else its
 #           internal FQDN — the same derivation coturn:turn stamps as turnHost.
-# Talk is given BOTH endpoints and lets ICE choose. A site's wildcard
-# split-horizon answers the public name with the reverse proxy, which runs no
-# TURN, so the public name alone strands internal callers and the internal name
-# alone strands external ones.
+# Talk is given BOTH endpoints and lets ICE choose: the public one works from
+# outside, the internal one from any zone with a pinhole into the dmz.
 if [[ "${CONNECTOR}" == "talk" ]]; then
     debug "  ${MODULE} declares a talk connector — wiring the TURN/STUN relay into Talk (ADR-COM-0002)"
     COTURN_MGMT_SECRETS="/home/tappaas/secrets/coturn.env"

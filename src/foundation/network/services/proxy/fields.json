@@ -31,7 +31,7 @@
       "example": [
         "www.example.org"
       ],
-      "note": "For clients outside the site: no split-horizon record is made for an alias. Inside the site, use proxyDomain.",
+      "note": "An alias below the environment's domain gets its own inside DNS record, like proxyDomain. Any other alias (a bare domain, another domain) gets none, since a record at a domain itself would hide its MX and TXT records from inside clients; inside the site, use proxyDomain.",
       "class": "in-place",
       "apply": "reconcile",
       "changeNote": "Adds or removes redirect routes in Caddy; an alias outside the environment's certificate gets its own certificate by HTTP-01. The module itself is untouched."

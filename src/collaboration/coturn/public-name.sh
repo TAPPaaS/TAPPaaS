@@ -60,13 +60,12 @@ coturn_converge_public_name() {
         warn "  unbound-manager not on PATH — register manually: ${COTURN_PUBLIC} -> ${coturn_ip}"
         return 0
     fi
-    # A per-host override only helps where no wildcard covers the domain; under a
-    # wildcard Unbound refuses it outright (#649), and it is not needed: internal
-    # clients are given the internal TURN endpoint alongside the public one.
-    if unbound-manager --no-ssl-verify add "${COTURN_PUBLIC%%.*}" "${COTURN_PUBLIC#*.}" "${coturn_ip}" \
-            --description "TAPPaaS: ${module} TURN split-horizon" >/dev/null 2>&1; then
+    # Its own inside record, like every published name (a wildcard record left
+    # from before is replaced with per-name records first).
+    if unbound_set_inside_name "${COTURN_PUBLIC}" "${coturn_ip}" \
+            "TAPPaaS: ${module} TURN split-horizon" >/dev/null 2>&1; then
         debug "  split-horizon DNS: ${COTURN_PUBLIC} -> ${coturn_ip} (Unbound)"
     else
-        info "  no split-horizon record for ${COTURN_PUBLIC} (a wildcard covers the domain) — internal clients use the internal TURN endpoint"
+        warn "  could not register ${COTURN_PUBLIC} -> ${coturn_ip} in Unbound — internal clients use the internal TURN endpoint"
     fi
 }

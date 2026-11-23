@@ -154,7 +154,8 @@ CHANGES_MADE=false
 # exist — leaving a published domain with no usable certificate.
 #   wildcard    → bind the environment's wildcard cert via CustomCertificate.
 #   per-service → Caddy issues per-domain via ACME HTTP-01 (needs the domain
-#                 publicly reachable on :80) + a split-horizon Unbound override.
+#                 publicly reachable on :80).
+# Either way the name keeps its own inside Unbound record.
 DNS_MODE="$(jq -r '.dnsMode // "per-service"' <<<"${VCFG}")"
 PROXY_TLS=$(get_config_value 'proxyTls' '')
 [[ "${DNS_MODE}" == "local" && "${PROXY_TLS}" == "http01" ]] \
@@ -174,61 +175,16 @@ UNPUBLISHED=0
 CADDY_DOMAIN_ARGS=()
 if [[ "${DNS_MODE}" == "per-service" ]]; then
     debug "  TLS: per-service HTTP-01 (dnsMode=per-service) — Caddy issues a cert for ${PROXY_DOMAIN}"
-    # Reconcile the split-horizon override as well. install-service.sh creates
-    # it, but only update runs against an already-installed module, so without
-    # this a record that was deleted — or never created, as for every module
-    # installed before #438 — is never restored.
-    DNS_HOST="${PROXY_DOMAIN%%.*}"
-    DNS_ZONE="${PROXY_DOMAIN#*.}"
-    # A per-service override under a domain that already has a wildcard
-    # "redirect" zone is FATAL to Unbound (#474): a redirect zone permits
-    # local-data only at the apex, so "<host>.<zone> IN A ..." fails
-    # unbound-checkconf and stops the resolver — taking cluster DNS down.
-    # The wildcard already resolves <host>.<zone>, so skip the colliding
-    # per-service entry. Any ancestor's wildcard counts, not just <zone>'s (#649).
-    # Mirrors the guard in install-service.sh.
-    if WC_DOMAIN="$(unbound_wildcard_covers "${DNS_HOST}" "${DNS_ZONE}")"; then
-        debug "  ${GN}✓${CL} wildcard *.${WC_DOMAIN} already covers ${PROXY_DOMAIN} — skipping per-service override"
-        # #505: a wildcard covers this host, so any per-service record here is
-        # stale and collides with the redirect zone — prune it if present.
-        unbound_prune_host_override "${DNS_HOST}" "${DNS_ZONE}"
-    # ADR-021 D2/D5: the answer is the DMZ gateway, from the ONE resolver.
-    # rc 3 is not a failure — it is R3's "this service is not published".
-    else
-        SH_RC=0
-        GW="$(proxy_split_horizon_target "${PROXY_DOMAIN}" "${ZONES_FILE}")" || SH_RC=$?
-        if [[ ${SH_RC} -eq 0 ]]; then
-            if proxy_unbound_add "${DNS_HOST}" "${DNS_ZONE}" "${GW}" "${DESCRIPTION}"; then
-                debug "  ${GN}✓${CL} split-horizon DNS ${DNS_HOST}.${DNS_ZONE} -> ${GW} (Unbound)"
-            else
-                warn "  Could not register ${PROXY_DOMAIN} in Unbound — register manually:"
-                warn "    unbound-manager --no-ssl-verify add '${DNS_HOST}' '${DNS_ZONE}' '${GW}'"
-            fi
-        elif [[ ${SH_RC} -eq 3 ]]; then
-            # ADR-021 R3 / Case 4: a supported configuration, not an error. Say
-            # what the operator loses, in one line, and carry on — install succeeds.
-            # The DNS validation below warns once, in the operator's terms.
-            debug "  '${MODULE}' is not published (no external DNS for ${PROXY_DOMAIN})"
-            # Case 4 says the split-horizon record for an unpublished service is
-            # "none" — so REMOVE one that is already there, don't merely decline
-            # to write it. A service that was published and no longer is (or one
-            # registered under the retired client-zone rule) otherwise keeps a
-            # record that resolves to a Caddy holding no certificate for it: the
-            # caller gets a TLS error instead of the NXDOMAIN that would tell
-            # them the truth (#593). Never touches the shared '*' wildcard.
-            unbound_prune_host_override "${DNS_HOST}" "${DNS_ZONE}"
-            UNPUBLISHED=1
-        else
-            warn "  Could not derive a split-horizon target for ${PROXY_DOMAIN} — register DNS manually"
-        fi
+    # Reconcile the inside record as well: only update runs against an
+    # installed module, so a record that was deleted is restored here.
+    # rc 3 is not a failure — the name is not published (no external DNS).
+    _REG_RC=0
+    proxy_register_dns "${PROXY_DOMAIN}" "${DESCRIPTION}" || _REG_RC=$?
+    if [[ ${_REG_RC} -eq 3 ]]; then
+        debug "  '${MODULE}' is not published (no external DNS for ${PROXY_DOMAIN})"
+        UNPUBLISHED=1
     fi
 else
-    # #505: this module resolves to wildcard TLS. If it previously ran under
-    # per-service mode it left a per-service Unbound override behind; the wildcard
-    # *.<zone> now resolves <host>.<zone>, so that record is stale and — inside a
-    # redirect zone — FATAL to Unbound (#474). Nothing pruned it on the mode flip
-    # until now. Prune it here (never the shared '*' wildcard).
-    unbound_prune_host_override "${PROXY_DOMAIN%%.*}" "${PROXY_DOMAIN#*.}"
     # Prefer the env's refid from get_variant_config (cert-refids.json), then the
     # runtime cert-refids.json directly, then the legacy global configuration.json.
     TLS_CERT_REFID=$(jq -r '.tlsCertRefid // ""' <<<"${VCFG}")
@@ -267,6 +223,15 @@ else
         debug "  TLS: ${DNS_MODE} but no tlsCertRefid for environment '${ENVIRONMENT:-default}' yet."
         debug "       Run: environment-manager reconcile '${ENVIRONMENT:-$(default_environment_name)}' --apply — internal LAN access still works meanwhile."
     fi
+fi
+
+# ── Inside DNS: the name's own record, in every mode ────────────────
+# per-service reconciled it above; under wildcard and local the certificate
+# decided whether the name is published, so reconcile it now. On a site from
+# before per-name DNS this is also where the wildcard record goes: the first
+# module update replaces it with one record per published name.
+if [[ "${DNS_MODE}" != "per-service" && "${UNPUBLISHED}" -eq 0 ]]; then
+    proxy_register_dns "${PROXY_DOMAIN}" "${DESCRIPTION}" || true
 fi
 
 # ── Not published: no route at all (#778) ──────────────────────────

@@ -185,8 +185,8 @@ public_cert_state() {
 # grades a dead endpoint by public_cert_state, where it is about public TLS.
 VHOST_EXPECTED=1
 [[ -z "${TAPPAAS_DOMAIN}" ]] && VHOST_EXPECTED=0
-#   not published (#778)            → per-service, no wildcard covers the name,
-#                                     and the one resolver says it has no public
+#   not published (#778)            → per-service, and the one resolver says it
+#                                     has no public
 #                                     record (split-horizon-target exit 3): the
 #                                     updater WITHDRAWS the route. Here a vhost
 #                                     must be ABSENT — one still present is drift.
@@ -197,8 +197,7 @@ if [[ "${VHOST_EXPECTED}" -eq 1 && -n "${PROXY_DOMAIN}" ]] && command -v network
         dns01)  _T_DNS_MODE="wildcard" ;;
         http01) _T_DNS_MODE="per-service" ;;
     esac
-    if [[ "${_T_DNS_MODE}" == "per-service" ]] \
-       && ! unbound_wildcard_covers "${PROXY_DOMAIN%%.*}" "${PROXY_DOMAIN#*.}" >/dev/null 2>&1; then
+    if [[ "${_T_DNS_MODE}" == "per-service" ]]; then
         _t_rc=0
         network-manager split-horizon-target "${PROXY_DOMAIN}" >/dev/null 2>&1 || _t_rc=$?
         [[ ${_t_rc} -eq 3 ]] && { UNPUBLISHED=1; VHOST_EXPECTED=0; }
@@ -516,30 +515,26 @@ if [[ "${DEEP}" -eq 1 ]]; then
         fail "Upstream unreachable from firewall (status: ${upstream_code:-timeout})"
     fi
 
-    # Test 6: no Unbound record inside a wildcard's redirect zone
+    # Test 6: the name has its own inside record, and no wildcard answers for it
     #
-    # A '*' override renders as a redirect zone, which permits local-data only at
-    # its apex; any record below it, at any depth, fails unbound-checkconf the
-    # next time Unbound reloads and takes cluster DNS down (#474, #649). Catch
-    # the collision in the override set, before a reload turns it into an outage.
-    info "  Check 6: Unbound wildcard zones hold no nested records"
+    # Inside DNS is one record per published name. A '*' record left from before
+    # answers every name below its domain with Caddy and hides the domain's MX,
+    # TXT and SOA records; the module's update replaces it with per-name records.
+    info "  Check 6: ${PROXY_DOMAIN} has its own inside DNS record"
     ub_list="$(unbound-manager --no-ssl-verify list 2>/dev/null)" || ub_list=""
     if [[ -z "${ub_list}" ]]; then
         warn "    Could not list Unbound host overrides — skipping"
+    elif [[ -z "${PROXY_DOMAIN}" || "${UNPUBLISHED}" -eq 1 ]]; then
+        pass "Not published — no inside record expected"
     else
-        nested="$(awk '
-            NR>1 { if ($1 == "*") wc[tolower($2)] = 1; else rec[NR] = tolower($1 "." $2) }
-            END {
-                for (i in rec) for (w in wc) {
-                    n = rec[i]
-                    if (length(n) > length(w) + 1 && substr(n, length(n) - length(w)) == "." w)
-                        printf "%s (under *.%s) ", n, w
-                }
-            }' <<<"${ub_list}")"
-        if [[ -z "${nested}" ]]; then
-            pass "No Unbound override sits inside a wildcard redirect zone"
+        covering="$(unbound_wildcard_covers "${PROXY_DOMAIN%%.*}" "${PROXY_DOMAIN#*.}" 2>/dev/null || true)"
+        if [[ -n "${covering}" ]]; then
+            fail "A wildcard record *.${covering} still answers inside — update the module to replace it with per-name records"
+        elif awk -v h="${PROXY_DOMAIN%%.*}" -v z="${PROXY_DOMAIN#*.}" \
+                'NR>1 && tolower($1)==tolower(h) && tolower($2)==tolower(z) && $3=="A" {f=1} END{exit !f}' <<<"${ub_list}"; then
+            pass "${PROXY_DOMAIN} has its own inside record"
         else
-            fail "Unbound override(s) inside a wildcard redirect zone — fatal on reload: ${nested}"
+            fail "${PROXY_DOMAIN} has no inside record — inside clients resolve it publicly (update the module)"
         fi
     fi
 fi

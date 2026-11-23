@@ -580,13 +580,13 @@ else
     skip "lib/test-converge-lib.sh not found"
 fi
 
-# Test 9e: stale per-service Unbound override pruning (#505) — a wildcard now
-# covering a host must have any leftover per-service <host>.<zone> record pruned,
-# without ever deleting the shared '*' wildcard. Stubbed unbound-manager only.
-info "${BOLD}Test 9e: Unbound stale per-service override pruning${CL}"
+# Test 9e: per-name Unbound records — pruning one never deletes a '*' row, and a
+# leftover '*' is replaced with per-name records before a name's own record is
+# written. Stubbed unbound-manager only.
+info "${BOLD}Test 9e: Unbound per-name records${CL}"
 if [[ -x "${SCRIPT_DIR}/lib/test-unbound-prune.sh" ]]; then
     if "${SCRIPT_DIR}/lib/test-unbound-prune.sh" >/dev/null 2>&1; then
-        pass "unbound-prune: prunes stale <host>.<zone>, never the '*' wildcard"
+        pass "unbound per-name: prunes <host>.<zone>, retires a '*' before writing a name"
     else
         fail "unbound-prune test failed (run lib/test-unbound-prune.sh)"
     fi

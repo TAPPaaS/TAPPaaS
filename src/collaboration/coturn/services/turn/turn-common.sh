@@ -5,10 +5,9 @@
 # Sourced, not executed. Expects common-install-routines.sh to be loaded.
 #
 
-# A site's wildcard split-horizon answers every public name with the reverse
-# proxy, which runs no TURN, so one name cannot serve both sides. Consumers get
-# both endpoints and let ICE pick: the public one works from outside, the
-# internal one from any zone with a pinhole.
+# The public name resolves inside the site to coturn's own address (its own
+# Unbound record). Consumers still get both endpoints and let ICE pick: the
+# public one works from outside, the internal one from any zone with a pinhole.
 
 # coturn_turn_host <coturn-config.json> — the name EXTERNAL clients use.
 coturn_turn_host() {

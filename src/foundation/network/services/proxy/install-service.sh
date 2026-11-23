@@ -183,12 +183,12 @@ esac
 
 # The variant's dnsMode drives cert handling; an explicit per-module proxyTls
 # (issue #254) overrides it (dns01->wildcard, http01->per-service):
-#   wildcard    → bind the environment's wildcard cert (its .tlsCertRefid,
-#                 issued by acme-setup.sh) via Caddy's per-domain CustomCertificate.
-#                 The wildcard's split-horizon DNS is registered once by acme-setup.
-#   per-service → no wildcard; register this module's own split-horizon DNS entry
-#                 (<host>.<domain> -> DMZ gateway) and let Caddy issue a per-domain
-#                 cert via ACME HTTP-01. No DNS API needed (#269, #289).
+#   wildcard    → bind the environment's wildcard cert (its .tlsCertRefid) via
+#                 Caddy's per-domain CustomCertificate.
+#   per-service → let Caddy issue a per-domain cert via ACME HTTP-01. No DNS API
+#                 needed (#269, #289).
+# Either way the name gets its own inside DNS record (<host>.<domain> -> DMZ
+# gateway); dnsMode chooses the certificate, not the DNS.
 ENVIRONMENT=$(get_config_value 'environment' '')
 VCFG="$(get_variant_config "${ENVIRONMENT}" 2>/dev/null || echo '{}')"
 DNS_MODE="$(jq -r '.dnsMode // "per-service"' <<<"${VCFG}")"
@@ -215,49 +215,12 @@ UNPUBLISHED=0
 CADDY_DOMAIN_ARGS=()
 if [[ "${DNS_MODE}" == "per-service" ]]; then
     debug "  TLS: per-service HTTP-01 (dnsMode=per-service) — Caddy issues a cert for ${PROXY_DOMAIN}"
-    # Split-horizon DNS must be an UNBOUND host override (the 10.0.0.1:53 resolver);
-    # Dnsmasq host entries are not served for public domains (#269).
-    DNS_HOST="${PROXY_DOMAIN%%.*}"
-    DNS_ZONE="${PROXY_DOMAIN#*.}"
-    # A per-service override under a domain that already has a wildcard
-    # "redirect" zone is FATAL to Unbound: a redirect zone permits local-data
-    # only at the apex, so "<host>.<zone> IN A ..." fails unbound-checkconf and
-    # stops the resolver — taking cluster DNS down (#474). This happens when a
-    # module resolves dnsMode=per-service but publishes on a domain the default
-    # environment serves via a wildcard. The wildcard already resolves
-    # <host>.<zone>, so skip the colliding per-service entry. Any ancestor's
-    # wildcard counts, not just <zone>'s (#649).
-    if WC_DOMAIN="$(unbound_wildcard_covers "${DNS_HOST}" "${DNS_ZONE}")"; then
-        debug "  ${GN}✓${CL} wildcard *.${WC_DOMAIN} already covers ${PROXY_DOMAIN} — skipping per-service override"
-    # ADR-021 D2/D5: the answer is the DMZ gateway, from the ONE resolver.
-    # rc 3 is not a failure — it is R3's "this service is not published".
-    else
-        SH_RC=0
-        GW="$(proxy_split_horizon_target "${PROXY_DOMAIN}" "${ZONES_FILE}")" || SH_RC=$?
-        if [[ ${SH_RC} -eq 0 ]]; then
-            if proxy_unbound_add "${DNS_HOST}" "${DNS_ZONE}" "${GW}" "${DESCRIPTION}"; then
-                debug "  ${GN}✓${CL} split-horizon DNS ${DNS_HOST}.${DNS_ZONE} -> ${GW} (Unbound)"
-            else
-                warn "  Could not register ${PROXY_DOMAIN} in Unbound — register manually:"
-                warn "    unbound-manager --no-ssl-verify add '${DNS_HOST}' '${DNS_ZONE}' '${GW}'"
-            fi
-        elif [[ ${SH_RC} -eq 3 ]]; then
-            # ADR-021 R3 / Case 4: a supported configuration, not an error. Say
-            # what the operator loses, in one line, and carry on — install succeeds.
-            # The DNS validation above warns once, in the operator's terms.
-            debug "  '${MODULE}' is not published (no external DNS for ${PROXY_DOMAIN})"
-            # Case 4 says the split-horizon record for an unpublished service is
-            # "none" — so REMOVE one that is already there, don't merely decline
-            # to write it. A service that was published and no longer is (or one
-            # registered under the retired client-zone rule) otherwise keeps a
-            # record that resolves to a Caddy holding no certificate for it: the
-            # caller gets a TLS error instead of the NXDOMAIN that would tell
-            # them the truth (#593). Never touches the shared '*' wildcard.
-            unbound_prune_host_override "${DNS_HOST}" "${DNS_ZONE}"
-            UNPUBLISHED=1
-        else
-            warn "  Could not derive a split-horizon target for ${PROXY_DOMAIN} — register DNS manually"
-        fi
+    # rc 3 is not a failure — the name is not published (no external DNS).
+    _REG_RC=0
+    proxy_register_dns "${PROXY_DOMAIN}" "${DESCRIPTION}" || _REG_RC=$?
+    if [[ ${_REG_RC} -eq 3 ]]; then
+        debug "  '${MODULE}' is not published (no external DNS for ${PROXY_DOMAIN})"
+        UNPUBLISHED=1
     fi
 else
     # wildcard: prefer the variant's refid (sourced from cert-refids.json via
@@ -292,6 +255,15 @@ else
         debug "  TLS: ${DNS_MODE} but no tlsCertRefid for environment '${ENVIRONMENT:-default}' yet."
         debug "       Run: environment-manager reconcile '${ENVIRONMENT:-$(default_environment_name)}' --apply (internal LAN access still works meanwhile)."
     fi
+fi
+
+# ── Inside DNS: the name's own record, in every mode ────────────────
+# per-service registered it above (it decides whether the name is published);
+# under wildcard and local the certificate decided, so register it now. Inside
+# DNS is one record per published name, pointing at the DMZ gateway; every
+# other name and record type of the domain is answered by public DNS.
+if [[ "${DNS_MODE}" != "per-service" && "${UNPUBLISHED}" -eq 0 ]]; then
+    proxy_register_dns "${PROXY_DOMAIN}" "${DESCRIPTION}" || true
 fi
 
 # ── Not published: no route at all (#778) ──────────────────────────

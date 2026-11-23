@@ -24,6 +24,33 @@ Because there is no `report-service.sh`, `module-manager module drift` reports
 these fields as `not-reported` rather than comparing them — the converge is
 trusted to have made config true. That is the blind spot recommendation 1 closes.
 
+## Inside DNS
+
+Inside the site every published name has its own Unbound host override, pointing
+at the DMZ gateway where Caddy listens: the module's `proxyDomain`, each of its
+`proxyRoutes`, and each alias below the environment's domain. The record is
+written at install and update, whatever the environment's `dnsMode`, and removed
+when the module is deleted or no longer published. `dnsMode` chooses the
+certificate (a wildcard for the environment, or one per name); it does not change
+the DNS.
+
+An override answers only for its own name. Every other name under the domain,
+and every other record type — the domain's MX, TXT and SOA, SPF, DKIM and DMARC
+records, `_acme-challenge` — is answered by public DNS, inside as outside. For
+the published name itself Unbound answers the A record (and the AAAA record that
+follows it on a site with IPv6) and returns no data for other types. A name at
+the bare domain gets no record, since it would hide the domain's own MX and TXT
+records.
+
+A service that is not HTTP gets its inside name from `network:nat`'s
+`natDomain`, pointing at the module's own address.
+
+A site set up before per-name DNS has one `*` record for the domain. The first
+module update replaces it with one record per name Caddy serves below the
+domain, in one Unbound reload, so the names never stop resolving
+(`unbound-manager retire-wildcard <domain> --from-caddy`;
+`environment-manager reconcile <env> --apply` does the same).
+
 <!-- BEGIN GENERATED FIELDS -- edit the manifest, not this block -->
 
 ## Fields
@@ -63,7 +90,7 @@ Other host names that redirect to proxyDomain, path and query kept: www and the 
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 
-**About the field.** For clients outside the site: no split-horizon record is made for an alias. Inside the site, use proxyDomain.
+**About the field.** An alias below the environment's domain gets its own inside DNS record, like proxyDomain. Any other alias (a bare domain, another domain) gets none, since a record at a domain itself would hide its MX and TXT records from inside clients; inside the site, use proxyDomain.
 
 **Why this change class.** Adds or removes redirect routes in Caddy; an alias outside the environment's certificate gets its own certificate by HTTP-01. The module itself is untouched.
 
