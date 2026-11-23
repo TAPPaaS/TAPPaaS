@@ -515,6 +515,10 @@ The script:
    `proxyTls: dns01` module install reads this refid and binds the wildcard via
    `CustomCertificate` automatically.
 
+It writes no DNS. Each module's install gives its published name its own inside
+DNS record, pointing at the reverse proxy; every other name and record type of
+the domain resolves publicly.
+
 **Using Cloudflare?** Its DNS-01 token needs specific scopes — see
 [Appendix: Cloudflare API token scope](#appendix-cloudflare-api-token-scope).
 

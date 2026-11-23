@@ -93,6 +93,13 @@ Management zone `mgmt`, which carries `"environment": "mgmt"`:
 > `config/cert-refids.json` keyed by environment — it is **not** authored on the Environment, and the schema
 > **rejects** a `tlsCertRefid` field. This replaces the v1.3 "`cert_refid` moves onto `domains`" plan.
 
+> **Inside DNS (as built).** `dnsMode` chooses the certificate only. Inside DNS is the same for every mode:
+> each published name has its own Unbound host override — an HTTP name points at the DMZ gateway (Caddy),
+> a non-HTTP module's `natDomain` at the module's own address — and every other name and record type of
+> the domain (MX, TXT, SOA, SPF, DKIM, DMARC, `_acme-challenge`) is answered by public DNS. A `wildcard`
+> environment keeps its `*.<primary>` certificate but has no `*` DNS record; a site that had one has it
+> replaced with per-name records by the first module update or `environment-manager reconcile`.
+
 > **Field notes (review).** `ownerOrg` **references** a People → Organization (by name), not a free
 > string (CR-08). `vlan` lives in `zones.json`, not here (CR-09). `firewallPosture` values are **to be
 > defined before adoption** (CR-10, deferred). `updateWindow`/`updateChannel` are **out of v1** — tracked

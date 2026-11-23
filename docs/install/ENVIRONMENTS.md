@@ -73,8 +73,8 @@ Pick one DNS/cert mode now (see the **[Appendix: Which certificate should I pick
 
 - **per-service** (default): Caddy issues a separate cert per service over
   HTTP-01. No DNS API needed.
-- **wildcard**: one shared cert + one wildcard DNS entry. Needs a DNS provider
-  API for the cert.
+- **wildcard**: one shared cert for every service. Needs a DNS provider API for
+  the cert.
 
 First author the dedicated zone (network-manager owns zones), then create the
 environment that references it:
@@ -174,32 +174,26 @@ environment, issued via DNS-01:
 acme-setup.sh --environment client1        # never use --staging
 ```
 
-This issues the wildcard cert on the firewall, and **also** registers the
-split-horizon override `*.client1.tappaas.org → <environment service-zone gateway>`
-in **Unbound** so internal clients resolve the environment's services to the reverse
-proxy. (A wildcard is a single Unbound "redirect" zone with one target, so — unlike
-per-service, Option B — it cannot be self-traffic for *every* client zone at once;
-as an interim it points at the environment's own service-zone gateway rather than
-the DMZ gateway, and a fully subnet-aware answer awaits Unbound
-`access-control-view`. It falls back to the DMZ gateway if the environment declares
-no resolvable zone.)
+This issues the wildcard cert on the firewall. It writes no DNS: each service
+gets its own inside record when its module is installed (Step 4), as in Option B.
 
-**What this changes:** the wildcard cert lands in OPNsense Trust and an Unbound
-host override for `client1.tappaas.org → <environment service-zone gateway>` is
-created. The cert's OPNsense **refid** is reconciler-populated runtime state owned
-by the network/cert layer — it is **not** written into `environment.json`.
+**What this changes:** the wildcard cert lands in OPNsense Trust. The cert's
+OPNsense **refid** is reconciler-populated runtime state owned by the
+network/cert layer — it is **not** written into `environment.json`.
 
 ### Option B — Per-service certificates (dnsMode=per-service, the default)
 
-Do **nothing** here. With `dnsMode=per-service`, each module's `firewall:proxy`
+Do **nothing** here. With `dnsMode=per-service`, each module's `network:proxy`
 install (Step 4) makes Caddy issue that domain's own certificate via Let's Encrypt
-**HTTP-01**, and registers a per-service Unbound split-horizon override pointing at
-the service's authorized **client-zone gateway** — the firewall interface on that
-zone's own subnet, so the request is self-traffic and crosses no inter-zone rule
-(`nextcloud.client1.tappaas.org → <client-zone gateway>`; ADR-005 §6). It is
-deliberately **not** the DMZ gateway, which client zones such as `home`/`work`
-cannot reach. No `acme-setup.sh`, no DNS API — but the names must be publicly
+**HTTP-01**. No `acme-setup.sh`, no DNS API — but the names must be publicly
 reachable on `:80`.
+
+### Inside DNS (both options)
+
+Each module's `network:proxy` install registers that service's own Unbound record,
+`nextcloud.client1.tappaas.org → <DMZ gateway>`, where Caddy listens. The record
+answers only for its own name: every other name under the domain and every other
+record type (MX, TXT, SOA) is answered by public DNS, inside as outside.
 
 ---
 
@@ -303,9 +297,10 @@ First, two terms that sound alike but are different:
   **encryption**. Issuing it uses a DNS-01 challenge, which is why it needs a DNS
   provider API.
 
-They are independent — you can use a wildcard DNS record with per-service
-certificates, or per-service DNS records with… per-service certificates. The
-choice below is about the **certificate** strategy (Step 3A vs 3B).
+They are independent — you can use a public wildcard DNS record with either
+certificate. Inside the site TAPPaaS always gives each published name its own
+record, whichever you pick. The choice below is about the **certificate**
+strategy (Step 3A vs 3B).
 
 | | Wildcard Cert (3A) | per-Service Cert (3B) |
 | --- | --- | --- |

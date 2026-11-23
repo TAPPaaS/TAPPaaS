@@ -59,7 +59,7 @@
           "default": "redirect"
         },
         "dnsMode": {
-          "description": "Who issues the certificate for published names. 'per-service' (default): Caddy issues per-host HTTP-01 certs, nothing to store. 'wildcard': OPNsense ACME issues one *.<primary> cert through a DNS provider. 'local': the site's CA for this domain tree issues one *.<primary> cert (ca-manager wildcard), and nothing needs to be public. In both wildcard modes the refid is runtime state (NOT authored here).",
+          "description": "Who issues the certificate for published names. 'per-service' (default): Caddy issues per-host HTTP-01 certs, nothing to store. 'wildcard': OPNsense ACME issues one *.<primary> cert through a DNS provider. 'local': the site's CA for this domain tree issues one *.<primary> cert (ca-manager wildcard), and nothing needs to be public. In both wildcard modes the refid is runtime state (NOT authored here). The mode does not change inside DNS: in every mode each published name has its own record and everything else resolves publicly.",
           "type": "string",
           "enum": [
             "per-service",

@@ -159,9 +159,15 @@ the site.
 
 ## Split-horizon DNS — `network:proxy` (ADR-021)
 
-A published service answers at **one URL** inside and out. Inside, Unbound holds the
-override, and the answer is **always the DMZ gateway** — where `os-caddy` listens —
-regardless of which zone asked (ADR-021 D2). One name, one answer, one writer.
+A published service answers at **one URL** inside and out. Inside, Unbound holds one
+host override per published name, and the answer is **always the DMZ gateway** — where
+`os-caddy` listens — regardless of which zone asked (ADR-021 D2). One name, one answer,
+one writer. The override answers only for its own name: every other name under the
+domain and every other record type (MX, TXT, SOA, SPF, DKIM, DMARC) is answered by
+public DNS, inside as outside. This holds in every `dnsMode` — a wildcard certificate
+comes with no `*` DNS record. A module that serves another protocol names its public
+name in `network:nat`'s `natDomain`, which points at the module's own address (see
+[network:nat](services/nat/README.md#the-same-name-inside-the-site-natdomain)).
 
 The address comes from **one resolver**, which every writer calls rather than deriving
 its own (D5):
