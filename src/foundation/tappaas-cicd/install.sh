@@ -271,8 +271,9 @@ fi
 # one is built, so every guest trusts it from its first build.
 _tagged /home/tappaas/bin/ca-manager init --no-rebuild || _error "  ca-manager init failed: no internal CA, so guests get no site trust"
 
-# Both environments start in dnsMode local: their wildcard from the site's CA, on
-# the firewall, and the Unbound wildcard. The network reconcile follows later.
+# Both environments start in dnsMode local: their wildcard certificate from the
+# site's CA, on the firewall. Each published name gets its own inside DNS record
+# when its module is installed. The network reconcile follows later.
 for _env in mgmt "$ORG"; do
   _tagged /home/tappaas/bin/environment-manager reconcile "$_env" --apply --skip-network \
     || _warn "  the ${_env} environment's certificate is not in place yet — environment-manager reconcile ${_env} --apply"

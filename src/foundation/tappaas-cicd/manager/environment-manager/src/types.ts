@@ -128,58 +128,31 @@ export interface NetworkClient {
   reconcileNetwork(apply: boolean): void;
 }
 
-// ── DnsTlsClient — the wildcard DNS + cert-refid runtime-state boundary ─
-// ADR-007c v1.4: for a `dnsMode: wildcard` environment two pieces of runtime
-// state are reconciler-populated, NOT authored config (#537):
-//   1. the split-horizon wildcard `*.<primary>` Unbound override, pointed at the
-//      environment's own service-zone gateway (ADR-005 §6, #504);
-//   2. `config/cert-refids.json[<env>]` — the OPNsense Trust refid of the issued
-//      `*.<primary>` cert, read back by the proxy install to bind Caddy's
-//      CustomCertificate.
-// Until #537 these were written ONLY by the manual scripts/acme-setup.sh, so an
-// environment created after site bootstrap never got them. This boundary lets
-// the reconcile engine materialize both. Reads are cheap enough for one
-// environment (they mirror what acme-setup already does); tests inject a fake.
+// ── DnsTlsClient — the wildcard certificate + cert-refid runtime-state boundary ─
+// ADR-007c v1.4: for a `dnsMode: wildcard` environment the cert refid is
+// reconciler-populated runtime state, NOT authored config (#537):
+// `config/cert-refids.json[<env>]` — the OPNsense Trust refid of the issued
+// `*.<primary>` cert, read back by the proxy install to bind Caddy's
+// CustomCertificate.
+//
+// DNS is not the environment's: inside DNS is one Unbound record per published
+// name, written by network:proxy, and everything else resolves publicly. The
+// only DNS this boundary touches is a `*` record left from before, which it
+// replaces with per-name records. Tests inject a fake.
 export interface WildcardDnsState {
-  // The IP the wildcard SHOULD resolve to, from the ONE resolver
-  // (`network-manager split-horizon-target`, ADR-021 D5) — the DMZ gateway, for
-  // every caller. undefined ⇒ the resolver could not answer, either because the
-  // domain is not published (see `unpublished`) or because the site has no dmz
-  // zone. This used to be derived here from the env's service zone, one of the
-  // three disagreeing transcriptions #577 found.
-  gatewayIp?: string;
-  // The zone the answer came from (always "dmz" under ADR-021 D2). Used only for
-  // the human description on the Unbound override.
-  gatewayZone?: string;
-  // ADR-021 R3: the domain has no public DNS record, so no certificate can be
-  // issued and there is nothing to publish. A supported state, not a failure —
-  // the caller must not treat it as "could not derive a gateway".
-  unpublished?: boolean;
-  // What the `*` override currently resolves to in Unbound, or undefined when no
-  // wildcard override exists for this domain yet.
-  currentTarget?: string;
-  // How many `*` rows exist for this domain. FIRST-CLASS, not derived from
-  // currentTarget (#594): two identical rows read as "already correct" under a
-  // value-only comparison, so the flatten never ran and the duplicates were
-  // frozen in place forever. The plan must converge on exactly one row whenever
-  // this is not 1, even when the value already matches.
+  // How many `*` rows Unbound holds for this domain. Any is a leftover: it
+  // answers every name below the domain with Caddy and hides the domain's MX,
+  // TXT and SOA records from inside clients.
   rowCount: number;
-  // Per-service host overrides under this domain (host names, excluding `*`).
-  // A wildcard installs a `redirect` local-zone that permits local-data only at
-  // the apex, so these collide and are FATAL to Unbound (#474) — they must be
-  // pruned when the wildcard is (re)registered.
-  collidingHosts: string[];
 }
 
 export interface DnsTlsClient {
-  // ── DNS (Unbound split-horizon wildcard) ──
-  // Inspect the current wildcard/collision state for <domain> given the env's
-  // service <zone> (used to derive the desired gateway target).
-  wildcardDnsState(domain: string, zone: string): WildcardDnsState;
-  // Converge the wildcard: prune any colliding per-service overrides, then
-  // add/update `*.<domain>` → <gatewayIp> (idempotent). <zone> and <envName>
-  // feed the override description only.
-  registerWildcard(domain: string, gatewayIp: string, zone: string, envName: string): void;
+  // ── DNS: a leftover `*` record ──
+  wildcardDnsState(domain: string): WildcardDnsState;
+  // Replace the `*` record(s) of <domain> with one record per name the reverse
+  // proxy serves below it, in one Unbound reload (unbound-manager
+  // retire-wildcard). Idempotent.
+  retireWildcard(domain: string): void;
 
   // ── TLS (cert refid runtime state) ──
   // The OPNsense Trust refid of a VALID already-issued `*.<domain>` cert, or
@@ -198,9 +171,7 @@ export interface DnsTlsClient {
   // which is what lets acme-setup.sh run non-interactively.
   acmeCredsAvailable(domain: string): boolean;
   // Issue the wildcard cert for this environment via acme-setup.sh (needs creds),
-  // returning the resulting Trust refid. acme-setup.sh also (idempotently)
-  // registers the wildcard DNS and writes cert-refids.json itself. Throws on
-  // failure.
+  // returning the resulting Trust refid. Throws on failure.
   issueWildcardCert(envName: string, domain: string): string;
   // dnsMode local (ADR-043 D4): the domain's site CA issues the wildcard, and
   // ca-manager imports it into the firewall and records its refid. Idempotent:
@@ -245,9 +216,9 @@ export type ActionKind =
   // not yet exist in zones.json. Previously reconcile only WARNED about this,
   // leaving an environment permanently unable to converge.
   | "create-service-zone"
-  // #537: register/converge the split-horizon `*.<domain>` Unbound override for
-  // a wildcard-mode environment, pointed at its service-zone gateway.
-  | "register-wildcard-dns"
+  // Replace a `*.<domain>` Unbound record left from before per-name DNS with
+  // one record per published name.
+  | "retire-wildcard-dns"
   // #537: record an already-issued `*.<domain>` cert's OPNsense Trust refid into
   // cert-refids.json[<env>] (runtime state — ADR-007c v1.4).
   | "record-cert-refid"
@@ -268,15 +239,14 @@ export interface Action {
   // Human-readable target description for the plan summary.
   target: string;
   // Machine-readable payload for actions that carry one (backfill-owner-org:
-  // the org to adopt; register-wildcard-dns: the gateway IP; record-cert-refid:
+  // the org to adopt; record-cert-refid:
   // the refid). Kept separate from `target` so apply never has to parse prose
   // back out of a display string.
   value?: string;
   // #537 DNS/TLS actions carry the domain the action operates on (the env's
   // domains.primary), so apply never re-parses it from `target`.
   domain?: string;
-  // #537 register-wildcard-dns: the zone the gateway was derived from, for the
-  // Unbound override description only.
+  // The zone an action concerns, where it has one (display only).
   zone?: string;
 }
 

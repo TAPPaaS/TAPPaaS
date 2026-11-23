@@ -464,10 +464,11 @@ function envNoOwner(name: string, _zone?: string): Environment {
   );
 }
 
-// ── #537: wildcard DNS + cert-refid runtime state ─────────────────────
-// A wildcard-mode environment created after site bootstrap must get its
-// split-horizon `*.<domain>` override and its cert refid from reconcile, not
-// only from the manual acme-setup.sh.
+// ── #537: wildcard certificate + cert-refid runtime state ─────────────
+// A wildcard-mode environment created after site bootstrap must get its cert
+// refid from reconcile, not only from the manual acme-setup.sh. Its DNS is one
+// record per published name (network:proxy); reconcile only retires a `*`
+// record left from before.
 function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   return {
     name,
@@ -487,7 +488,7 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   const plan = computePlan(env("foo", "foo"), net, mod, { deep: false, skipNetwork: true }, dt);
   check(
     !plan.actions.some((a) =>
-      ["register-wildcard-dns", "record-cert-refid", "issue-wildcard-cert"].includes(a.kind),
+      ["retire-wildcard-dns", "record-cert-refid", "issue-wildcard-cert"].includes(a.kind),
     ),
     "a non-wildcard environment plans no DNS/TLS actions",
   );
@@ -501,7 +502,6 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   const mod = new FakeModuleClient();
   const dt = new FakeDnsTlsClient();
   dt.seedGateway("foo", "10.9.0.1");
-  dt.seedWildcard("app.example.com", "10.9.0.1"); // DNS already converged
   dt.seedIssuedCert("app.example.com", "REFID-ABC"); // cert exists on the firewall
   const plan = computePlan(
     wildcardEnv("foo", "foo", "app.example.com"),
@@ -516,8 +516,8 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
     "an issued-but-unrecorded refid plans a record-cert-refid carrying it",
   );
   check(
-    !plan.actions.some((a) => a.kind === "register-wildcard-dns"),
-    "no DNS action when the wildcard already resolves correctly",
+    !plan.actions.some((a) => a.kind === "retire-wildcard-dns"),
+    "no DNS action when no wildcard record is left",
   );
 }
 
@@ -545,8 +545,8 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   );
 }
 
-// TLS: no cert issued + creds present → an issue-wildcard-cert action, and the
-// wildcard DNS is planned beside it: ca-manager issues, the reconcile owns the resolver.
+// TLS: no cert issued + creds present → an issue-wildcard-cert action, and no
+// DNS: a certificate brings no wildcard record with it.
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
@@ -566,19 +566,19 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
     "no cert + creds present plans an issue-wildcard-cert",
   );
   check(
-    plan.actions.some((a) => a.kind === "register-wildcard-dns"),
-    "issuance no longer brings DNS with it: the wildcard DNS is planned too (ADR-043 D7)",
+    !plan.actions.some((a) => a.kind === "retire-wildcard-dns"),
+    "issuance plans no DNS: the names get their own records from network:proxy",
   );
 }
 
-// TLS: no cert issued + NO creds → a warning (never silently succeeds); DNS is
-// still evaluated independently.
+// TLS: no cert issued + NO creds → a warning (never silently succeeds); a
+// leftover wildcard record is still retired independently.
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
   const mod = new FakeModuleClient();
   const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1"); // wildcard missing → DNS action expected
+  dt.seedWildcard("app.example.com", "10.6.0.1"); // a leftover `*` record
   const plan = computePlan(
     wildcardEnv("foo", "foo", "app.example.com"),
     net,
@@ -592,20 +592,18 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
     "no cert + no DNS provider warns to register one, never issues",
   );
   check(
-    plan.actions.some((a) => a.kind === "register-wildcard-dns"),
-    "the wildcard DNS is still planned even when the cert cannot be issued",
+    plan.actions.some((a) => a.kind === "retire-wildcard-dns"),
+    "a leftover wildcard record is retired even when the cert cannot be issued",
   );
 }
 
-// DNS: wildcard override missing/wrong → a register-wildcard-dns action pointed
-// at the DMZ gateway. ADR-021 D2: ONE answer, for every caller and every
-// environment — the env's own service zone is no longer consulted.
+// DNS: a leftover `*` record → one retire-wildcard-dns action for the domain.
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
   const mod = new FakeModuleClient();
   const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
+  dt.seedWildcard("app.example.com", "10.6.0.1");
   dt.seedIssuedCert("app.example.com", "R"); // isolate: TLS already settled
   dt.seedRecordedRefid("foo", "R");
   const plan = computePlan(
@@ -615,47 +613,20 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
     { deep: false, skipNetwork: true },
     dt,
   );
-  const dns = plan.actions.find((a) => a.kind === "register-wildcard-dns");
+  const dns = plan.actions.filter((a) => a.kind === "retire-wildcard-dns");
   check(
-    dns !== undefined && dns.value === "10.6.0.1" && dns.zone === "dmz" && dns.scope === "environment",
-    "a missing wildcard override plans register-wildcard-dns at the DMZ gateway (D2)",
+    dns.length === 1 && dns[0].domain === "app.example.com" && dns[0].scope === "environment" &&
+      dns[0].target.includes("one record per published name"),
+    "a leftover wildcard record plans its retirement into per-name records",
   );
 }
 
-// DNS: target correct but a colliding per-service override exists → still plans
-// the register (which prunes the collision).
+// DNS: no `*` record → no DNS action and no DNS warning (nothing to register).
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
   const mod = new FakeModuleClient();
-  const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
-  dt.seedWildcard("app.example.com", "10.6.0.1"); // target already correct
-  dt.seedCollisions("app.example.com", ["logging"]); // but a collision lingers
-  dt.seedIssuedCert("app.example.com", "R");
-  dt.seedRecordedRefid("foo", "R");
-  const plan = computePlan(
-    wildcardEnv("foo", "foo", "app.example.com"),
-    net,
-    mod,
-    { deep: false, skipNetwork: true },
-    dt,
-  );
-  const dns = plan.actions.find((a) => a.kind === "register-wildcard-dns");
-  check(
-    dns !== undefined && dns.target.includes("prune 1 colliding"),
-    "a lingering per-service collision still plans a wildcard register (to prune it)",
-  );
-}
-
-// DNS: already correct, no collisions → no DNS action, just a note.
-{
-  const net = new FakeNetworkClient();
-  net.seedZone("foo");
-  const mod = new FakeModuleClient();
-  const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
-  dt.seedWildcard("app.example.com", "10.6.0.1");
+  const dt = new FakeDnsTlsClient(); // no dmz gateway either: DNS asks no resolver now
   dt.seedIssuedCert("app.example.com", "R");
   dt.seedRecordedRefid("foo", "R");
   const plan = computePlan(
@@ -666,55 +637,8 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
     dt,
   );
   check(
-    !plan.actions.some((a) => a.kind === "register-wildcard-dns") &&
-      plan.notes.some((n) => n.includes("already resolves to 10.6.0.1")),
-    "an already-correct wildcard override plans no DNS action (idempotent)",
-  );
-}
-
-// DNS: no gateway derivable (zone has no subnet, no dmz fallback) → a warning,
-// no DNS action.
-{
-  const net = new FakeNetworkClient();
-  net.seedZone("foo");
-  const mod = new FakeModuleClient();
-  const dt = new FakeDnsTlsClient(); // no dmz gateway seeded → resolver cannot answer
-  dt.seedIssuedCert("app.example.com", "R");
-  dt.seedRecordedRefid("foo", "R");
-  const plan = computePlan(
-    wildcardEnv("foo", "foo", "app.example.com"),
-    net,
-    mod,
-    { deep: false, skipNetwork: true },
-    dt,
-  );
-  check(
-    !plan.actions.some((a) => a.kind === "register-wildcard-dns") &&
-      plan.warnings.some((w) => w.includes("split-horizon resolver could not answer")),
-    "a resolver that cannot answer warns instead of planning a broken DNS record",
-  );
-}
-
-// DNS falls back to the dmz gateway when the env's own zone has no subnet.
-{
-  const net = new FakeNetworkClient();
-  net.seedZone("foo");
-  const mod = new FakeModuleClient();
-  const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1"); // only dmz has a gateway
-  dt.seedIssuedCert("app.example.com", "R");
-  dt.seedRecordedRefid("foo", "R");
-  const plan = computePlan(
-    wildcardEnv("foo", "foo", "app.example.com"),
-    net,
-    mod,
-    { deep: false, skipNetwork: true },
-    dt,
-  );
-  const dns = plan.actions.find((a) => a.kind === "register-wildcard-dns");
-  check(
-    dns !== undefined && dns.value === "10.6.0.1" && dns.zone === "dmz",
-    "the wildcard falls back to the dmz gateway when the service zone has no subnet",
+    !plan.actions.some((a) => a.kind === "retire-wildcard-dns") && plan.warnings.length === 0,
+    "without a wildcard record reconcile plans no DNS and warns about none",
   );
 }
 
@@ -729,7 +653,7 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   check(
     plan.warnings.some((w) => w.includes("domains.primary is unset")) &&
       !plan.actions.some((a) =>
-        ["register-wildcard-dns", "record-cert-refid", "issue-wildcard-cert"].includes(a.kind),
+        ["retire-wildcard-dns", "record-cert-refid", "issue-wildcard-cert"].includes(a.kind),
       ),
     "wildcard mode with no primary domain warns and plans nothing",
   );
@@ -753,92 +677,45 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   );
 }
 
-// #594: two identical `*` rows must be flattened, even though the VALUE is
-// already correct. The old gate compared only the value, so a duplicated row
-// read as converged, registerWildcard never ran, and the delete-all-rewrite-one
-// flatten never fired — the duplicates survived every future reconcile.
+// Duplicate `*` rows: one retirement takes them all.
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
   const mod = new FakeModuleClient();
   const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
-  dt.seedWildcardRows("app.example.com", "10.6.0.1", 2); // right value, wrong count
+  dt.seedWildcardRows("app.example.com", "10.6.0.1", 2);
   dt.seedIssuedCert("app.example.com", "R");
   dt.seedRecordedRefid("foo", "R");
   const plan = computePlan(
     wildcardEnv("foo", "foo", "app.example.com"),
     net, mod, { deep: false, skipNetwork: true }, dt,
   );
-  const dns = plan.actions.find((a) => a.kind === "register-wildcard-dns");
+  const dns = plan.actions.filter((a) => a.kind === "retire-wildcard-dns");
   check(
-    dns !== undefined && dns.target.includes("flatten 2 duplicate"),
-    "#594: duplicate '*' rows are planned for flattening even when the value matches",
+    dns.length === 1 && dns[0].target.includes("2 row(s)"),
+    "duplicate '*' rows are retired by one action",
   );
 }
 
-// #594: and applying it converges to exactly one row, idempotently.
+// apply: retire-wildcard-dns drives the client, and a second pass plans nothing.
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
   const mod = new FakeModuleClient();
   const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
   dt.seedWildcardRows("app.example.com", "10.6.0.1", 2);
   dt.seedIssuedCert("app.example.com", "R");
   dt.seedRecordedRefid("foo", "R");
   const e = wildcardEnv("foo", "foo", "app.example.com");
-  applyPlan(e, computePlan(e, net, mod, { deep: false, skipNetwork: true }, dt), net, mod, true, undefined, dt);
+  const res = applyPlan(e, computePlan(e, net, mod, { deep: false, skipNetwork: true }, dt), net, mod, true, undefined, dt);
   const after = computePlan(e, net, mod, { deep: false, skipNetwork: true }, dt);
   check(
-    !after.actions.some((a) => a.kind === "register-wildcard-dns"),
-    "#594: applying the flatten converges — a second pass plans nothing (no-op)",
-  );
-}
-
-// ADR-021 R3: a domain with no public DNS is a supported state, not an error.
-// It must be a NOTE, and it must not plan a record that could never work.
-{
-  const net = new FakeNetworkClient();
-  net.seedZone("foo");
-  const mod = new FakeModuleClient();
-  const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
-  dt.seedUnpublished("app.example.com");
-  dt.seedIssuedCert("app.example.com", "R");
-  dt.seedRecordedRefid("foo", "R");
-  const plan = computePlan(
-    wildcardEnv("foo", "foo", "app.example.com"),
-    net, mod, { deep: false, skipNetwork: true }, dt,
+    res.failures.length === 0 && dt.log.includes("retire-wildcard app.example.com"),
+    "apply retires the wildcard record",
   );
   check(
-    !plan.actions.some((a) => a.kind === "register-wildcard-dns"),
-    "R3: an unpublished domain plans no wildcard record",
-  );
-  check(
-    plan.warnings.length === 0 && plan.notes.some((n) => n.includes("is not published")),
-    "R3: …and it is reported as a note, never a warning",
-  );
-}
-
-// apply: register-wildcard-dns drives the client (prunes collisions + sets target).
-{
-  const net = new FakeNetworkClient();
-  net.seedZone("foo");
-  const mod = new FakeModuleClient();
-  const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
-  dt.seedCollisions("app.example.com", ["logging"]);
-  dt.seedIssuedCert("app.example.com", "R");
-  dt.seedRecordedRefid("foo", "R");
-  const e = wildcardEnv("foo", "foo", "app.example.com");
-  const plan = computePlan(e, net, mod, { deep: false, skipNetwork: true }, dt);
-  const res = applyPlan(e, plan, net, mod, true, undefined, dt);
-  check(
-    res.failures.length === 0 &&
-      dt.log.some((l) => l.startsWith("register-wildcard app.example.com -> 10.6.0.1")) &&
-      dt.log.some((l) => l.includes("prune=[logging]")),
-    "apply registers the wildcard and prunes the colliding override",
+    !after.actions.some((a) => a.kind === "retire-wildcard-dns"),
+    "…idempotently: a second pass plans nothing",
   );
 }
 
@@ -964,20 +841,20 @@ function wildcardEnv(name: string, _zone: string, domain: string): Environment {
   );
 }
 
-// dnsMode local (ADR-043 D4): the site CA's wildcard, and the DNS like wildcard;
-// nothing from ACME, whatever the credentials.
+// dnsMode local (ADR-043 D4): the site CA's wildcard, a leftover wildcard record
+// retired like wildcard's; nothing from ACME, whatever the credentials.
 {
   const net = new FakeNetworkClient();
   net.seedZone("foo");
   const mod = new FakeModuleClient();
   const dt = new FakeDnsTlsClient();
-  dt.seedGateway("dmz", "10.6.0.1");
+  dt.seedWildcard("lab9.example.org", "10.6.0.1");
   dt.credsPresent = true;
   const e: Environment = { name: "foo", displayName: "foo", ownerOrg: "", domains: { primary: "lab9.example.org", dnsMode: "local" } };
   const plan = computePlan(e, net, mod, { deep: false, skipNetwork: true }, dt);
   check(plan.actions.some((a) => a.kind === "issue-local-wildcard" && a.domain === "lab9.example.org"), "local plans the site CA's wildcard");
   check(!plan.actions.some((a) => a.kind === "issue-wildcard-cert" || a.kind === "record-cert-refid"), "…and nothing from ACME");
-  check(plan.actions.some((a) => a.kind === "register-wildcard-dns"), "…and the wildcard DNS, as for wildcard");
+  check(plan.actions.some((a) => a.kind === "retire-wildcard-dns"), "…and a leftover wildcard record retired, as for wildcard");
   const r = applyPlan(e, plan, net, mod, true, () => {}, dt);
   check(r.failures.length === 0 && dt.log.includes("issue-local-wildcard foo lab9.example.org"), "applying it asks ca-manager for the wildcard");
 }

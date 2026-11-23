@@ -183,21 +183,27 @@ done < <(git ls-files 'src/**/*.sh' 'src/**/*.ts' 'src/**/*.py' 2>/dev/null)
 echo
 
 # ── 3. every writer routes through the resolver ─────────────────────────────
-# The three files #577 named must each reference the verb. If one stops, it has
-# either been retired (fine — drop it from this list, deliberately) or it has
-# gone back to deriving its own answer (not fine).
-echo "[3] each #577 writer calls the resolver"
+# Of the three files #577 named, network:proxy is the one writer left: inside
+# DNS is one record per published name, written when the name is published.
+# acme-setup.sh and environment-manager write no record any more — they must
+# not start again, with or without the resolver.
+echo "[3] the writer calls the resolver; the retired writers write no record"
+f=src/foundation/network/services/proxy/access-list.sh
+if grep -q 'split-horizon-target' "${f}"; then
+    pass "$(basename "${f}") calls split-horizon-target"
+else
+    fail "$(basename "${f}") no longer calls split-horizon-target — does it derive its own address again?"
+fi
 for f in \
-    src/foundation/network/services/proxy/access-list.sh \
     src/foundation/tappaas-cicd/scripts/acme-setup.sh \
     src/foundation/tappaas-cicd/manager/environment-manager/src/clients.ts
 do
     if [ ! -f "${f}" ]; then
         pass "${f} no longer exists (retired)"
-    elif grep -q 'split-horizon-target' "${f}"; then
-        pass "$(basename "${f}") calls split-horizon-target"
+    elif grep -v '^[[:space:]]*\(#\|//\)' "${f}" | grep -qE 'unbound-manager[^|]* add |"add",[[:space:]]*"\*"'; then
+        fail "$(basename "${f}") writes an Unbound record again — inside DNS is network:proxy's"
     else
-        fail "$(basename "${f}") no longer calls split-horizon-target — does it derive its own address again?"
+        pass "$(basename "${f}") writes no Unbound record"
     fi
 done
 echo
@@ -207,12 +213,18 @@ echo
 # that only tests success/failure turns a deliberately-unpublished service back
 # into an error — the behaviour R3 exists to remove.
 echo "[4] shell callers distinguish rc 3 (unpublished) from rc 1 (error)"
+f=src/foundation/network/services/proxy/access-list.sh
+if awk '/^proxy_register_dns\(\)/,/^}/' "${f}" | grep -qE '^[[:space:]]*3\)'; then
+    pass "proxy_register_dns returns rc 3 as its own case"
+else
+    fail "proxy_register_dns does not tell rc 3 (unpublished) apart"
+fi
 for f in \
     src/foundation/network/services/proxy/install-service.sh \
     src/foundation/network/services/proxy/update-service.sh
 do
     [ -f "${f}" ] || { pass "${f} no longer exists (retired)"; continue; }
-    if grep -q 'proxy_split_horizon_target' "${f}" && grep -qE '[-]eq 3|== 3' "${f}"; then
+    if grep -qE 'proxy_split_horizon_target|proxy_register_dns' "${f}" && grep -qE '[-]eq 3|== 3' "${f}"; then
         pass "$(basename "${f}") branches on rc 3"
     else
         fail "$(basename "${f}") calls the resolver but never tests for rc 3 (R3 would read as an error)"

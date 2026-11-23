@@ -48,13 +48,14 @@ export interface ReconcileOpts {
   isDefaultEnv?: boolean;
 }
 
-// Plan the wildcard DNS + cert-refid runtime state for one environment (#537).
-// A no-op for non-wildcard environments and for environments with no primary
+// Plan the wildcard certificate + cert-refid runtime state for one environment
+// (#537), and the retirement of a `*` DNS record left from before per-name DNS.
+// A no-op for per-service environments and for environments with no primary
 // domain set. Pushes into the caller's action/warning/note arrays so it slots
 // into computePlan's single plan.
 function planWildcardState(
   env: Environment,
-  zone: string,
+  _zone: string,
   dt: DnsTlsClient | undefined,
   actions: Action[],
   warnings: string[],
@@ -68,14 +69,14 @@ function planWildcardState(
   if (!domain || domain.startsWith("CHANGE")) {
     warnings.push(
       `environment '${env.name}': dnsMode=${mode} but domains.primary is unset — ` +
-        `no wildcard DNS/cert to reconcile`,
+        `no wildcard cert to reconcile`,
     );
     return;
   }
   if (!dt) {
     warnings.push(
       `environment '${env.name}': dnsMode=${mode} but no DNS/TLS client available — ` +
-        `wildcard DNS and cert refid were NOT reconciled`,
+        `wildcard cert refid was NOT reconciled`,
     );
     return;
   }
@@ -123,52 +124,18 @@ function planWildcardState(
     );
   }
 
-  // ── DNS: converge the split-horizon wildcard override ──
-  // Planned whether or not a certificate is being issued: ca-manager issues, the
-  // resolver is this reconcile's (ADR-043 D7).
-  const st = dt.wildcardDnsState(domain, zone);
-  if (st.unpublished) {
-    // ADR-021 R3: a supported configuration, not an error. There is no public
-    // record, so DNS-01 could not have issued a wildcard cert and there is
-    // nothing for Caddy to serve — a NOTE, not a warning.
-    notes.push(
-      `*.${domain} is not published (no external DNS) — no wildcard record, ` +
-        `no certificate, and no identity gate. Services are reachable only at ` +
-        `<vmname>.<zone>.internal.`,
-    );
-    return;
-  }
-  if (!st.gatewayIp) {
-    warnings.push(
-      `environment '${env.name}': the split-horizon resolver could not answer for ` +
-        `*.${domain} (no 'dmz' zone in zones.json?) — wildcard DNS not reconciled.`,
-    );
-    return;
-  }
-  // #594: rowCount is part of the gate, not just the value. Two identical `*`
-  // rows satisfy `currentTarget === gatewayIp`, so a value-only comparison
-  // reported "already resolves … no DNS change" and the delete-all-rewrite-one
-  // flatten never fired — the duplicates survived every future reconcile.
-  const wrongCardinality = st.rowCount !== 1;
-  if (wrongCardinality || st.currentTarget !== st.gatewayIp || st.collidingHosts.length > 0) {
-    const collide =
-      st.collidingHosts.length > 0
-        ? `; prune ${st.collidingHosts.length} colliding per-service override(s)`
-        : "";
-    const dupes =
-      st.rowCount > 1 ? `; flatten ${st.rowCount} duplicate '*' rows to one` : "";
+  // ── DNS: one inside record per published name ──
+  // network:proxy writes each name's record when it publishes a module; every
+  // other name and record type of the domain is answered by public DNS. A `*`
+  // record left from before is replaced with per-name records in one reload.
+  const st = dt.wildcardDnsState(domain);
+  if (st.rowCount > 0) {
     actions.push({
-      kind: "register-wildcard-dns",
+      kind: "retire-wildcard-dns",
       scope: "environment",
-      target: `*.${domain} -> ${st.gatewayIp} (${st.gatewayZone} gateway, Unbound)${dupes}${collide}`,
-      value: st.gatewayIp,
+      target: `replace *.${domain} (${st.rowCount} row(s)) with one record per published name (Unbound)`,
       domain,
-      zone: st.gatewayZone,
     });
-  } else {
-    notes.push(
-      `wildcard *.${domain} already resolves to ${st.gatewayIp} (${st.gatewayZone}) — no DNS change.`,
-    );
   }
 }
 
@@ -180,7 +147,7 @@ export function computePlan(
   net: NetworkClient,
   mod: ModuleClient,
   opts: ReconcileOpts,
-  // #537: the wildcard DNS + cert-refid boundary. Optional so non-wildcard
+  // #537: the wildcard cert + cert-refid boundary. Optional so non-wildcard
   // reconciles (and the offline engine tests that use non-wildcard envs) need
   // not inject it; a wildcard-mode environment without it is reported as a
   // warning rather than silently skipped.
@@ -281,15 +248,15 @@ export function computePlan(
     }
   }
 
-  // ── #537: wildcard DNS + cert-refid runtime state (ADR-007c v1.4) ──
+  // ── #537: wildcard cert + cert-refid runtime state (ADR-007c v1.4) ──
   //
-  // For a `dnsMode: wildcard` environment two artefacts are reconciler-populated
-  // runtime state, not authored config: the split-horizon `*.<primary>` Unbound
-  // override (pointed at the env's service-zone gateway) and cert-refids.json's
-  // refid for the issued cert. Until #537 both were written ONLY by the manual
-  // acme-setup.sh, so an environment created after site bootstrap never got them
-  // and its modules failed at runtime. Reconcile is the convergence verb, so it
-  // is where materializing them belongs.
+  // For a `dnsMode: wildcard` environment cert-refids.json's refid for the
+  // issued cert is reconciler-populated runtime state, not authored config.
+  // Until #537 it was written ONLY by the manual acme-setup.sh, so an
+  // environment created after site bootstrap never got it and its modules failed
+  // at runtime. Reconcile is the convergence verb, so it is where materializing
+  // it belongs. Inside DNS is network:proxy's (one record per published name);
+  // here only a `*` record left from before is retired.
   //
   // Scope is always "environment": these touch exactly this env's domain.
   planWildcardState(env, zone, dt, actions, warnings, notes);
@@ -345,7 +312,7 @@ export function applyPlan(
   // Omitted → a planned backfill is reported as a failure rather than silently
   // dropped, because the caller asked for a repair and did not get one.
   writeEnv?: (env: Environment) => void,
-  // #537: the wildcard DNS + cert-refid boundary. Omitted → a planned DNS/TLS
+  // #537: the wildcard cert + cert-refid boundary. Omitted → a planned DNS/TLS
   // action is reported as a failure rather than silently dropped.
   dt?: DnsTlsClient,
 ): ApplyResult {
@@ -399,17 +366,13 @@ export function applyPlan(
           error: e instanceof Error ? e.message : String(e),
         });
       }
-    } else if (a.kind === "register-wildcard-dns") {
-      if (!dt) {
-        failures.push({ target: `*.${a.domain ?? "?"}`, error: "no DNS/TLS client available" });
-        continue;
-      }
-      if (!a.value || !a.domain) {
-        failures.push({ target: "register-wildcard-dns", error: "no gateway/domain in the planned action" });
+    } else if (a.kind === "retire-wildcard-dns") {
+      if (!dt || !a.domain) {
+        failures.push({ target: `*.${a.domain ?? "?"}`, error: "no DNS/TLS client or domain available" });
         continue;
       }
       try {
-        dt.registerWildcard(a.domain, a.value, a.zone ?? "", env.name);
+        dt.retireWildcard(a.domain);
         applied++;
       } catch (e) {
         if (e instanceof NetworkUnreachable) throw e;

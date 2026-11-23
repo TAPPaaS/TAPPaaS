@@ -98,8 +98,6 @@ export class FakeDnsTlsClient implements DnsTlsClient {
   gateways = new Map<string, string>();
   // domain → current `*` override target (undefined ⇒ no wildcard override yet).
   wildcardTargets = new Map<string, string>();
-  // domain → per-service host names that collide with a wildcard redirect zone.
-  collisions = new Map<string, string[]>();
   // domain → refid of an already-issued cert (absent ⇒ no cert issued).
   issuedRefids = new Map<string, string>();
   // env name → recorded refid in cert-refids.json.
@@ -118,12 +116,8 @@ export class FakeDnsTlsClient implements DnsTlsClient {
   seedWildcard(domain: string, target: string): void {
     this.wildcardTargets.set(domain, target);
   }
-  private unpublished = new Set<string>();
   private wildcardRowCounts = new Map<string, number>();
 
-  seedCollisions(domain: string, hosts: string[]): void {
-    this.collisions.set(domain, hosts);
-  }
   seedIssuedCert(domain: string, refid: string): void {
     this.issuedRefids.set(domain, refid);
   }
@@ -131,30 +125,14 @@ export class FakeDnsTlsClient implements DnsTlsClient {
     this.refids.set(env, refid);
   }
 
-  // ADR-021 D5: the answer is the dmz gateway, whatever zone is passed —
-  // the fake mirrors the real resolver rather than the retired per-env rule.
-  seedUnpublished(domain: string): void {
-    this.unpublished.add(domain);
-  }
   // #594: seed N duplicate `*` rows for a domain.
   seedWildcardRows(domain: string, target: string, rows: number): void {
     this.wildcardTargets.set(domain, target);
     this.wildcardRowCounts.set(domain, rows);
   }
 
-  wildcardDnsState(domain: string, _zone: string): WildcardDnsState {
-    if (this.unpublished.has(domain)) {
-      return { unpublished: true, rowCount: 0, collidingHosts: [] };
-    }
-    const gatewayIp = this.gateways.get("dmz");
-    const current = this.wildcardTargets.get(domain);
-    return {
-      gatewayIp,
-      gatewayZone: gatewayIp ? "dmz" : undefined,
-      currentTarget: current,
-      rowCount: this.wildcardRowCounts.get(domain) ?? (current ? 1 : 0),
-      collidingHosts: [...(this.collisions.get(domain) ?? [])],
-    };
+  wildcardDnsState(domain: string): WildcardDnsState {
+    return { rowCount: this.wildcardRowCounts.get(domain) ?? (this.wildcardTargets.has(domain) ? 1 : 0) };
   }
   // #790 teardown. `deletedCerts` records each acme-manager delete.
   deletedCerts: string[] = [];
@@ -185,13 +163,10 @@ export class FakeDnsTlsClient implements DnsTlsClient {
     return [`${dryRun ? "would delete" : "deleted"} certificate request '*.${domain}'`];
   }
 
-  registerWildcard(domain: string, gatewayIp: string, zone: string, envName: string): void {
-    const c = this.collisions.get(domain) ?? [];
-    this.log.push(`register-wildcard ${domain} -> ${gatewayIp} (${zone}, ${envName}) prune=[${c.join(",")}]`);
-    this.collisions.delete(domain);
-    this.wildcardTargets.set(domain, gatewayIp);
-    // delete-all-rewrite-one converges on exactly one row (#594).
-    this.wildcardRowCounts.set(domain, 1);
+  retireWildcard(domain: string): void {
+    this.log.push(`retire-wildcard ${domain}`);
+    this.wildcardTargets.delete(domain);
+    this.wildcardRowCounts.delete(domain);
   }
   issuedCertRefid(domain: string): string | undefined {
     return this.issuedRefids.get(domain);

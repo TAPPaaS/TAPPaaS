@@ -202,10 +202,11 @@ export class CliModuleClient implements ModuleClient {
 // split-horizon-target`, which is the only implementation left. Do not
 // reintroduce a local derivation here, however small it looks.
 
-// CliDnsTlsClient — the wildcard DNS + cert-refid runtime-state boundary (#537).
+// CliDnsTlsClient — the wildcard certificate + cert-refid runtime-state boundary
+// (#537).
 //
-// DNS is materialized by shelling `unbound-manager` (split-horizon overrides on
-// the OPNsense resolver); the cert refid is READ non-interactively via
+// A `*` DNS record left from before per-name DNS is retired by shelling
+// `unbound-manager retire-wildcard`; the cert refid is READ non-interactively via
 // `acme-manager status` and PERSISTED to config/cert-refids.json; issuance (when
 // no cert exists yet and creds are on disk) is delegated to scripts/acme-setup.sh
 // — the one credential-bearing step. NO ACME/DNS logic is reimplemented here:
@@ -219,93 +220,26 @@ export class CliDnsTlsClient implements DnsTlsClient {
     return join(this.configDir, "cert-refids.json");
   }
 
-  wildcardDnsState(domain: string, _zone: string): WildcardDnsState {
-    // ADR-021 D5: ask the ONE resolver instead of deriving the address here.
-    // Exit codes are the contract — 0 published, 3 unpublished (R3), 1 error —
-    // and conflating 3 with 1 is exactly what turned "not published" into a
-    // scary warning before.
-    let gatewayIp: string | undefined;
-    let gatewayZone: string | undefined;
-    let unpublished = false;
-    const t = captureResult(NETWORK_MANAGER_BIN(), ["split-horizon-target", domain]);
-    if (!t.ran) {
-      throw new NetworkUnreachable(`${NETWORK_MANAGER_BIN()} split-horizon-target: ${t.stderr}`);
-    }
-    if (t.rc === 0) {
-      gatewayIp = t.stdout.trim() || undefined;
-      gatewayZone = "dmz";
-    } else if (t.rc === 3) {
-      unpublished = true;
-    }
-
-    // Current overrides. `unbound-manager list` prints a header row then
-    // `HOST DOMAIN TYPE VALUE DESCRIPTION` (whitespace-aligned columns).
-    let currentTarget: string | undefined;
-    let rowCount = 0;
-    const collidingHosts: string[] = [];
+  wildcardDnsState(domain: string): WildcardDnsState {
+    // `unbound-manager list` prints a header row then `HOST DOMAIN TYPE VALUE
+    // DESCRIPTION`. A `*` row of any type counts: an AAAA `*` is a wildcard too.
     const r = captureResult(UNBOUND_MANAGER_BIN(), ["--no-ssl-verify", "list"]);
     if (!r.ran) throw new NetworkUnreachable(`${UNBOUND_MANAGER_BIN()} list: ${r.stderr}`);
+    let rowCount = 0;
     if (r.rc === 0) {
-      const lines = r.stdout.split("\n").slice(1); // drop the header row
-      for (const line of lines) {
+      for (const line of r.stdout.split("\n").slice(1)) {
         const cols = line.trim().split(/\s+/);
-        if (cols.length < 4) continue;
-        const [host, dom, type, value] = cols;
-        // A only: the AAAA beside it is its IPv6 counterpart (ADR-030 D9), not
-        // a second wildcard row or a colliding host.
-        if (dom !== domain || type !== "A") continue;
-        if (host === "*") {
-          // Keep counting after the first: the COUNT is the signal (#594), and
-          // reading only the last value is what made two identical rows look
-          // converged.
-          currentTarget = value;
-          rowCount++;
-        } else collidingHosts.push(host);
+        if (cols.length >= 2 && cols[0] === "*" && cols[1] === domain) rowCount++;
       }
     }
-    return {
-      gatewayIp,
-      gatewayZone: gatewayIp ? gatewayZone : undefined,
-      unpublished,
-      currentTarget,
-      rowCount,
-      collidingHosts,
-    };
+    return { rowCount };
   }
 
-  registerWildcard(domain: string, gatewayIp: string, zone: string, envName: string): void {
-    // Prune colliding per-service overrides first — a wildcard `redirect` zone
-    // permits local-data only at the apex, so a stray host.<domain> makes
-    // unbound-checkconf fatal and takes cluster DNS down (#474). The wildcard
-    // supersedes them.
-    const st = this.wildcardDnsState(domain, zone);
-    for (const host of st.collidingHosts) {
-      const d = captureResult(UNBOUND_MANAGER_BIN(), ["--no-ssl-verify", "delete", host, domain]);
-      if (!d.ran) throw new NetworkUnreachable(`${UNBOUND_MANAGER_BIN()} delete: ${d.stderr}`);
-      // A delete that fails (already gone) is non-fatal — the add below is what
-      // matters; mirror acme-setup's `|| true` tolerance.
-    }
-    // #594: delete EVERY `*` row before writing one. `unbound-manager delete`
-    // removes a single row per call, so duplicates never self-heal from the
-    // delete side either — a domain carrying two identical rows kept them
-    // forever. Deleting down to zero and writing one is what makes "exactly one
-    // `*` override per domain" a property the reconciler actively maintains,
-    // rather than one it assumes.
-    for (let i = 0; i < st.rowCount; i++) {
-      const d = captureResult(UNBOUND_MANAGER_BIN(), ["--no-ssl-verify", "delete", "*", domain]);
-      if (!d.ran) throw new NetworkUnreachable(`${UNBOUND_MANAGER_BIN()} delete: ${d.stderr}`);
-      // A delete that fails (already gone) is non-fatal — the add below is what
-      // matters, and it converges either way.
-    }
-    run(UNBOUND_MANAGER_BIN(), [
-      "--no-ssl-verify",
-      "add",
-      "*",
-      domain,
-      gatewayIp,
-      "--description",
-      `TAPPaaS: ${envName} wildcard -> Caddy (${zone})`,
-    ]);
+  retireWildcard(domain: string): void {
+    // One implementation, in unbound-manager: it writes the per-name records and
+    // deletes the `*` rows, then reloads Unbound once and rolls back a reload the
+    // resolver refuses.
+    run(UNBOUND_MANAGER_BIN(), ["--no-ssl-verify", "retire-wildcard", domain, "--from-caddy"]);
   }
 
   issuedCertRefid(domain: string): string | undefined {

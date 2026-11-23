@@ -60,22 +60,18 @@ it: the module's small value at small, its plain value at medium, its large valu
 modules follow a change at their next update, for every sizing field not set by hand; disks only
 grow. `show` prints it, "(the site's)" when the environment has none of its own.
 
-**`dnsMode` is the CERTIFICATE strategy and nothing else** (ADR-021 D4). It does
-not decide the split-horizon **address** — that is always the DMZ gateway, from
-`network-manager split-horizon-target` (D2/D5) — and it does not dictate the
-Unbound **record shape** either. The two are independent, and since every record
-carries the same address, `*` and per-host entries resolve identically:
-
-| Certificate | Record shape | Verdict |
-|---|---|---|
-| wildcard | wildcard `*` | valid — fewest records |
-| **wildcard** | **per-service** | **valid, often preferable** — explicit records, no `redirect`-zone apex constraints (#474), no collision pruning (#505), and a name that is not published simply does not resolve (a wildcard answers for *every* name under the domain, including ones no Caddy handler serves) |
-| per-service | per-service | valid — the default |
-| per-service | wildcard | valid but pointless — publishes names Caddy cannot serve |
+**`dnsMode` is the CERTIFICATE strategy and nothing else**. It does not decide
+the inside DNS: in every mode each published name has its own Unbound record
+(written by `network:proxy`, pointing at the DMZ gateway from
+`network-manager split-horizon-target`), and every other name and record type of
+the domain is answered by public DNS. A `wildcard` environment gets its
+`*.<primary>` certificate and no `*` DNS record. `reconcile` writes no DNS for the
+environment; when Unbound still holds a `*` record for the domain from before, it
+plans `retire-wildcard-dns`, which replaces it with one record per name Caddy
+serves below the domain in one Unbound reload.
 
 A domain with **no public DNS record** is a supported configuration, not an error
-(ADR-021 R3): ACME cannot issue for it, so reconcile plans no wildcard record and
-reports it as a *note*, not a warning. Services stay reachable at
+(ADR-021 R3): ACME cannot issue for it. Services stay reachable at
 `<vmname>.<zone>.internal`, without TLS and without the identity gate.
 | `delete <env>` | Remove an environment file — **guard-railed** (see below). |
 | `reconcile <env>` | Converge the environment → live. `--apply` commits (default = preview). `--deep` cascades (see below). Also **materializes a missing service zone** and **hard-errors on a wrongly-typed one** — see "Env ↔ service zone" below. |

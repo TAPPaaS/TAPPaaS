@@ -655,7 +655,7 @@ function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTls
   }
 
   // #790: what add / reconcile / acme-setup created for this environment goes
-  // with it — its wildcard override, its cert-refids entry, its ACME certificate
+  // with it — any leftover `*` override, its cert-refids entry, its ACME certificate
   // and Trust certificate — and nothing another environment still uses.
   let domain: string | undefined;
   try {

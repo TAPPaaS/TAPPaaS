@@ -7,8 +7,8 @@
 # DEPRECATED (ADR-043 D7): ca-manager now holds the DNS providers and issues the
 # certificate (`ca-manager provider add`, `ca-manager acme`). This script is a
 # shim for one release: it asks for a credential at a terminal when ca-manager has
-# none for the domain, registers it there, and lets ca-manager issue. Then, as
-# before, it registers the split-horizon wildcard DNS.
+# none for the domain, registers it there, and lets ca-manager issue. It writes
+# no DNS: each published name gets its own inside record from network:proxy.
 #
 # What it does (idempotent):
 #   1. Reads the environment's domain (config/environments/<env>.json, via
@@ -180,99 +180,15 @@ ca-manager "${ACME_ARGS[@]}" || die "ca-manager acme failed for ${DOMAIN}"
 REFID="$(jq -r --arg e "$ENV_NAME" '.[$e] // empty' "$(cert_refids_path)")"
 [[ -n "$REFID" ]] || die "ca-manager reported success but cert-refids.json has no refid for ${ENV_NAME}"
 
-# ── Split-horizon wildcard DNS (ADR-005 §6, #269) ──────────────────────────
-# In wildcard mode, point *.<domain> at the DMZ gateway (where os-caddy listens)
-# via an UNBOUND host override, so internal clients reach Caddy over the DMZ
-# instead of resolving the public WAN IP and tripping Caddy's zone ACL (HTTP 403).
-# Must be Unbound (the resolver on 10.0.0.1:53) — Dnsmasq host entries are not
-# served for public domains and cannot express a wildcard. Unbound supports a "*"
-# wildcard host override.
-DNS_MODE="$(jq -r '.dnsMode // "per-service"' <<<"$VCFG")"
-if [[ "$DNS_MODE" == "wildcard" ]]; then
-    echo
-    info "${BOLD}Registering split-horizon wildcard DNS (Unbound)${CL}"
-    # ADR-021 D2/D5: the wildcard resolves to the DMZ gateway, like every other
-    # split-horizon record, and the address comes from the ONE resolver rather
-    # than being derived here. This file used to derive it from the environment's
-    # SERVICE zone (falling back to dmz) while network:proxy derived it from a
-    # CLIENT zone — two of the three transcriptions #577 found disagreeing.
-    #
-    # Under D2 the one-apex-target problem disappears: a wildcard is a single
-    # Unbound "redirect" zone with one target, and one target is now all that is
-    # ever correct, for every client zone at once.
-    WC_ZONE="dmz"
-    WC_GW=""
-    WC_RC=0
-    # --assume-published, because the certificate above IS the evidence (#703).
-    #
-    # The probe behind this verb is an A-record lookup on the name it is given,
-    # and this call used to hand it the bare apex. A DNS-01 wildcard is proven
-    # by a TXT record at _acme-challenge.<domain> and needs no A record on the
-    # apex at all, so an environment whose wildcard resolves publicly was read
-    # as UNPUBLISHED, the record was skipped, and every name the wildcard covers
-    # then resolved to the WAN address from inside — while Caddy held a valid
-    # certificate and a live handler for it.
-    #
-    # ADR-021 R3 asks "can a certificate exist for this name": by this line the
-    # script has already died unless acme-manager issued *.${DOMAIN} and a refid
-    # was captured, so the question is answered, and answered by a stronger
-    # source than a DNS probe. The flag's own contract — "never a way to publish
-    # a name that has no cert" — is satisfied, not bypassed.
-    WC_ERR="$(mktemp)"
-    WC_GW="$(network-manager split-horizon-target "${DOMAIN}" --assume-published 2>"${WC_ERR}")" || WC_RC=$?
-    if [[ -n "$WC_GW" ]]; then
-        # The wildcard installs `local-zone: "<domain>" redirect`, and Unbound
-        # then rejects any per-name local-data in that zone (it must sit at the
-        # apex). Pre-existing per-service overrides for this domain (e.g.
-        # logging.<domain>, authored before wildcard mode) therefore make
-        # unbound-checkconf fatal and stop the resolver — taking cluster DNS
-        # down. Drop them first; the wildcard supersedes them. That includes
-        # records deeper down (svc.demo.<domain>), not only <host>.<domain> (#649).
-        unbound-manager --no-ssl-verify list 2>/dev/null \
-            | awk -v d="$(tr '[:upper:]' '[:lower:]' <<<"${DOMAIN}")" '
-                NR>1 && $1!="*" {
-                    z = tolower($2)
-                    if (z == d || substr(z, length(z) - length(d)) == "." d) print $1, $2
-                }' \
-            | while read -r _h _z; do
-                info "  removing per-service override ${_h}.${_z} (wildcard supersedes)"
-                unbound-manager --no-ssl-verify delete "${_h}" "${_z}" >/dev/null 2>&1 || true
-            done
-        if unbound-manager --no-ssl-verify add "*" "${DOMAIN}" "${WC_GW}" \
-                --description "TAPPaaS: ${VARIANT:-default} wildcard -> Caddy (${WC_ZONE})"; then
-            info "  ${GN}✓${CL} *.${DOMAIN} -> ${WC_GW} (${WC_ZONE} gateway, Unbound)"
-        else
-            warn "  Could not register *.${DOMAIN} in Unbound — register manually:"
-            warn "    unbound-manager --no-ssl-verify add '*' '${DOMAIN}' '${WC_GW}'"
-        fi
-    else
-        # Say the reason the resolver gave, rather than a guess. With the probe
-        # answered above, the only ways to land here are the resolver's own
-        # errors — no dmz zone, or one with no usable ip — and the old wording
-        # ("could not derive a gateway from zones.json") was printed for every
-        # cause including the one that actually fired, pointing diagnosis at the
-        # wrong file (#703).
-        WC_SKIPPED=1
-        warn "  Skipped wildcard DNS — split-horizon-target gave no address (rc ${WC_RC}):"
-        while IFS= read -r _wl; do [[ -n "${_wl}" ]] && warn "    ${_wl}"; done < "${WC_ERR}"
-        warn "    reproduce: network-manager split-horizon-target ${DOMAIN} --assume-published --json"
-    fi
-    rm -f "${WC_ERR}"
-fi
+# No DNS is written here. The certificate covers every name under the domain;
+# inside DNS is one record per published name, which network:proxy writes when
+# it publishes a module, and everything else resolves publicly.
 
 echo
-if [[ "${WC_SKIPPED:-0}" == "1" ]]; then
-    # The certificate is real and the refid is stored, but in wildcard mode the
-    # Unbound record is what makes the names reachable from a client zone. A run
-    # that skipped it has not finished the job, and used to say it had (#703).
-    warn "${BOLD}ACME setup INCOMPLETE${CL} — the certificate is issued, the split-horizon record is not."
-    warn "  *.${DOMAIN} resolves publicly from inside until it is registered:"
-    warn "    unbound-manager --no-ssl-verify add '*' '${DOMAIN}' '<dmz-gateway>'"
-    exit 1
-fi
 info "${BOLD}${GN}✓${CL} ACME setup complete${BOLD}.${CL}"
 info "  • Wildcard *.${DOMAIN} is issued and lives in OPNsense Trust (refid ${REFID})"
 info "  • The 'caddy-reload' action will reload Caddy automatically on renewal"
 info "  • From here, ${BL}rest-of-foundation.sh${CL} will install modules whose"
 info "    proxyTls=dns01 binds this refid via Caddy's CustomCertificate"
+info "  • Each published name gets its own inside DNS record when its module is installed"
 info "  • The DNS provider and the certificate are ca-manager's: ${BL}ca-manager provider list${CL}, ${BL}ca-manager status${CL}"
