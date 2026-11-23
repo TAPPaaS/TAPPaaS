@@ -16,8 +16,7 @@
 import { Ack, Condition, HealthCmdb, HealthObject, OperatorWord, conditionsOf, rootsOf } from "./emit-cmdb";
 import { AckEvent, HealthEvent, Journal, MaintenanceEvent, eventLine } from "./events";
 import { MAINTENANCE_DIR, Window, readWindows } from "./windows";
-import { renameGuarded, unlinkGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
-import { mkdirSync } from "fs";
+import { mkdirGuarded, renameGuarded, unlinkGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
 import { currentTypesOf } from "../../../lib/ts/src/health-rules";
 
 // A type as written before the split (security, maintenance) names what it split into.
@@ -171,7 +170,7 @@ export function maintenanceStart(ctx: VerbContext, ref: string, until: string, n
   const target = ctx.cmdb.resolve(ref);
   const name = ciWindow(target);
   const w: Window & { by: string } = { name, scope: [target.name], until: Math.floor(Date.parse(until) / 1000), reason: note, opened: ctx.now.toISOString(), by: ctx.actor };
-  mkdirSync(dir, { recursive: true });
+  mkdirGuarded(dir, { recursive: true });
   const f = join(dir, `${name}.json`);
   writeFileGuarded(`${join(dir, `.${name}`)}.tmp`, JSON.stringify(w) + "\n", "utf8");
   renameGuarded(`${join(dir, `.${name}`)}.tmp`, f);

@@ -15,7 +15,8 @@
 // or removes a rule the site edited, and never re-adds one the site deleted.
 // A rule edited by hand in the file is found by comparing it with base.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
+import { mkdirGuarded, renameGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
 import { dirname, join } from "path";
 import { moduleOfLocation, moduleSourceOf } from "../../../lib/ts/src/instance";
 import { Ancestors, HealthRecord, ModelInfo, Problem, anchorProblem, canonical, checkSet, conflicts, migrateRecordTypes, recordHash, recordsOf, ruleSetHash } from "../../../lib/ts/src/health-records";
@@ -60,10 +61,10 @@ function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 function writeJson(path: string, v: unknown): void {
-  mkdirSync(dirname(path), { recursive: true });
+  mkdirGuarded(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify(v, null, 2) + "\n");
-  renameSync(tmp, path);
+  writeFileGuarded(tmp, JSON.stringify(v, null, 2) + "\n");
+  renameGuarded(tmp, path);
 }
 
 export function who(): string {

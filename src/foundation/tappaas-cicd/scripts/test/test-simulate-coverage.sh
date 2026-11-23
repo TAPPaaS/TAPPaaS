@@ -37,7 +37,6 @@ ALLOW=(
 "tappaas-cicd/manager/module-manager/src/main.ts|mkdtempSync(join(tmpdir()|scratch under the temp dir"
 "tappaas-cicd/manager/module-manager/src/main.ts|copyFileSync(|into that scratch directory"
 "tappaas-cicd/manager/network-manager/src/splithorizon.ts|spawnSync(process.execPath|a probe in a child node, it changes nothing"
-"tappaas-cicd/manager/site-manager/src/client.ts|spawn(JOURNALCTL()|follows the journal"
 "tappaas-cicd/manager/site-manager/src/main.ts|mkdirSync(dir|site-manager test's log directory, not site state"
 "tappaas-cicd/manager/site-manager/src/provision.ts|mkdtempSync(\"/tmp/|the askpass scratch"
 "tappaas-cicd/manager/site-manager/src/usb.ts|openSync(image, \"r\")|reads the image"
