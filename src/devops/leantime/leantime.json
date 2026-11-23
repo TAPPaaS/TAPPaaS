@@ -1,0 +1,85 @@
+{
+  "description": "Leantime — project and portfolio management (projects under clients, milestones on a Gantt, goals, timesheets, a cross-project My Work view); on trial beside Vikunja, filled one way from it (ADR-053 D12). Sign-in with the site's Authentik.",
+  "displayName": "Leantime",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "appVersion": "3.17.0",
+  "releaseDate": "2026-11-23",
+  "maintainer": "@larsrossen",
+  "status": "Experimental",
+  "vmname": "leantime",
+  "vmid": 355,
+  "vmtag": "TAPPaaS,App,Projects",
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos",
+    "backup:vm",
+    "network:proxy",
+    "network:rules",
+    "identity:identity"
+  ],
+  "integratesWith": [
+    "logging:logs",
+    "vikunja:tasks"
+  ],
+  "provides": [],
+  "identity": {
+    "launchPath": "/oidc/login",
+    "oidcRedirectPaths": [
+      "/oidc/callback"
+    ],
+    "scopes": [
+      "openid",
+      "email",
+      "profile"
+    ],
+    "configureService": "leantime-env.service"
+  },
+  "leantimeAdmins": [],
+  "config": {
+    "cluster:vm": {
+      "cores": 2,
+      "coresSmallLarge": [1, 4],
+      "memory": 2048,
+      "memorySmallLarge": [1536, 4096],
+      "diskSize": "16G",
+      "diskSmallLarge": ["12G", "64G"],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    },
+    "network:proxy": {
+      "proxyPort": 80,
+      "proxyAllowedZones": [
+        "home",
+        "work",
+        "mgmt",
+        "netbird",
+        "internet"
+      ]
+    },
+    "vikunja:tasks": {
+      "tasksTeam": "devops"
+    }
+  },
+  "ports": [
+    {
+      "port": 80,
+      "protocol": "TCP",
+      "description": "Leantime's web app through the VM's own nginx, which refuses the JSON-RPC API (/api/jsonrpc) and /mcp"
+    }
+  ],
+  "ingress": [
+    {
+      "from": "dmz",
+      "ports": [
+        80
+      ],
+      "protocol": "TCP",
+      "description": "Caddy reverse proxy forwards HTTPS traffic to Leantime"
+    }
+  ]
+}

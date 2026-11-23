@@ -272,6 +272,12 @@
       "moduleJson": "src/devops/vikunja/vikunja.json",
       "vmid": 354,
       "stack": "devops"
+    },
+    {
+      "moduleName": "leantime",
+      "moduleJson": "src/devops/leantime/leantime.json",
+      "vmid": 355,
+      "stack": "devops"
     }
   ]
 }

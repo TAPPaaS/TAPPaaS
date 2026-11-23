@@ -1,0 +1,20 @@
+{
+  "$schema": "../../foundation/schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the leantime module.",
+  "_note": "MODULE TIER (#567). Leantime provides no service; leantime.nix reads this field from the module's config on the VM.",
+  "fields": {
+    "leantimeAdmins": {
+      "description": "Authentik usernames that are Leantime owners (role 50): they manage users, clients, projects and company settings. They become owners within ten minutes of their first sign-in. Anyone else let through the sign-in gets the role editor.",
+      "type": "array",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": [],
+      "example": [
+        "lars"
+      ]
+    }
+  }
+}

@@ -142,6 +142,15 @@
       "match": "webImage = \"ghcr\\.io/artifact-keeper/artifact-keeper-web:([^\"]+)\";",
       "tagPattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
       "maintainer": "@larsrossen"
+    },
+    {
+      "module": "leantime",
+      "image": "docker.io/leantime/leantime",
+      "kind": "tag",
+      "file": "src/devops/leantime/leantime.nix",
+      "match": "leantimeVersion = \"([^\"]+)\";",
+      "tagPattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maintainer": "@larsrossen"
     }
   ]
 }
