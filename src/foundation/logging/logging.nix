@@ -495,6 +495,9 @@ in
         ingestion_burst_size_mb = 16;
         # Allow a generous label cardinality budget for TAPPaaS labels (host/module/unit/zone)
         max_label_names_per_series = 30;
+        # Every login is a stream of its own (unit session-N.scope); a sweep's
+        # ssh calls passed the default 5000 and Loki refused new streams (429).
+        max_global_streams_per_user = 25000;
       };
 
       # Match the ingester chunk window to the retention so backfilled entries
