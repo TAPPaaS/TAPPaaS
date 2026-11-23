@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.5 |
+| **Version** | 0.6 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-022e (a foundation module with `scope: environment`), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Changelog** | v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -110,8 +110,9 @@ The **control-plane VM** is an instance of the foundation module **`env-control`
 `-controller` endings, which name components (ADR-035 D3). `environment-manager` calls module-manager:
 it is installed when the first Stack manager module is installed in the Environment: by
 `environment-manager add` when the default (D2) installs one at creation, or later when the
-operator adds one. `environment-manager delete` removes it with the Environment. While no Stack
-manager module is installed, the Environment has no `env-control`. `mgmt` has none, because
+operator adds one. Once installed it stays, also when the last Stack manager module is removed,
+until `environment-manager delete` removes it with the Environment. An Environment that never had a
+Stack manager module has no `env-control`. `mgmt` has none, because
 the mothership is its control plane.
 
 The control-plane VM holds every manager and controller of every Stack installed in that
@@ -273,9 +274,8 @@ No code before the 2.6 boundary (2026-12-07).
    a versioned foundation contract.
 9. **Erik's AI managers.** Where they are today and what they manage, as input to P3.
 10. ~~**The switch for Stack management.**~~ Settled in v0.5: no switch; an installed Stack
-    manager module is the switch (D2). Left: whether `env-control` is removed with the last Stack
-    manager module or stays until the Environment is deleted, and how the default reads the
-    subscription once D10 exists.
+    manager module is the switch (D2); `env-control` stays until the Environment is deleted (v0.6,
+    D3). Left: how the default reads the subscription once D10 exists.
 
 ## Documentation impact (ADR-013)
 
