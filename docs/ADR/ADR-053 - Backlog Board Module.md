@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 in test on hrossen's `tappaas` environment, production unchanged; no question open) |
-| **Version** | 0.9 |
-| **Date** | 2026-11-18 |
+| **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 in test on hrossen's `tappaas` environment, production unchanged; Leantime trial beside it, D12; O9 open) |
+| **Version** | 0.10 |
+| **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.9 (2026-11-18): **P5 is a test, not a switch** (D11): production keeps Codeberg's issues, the hand-written `ROADMAP.md` and `roadmap-cut.py` at the boundary until go-live; on hrossen's `tappaas` environment the roadmap lives in Vikunja and is to be published to the test docs site. Live seed done (407 rows, 44 planning tasks); the round trip kept every score and note. · v0.8 (2026-11-18): **P5's scripts built** (D11): `release/roadmap-seed.py` writes today's `ROADMAP.md` into Vikunja, `release/roadmap-generate.py` writes it back and does the boundary's cut in Vikunja; a round trip against a fake Vikunja gives the same file but for counts the file had stale. A row's place in its group is its position in the Table view; a release keeps its section's frame in its label. · v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.10 (2026-11-23): **Leantime re-evaluated** (*Re-evaluation: Leantime*, D12, O9): the need grew from a development backlog to a backlog mixed with customer projects and portfolio tracking, which Vikunja does not cover. Leantime runs as a trial beside Vikunja in hrossen's `tappaas` environment, filled one way from Vikunja, which stays the master for the TAPPaaS roadmap and tasks. Plane stays out (SSO paid). · v0.9 (2026-11-18): **P5 is a test, not a switch** (D11): production keeps Codeberg's issues, the hand-written `ROADMAP.md` and `roadmap-cut.py` at the boundary until go-live; on hrossen's `tappaas` environment the roadmap lives in Vikunja and is to be published to the test docs site. Live seed done (407 rows, 44 planning tasks); the round trip kept every score and note. · v0.8 (2026-11-18): **P5's scripts built** (D11): `release/roadmap-seed.py` writes today's `ROADMAP.md` into Vikunja, `release/roadmap-generate.py` writes it back and does the boundary's cut in Vikunja; a round trip against a fake Vikunja gives the same file but for counts the file had stale. A row's place in its group is its position in the Table view; a release keeps its section's frame in its label. · v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -293,6 +293,71 @@ description becomes the release label's, and the file is generated. `roadmap-cut
 (counts, a finished group leaving the waves) move into the generator. The first check is a round
 trip: seed from today's file, generate, and compare.
 
+### Re-evaluation: Leantime (2026-11-23)
+
+**Why again.** Erik asked for Leantime to be weighed again, and the need is wider than D1
+assumed: the operator and Erik both work on the TAPPaaS development backlog *mixed with customer
+projects*, and want *portfolio tracking* across them. Vikunja is a good backlog and board, but it
+has no portfolio layer: no goals, milestones only as labels (D10), no cross-project dashboards
+beyond saved filters, and time tracking is in Pro (since 2.4, with the admin panel and audit
+logs; Vikunja is open-core too). Erik's own note compared Leantime with Plane; Plane stays out,
+its SSO is in the paid edition.
+
+**What was found (2026-11-23).**
+
+| | Vikunja 2.7.1 | Leantime 3.17 |
+|---|---|---|
+| Fit | Backlog and boards; list, Kanban, Gantt, table; nested projects, saved filters | Projects and portfolios: goals, milestones with Gantt, timesheets, retrospectives, idea and canvas boards, a "My Work" dashboard across projects |
+| Paid on top | Pro: admin panel, time tracking, audit logs | Plugins: strategy management, program management ("Plan"), whiteboards, custom fields, the AI; bundles from about $499 a year for 25 users. A free risk register was not found |
+| Sign-in | Authentik OIDC, groups become teams (D5, live) | Authentik OIDC in the free edition (`LEAN_OIDC_*`); new users get one default role, groups to teams not documented |
+| Packaging | nixpkgs module, pinned with the release (D2) | No nixpkgs package: PHP, or the official container; MySQL 8 / MariaDB 10.6+, new to TAPPaaS |
+| Footprint | Under 200 MB plus Postgres | About 600 MB with MySQL |
+| API | REST, scoped tokens (D10) | JSON-RPC with API keys |
+| API security | A heavy flow of security releases (2.0 rebuilt sessions; 10 fixes in 2.2, 18 in 2.6, 19 in 2.8.0) | A class of flaw: the JSON-RPC dispatcher ran methods without a central authorization check until 3.10.0 — any signed-in user could make an admin account (CVE-2026-85990), reset others' passwords (CVE-2026-76647), read password hashes, TOTP secrets and session tokens (CVE-2026-59712), read other projects' milestones (CVE-2026-66412), install plugins (CVE-2026-92772). The MCP server, any sync and the roadmap generator would use this API |
+| MCP and AI | No official MCP; four community servers on the API token | Official MCP server (plugin, beta, 3.10.3+, `/mcp`, the token acts as its user); the built-in AI is paid and runs on Anthropic's hosted model, not on the site |
+| "Designed for ADHD" | Not a claim; fast, clean web UI, several views, saved filters as a daily view | The founders' stated aim: low clutter, a cross-project "My Work" view, time-blocking against the calendar, a Pomodoro timer, tasks rated by motivation (emoji) to steer AI prioritising. Evidence is the vendor's own; the AI part is paid |
+| Maintainers | One main maintainer | More concentrated still: about 6,900 commits from the founder, 208 from the next |
+| User sentiment | Thin: praise for speed and design; features thin, Kanban awkward on mobile, apps not final | Thinner: three positive G2 reviews, one self-hoster calling the setup a waste of effort; little independent discussion |
+
+**Conclusion.** Nothing written settles it: Leantime fits the wider need better on paper, Vikunja
+fits TAPPaaS better (NixOS, Postgres, team sync, a cleaner API record, the Forgejo link and the
+roadmap already built). It is decided by use, in a trial (D12).
+
+### D12. A Leantime trial beside Vikunja (P6)
+
+Leantime runs for a trial in hrossen's `tappaas` environment, next to `vikunja-tappaas`, holding
+the same TAPPaaS data, so the operator and Erik can work in both for about a week and decide (O9).
+
+- **Vikunja stays the master** for the TAPPaaS roadmap and tasks (D10, D11). Leantime gets a copy,
+  one way, from Vikunja's API — not from Forgejo — so it sees exactly what Vikunja holds: the
+  mirrored issues, Vikunja-only tasks, the roadmap's labels and notes, and the `Roadmap` project.
+  A change made to a copied item in Leantime is overwritten by the next sync. Customer projects
+  and portfolio items are made in Leantime by hand; the sync never touches what it did not make.
+- **The mapping.** A Vikunja project becomes a Leantime project under the client *TAPPaaS*; a task
+  a ticket (title, text with the `Roadmap note:`, done or open, assignees by user name); every
+  label a tag; a group (`group: G7.1 …`) a milestone, so the plan shows in Leantime's Gantt; a wave
+  a goal where the API allows it, else a tag; the `Roadmap` project's tasks tickets in a project
+  *TAPPaaS roadmap*.
+- **The sync** runs on the Leantime VM every ten minutes and on request, stdlib Python like the
+  relay (D10), with a state file of what it made. Its Vikunja side is a read-only token with the
+  rights the generator also lacks (views, positions): the vikunja module makes a second local
+  user for read-only consumers and hands its token over through a new service `vikunja:tasks`
+  (`integratesWith`), which closes the gap D11's scripts have.
+- **The module** `src/devops/leantime`, `Experimental`, not in a release: a NixOS VM running the
+  official Leantime image (3.17 or later, pinned by digest) under Podman, MariaDB from nixpkgs on
+  the VM, sign-in through Authentik (`LEAN_OIDC_*`), behind the gate for *TAPPaaS developers*
+  only, as the other `tappaas` services. Because of the API's record, the proxy does not publish
+  `/api/jsonrpc`; the sync reaches it on the VM. No marketplace plugins, except the MCP server
+  if it can be tried without a paid plugin.
+- **What the trial answers** (O9): portfolio tracking across customer projects and the backlog in
+  daily use; which of risk register, strategy and program management are free; whether Authentik
+  groups can become Leantime teams or roles; the "My Work" view and the ADHD-minded features
+  against Vikunja's saved filters; MCP against the site's own AI stack; how each feels to use.
+- **After it.** If Vikunja stays: the Leantime module and VM go, the `vikunja:tasks` service stays
+  for the generator. If Leantime wins: a new revision of this ADR moves the master — the Forgejo
+  link and the roadmap generator are rebuilt on Leantime's API, with its record in mind — before
+  the cut-over (#935) carries the tracker to `forgejo.tappaas.org`.
+
 ## Consequences
 
 - A team gets boards and a backlog behind the site's sign-in with one more small VM.
@@ -310,8 +375,10 @@ trip: seed from today's file, generate, and compare.
 - **Nextcloud Deck.** Kept for Nextcloud users; no link to development work.
 - **Plane, OpenProject.** SSO only in the paid edition.
 - **Planka.** Not under an OSI licence, and SSO is in Pro.
-- **WeKan, Kanboard, Leantime.** WeKan's Meteor and MongoDB stack is more to run for less;
-  Kanboard is in maintenance mode; Leantime's free SSO was not confirmed.
+- **WeKan, Kanboard.** WeKan's Meteor and MongoDB stack is more to run for less; Kanboard is in
+  maintenance mode.
+- **Leantime.** Its free edition does have Authentik OIDC; re-evaluated 2026-11-23 for the wider
+  need and on trial beside Vikunja (*Re-evaluation: Leantime*, D12).
 - **SQLite.** Simpler, as in forgejo, but a team writes concurrently and search runs in the
   database. Postgres over a socket adds no secret to manage.
 
@@ -344,6 +411,10 @@ trip: seed from today's file, generate, and compare.
   the seed used a temporary one), the seed sharing `Roadmap` with the team, and the generator
   writing into the test Documentation repository. At go-live only: the boundary calling the
   generator instead of `roadmap-cut.py`.
+- **P6** — the Leantime trial (D12): the `vikunja:tasks` service and read-only user in the vikunja
+  module, the `leantime` module (`Experimental`), the one-way sync from Vikunja, installed in
+  hrossen's `tappaas` environment, a week's use by the operator and Erik, then O9 decided and the
+  loser removed.
 
 ## Revisit
 
@@ -369,4 +440,5 @@ roadmap.
 
 ## Open questions
 
-None.
+- **O9. Vikunja or Leantime** for a development backlog mixed with customer projects and portfolio
+  tracking, decided after the trial (D12) on what it answers. Until then Vikunja is the master.
