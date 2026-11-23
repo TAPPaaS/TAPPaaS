@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.1 |
+| **Version** | 0.2 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Changelog** | v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -66,20 +66,37 @@ change to the module's declaration, made through the foundation.
 ### D2. A Stack brings its management, and only where it is installed
 
 A Stack declares its managers and controllers. There can be several per Stack. They are deployed
-into an Environment when the Stack is installed there, and removed when it is removed. A site that
-never installs the AI stack has no AI manager anywhere.
+into an Environment when the Stack's management is installed there, and removed when it is
+removed. A site that never installs the AI stack has no AI manager anywhere.
 
 The foundation is the one Stack installed once per site. Its managers stay on the mothership as
 today. Every other Stack is installed per Environment.
 
-How a Stack declares its components, and what "installed in an Environment" means exactly, is open
+**A foundation `stack-manager` installs them.** It is a new foundation manager on the mothership.
+It installs, updates and removes the managers and controllers a Stack contributes, on an
+Environment's control-plane VM (D3), and records them in that VM's registry. It does for Stack
+components what module-manager does for modules: it puts code in place, and configures nothing
+inside an application.
+
+**Stacks announce their components to `stack-manager`.** It learns from an announcement which
+Stack components exist, from which source (the release, a community repository, the paid feed),
+and in which version, rather than from a list written into the foundation. The mechanism is open
 question 2.
 
-### D3. One control-plane VM per Environment, created with the Environment
+**Stack management is optional.** Installing a Stack's modules never requires its managers. They
+are installed by default where a subscription covers them (D10), and not by default on a `small`
+site (ADR-044). Elsewhere the operator asks for them. Until the licence model exists there are no
+subscriptions, so Stack management is installed only when the operator asks for it.
 
-Creating an Environment (`environment-manager add`) also creates its **control-plane VM**: a
-foundation module instance in the Environment's service zone. Deleting the Environment removes it.
-`mgmt` has none, because the mothership is its control plane.
+### D3. One control-plane VM per Environment, installed as a module
+
+The **control-plane VM** is a foundation module instance in the Environment's service zone,
+installed by `module-manager add` like any module. `environment-manager` calls module-manager:
+`environment-manager add` installs it when the Environment gets Stack management (D2: by default
+where a subscription exists, not by default at `small`, otherwise on request), and
+`environment-manager delete` removes it. When an Environment that has no control-plane VM is
+given Stack management later, `environment-manager` installs it then. `mgmt` has none, because
+the mothership is its control plane.
 
 The control-plane VM holds every manager and controller of every Stack installed in that
 Environment, one or more per Stack. It holds nothing for any other Environment.
@@ -174,7 +191,8 @@ virtual tokens. Not in this ADR.
 
 - A Stack becomes something that is installed, not only a grouping: ADR-007f and ADR-009 are
   amended to say so.
-- Every Environment costs one more VM, small sites included (open question 10).
+- An Environment with Stack management costs one more VM. One without it costs nothing.
+- The foundation gains a manager, `stack-manager`.
 - The foundation gains two things it does not have: credentials handed to a component outside the
   mothership, and a callback that takes requests from an Environment.
 - Two consoles share one code base.
@@ -198,7 +216,7 @@ No code before the 2.6 boundary (2026-12-07).
 
 | Phase | What |
 |---|---|
-| P1 | The control-plane VM as a foundation module, created and removed with the Environment, updated by the nightly run |
+| P1 | The control-plane VM as a foundation module, installed and removed through `environment-manager`, updated by the nightly run; `stack-manager` and the announcement of Stack components |
 | P2 | The callback (reads, events, requests) and the credential handover at module install |
 | P3 | Erik's AI stack managers on the control-plane VM, built by the train |
 | P4 | The Environment Console |
@@ -206,12 +224,13 @@ No code before the 2.6 boundary (2026-12-07).
 
 ## Open questions
 
-1. **Names.** The control-plane VM's module name and instance name (`<module>-<env>`, ADR-007b),
-   and what to call the component that the operator called "the environment manager": the
-   foundation already has an `environment-manager`, which owns the Environment files.
-2. **When is a Stack installed in an Environment?** An explicit `stack install <stack> <env>`, or
-   implicitly with the first module of that Stack? Where does a Stack declare its components
-   (`src/<stack>/stack.json`)?
+1. **Names.** The control-plane VM's module name and instance name (`<module>-<env>`, ADR-007b).
+   (Settled in v0.2: the existing `environment-manager` drives it through module-manager; the new
+   manager is `stack-manager`.)
+2. **How Stacks announce their components to `stack-manager`.** A declaration per Stack
+   (`src/<stack>/stack.json`) in each registered repository, an index on the paid feed, or both;
+   how a version is chosen; and whether `stack-manager` is told on install of a Stack's first
+   module or only when the operator asks.
 3. **The callback.** Which reads, which events, which requests; how the Environment authenticates;
    its version.
 4. **The credential handover.** The module's admin API token or an SSH user on the module; a
@@ -224,8 +243,10 @@ No code before the 2.6 boundary (2026-12-07).
 8. **Stack versions apart from the train.** Later, if a Stack needs its own cadence; it would need
    a versioned foundation contract.
 9. **Erik's AI managers.** Where they are today and what they manage, as input to P3.
-10. **Environments with no Stack but foundation.** D3 creates the VM with the Environment. Should a
-    small site pay for it before any Stack is installed?
+10. **The switch for Stack management.** Where the operator's choice lives (a field on the
+    Environment, a flag on `environment-manager add`, a `stack-manager` verb), and how the default
+    reads the subscription once D10 exists. (Settled in v0.2: optional, on by default with a
+    subscription, not by default at `small`.)
 
 ## Documentation impact (ADR-013)
 
