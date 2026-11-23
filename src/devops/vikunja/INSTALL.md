@@ -87,7 +87,7 @@ panel, make a user an instance admin with `sudo vikunja-admin user set-admin <na
 | Check | Expect |
 |---|---|
 | `postgresql`, `vikunja-env`, `vikunja`, the dump timer | active |
-| `/api/v1/info` | answers, with the pinned version |
+| `/api/v1/info` | answers, on the version the release ships |
 | signing secret | kept on the VM |
 | registration form | closed |
 | Postgres | loopback only |

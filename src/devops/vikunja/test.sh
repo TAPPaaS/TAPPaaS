@@ -30,13 +30,19 @@ done
 [[ "$(remote "systemctl is-active vikunja-backup.timer")" == "active" ]] && pass "the daily database dump is scheduled" \
     || fail "vikunja-backup.timer is not active"
 
-# 2. It answers, on the pinned version, with its kept secret.
+# 2. It answers, on the version this build installed, with its kept secret.
+# Vikunja comes from the release's nixpkgs, so its version moves with the pin:
+# what runs must be the package the service starts; appVersion only records it.
 INFO="$(remote "curl -sf --max-time 10 http://localhost:3456/api/v1/info")"
 [[ -n "${INFO}" ]] && pass "/api/v1/info answers" || fail "/api/v1/info does not answer"
 _running="$(jq -r '.version // empty' <<<"${INFO}" 2>/dev/null)"; _running="${_running#v}"
+_built="$(remote "systemctl show -p ExecStart --value vikunja" \
+    | grep -o '/nix/store/[a-z0-9]*-vikunja-[0-9][^/ ]*' | head -1 | sed 's|.*-vikunja-||')"
+[[ -n "${_running}" && "${_running}" == "${_built}" ]] && pass "Vikunja ${_running}, the version this build installed" \
+    || fail "Vikunja runs ${_running:-?}, the build installed ${_built:-?} (restart vikunja on the VM)"
 _pinned="$(remote "jq -r '.appVersion // empty' /etc/nixos/vikunja.json")"
-[[ -n "${_running}" && "${_running}" == "${_pinned}" ]] && pass "Vikunja ${_running}, the pinned version" \
-    || fail "Vikunja runs ${_running:-?}, the module pins ${_pinned:-?}"
+[[ -z "${_running}" || "${_pinned}" == "${_running}" ]] \
+    || warn "  the module records Vikunja ${_pinned:-no version}, the release ships ${_running} — update appVersion in vikunja.json"
 [[ "$(remote "sudo grep -c '^VIKUNJA_SERVICE_SECRET=.\{32,\}' /run/vikunja-env/env")" == "1" ]] \
     && pass "Vikunja signs with a kept secret (a restart signs nobody out)" || fail "no VIKUNJA_SERVICE_SECRET in Vikunja's environment"
 [[ "$(jq -r '.auth.local.registration_enabled' <<<"${INFO}" 2>/dev/null)" == "false" ]] \

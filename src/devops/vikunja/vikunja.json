@@ -4,7 +4,7 @@
   "kind": "vm",
   "version": "0.2.0",
   "stack": "devops",
-  "appVersion": "2.7.1",
+  "appVersion": "2.8.0",
   "releaseDate": "2026-11-18",
   "maintainer": "@larsrossen",
   "status": "Development",
