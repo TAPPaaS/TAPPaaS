@@ -151,5 +151,133 @@ class TestRollbackOnDeadResolver(unittest.TestCase):
         rb.assert_not_called()
 
 
+def _wrow(hostname, domain, server="10.6.0.1", rr="A", uuid=None, description="stub"):
+    r = _row(hostname, domain, server, rr)
+    r.update(uuid=uuid or f"u-{hostname}-{domain}-{rr}", description=description)
+    return r
+
+
+class TestRetirePlan(unittest.TestCase):
+    """A `*` override becomes one record per published name."""
+
+    def test_names_below_get_records_pointing_where_the_wildcard_did(self):
+        rows = [_wrow("*", "example.com"), _wrow("*", "example.com", "fd00::1", "AAAA")]
+        p = unbound_cli.retire_plan(rows, "example.com", [
+            ("cloud.example.com", "TAPPaaS: nextcloud"),
+            ("svc.demo.example.com", "TAPPaaS: svc"),
+        ])
+        self.assertEqual(p["target"], "10.6.0.1")
+        self.assertEqual(len(p["wildcards"]), 2)  # the AAAA `*` goes too
+        self.assertEqual(p["add"], [
+            {"hostname": "cloud", "domain": "example.com", "server": "10.6.0.1",
+             "description": "TAPPaaS: nextcloud"},
+            {"hostname": "svc", "domain": "demo.example.com", "server": "10.6.0.1",
+             "description": "TAPPaaS: svc"},
+        ])
+
+    def test_domain_itself_gets_no_record(self):
+        # A record at the domain would hide its MX and TXT records.
+        p = unbound_cli.retire_plan([_wrow("*", "example.com")], "example.com",
+                                    [("example.com", "TAPPaaS: www")])
+        self.assertEqual(p["add"], [])
+        self.assertTrue(p["apex"])
+
+    def test_other_domains_wildcard_names_and_duplicates_are_skipped(self):
+        p = unbound_cli.retire_plan([_wrow("*", "example.com")], "example.com", [
+            ("cloud.example.org", "x"), ("badexample.com", "x"), ("*.example.com", "x"),
+            ("Cloud.Example.com.", "a"), ("cloud.example.com", "b"),
+        ])
+        self.assertEqual([(a["hostname"], a["description"]) for a in p["add"]], [("cloud", "a")])
+
+    def test_a_name_with_its_own_record_is_kept_not_rewritten(self):
+        rows = [_wrow("*", "example.com"), _wrow("turn", "example.com", "10.6.0.20")]
+        p = unbound_cli.retire_plan(rows, "example.com", [("turn.example.com", "x")])
+        self.assertEqual(p["add"], [])
+        self.assertEqual(p["kept"], ["turn.example.com"])
+
+    def test_a_name_under_a_deeper_wildcard_that_stays_is_skipped(self):
+        rows = [_wrow("*", "example.com"), _wrow("*", "demo.example.com", "10.6.0.2")]
+        p = unbound_cli.retire_plan(rows, "example.com", [("svc.demo.example.com", "x")])
+        self.assertEqual(p["add"], [])
+        self.assertEqual(len(p["wildcards"]), 1)
+
+    def test_no_wildcard_is_an_empty_plan(self):
+        p = unbound_cli.retire_plan([_wrow("cloud", "example.com")], "example.com",
+                                    [("cloud.example.com", "x")])
+        self.assertEqual(p["wildcards"], [])
+        self.assertEqual(p["add"], [])
+
+    def test_description_defaults_to_the_name(self):
+        p = unbound_cli.retire_plan([_wrow("*", "example.com")], "example.com",
+                                    [("cloud.example.com", "")])
+        self.assertEqual(p["add"][0]["description"], "TAPPaaS: cloud.example.com")
+
+
+class TestRetireWildcard(unittest.TestCase):
+    """The swap is written first and loaded by ONE reload; a refused reload is undone."""
+
+    def _run(self, rows, names, verify=True, check_mode=False, was_up=True):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        args = SimpleNamespace(domain="example.com", name=names, from_caddy=False,
+                               check_mode=check_mode, firewall="10.0.0.1")
+        calls = []
+
+        def api(_mgr, controller, command, action, data=None, params=None):
+            calls.append((command, data, params))
+            if command == "addHostOverride":
+                return {"result": "saved", "uuid": f"new-{len(calls)}"}
+            if command == "delHostOverride":
+                return {"result": "deleted"}
+            return {}
+
+        client = MagicMock()
+        client.__enter__.return_value = MagicMock()
+        with patch.object(unbound_cli, "_client", return_value=client), \
+             patch.object(unbound_cli, "_search_overrides", return_value=rows), \
+             patch.object(unbound_cli, "_unbound_api", side_effect=api), \
+             patch.object(unbound_cli, "read_interfaces", return_value=[]), \
+             patch.object(unbound_cli, "check_unbound_dns", return_value=was_up), \
+             patch.object(unbound_cli, "_verify_resolver_after_write", return_value=verify), \
+             patch.object(unbound_cli, "_retire_rollback") as rb:
+            ok = unbound_cli.retire_wildcard(args)
+        return ok, calls, rb
+
+    def test_adds_then_deletes_then_reloads_once(self):
+        rows = [_wrow("*", "example.com", uuid="wc")]
+        ok, calls, rb = self._run(rows, ["cloud.example.com", "auth.example.com"])
+        self.assertTrue(ok)
+        cmds = [c[0] for c in calls]
+        self.assertEqual(cmds, ["addHostOverride", "addHostOverride", "delHostOverride", "reconfigure"])
+        self.assertEqual(calls[2][2], ["wc"])
+        self.assertEqual(calls[0][1]["host"]["hostname"], "cloud")
+        self.assertEqual(calls[0][1]["host"]["server"], "10.6.0.1")
+        rb.assert_not_called()
+
+    def test_no_wildcard_writes_nothing(self):
+        ok, calls, _ = self._run([_wrow("cloud", "example.com")], ["cloud.example.com"])
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+
+    def test_check_mode_writes_nothing(self):
+        ok, calls, _ = self._run([_wrow("*", "example.com")], ["cloud.example.com"], check_mode=True)
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+
+    def test_a_reload_that_kills_the_resolver_is_rolled_back(self):
+        ok, _, rb = self._run([_wrow("*", "example.com", uuid="wc")], ["cloud.example.com"], verify=False)
+        self.assertFalse(ok)
+        rb.assert_called_once()
+        added, wildcards = rb.call_args[0][1], rb.call_args[0][2]
+        self.assertEqual(len(added), 1)
+        self.assertEqual(wildcards[0]["uuid"], "wc")
+
+    def test_resolver_already_down_is_not_rolled_back(self):
+        ok, _, rb = self._run([_wrow("*", "example.com")], ["cloud.example.com"],
+                              verify=False, was_up=False)
+        self.assertFalse(ok)
+        rb.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

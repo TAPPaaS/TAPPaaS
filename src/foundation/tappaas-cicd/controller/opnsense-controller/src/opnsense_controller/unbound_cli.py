@@ -2,17 +2,21 @@
 """unbound-manager — manage OPNsense Unbound host overrides (ADR-005 #316, #269).
 
 Unbound is the resolver TAPPaaS clients query on 10.0.0.1:53. Split-horizon DNS
-for PUBLIC domains (e.g. *.tappaas.org -> the DMZ gateway where Caddy listens)
-must live in Unbound Host Overrides, NOT in Dnsmasq host entries (which Unbound
-does not serve for public domains, and which cannot express a wildcard). The
-hostname "*" is a valid wildcard host override in Unbound.
+for PUBLIC domains (e.g. cloud.tappaas.org -> the DMZ gateway where Caddy
+listens) must live in Unbound Host Overrides, NOT in Dnsmasq host entries (which
+Unbound does not serve for public domains). Each published name has its own
+override; every other name, and every other record type, is answered by public
+DNS.
 
 Commands:
   unbound-manager add <hostname> <domain> <ip> [--description ...]
   unbound-manager delete <hostname> <domain>
   unbound-manager list
+  unbound-manager retire-wildcard <domain> [--name FQDN ...] [--from-caddy]
 
-`*` is a valid hostname (wildcard). Changes reload Unbound automatically.
+`*` is still accepted as a hostname (a wildcard, which hides the domain's other
+record types); retire-wildcard replaces one with per-name records. Changes
+reload Unbound automatically.
 """
 
 import argparse
@@ -27,8 +31,8 @@ from .dual_stack import AaaaPlan, aaaa_plan, read_interfaces
 from .service_health import check_unbound_dns, unbound_checkconf, unbound_restart
 
 
-def _client(args):
-    """Build a connected oxl Client from CLI args (same shape as dns-manager)."""
+def _config(args) -> Config:
+    """The firewall connection settings from CLI args (same shape as dns-manager)."""
     config_kwargs = {
         "firewall": args.firewall,
         "ssl_verify": not args.no_ssl_verify,
@@ -38,7 +42,12 @@ def _client(args):
         config_kwargs["port"] = args.port
     if args.credential_file:
         config_kwargs["credential_file"] = args.credential_file
-    return DhcpManager(Config(**config_kwargs))
+    return Config(**config_kwargs)
+
+
+def _client(args):
+    """Build a connected oxl Client from CLI args (same shape as dns-manager)."""
+    return DhcpManager(_config(args))
 
 
 def _verify_resolver_after_write(firewall: str, what: str) -> bool:
@@ -370,6 +379,161 @@ def delete_override(args) -> bool:
     return True
 
 
+# ── Retiring a `*` override: one record per published name ───────────────────
+#
+# A `*` override answers every name below its domain, for every record type,
+# with one A record: the names point at Caddy, and MX, TXT and SOA come back
+# empty. An ordinary override is rendered as bare `local-data` for its own name,
+# which leaves every other name and the domain itself to public DNS. Retiring a
+# wildcard writes one ordinary override per published name and deletes the `*`
+# rows, then reloads Unbound ONCE: the old and the new records never coexist in a
+# running resolver (a record below a `*` is fatal to it), and there is no moment
+# in which a published name stops resolving.
+
+def retire_plan(rows: list, domain: str, names: list) -> dict:
+    """What retiring `*.<domain>` writes. Pure.
+
+    `names` are (fqdn, description) pairs, typically Caddy's domains. A name gets
+    a record when it lies strictly below <domain> (the domain itself is left to
+    public DNS: a record there would hide its MX and TXT records), has no A
+    override of its own yet, and lies under no other `*` that stays. Each record
+    points where the `*` pointed.
+
+    Returns {"wildcards": [rows], "target": ip|None, "add": [records], "kept":
+    [fqdns already present], "apex": bool (the domain itself was among names)}.
+    """
+    d = _norm(domain)
+    wildcards = [r for r in rows if r.get("hostname") == "*" and _norm(r.get("domain", "")) == d]
+    target = next((r.get("server") for r in wildcards if str(r.get("rr", "A")) == "A"), None)
+    staying = [r for r in rows if r not in wildcards]
+    have = {_fqdn(r) for r in rows if r.get("hostname") != "*" and str(r.get("rr", "A")) == "A"}
+    out = {"wildcards": wildcards, "target": target, "add": [], "kept": [], "apex": False}
+    seen = set()
+    for fqdn, description in names:
+        n = _norm(fqdn)
+        if not n or n in seen or n.startswith("*"):
+            continue
+        seen.add(n)
+        if n == d:
+            out["apex"] = True
+            continue
+        if not _is_below(n, d):
+            continue
+        if n in have:
+            out["kept"].append(n)
+            continue
+        host, zone = n.split(".", 1)
+        if _covering_wildcard(staying, host, zone) is not None:
+            continue
+        if target:
+            out["add"].append({"hostname": host, "domain": zone, "server": target,
+                               "description": description or f"TAPPaaS: {n}"})
+    return out
+
+
+def _caddy_names(args) -> list:
+    """(fqdn, description) for every Caddy reverse-proxy domain on the firewall."""
+    from .caddy_manager import CaddyManager
+    with CaddyManager(_config(args)) as cm:
+        return [(d.domain, d.description) for d in cm.list_domains()]
+
+
+def _host_override(row: dict) -> dict:
+    return {"host": {"enabled": "1", "hostname": row.get("hostname", ""),
+                     "domain": row.get("domain", ""), "rr": str(row.get("rr", "A")),
+                     "server": row.get("server", ""),
+                     "description": row.get("description", "")}}
+
+
+def _retire_rollback(args, added: list, wildcards: list) -> None:
+    """Put the `*` rows back and take the new records out, so a reload Unbound
+    refused costs one failed call instead of the site's DNS."""
+    probe_ip = _resolver_probe_ip(args.firewall)
+    with _client(args) as mgr:
+        for uuid in added:
+            _unbound_api(mgr, "settings", "delHostOverride", "post", params=[uuid])
+        for w in wildcards:
+            _unbound_api(mgr, "settings", "addHostOverride", "post", _host_override(w))
+        _unbound_api(mgr, "service", "reconfigure", "post")
+    if not check_unbound_dns(host=probe_ip, label="ROLLBACK", retries=5, delay=2.0):
+        unbound_restart(probe_ip)
+    if check_unbound_dns(host=probe_ip, label="ROLLBACK", retries=5, delay=2.0):
+        print("ROLLED BACK: the wildcard is back and Unbound answers again.", file=sys.stderr)
+    else:
+        print(f"ROLLBACK FAILED: Unbound still does not answer — recover on {probe_ip}.",
+              file=sys.stderr)
+
+
+def retire_wildcard(args) -> bool:
+    names = [(n, "") for n in (args.name or [])]
+    if args.from_caddy:
+        names += _caddy_names(args)
+    with _client(args) as mgr:
+        plan = retire_plan(_search_overrides(mgr), args.domain, names)
+        if not plan["wildcards"]:
+            print(f"No wildcard for {args.domain}: inside DNS already has one record per name")
+            return True
+        verb = "Would retire" if args.check_mode else "Retiring"
+        print(f"{verb} *.{args.domain} ({len(plan['wildcards'])} row(s)): "
+              f"{len(plan['add'])} published name(s) get their own record")
+        for a in plan["add"]:
+            print(f"  {a['hostname']}.{a['domain']} -> {a['server']}  ({a['description']})")
+        for n in plan["kept"]:
+            print(f"  {n}: has its own record already")
+        if plan["apex"]:
+            print(f"  {args.domain} itself gets no record: it resolves publicly, with its MX and TXT records")
+        if args.check_mode:
+            return True
+        was_up = check_unbound_dns(host=_resolver_probe_ip(args.firewall),
+                                   label="PRE-WRITE", retries=2)
+        added = []
+        try:
+            for a in plan["add"]:
+                res = _unbound_api(mgr, "settings", "addHostOverride", "post",
+                                   _host_override({**a, "rr": "A"}))
+                if res.get("result") != "saved":
+                    raise RuntimeError(f"{a['hostname']}.{a['domain']}: add returned {res}")
+                added.append(res.get("uuid"))
+            for w in plan["wildcards"]:
+                res = _unbound_api(mgr, "settings", "delHostOverride", "post", params=[w.get("uuid")])
+                if res.get("result") != "deleted":
+                    raise RuntimeError(f"*.{args.domain}: delete returned {res}")
+        except RuntimeError as exc:
+            # Nothing is live yet (no reload has happened): undo the saved rows.
+            print(f"ERROR: {exc} — undoing", file=sys.stderr)
+            for uuid in added:
+                _unbound_api(mgr, "settings", "delHostOverride", "post", params=[uuid])
+            live = {r.get("uuid") for r in _search_overrides(mgr)}
+            for w in plan["wildcards"]:
+                if w.get("uuid") not in live:
+                    _unbound_api(mgr, "settings", "addHostOverride", "post", _host_override(w))
+            return False
+        _unbound_api(mgr, "service", "reconfigure", "post")
+    if not _verify_resolver_after_write(args.firewall, f"retiring *.{args.domain}"):
+        if was_up:
+            _retire_rollback(args, added, plan["wildcards"])
+        return False
+    print(f"Retired *.{args.domain}: {len(plan['add'])} record(s) written")
+    # The AAAA counterparts (ADR-030 D9) of the new records; the `*` AAAA went above.
+    try:
+        with _client(args) as mgr:
+            rows, ifaces = _search_overrides(mgr), read_interfaces(mgr.client)
+            six = AaaaPlan()
+            for a in plan["add"]:
+                p = aaaa_plan(rows, ifaces, only=(a["hostname"], a["domain"]))
+                six.add += p.add
+                six.delete += p.delete
+            if six:
+                apply_aaaa(mgr, six)
+    except Exception as exc:  # noqa: BLE001
+        print(f"WARNING: IPv6 counterparts not written: {exc} "
+              f"(ipv6-manager apply writes them on the next network update)", file=sys.stderr)
+        return True
+    if six:
+        return _verify_resolver_after_write(args.firewall, f"AAAA records after retiring *.{args.domain}")
+    return True
+
+
 def list_overrides(args) -> bool:
     with _client(args) as mgr:
         result = mgr.client.run_module(
@@ -637,6 +801,7 @@ Examples:
   unbound-manager add nextcloud tappaas.org 10.6.0.1
   unbound-manager delete nextcloud tappaas.org
   unbound-manager list
+  unbound-manager retire-wildcard tappaas.org --from-caddy
   unbound-manager dnssec --set "$(jq -r '.dnssec // true' ~/config/site.json)"
 """,
     )
@@ -654,6 +819,14 @@ Examples:
     p_del.add_argument("domain", help="Domain")
 
     sub.add_parser("list", parents=[gp], help="List Unbound host overrides")
+
+    p_ret = sub.add_parser("retire-wildcard", parents=[gp],
+                           help="Replace a '*' override with one record per published name")
+    p_ret.add_argument("domain", help="Domain of the '*' override (e.g., tappaas.org)")
+    p_ret.add_argument("--name", action="append", metavar="FQDN",
+                       help="A name below the domain that gets its own record (repeatable)")
+    p_ret.add_argument("--from-caddy", action="store_true",
+                       help="Also every name the reverse proxy (Caddy) serves below the domain")
 
     sub.add_parser("checkconf", parents=[gp],
                    help="Validate the firewall's live Unbound config (unbound-checkconf)")
@@ -686,6 +859,8 @@ Examples:
             ok = delete_override(args)
         elif args.command == "list":
             ok = list_overrides(args)
+        elif args.command == "retire-wildcard":
+            ok = retire_wildcard(args)
         elif args.command == "checkconf":
             ok = checkconf(args)
         elif args.command == "dnssec":

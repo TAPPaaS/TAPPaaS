@@ -79,14 +79,21 @@ for dry-run.
 unbound-manager add <hostname> <domain> <ip> [--description <d>]
 unbound-manager delete <hostname> <domain>
 unbound-manager list
+unbound-manager retire-wildcard <domain> [--name <fqdn>...] [--from-caddy]
 unbound-manager dnssec --set true|false              # site.json dnssec
 unbound-manager dnsbl [--config-dir <dir>]           # site.json dnsBlocklists
 ```
-Use `*` as the hostname for a wildcard override. `--check-mode` for dry-run.
-A wildcard is an Unbound redirect zone, which may hold no other record below it:
-`add` skips a name a wildcard already answers with the same IP, and refuses any
-other nested record (or a wildcard over existing ones). A write that still stops
-the resolver is rolled back.
+TAPPaaS writes one override per published name; an override answers only for its
+own name, so every other name and record type resolves publicly. `--check-mode`
+for dry-run. `*` is still accepted as a hostname, but a wildcard is an Unbound
+redirect zone: it answers every name below the domain with one A record, hides
+the domain's other record types, and may hold no other record below it — `add`
+skips a name a wildcard already answers with the same IP, and refuses any other
+nested record (or a wildcard over existing ones). `retire-wildcard` replaces a
+`*` with one record per name (given with `--name`, or every name Caddy serves
+below the domain with `--from-caddy`), deleting the `*` rows in the same Unbound
+reload; the domain itself gets no record. A write that stops the resolver is
+rolled back.
 
 `dnssec` and `dnsbl` are what the `network` module's update runs. `dnsbl` writes the
 entries described `TAPPaaS: site blocklists…` (one per address family), leaves
