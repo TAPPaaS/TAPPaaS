@@ -72,22 +72,22 @@ grep -q 'bad node' "${A}" && no "a node name with a space got in" || ok
 grep -q 'evil' "${A}" && no "a host name with a quote got in" || ok
 grep -q 'nocid' "${A}" && no "a host without a CI id got in" || ok
 grep -q '15x' "${A}" && no "a non-numeric vmid got in" || ok
-grep -A2 'source_labels = \["host"\]' "${A}" | grep -q 'regex         = "pvecluster"' && ok || no "leftover cluster pushes are not dropped"
-grep -B3 'action        = "drop"' "${A}" | grep -q 'regex         = ";.+"' && ok || no "a non-node's vmid series are not dropped"
+grep -A2 'source_labels = \["host"\]' "${A}" | grep -c 'regex         = "pvecluster"' >/dev/null && ok || no "leftover cluster pushes are not dropped"
+grep -B3 'action        = "drop"' "${A}" | grep -c 'regex         = ";.+"' >/dev/null && ok || no "a non-node's vmid series are not dropped"
 # tappaas1 as itself: five labels; logging (vmid 150) as the guest, keyed on the node flag.
 [[ "$(sed '/^declare "stamp_traces"/,$d' "${A}" | grep -c 'replacement   = "'"${N1}"'"')" -eq 2 ]] && ok || no "tappaas1's id is not on tappaas_ci_id and service_instance_id"
-grep -B3 'target_label  = "service_name"' "${A}" | grep -q 'regex         = "1;150"' && ok || no "guest 150 is not stamped from the node's series"
-grep -A3 'regex         = "1;150"' "${A}" | grep -q 'replacement   = "logging"' && ok || no "guest 150 is not named logging"
+grep -B3 'target_label  = "service_name"' "${A}" | grep -c 'regex         = "1;150"' >/dev/null && ok || no "guest 150 is not stamped from the node's series"
+grep -A3 'regex         = "1;150"' "${A}" | grep -c 'replacement   = "logging"' >/dev/null && ok || no "guest 150 is not named logging"
 grep -q 'replacement   = "mgmt"' "${A}" && ok || no "the namespace is missing"
 [[ "$(sed '/^declare "stamp_traces"/,$d' "${A}" | grep -c 'regex         = "backup"')" -eq 5 ]] && ok || no "the PBS instance does not get its five labels"
-sed '/^declare "stamp_traces"/,$d' "${A}" | tail -12 | grep -q 'regex  = "tappaas_node"' && ok || no "the node flag is not dropped at the end"
+sed '/^declare "stamp_traces"/,$d' "${A}" | tail -12 | grep -c 'regex  = "tappaas_node"' >/dev/null && ok || no "the node flag is not dropped at the end"
 # Log lines (ADR-040 step 5): the sender's CI id goes first, then each host's.
 LG="$(sed -n '/^declare "stamp_logs"/,$p' "${A}")"
 grep -q 'loki.relabel "stamp"' <<<"${LG}" && grep -q 'value = loki.relabel.stamp.receiver' <<<"${LG}" && ok || no "no stamp_logs declare"
 [[ "$(grep -n 'labeldrop' <<<"${LG}" | head -1 | cut -d: -f1)" -lt "$(grep -n 'target_label  = "tappaas_ci_id"' <<<"${LG}" | head -1 | cut -d: -f1)" ]] \
     && ok || no "a line's own tappaas_ci_id is not dropped before the stamp"
-grep -A3 'regex         = "tappaas1"' <<<"${LG}" | grep -q "replacement   = \"${N1}\"" && ok || no "tappaas1's lines are not stamped"
-grep -A3 'regex         = "logging"' <<<"${LG}" | grep -q "replacement   = \"${G1}\"" && ok || no "logging's lines are not stamped"
+grep -A3 'regex         = "tappaas1"' <<<"${LG}" | grep -c "replacement   = \"${N1}\"" >/dev/null && ok || no "tappaas1's lines are not stamped"
+grep -A3 'regex         = "logging"' <<<"${LG}" | grep -c "replacement   = \"${G1}\"" >/dev/null && ok || no "logging's lines are not stamped"
 grep -q 'evil\|nocid' <<<"${LG}" && no "an unsafe host reached the log stamp" || ok
 [[ "$(tr -cd '{' <<<"${LG}" | wc -c)" -eq "$(tr -cd '}' <<<"${LG}" | wc -c)" ]] && ok || no "stamp_logs braces do not balance"
 # No nodes known: no cluster mapping, the cluster's pushes dropped all the same.

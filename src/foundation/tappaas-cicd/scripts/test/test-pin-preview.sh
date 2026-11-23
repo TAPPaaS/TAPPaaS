@@ -459,7 +459,7 @@ JEOF
 vexf "${V3}/src/obs/logging/logging-vex.json" "$(st CVE-2 not_affected 'generated' code_not_reachable "$(refs pkg:nix/grafana@13.9.0)")"
 VROOT="${V3}" runv
 ck "a CVE whose deferral ended is in the gate again, though it is not new" "deferral ended" "$(jq -r '.gateWhy["cve logging CVE-1"] // "-"' "${T}/p.json")"
-ck "…with its old note as the fingerprint" "yes" "$(jq -r '.gateItems["cve logging CVE-1"]' "${T}/p.json" | grep -q 'fix in the next release' && echo yes || echo no)"
+ck "…with its old note as the fingerprint" "yes" "$(jq -r '.gateItems["cve logging CVE-1"]' "${T}/p.json" | grep -c 'fix in the next release' >/dev/null && echo yes || echo no)"
 ck "a VEX file generated from records is not classified" "0" "$(jq '[.vexStatements[] | select(.file | test("logging"))] | length' "${T}/p.json")"
 
 echo

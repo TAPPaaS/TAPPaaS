@@ -11,7 +11,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-info() { :; }; warn() { :; }
+info() { :; }; warn() { :; }; debug() { :; }
 die() { echo "die: $*" >&2; exit 1; }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/fsvctok.XXXXXX")"

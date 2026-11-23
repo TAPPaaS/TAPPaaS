@@ -64,7 +64,7 @@ run; rc=$?
 [[ ${rc} -eq 0 ]] && grep -q 'test notice sent to owner@example.org through tappaas1 (relay mx.example.org\[192.0.2.5\]:25)' "${d}/out" \
     && ok "delivered: sent, naming the relay" || bad "delivered: rc=${rc} $(cat "${d}/out")"
 grep -q '^Message-ID: <.*@example.org>$' "${FAKE_MAIL}" && ok "every mail carries a Message-ID (unkeyed too)" || bad "Message-ID: $(grep -i message-id "${FAKE_MAIL}")"
-tail -n1 "${BC}" | grep -q 'test notice sent to owner@example.org through tappaas1' && ok "the breadcrumb says sent" || bad "breadcrumb: $(tail -n1 "${BC}")"
+tail -n1 "${BC}" | grep -c 'test notice sent to owner@example.org through tappaas1' >/dev/null && ok "the breadcrumb says sent" || bad "breadcrumb: $(tail -n1 "${BC}")"
 
 # 2. deferred: outbound 25 blocked — queued, not delivered, exit 3
 printf '3F1A2C: message-id=@MSGID@\n%s\n' "${DEFERRED}" > "${d}/journal"
@@ -76,7 +76,7 @@ run --key alert-watchdog; rc=$?
 ! grep -q 'tappaas2' "${FAKE_LOG}" && ok "…and is not handed to a second node" || bad "second node: $(cat "${FAKE_LOG}")"
 [[ "$(state .delivery alert-watchdog) $(state .node alert-watchdog) $(state .queue_id alert-watchdog)" == "queued tappaas1 3F1A2C" ]] \
     && ok "…the open key records the queued copy" || bad "state: $(cat "${d}/open/alert-watchdog")"
-tail -n1 "${BC}" | grep -q 'NOT delivered: queued on tappaas1' && ok "…and the breadcrumb says NOT delivered" || bad "breadcrumb: $(tail -n1 "${BC}")"
+tail -n1 "${BC}" | grep -c 'NOT delivered: queued on tappaas1' >/dev/null && ok "…and the breadcrumb says NOT delivered" || bad "breadcrumb: $(tail -n1 "${BC}")"
 
 # 3. a repeat while that copy still waits: no second copy, exit 3
 run --key alert-watchdog; rc=$?

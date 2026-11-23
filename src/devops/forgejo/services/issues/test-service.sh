@@ -60,7 +60,7 @@ EOSH
     || bad "the relay did not answer a signed check (${_check:-no answer}) — journalctl -u forgejo-link on ${CONSUMING_HOST}"
 
 # Forgejo's own VM reaches the relay (the webhook's path).
-forgejo_run <<<"curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://${CONSUMING_HOST}:3457/health" 2>/dev/null | grep -q '^200$' \
+forgejo_run <<<"curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://${CONSUMING_HOST}:3457/health" 2>/dev/null | grep -c '^200$' >/dev/null \
     && ok "Forgejo's VM reaches the relay at ${CONSUMING_HOST}:3457" \
     || bad "Forgejo's VM cannot reach ${CONSUMING_HOST}:3457 (different zones need a rule from Forgejo to the relay)"
 

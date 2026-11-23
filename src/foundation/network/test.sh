@@ -2538,7 +2538,7 @@ EVIDENCE
     if [[ "${_ib_had}" == "0" ]]; then
         _ib_left="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "${_ib_fw}" /bin/sh -s <<<"pfctl -sr 2>/dev/null | grep -c '<${_ib_t}>'; pfctl -s Tables | grep -c '${_ib_t}'" 2>/dev/null | awk '{s += $1} END {if (NR) print s}')"
         _ib_left="${_ib_left:-?}"
-        if [[ "${_ib_left}" == "0" ]] && rules-manager --no-ssl-verify --check-mode ip-blocklists --config-dir "${CONFIG_DIR}" 2>&1 | grep -q "no IP blocklists — matches site.json"; then
+        if [[ "${_ib_left}" == "0" ]] && rules-manager --no-ssl-verify --check-mode ip-blocklists --config-dir "${CONFIG_DIR}" 2>&1 | grep -c "no IP blocklists — matches site.json" >/dev/null; then
             pass "Deep 13: without the field, the aliases and both rules are gone"
         else
             fail "Deep 13: IP blocklist rules or aliases left after removing the field (pf rules and tables naming it: ${_ib_left})"

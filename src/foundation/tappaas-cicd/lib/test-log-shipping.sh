@@ -154,7 +154,7 @@ printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPermitRoot
 printf 'PermitRootLogin prohibit-password\n' > "${S}/etc/ssh/sshd_config"
 [[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "root by key only is a finding"
 rm "${S}/etc/systemd/system/firewall.service"
-nixos_hardening_findings "${S}" | grep -q 'firewall is off' && ok || no "a system without a firewall is not found"
+nixos_hardening_findings "${S}" | grep -c 'firewall is off' >/dev/null && ok || no "a system without a firewall is not found"
 touch "${S}/etc/systemd/system/nftables.service"
 [[ -z "$(nixos_hardening_findings "${S}")" ]] && ok || no "the nftables firewall is not taken as a firewall"
 
