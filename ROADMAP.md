@@ -120,7 +120,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | – | 3 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 1 | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | – | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
@@ -392,7 +392,7 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · open: 3
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 1 · open: 3
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -401,6 +401,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
+| ✅ #972 | A guest that opts out of backup stays in the shared PBS job | L | M | **Closed 2026-11-24** (`ef7992e98`): `backup-manager reconcile` takes a disabled, opted-out or archived module out of the managed job (new `pbs-controller remove-from-job`), its backups kept; a vmid no module owns is reported, not removed; the backup module's update no longer re-adds a disabled guest. Proven on hrossen with deconz-test (out, 4 snapshots kept, back in) |
 
 ### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 17 · open: 1
 
@@ -516,7 +517,7 @@ someone deciding whether to upgrade. The release-train boundary turns it into th
 summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
-Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki.
+Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups.
 <!-- /next-release summary -->
 
 ## Release 2.5 — staging 2026-11-24 · production at the next boundary
