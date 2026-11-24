@@ -49,7 +49,9 @@ lives in Vikunja, is edited there (*Editing the roadmap*) and published from it 
 `release/ROADMAP.frozen.md` and `ROADMAP.md` becomes a pointer to the published page. The roadmap
 tests (`test-roadmap-cut.sh`, `test-roadmap-generate.sh`) read the frozen copy once `ROADMAP.md`
 has no waves, and fail if it is missing; it is also what the first generate is compared with and
-what `roadmap-cut.py` cuts if 2.6 has to fall back.
+what `roadmap-cut.py` cuts if 2.6 has to fall back: `cp release/ROADMAP.frozen.md ROADMAP.md`,
+commit, `tappaas-train roadmap-source roadmap-cut`, `boundary --resume` (edits made in Vikunja since
+the freeze are not in it).
 
 | In ROADMAP.md | In Vikunja |
 |---|---|

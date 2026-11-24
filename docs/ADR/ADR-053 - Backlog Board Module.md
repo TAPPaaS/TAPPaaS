@@ -381,7 +381,8 @@ stay operator steps.
 **Deadline (operator, 2026-11-24): converted before the 2.6 boundary (2026-12-07).** Much else
 waits on the move to the site's own forge, so the cut-over (#935) is planned for 2026-12-01/02 and
 must be done by 2026-12-05, leaving a day to rehearse: 2.6 is then the first boundary on the own
-forge and the first cut in Vikunja, with `roadmap-cut.py` on the frozen file as its fallback. In
+forge and the first cut in Vikunja, with `roadmap-cut.py` as its fallback (the frozen copy put back as `ROADMAP.md` first; edits
+made in Vikunja since the freeze are then not in it). In
 order: the live run of 3–6 on hrossen (vikunja update, the writer's check, the seed rerun with the
 writer's token, the public repository and its token, the public seed, a generate into the
 Documentation repository), item 9's restore, then 7.

@@ -465,6 +465,8 @@ roadmap_generate_args() {
 #                the file. If it fails nothing is committed; to fall back to
 #                roadmap-cut.py for this boundary: `roadmap-source roadmap-cut`, then
 #                `boundary --resume` (a second Vikunja cut for the version is a no-op).
+#                After the freeze ROADMAP.md is a pointer: put release/ROADMAP.frozen.md
+#                back as ROADMAP.md on main first.
 #   $1  the version cut   $2  the version that reached production, or ""
 roadmap_cut() {
     local v="$1" p="$2" script="${REPO_DIR}/release/roadmap-cut.py"
@@ -477,6 +479,8 @@ roadmap_cut() {
         if (( grc != 0 )); then
             error "the roadmap could not be cut in Vikunja for ${v} — nothing was committed"
             error "  to cut with roadmap-cut.py instead: ${SCRIPT_NAME} roadmap-source roadmap-cut, then boundary --resume"
+            [[ -f "${REPO_DIR}/release/ROADMAP.frozen.md" ]] && ! grep -q '^## Wave ' "${REPO_DIR}/ROADMAP.md" 2>/dev/null \
+                && error "  (ROADMAP.md is a pointer: put release/ROADMAP.frozen.md back as ROADMAP.md on main first)"
             g checkout -q -- "${RM_FILE}" 2>/dev/null
             return 1
         fi
