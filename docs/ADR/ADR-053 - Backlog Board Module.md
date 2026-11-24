@@ -414,7 +414,13 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
 - **P6** — the Leantime trial (D12): the `vikunja:tasks` service and read-only user in the vikunja
   module, the `leantime` module (`Development`), the one-way sync from Vikunja, installed in
   hrossen's `tappaas` environment, a week's use by the operator and Erik, then O9 decided and the
-  loser removed. **Built, not installed yet** (2026-11-23, offline against fakes): vikunja 0.3.0
+  loser removed. **Installed 2026-11-24** in hrossen's `tappaas` environment as
+  `leantime-tappaas` (`https://leantime.tappaas.hrossen.dk`, sign-in through Authentik only,
+  `/api/jsonrpc` 404 from outside): the first copy made 838 items in about three minutes, a repeat
+  run changes nothing; both modules' tests pass. Learnt live: Leantime 3.17.0's first `db:migrate`
+  exits 1 after making the schema (run twice); its API allows 120 calls a minute by default (raised
+  on the VM, the sync waits on HTTP 429); a goal links only to milestones of its own project (a
+  waves board per project). Built first offline against fakes (2026-11-23): vikunja 0.3.0
   makes `tasks-reader` (read-only token: projects, views, view tasks, tasks, task labels and
   comments, labels, users) and provides `vikunja:tasks` (the consumer names the team it joins,
   `tasksTeam`); `src/devops/leantime` (VMID 355) runs `leantime/leantime:3.17.0` pinned by digest
