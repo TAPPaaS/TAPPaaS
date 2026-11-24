@@ -64,6 +64,22 @@
 #   tappaas-train releases                 every version, its commit, when it reached each channel
 #   tappaas-train releases --render        re-render RELEASES.md from release/releases.json (after a hand edit)
 #
+# Patch lines (ADR-048): each release in service has rel/X.Y (public) and sub/X.Y (subscribers)
+#   tappaas-train line [list]              every line: tips, tags, what is under embargo, the check
+#   tappaas-train line open <X.Y> [--at <ref>] [--from <main ref>]
+#                                          start a release's two lines; patches come from main after --from
+#   tappaas-train line close <X.Y>         retire a line whose tips are tagged
+#   tappaas-train patch-scope <commit>…    may each commit go on a patch line (type, Patch: trailer, paths)?
+#   tappaas-train embargo-check [<X.Y>…]   do each line's two branches agree (provenance and trees)?
+#   tappaas-train embargo-check --publishable <commit>   may <commit> leave the forge?
+#   tappaas-train patch-day [<X.Y>…]       put main's new marked fixes, pin moves and decisions on sub/
+#   tappaas-train patch-day --expedite <commit> --why "security: …"
+#                                          a known-exploited fix on rel and sub at once, for everyone
+#   tappaas-train port [<X.Y>…]            end the embargo of every patch whose 14 days are over
+#   tappaas-train gate run|pass <X.Y> [--rel]   gate 1: build every NixOS system of the tip; record it
+#   tappaas-train patch-fault <commit> <what>   hold a patch's subscriber tag
+#   tappaas-train sign-day [--yes]         sign every tag that waits, one screen each, one confirmation
+#
 # Versions (ADR-028 D13): each boundary cuts the next MAJOR.MINOR into staging
 # as an annotated tag, and the same number reaches production one boundary
 # later. The history is committed to main: release/releases.json and RELEASES.md.
@@ -222,7 +238,8 @@ release_tags() { g tag --list 'v[0-9]*' --sort=-v:refname | grep -E "${RELEASE_T
 # nothing before it is a release.
 version_of() {
     local ref="$1" t n
-    t="$(g describe --tags --abbrev=0 --match 'v[0-9]*' "${ref}")" || return 0
+    # A subscriber tag (vX.Y.N+sK) is not a version of its own: it is N plus K patches.
+    t="$(g describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+s*' --exclude '*-rc' "${ref}")" || return 0
     [[ "${t}" =~ ${RELEASE_TAG_RE} ]] || return 0
     n="$(g rev-list --count "${t}..${ref}")"
     if (( n == 0 )); then echo "${t#v}"; else echo "${t#v}+${n}"; fi
@@ -2547,7 +2564,7 @@ cmd_releases() {
 
 # The range must cover the whole header block above: extend it when the header
 # grows, or --help quietly stops before its last line.
-usage() { sed -n '3,74p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,90p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
 NO_FETCH=0; DRY_RUN=0; RESUME=0; FORCE_BOUNDARY=0
@@ -2647,8 +2664,20 @@ elif ! is_rehearsal && [[ -f "${STATE_FILE}" ]]; then
     [[ -n "${STAGING_HOST}" ]] && STAGING_HOST_FROM="recorded"
 fi
 
+# The patch-line commands (ADR-048).
+# shellcheck source=train-lines.sh
+. "${TRAIN_SCRIPTS}/train-lines.sh"
+
 case "${1:-}" in
     status)   cmd_status ;;
+    line)     shift; cmd_line "$@" ;;
+    patch-scope) shift; cmd_patch_scope "$@" ;;
+    embargo-check) shift; cmd_embargo_check "$@" ;;
+    port)     shift; cmd_port "$@" ;;
+    patch-day) shift; cmd_patch_day "$@" ;;
+    gate)     shift; cmd_gate "$@" ;;
+    patch-fault) shift; cmd_patch_fault "$@" ;;
+    sign-day) shift; cmd_sign_day "$@" ;;
     init)     cmd_init ;;
     boundary) cmd_boundary ;;
     fault)    shift; cmd_fault "$@" ;;
@@ -2661,5 +2690,5 @@ case "${1:-}" in
     canary)   shift; cmd_canary "$@" ;;
     roadmap-source) shift; cmd_roadmap_source "$@" ;;
     -h|--help|help|"") usage ;;
-    *) die "unknown command '${1}' (status | init | boundary | staging-site | canary | roadmap-source | fault | patch | preview | ack | candidates | releases)" ;;
+    *) die "unknown command '${1}' (status | init | boundary | staging-site | canary | roadmap-source | fault | patch | preview | ack | candidates | releases | line | patch-scope | embargo-check | patch-day | port | gate | patch-fault | sign-day)" ;;
 esac
