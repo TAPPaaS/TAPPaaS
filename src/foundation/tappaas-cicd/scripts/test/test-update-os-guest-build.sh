@@ -141,6 +141,8 @@ ck "…and returns from it" "yes" "$(sed -n "${SKIP_AT},$((SKIP_AT+5))p" "${TMP}
 ck "…saying so on a line a module update still shows" "yes" "$(sed -n "${SKIP_AT},$((SKIP_AT+5))p" "${TMP}/un.sh" | grep -q '^ *outcome ' && echo yes || echo no)"
 ck "outcome() is not demoted with info() inside a module update" "" \
    "$(awk '/TAPPAAS_OS_AS_DEBUG:-0}" == "1" ]]; then/{f=1} f&&/^fi$/{exit} f' "${SRC}" | grep -o 'outcome()' || true)"
+ck "the mothership's updateTime stamp is not copied to the guest" "yes" \
+   "$(grep -q "jq 'del(.updateTime)'" "${SRC}" && echo yes || echo no)"
 ck "--rebuild-os is the forced path" "yes" "$(grep -q -- '--rebuild-os) export TAPPAAS_REBUILD_OS=1' "${SRC}" && echo yes || echo no)"
 
 # ── binary_cache_reachable ──────────────────────────────────────────────────

@@ -970,6 +970,11 @@ update_nixos() {
         # Where Caddy reaches it from over IPv6, for a module that trusts its proxy
         # by address (ADR-030 D9).
         declare -F with_proxy_source_v6 >/dev/null 2>&1 && with_proxy_source_v6 "${vmname}" "${_flat_tmp}"
+        # updateTime is the mothership's stamp of the last update, not
+        # configuration: no module reads it, and carried along it made the guest's
+        # copy differ on every update, so its system looked changed when it was not.
+        local _stamped
+        _stamped="$(jq 'del(.updateTime)' "${_flat_tmp}" 2>/dev/null)" && printf '%s\n' "${_stamped}" > "${_flat_tmp}"
         info "Copying JSON config to ${vm_ip}:${_companion_remote}"
         scp -q -o StrictHostKeyChecking=accept-new -o BatchMode=yes "${_flat_tmp}" "tappaas@${vm_ip}:/tmp/${_source_vmname}.json" \
             || { rm -f "${_flat_tmp}"; die "failed to scp JSON config to ${vm_ip}"; }
