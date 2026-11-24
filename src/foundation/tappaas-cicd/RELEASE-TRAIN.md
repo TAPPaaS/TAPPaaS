@@ -823,7 +823,10 @@ tappaas-train line close 2.4                                 # once both tips ar
 
 Secrets on the repository: `forge_train_token` (push to `rel/*` and `sub/*`), `forge_publish_token`
 (push to `TAPPaaSBiz/production`), `codeberg_publish_token` (push to Codeberg's `stable`, tags
-and `design`), `woodpecker_token` and `docs_pipeline_url`. No pipeline holds a release key;
+and `design`), `woodpecker_token` and `docs_pipeline_url`; and where to publish, `public_remote`
+(`https://codeberg.org/TAPPaaS/TAPPaaS.git`) and `subscriber_remote`
+(`https://forgejo.tappaas.org/TAPPaaSBiz/production.git`), so a rehearsal repository publishes to
+stand-ins and never to Codeberg. No pipeline holds a release key;
 `sign-day` runs on the signer's own machine. Gate 1 runs on the staging site
 (`tappaas-train gate run <X.Y>`), which builds the systems.
 

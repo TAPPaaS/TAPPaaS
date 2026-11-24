@@ -14,7 +14,8 @@ steps:
     environment:
       CODEBERG_TOKEN:
         from_secret: codeberg_publish_token
-      PUBLIC_REMOTE: https://codeberg.org/TAPPaaS/TAPPaaS.git
+      PUBLIC_REMOTE:
+        from_secret: public_remote
     commands:
       - . .woodpecker/forge-env.sh
       - bash "$PUBLISH" design

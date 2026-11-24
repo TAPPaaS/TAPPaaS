@@ -18,8 +18,10 @@ steps:
         from_secret: forge_publish_token
       CODEBERG_TOKEN:
         from_secret: codeberg_publish_token
-      PUBLIC_REMOTE: https://codeberg.org/TAPPaaS/TAPPaaS.git
-      SUBSCRIBER_REMOTE: ${CI_FORGE_URL}/TAPPaaSBiz/production.git
+      PUBLIC_REMOTE:
+        from_secret: public_remote
+      SUBSCRIBER_REMOTE:
+        from_secret: subscriber_remote
     commands:
       - . .woodpecker/forge-env.sh
       - bash "$PUBLISH" publish
