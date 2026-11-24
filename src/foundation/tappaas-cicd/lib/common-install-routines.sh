@@ -767,8 +767,22 @@ module_public_domain() {
         return 0
     fi
     explicit="$(jq -r '.config["network:proxy"].proxyDomain // .proxyDomain // empty' <<<"${json}" 2>/dev/null)" || explicit=""
+    local name=""
+    name="$(jq -r '.config["network:proxy"].proxyName // .proxyName // empty' <<<"${json}" 2>/dev/null)" || name=""
     if [[ -n "${explicit}" ]]; then
         printf '%s' "${explicit}"
+    elif [[ -n "${name}" ]]; then
+        # proxyName: the route is <proxyName>.<environment domain>. A foundation
+        # module installed per Environment (env-control's console, ADR-054 D7)
+        # shares the site's domain in the default Environment, where the plain
+        # name is the site's own route: there it is <proxyName>-<environment>.
+        local def=""
+        def="$(jq -r '.defaultEnvironment // .name // empty' "${CONFIG_DIR:-/home/tappaas/config}/site.json" 2>/dev/null)" || def=""
+        if [[ -n "${def}" && "${environment}" == "${def}" ]] \
+           && jq -e '(.stack // "") == "foundation" and (.scope // "") == "environment"' <<<"${json}" >/dev/null 2>&1; then
+            name="${name}-${environment}"
+        fi
+        printf '%s' "${name}.${base}"
     elif [[ -n "${vmname}" ]]; then
         printf '%s' "${vmname}.${base}"
     fi

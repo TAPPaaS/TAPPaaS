@@ -19,6 +19,19 @@
       "apply": "reconcile",
       "changeNote": "The public hostname. Changing it re-issues the ACME certificate and moves the handler; the module itself is untouched, so no guest downtime — though clients on the old name stop resolving as soon as DNS follows."
     },
+    "proxyName": {
+      "description": "The route's first label: the route is <proxyName>.<environment domain> instead of <vmname>.<environment domain>. For a module whose instances each publish the same kind of page in their own environment, such as env-control's Environment Console (console.<domain>). In the default environment, a foundation module installed per environment publishes <proxyName>-<environment>.<domain>, since the plain name there is the site's own route. An explicit proxyDomain wins.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "network:proxy"
+      ],
+      "format": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+      "example": "console",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Changes the public hostname as a proxyDomain change does: the certificate is re-issued and the handler moved; the module is untouched."
+    },
     "proxyAliases": {
       "description": "Other host names that redirect to proxyDomain, path and query kept: www and the bare domain of a website, or an old name kept working. Each needs a public DNS A record unless the environment's certificate covers it.",
       "type": "array",

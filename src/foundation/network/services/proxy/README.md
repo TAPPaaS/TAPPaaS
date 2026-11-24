@@ -55,7 +55,7 @@ domain, in one Unbound reload, so the names never stop resolving
 
 ## Fields
 
-`network:proxy` owns **10** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`network:proxy` owns **11** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `proxyDomain`
 
@@ -75,6 +75,22 @@ Public domain name for the reverse proxy. Caddy obtains a TLS certificate for th
 **About the field.** If not set, defaults to <vmname>.<domain> from configuration.json
 
 **Why this change class.** The public hostname. Changing it re-issues the ACME certificate and moves the handler; the module itself is untouched, so no guest downtime — though clients on the old name stop resolving as soon as DNS follows.
+
+### `proxyName`
+
+The route's first label: the route is <proxyName>.<environment domain> instead of <vmname>.<environment domain>. For a module whose instances each publish the same kind of page in their own environment, such as env-control's Environment Console (console.<domain>). In the default environment, a foundation module installed per environment publishes <proxyName>-<environment>.<domain>, since the plain name there is the site's own route. An explicit proxyDomain wins.
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Format | `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$` |
+| Example | `console` |
+| Required by | *(none)* |
+| Used by | `network:proxy` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**Why this change class.** Changes the public hostname as a proxyDomain change does: the certificate is re-issued and the handler moved; the module is untouched.
 
 ### `proxyAliases`
 

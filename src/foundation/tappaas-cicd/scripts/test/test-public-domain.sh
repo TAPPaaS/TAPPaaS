@@ -67,6 +67,18 @@ ck "no json at all still derives" \
 ck "no vmname and no explicit name gives nothing" \
    "" "$(r '' prod '{}')"
 
+# ── proxyName (ADR-054 D7): <proxyName>.<environment domain> ────────────────
+ck "proxyName: <proxyName>.<environment domain>, not <vmname>" \
+   "console.example.org" "$(r env-control-prod prod '{"config":{"network:proxy":{"proxyName":"console"}}}')"
+ck "…and an explicit proxyDomain still wins over it" \
+   "c.example.org" "$(r env-control-prod prod '{"proxyName":"console","proxyDomain":"c.example.org"}')"
+echo '{"name":"prod"}' > "${TMP}/site.json"
+ck "a per-Environment foundation module in the default environment: <proxyName>-<env>" \
+   "console-prod.example.org" "$(r env-control prod '{"stack":"foundation","scope":"environment","proxyName":"console"}')"
+ck "…but an ordinary module in the default environment keeps the plain name" \
+   "console.example.org" "$(r console prod '{"stack":"foundation","proxyName":"console"}')"
+rm -f "${TMP}/site.json"
+
 # ── the legacy fallback, which makerfloss still depends on ──────────────────
 echo '{"tappaas":{"domain":"legacy.example.net"}}' > "${TMP}/configuration.json"
 ck "no environment domain + a legacy configuration.json → the legacy domain" \

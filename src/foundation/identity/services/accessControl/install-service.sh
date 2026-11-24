@@ -154,7 +154,12 @@ while IFS= read -r _l; do [[ -n "${_l}" ]] && debug "  ${_l}"; done <<< "${_pae_
 # idempotent safety net.
 # A module that declares gateGroups binds exactly those (other group bindings
 # go; a service account's user binding stays); without it, `users`, additively.
-mapfile -t GATE_GROUPS < <(normalize_module_config < "${MODULE_JSON}" | jq -r '(.gateGroups // [])[]')
+# `{environment}` in a group's name is the module's environment: a module
+# installed once per environment gates each instance on its own environment's
+# group (env-control's console: {environment}-admins, ADR-054 D6).
+_gg_env="$(jq -r '.environment // ""' "${MODULE_JSON}" 2>/dev/null)"
+mapfile -t GATE_GROUPS < <(normalize_module_config < "${MODULE_JSON}" | jq -r --arg e "${_gg_env}" \
+    '(.gateGroups // [])[] | if test("[{]environment[}]") then (if $e == "" then empty else gsub("[{]environment[}]"; $e) end) else . end')
 declare -a bind_args=(--exact)
 if [[ ${#GATE_GROUPS[@]} -eq 0 ]]; then GATE_GROUPS=(users); bind_args=(); fi
 for _g in "${GATE_GROUPS[@]}"; do
