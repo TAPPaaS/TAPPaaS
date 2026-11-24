@@ -123,7 +123,7 @@ line_close() {
 sub_tag_at() { g tag --points-at "$1" --list 'v*+s*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\+s[0-9]+$' | sort -V | tail -1; }
 
 line_list() {
-    local x c id at left any=0 now; now="$(now_epoch)"
+    local x c id at left any=0
     for x in $(pl_lines); do
         any=1
         line_read "${x}" || continue
@@ -241,7 +241,7 @@ cmd_patch_day() {
 }
 
 line_patch_day() {
-    local x="$1" c src w newsub n=0 s
+    local x="$1" c w newsub n=0 s
     local taken; taken=" $(pl_taken_ids "${LN_BASE}" "${LN_SUB}" | tr '\n' ' ') "
     local -a picks=()
     [[ -n "${LN_FROM}" ]] || { error "  ${x}: the line has no Patches-from marker"; return 1; }
