@@ -158,7 +158,8 @@ The script will:
   - Detect the VM's IP address (via guest agent or DHCP leases)
   - Detect the OS type (NixOS or Debian/Ubuntu)
   - For NixOS: build its system from ./<vmname>.nix on the mothership and
-    switch to it, unless nothing that goes into it changed; then reboot
+    switch to it, unless nothing that goes into it changed; reboot only for a
+    new kernel or initrd
   - For Debian/Ubuntu: Run apt update/upgrade
   - Fix DHCP hostname registration
 EOF
@@ -860,6 +861,18 @@ guest_build_unchanged() {
     printf '%s' "${cur}"
 }
 
+# guest_needs_reboot <vm_ip>: whether the running system's kernel, initrd or
+# kernel modules differ from the ones the guest booted. Anything else a switch
+# has already applied. Unknown counts as needed.
+guest_needs_reboot() {
+    local ip="$1"
+    ssh -n -o BatchMode=yes -o ConnectTimeout=10 "tappaas@${ip}" '
+        for f in kernel initrd kernel-modules; do
+            [ "$(readlink -f /run/booted-system/$f)" = "$(readlink -f /run/current-system/$f)" ] || exit 0
+        done
+        exit 1' 2>/dev/null
+    [[ $? -ne 1 ]]
+}
 
 # The command that activates a system already in the guest's store — what
 # nixos-rebuild does after its build: point the system profile at it, then run
@@ -1246,7 +1259,13 @@ update_nixos() {
     # reported as a DEFERRED: line, which the sweep collects (#730).
     local _pending="the new NixOS generation"
     (( staged )) && _pending="the staged release move ${_move% *} -> ${_move#* }"
-    if [[ "${vmname}" == "$(hostname)" ]]; then
+    if (( ! staged )) && ! guest_needs_reboot "${vm_ip}"; then
+        # The switch applied all of it: the kernel and initrd are the booted ones.
+        info "  ${vmname} runs its new system; no reboot needed (same kernel and initrd)"
+        update_ssh_known_hosts "${vm_ip}"
+        wait_for_ssh "${vm_ip}" 90 || warn "sshd unreachable after 90 s — subsequent service updaters may fail"
+        wait_for_guest_settled "${vm_ip}" 90 || true
+    elif [[ "${vmname}" == "$(hostname)" ]]; then
         # SELF-UPDATE GUARD (incident 2026-06-09): never reboot/stop the VM that
         # is running THIS updater — doing so kills the orchestrator mid-run, so
         # the follow-up start never happens and the controller is stranded down

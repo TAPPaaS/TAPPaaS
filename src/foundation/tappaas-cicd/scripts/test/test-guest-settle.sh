@@ -60,7 +60,7 @@ ck "sshd restarting (two refusals): passes after 10s instead of reporting drift"
 replay down down down down
 ck "never up: fails at its bound, naming ssh's own error" "rc=1 waited=0 err=ssh: connect to host coturn.dmz.internal port 22: Connection refused" "$(run_check 10)"
 
-ck "update-os waits for the guest to settle after the reboot and after a switch" "2" \
+ck "update-os waits for the guest to settle after the reboot and after a switch, with or without a deferred reboot" "3" \
    "$(grep -c 'wait_for_guest_settled "${vm_ip}" 90' "${UOS}")"
 
 echo

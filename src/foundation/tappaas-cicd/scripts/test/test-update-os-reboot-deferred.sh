@@ -33,16 +33,18 @@ ck "the reboot block extracts" "yes" \
    "$(grep -q 'automatic_reboot_enabled' "${TMP}/block.sh" && grep -q 'reboot_guest ' "${TMP}/block.sh" && echo yes || echo no)"
 ck "reboot_guest extracts" "yes" "$(grep -q 'wait_for_module_ready' "${TMP}/reboot_guest.sh" && echo yes || echo no)"
 
-# run <automaticReboot on|off> <allow 0|1> <reboot ok|locked|fail> <self 0|1> <staged 0|1>
+# run <automaticReboot on|off> <allow 0|1> <reboot ok|locked|fail> <self 0|1> <staged 0|1> [needed 1|0]
+# needed: whether the switch brought a new kernel or initrd (guest_needs_reboot).
 # Prints: <exit>|reboots=<n>|deferred=<n>; the log is in ${TMP}/out.
 run() {
-    GATE="$1" ALLOW="$2" REBOOT="$3" SELF="$4" STAGED="$5" T="${TMP}" bash -c '
+    GATE="$1" ALLOW="$2" REBOOT="$3" SELF="$4" STAGED="$5" NEEDED="${6:-1}" T="${TMP}" bash -c '
         set -euo pipefail
         : > "${T}/calls"
         info(){ echo "INFO $*"; }; warn(){ echo "WARN $*"; }; error(){ echo "ERROR $*"; }
         die(){ error "$@"; exit 1; }; debug(){ :; }
         update_ssh_known_hosts(){ :; }; wait_for_ssh(){ return 0; }; wait_for_module_ready(){ return 0; }
-        wait_for_vm_unlock(){ return 0; }
+        wait_for_vm_unlock(){ return 0; }; wait_for_guest_settled(){ return 0; }
+        guest_needs_reboot(){ [[ "${NEEDED}" == 1 ]]; }
         vm_lock_holder(){ [[ "${REBOOT}" == locked ]] && echo backup || true; }
         automatic_reboot_enabled(){ [[ "${GATE}" == on ]]; }
         hostname(){ [[ "${SELF}" == 1 ]] && echo guest || echo tappaas-cicd; }
@@ -90,6 +92,20 @@ echo "── a staged release move says so in the DEFERRED line (#728) ──"
 run off 0 ok 0 1 >/dev/null
 ckin "staged: names the move" "DEFERRED: guest reboot to take the staged release move 25.11 -> 26.05" "$(cat "${TMP}/out")"
 ckout "  …and not 'the new NixOS generation'" "take the new NixOS generation" "$(cat "${TMP}/out")"
+
+echo "── the same kernel and initrd: nothing to reboot for, nothing deferred ──"
+ck "not needed, gate on: no reboot" "0|reboots=0|deferred=0" "$(run on 0 ok 0 0 0)"
+ckin "  …and it says why" "guest runs its new system; no reboot needed" "$(cat "${TMP}/out")"
+ck "not needed, gate off: no DEFERRED" "0|reboots=0|deferred=0" "$(run off 0 ok 0 0 0)"
+ck "not needed, the controller itself: no DEFERRED" "0|reboots=0|deferred=0" "$(run on 0 ok 1 0 0)"
+ck "a staged release move always needs its reboot" "0|reboots=0|deferred=1" "$(run off 0 ok 0 1 0)"
+
+echo "── guest_needs_reboot reads the guest's booted and current system ──"
+awk '/^guest_needs_reboot\(\) \{$/{f=1} f{print} f&&/^}$/{exit}' "${SRC}" > "${TMP}/needs.sh"
+needs() { SSHRC="$1" bash -c 'ssh(){ return "${SSHRC}"; }; source "$1"; guest_needs_reboot 10.2.0.9 && echo needed || echo not' _ "${TMP}/needs.sh"; }
+ck "a kernel, initrd or module path differs: needed" "needed" "$(needs 0)"
+ck "all three the booted ones: not needed" "not" "$(needs 1)"
+ck "no answer from the guest: needed" "needed" "$(needs 255)"
 
 echo
 echo "── ${PASS} passed, ${FAIL} failed ──"
