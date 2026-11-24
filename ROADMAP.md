@@ -126,8 +126,8 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | – | 6 |
-| 2 | G2.2 DNS resolver robustness | L | M | 8 | – | 3 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 1 | 6 |
+| 2 | G2.2 DNS resolver robustness | L | M | 8 | 1 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
 
 ## Planning items still open
@@ -463,7 +463,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · open: 6
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 1 · open: 6
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -475,8 +475,9 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #911 | network:rules: `egressPolicy: restricted`, a module's egress below its zone's `access-to` | M | M | Worth building; the proposal needs four changes. Module egress (band 7) runs before the zone baseline (band 8), so the block must come with passes for the gateway's DNS, NTP, DHCP and ICMP. Slots may be shared because all rules are passes, so the block needs a reserved last position and a pass through `rule_overlap.py`. Traffic within a zone probably never reaches the firewall, so sites in one zone may still reach each other, and `to: hosting` in the same zone would have no effect: test that first. IPv4 and IPv6 both; an unresolved host alias makes the block fail open; a restricted NixOS guest loses its package source. From @AndreasJe (hosting) |
 | #926 | CrowdSec community blocklist as an opt-in per site | L | L | **Opened 2026-11-09.** Off by default: enrolling sends each local ban (attacker IP, scenario, time) to CrowdSec SAS, and shared reputation can block CGNAT and VPN users. #925 covers known-bad networks without sharing |
 | #967 | Do IDS and bans cover traffic arriving through a mail-relay satellite tunnel? | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** Suricata watches the WAN only (tunnel not inspected); CrowdSec's pf bans apply on every interface, the tunnel included; nothing bans on mail logins yet — next: module-supplied CrowdSec acquisitions (Postfix/Dovecot from Loki), like module alert rules |
+| ✅ #971 | Site CA never reaches a container without SSH, so its journal client cannot push | L | L | **Closed 2026-11-24** (`ad28a7c61`): the site CAs go onto a container through its node before the journal client; proven on hrossen (vllm-amd trusts Loki's certificate) |
 
-### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · open: 3
+### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 1 · open: 2
 
 A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSSEC with split horizon, and DNS blocklists kept fresh, with one threat-only list on by default for new sites.
 
@@ -484,7 +485,7 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 |---|-------|:-:|:-:|------|
 | #923 | DNS blocklists: refresh them daily, drop `atf`, skip an unknown list code | L | M | **Opened 2026-11-09** from #157: no cron refreshes the lists; OPNsense 26.7.8 drops `atf`, which our docs and tests use. Before sites move to 26.7. Guide rewritten here |
 | #924 | A threat-only DNS blocklist on by default for new sites | L | M | **Opened 2026-11-09** from #157: hagezi `hgz011` for home and guest zones on fresh installs; existing sites untouched. After #923 |
-| #964 | A non-HTTP service cannot be reached by its public name from inside a wildcard site | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): under the internal wildcard `mail.<domain>` resolves to Caddy, where nothing answers on the mail ports; and the resolver returns only A records for the domain (TXT/MX/SOA empty), so a VM cannot read its own SPF/DKIM/DMARC or find the zone for DNS-01. Proposal: also apply a module's `natRules` forwards on the zone gateways; the empty non-A answers are a separate fix in how the wildcard zone is set |
+| ✅ #964 | A non-HTTP service cannot be reached by its public name from inside a wildcard site | M | M | **Closed 2026-11-24** (`7a722e610`..`f041fed55`), live on hrossen: no `*` record any more; every published name gets its own inside record and everything else is answered by public DNS, so TXT/MX/SOA and DNS-01 work inside. `unbound-manager retire-wildcard` migrates a site with no gap (proven on a scratch subdomain); `network:nat` `natDomain` points a non-HTTP module's name at its VM. Several mail servers per site: a later design |
 
 ---
 
@@ -514,7 +515,7 @@ someone deciding whether to upgrade. The release-train boundary turns it into th
 summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
-
+Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki.
 <!-- /next-release summary -->
 
 ## Release 2.5 — staging 2026-11-24 · production at the next boundary
@@ -616,6 +617,7 @@ Every app wired to the identity provider the same way: OIDC for Nextcloud and fo
 | ✅ #958 | The InterfaceAssign patch comes only with the mothership's update | L | L | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`281e55324`): the satellite checks the patch before wiring, runs `opnsense-ensure-patches` if it differs, else fails naming it |
 | ✅ #959 | Port forward onto the tunnel fails on its reply-to gateway | M | M | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`38ae509da`): waits up to 180 s for the gateway to be a valid reply-to; a half-made forward is removed |
 | ✅ #960 | No MSS clamp on the satellite: TLS through the tunnel hangs | L | M | **Closed 2026-11-22** (on main, from @AndreasJe's run of #953 on his satellite); live test on his satellite pending (`183d1ee6c`): MSS 1380 clamped both ways on the tunnel in the satellite's nftables, persistent |
+| ✅ #970 | module-manager validate fails for every module that uses network:rules | L | L | **Closed 2026-11-23** (`bc9c294ff`): `natVia` classified in the network:rules manifest |
 
 ### Wave 6 — site fabric and user experience
 
