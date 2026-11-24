@@ -48,6 +48,8 @@ environment-manager reconcile <env> [--deep] [--apply] [--config-dir DIR]
 | `validate [<file/dir>]` | The canonical schema + reference gate, implemented natively (src/validate.ts interprets `environment-fields.json` in-process — the former `validate-environment.sh` is retired). Checks full schema conformance (`additionalProperties:false`, `pattern`/`enum`/`minLength`, the `tlsCertRefid` rejection) **and** reference integrity (exactly one own zone in `zones.json`, `ownerOrg` in the organizations). See "The `validate` gate" below. |
 | `add` | Create an environment (writes validated config). With **no** positional `<env>` it **seeds the minimal set** (`mgmt` + the default `<N>`) — the bootstrap that replaced the retired `create-minimal-environments.sh`; `--name <N>` gives the system name explicitly, else it derives from `site.json '.name'` (see "The minimal-set bootstrap" below). With a positional `<env>` it creates that single env. `--owner` defaults to the first org under `identities/organizations/`; `--zone` defaults to `<env>`. |
 | `modify <env>` | Change an existing environment (preserves un-flagged fields; writes validated config). `--set <field>=<value>` names the field as `environment-fields.json` does (`displayName`, `ownerOrg`, `zone`, `domains.primary`, `domains.dnsMode`, `size`); `--domain`, `--owner`, `--zone`, `--display`, `--size` and `--dns-mode` are shortcuts for one of them each (ADR-020 D11). An environment's fields cannot be emptied, so there is no `--unset`. |
+| `delete <env>` | Remove an environment file — **guard-railed** (see below). |
+| `reconcile <env>` | Converge the environment → live. `--apply` commits (default = preview). `--deep` cascades (see below). Also **materializes a missing service zone** and **hard-errors on a wrongly-typed one** — see "Env ↔ service zone" below. |
 
 `--dns-mode <per-service\|wildcard>` (on `add`/`modify`) sets `domains.dnsMode` —
 the cert strategy: `per-service` (default; Caddy per-host HTTP-01) or `wildcard`
@@ -73,10 +75,23 @@ serves below the domain in one Unbound reload.
 A domain with **no public DNS record** is a supported configuration, not an error
 (ADR-021 R3): ACME cannot issue for it. Services stay reachable at
 `<vmname>.<zone>.internal`, without TLS and without the identity gate.
-| `delete <env>` | Remove an environment file — **guard-railed** (see below). |
-| `reconcile <env>` | Converge the environment → live. `--apply` commits (default = preview). `--deep` cascades (see below). Also **materializes a missing service zone** and **hard-errors on a wrongly-typed one** — see "Env ↔ service zone" below. |
 
 ### Reconcile cascade
+
+- **Shallow** (`reconcile <env>`): shell out to `network-manager reconcile
+  [--apply]`. **This pass is system-wide, not scoped to the environment** —
+  network-manager has no zone or environment filter, so it converges every zone
+  on every plane; `<env>`'s zone is simply part of it. The plan tags the action
+  `[system-wide]` so the label matches what actually happens.
+- **Deep** (`reconcile <env> --deep`): the above **plus** every deployed module
+  that consumes this environment — `module-manager reconcile <module> [--apply]`
+  per module. Consuming modules are enumerated as the deployed `config/*.json`
+  files whose `.environment` field equals `<env>`. Each reconcile is idempotent,
+  so re-touching the shared network is harmless.
+- **`--skip-network`**: drop the network action when the caller has already run
+  the system-wide pass. Reconciling N environments otherwise repeats one
+  identical whole-platform operation N times — which is what
+  `site-manager reconcile --deep` used to do.
 
 ### Env ↔ service zone
 
@@ -130,21 +145,6 @@ network-manager reconcile --apply                   # converge the new zone
 client seam (`network-manager add <Z> --archetype service`), never editing zones
 itself. The `service` archetype means the new zone lands tier-correct rather than
 with bare defaults.
-
-- **Shallow** (`reconcile <env>`): shell out to `network-manager reconcile
-  [--apply]`. **This pass is system-wide, not scoped to the environment** —
-  network-manager has no zone or environment filter, so it converges every zone
-  on every plane; `<env>`'s zone is simply part of it. The plan tags the action
-  `[system-wide]` so the label matches what actually happens.
-- **Deep** (`reconcile <env> --deep`): the above **plus** every deployed module
-  that consumes this environment — `module-manager reconcile <module> [--apply]`
-  per module. Consuming modules are enumerated as the deployed `config/*.json`
-  files whose `.environment` field equals `<env>`. Each reconcile is idempotent,
-  so re-touching the shared network is harmless.
-- **`--skip-network`**: drop the network action when the caller has already run
-  the system-wide pass. Reconciling N environments otherwise repeats one
-  identical whole-platform operation N times — which is what
-  `site-manager reconcile --deep` used to do.
 
 ### `delete` guard rails
 
