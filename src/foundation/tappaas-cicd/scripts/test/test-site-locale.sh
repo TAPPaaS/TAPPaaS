@@ -160,6 +160,12 @@ printf -- '-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n' > "${
 PATH="${WORK}:${PATH}" load 'apply_site_ca_debian 10.0.0.9 root' >/dev/null 2>&1
 is "a CA that left the bundle leaves the host" "$(ls "${FAKE}/usr/local/share/ca-certificates/tappaas" | grep -c 'site-.*\.crt')" "1"
 grep -q 'sudo sh -s' <(PATH="${WORK}:${PATH}" load 'printf x > "${TAPPAAS_CONFIG}/site-ca.pem.tmp"; apply_site_ca_debian 10.0.0.9 tappaas' 2>&1; printf -- '-----BEGIN CERTIFICATE-----\nWFla\n-----END CERTIFICATE-----\n' > "${WORK}/config/site-ca.pem"; PATH="${WORK}:${PATH}" load 'apply_site_ca_debian 10.0.0.9 tappaas' >/dev/null 2>&1; cat "${WORK}/ssh.log") && ok "a guest's user gets it through sudo" || bad "no sudo for a guest user"
+printf -- '-----BEGIN CERTIFICATE-----\nTFhD\n-----END CERTIFICATE-----\n' > "${WORK}/config/site-ca.pem"
+: > "${WORK}/ssh.log"; _o="$(PATH="${WORK}:${PATH}" load 'apply_site_ca_debian lxc:tappaas2:123; echo rc=$?' 2>&1)"
+has "${_o}" "rc=0" "a container gets the CAs through its node, without sshd in it"
+is "…as root through pct exec, never sudo" "$(grep -c '^pct exec 123 -- sh -s$' "${WORK}/ssh.log")" "2"
+_o="$(PATH="${WORK}:${PATH}" load 'apply_site_ca_debian "lxc:bad host:12;x" ; echo rc=$?' 2>&1)"
+has "${_o}" "rc=1" "…and a malformed container target is refused"
 rm -f "${WORK}/config/site-ca.pem"
 
 echo ""

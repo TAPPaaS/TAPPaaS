@@ -195,16 +195,29 @@ site_ca_file() {
 # The site's CAs on a Debian guest or a Proxmox node (ADR-043 D8). update-ca-certificates
 # takes one certificate per file, so the bundle is split into tappaas/site-<n>.crt,
 # and the directory is replaced whole: a CA that left the bundle leaves the host.
-# The bundle's checksum is kept beside them, so an unchanged bundle is one ssh.
+# The bundle's checksum is kept beside them, so an unchanged bundle is one call.
+# The target is an address (reached over ssh as <user>), or lxc:<node>:<vmid> for
+# a container, reached as root through its node: a container may run no sshd.
 # Returns 0 when it changed something.
+_sl_ca_sh() {
+    local target="$1" user="$2" sudo="" node vmid
+    case "${target}" in
+        lxc:*)
+            node="${target#lxc:}"; vmid="${node#*:}"; node="${node%%:*}"
+            [[ "${node}" =~ ^[A-Za-z0-9.-]+$ && "${vmid}" =~ ^[0-9]+$ ]] || return 1
+            ssh -o BatchMode=yes -o ConnectTimeout=10 "root@${node}.mgmt.internal" "pct exec ${vmid} -- sh -s" ;;
+        *)
+            [[ "${user}" == "root" || "${3:-}" != sudo ]] || sudo="sudo "
+            ssh -o BatchMode=yes "${user}@${target}" "${sudo}sh -s" ;;
+    esac
+}
 apply_site_ca_debian() {
-    local ip="$1" user="${2:-tappaas}" ca sum sudo=""
+    local ip="$1" user="${2:-tappaas}" ca sum
     ca="$(site_ca_file)"
     [[ -n "${ca}" ]] || return 1
-    [[ "${user}" == "root" ]] || sudo="sudo"
     sum="$(sha256sum < "${ca}" | cut -c1-64)"
-    ssh -n -o BatchMode=yes "${user}@${ip}" "grep -qsx '${sum}' /usr/local/share/ca-certificates/tappaas/.bundle" 2>/dev/null && return 1
-    if ssh -o BatchMode=yes "${user}@${ip}" "${sudo} sh -s" >/dev/null 2>&1 <<EOF
+    _sl_ca_sh "${ip}" "${user}" <<<"grep -qsx '${sum}' /usr/local/share/ca-certificates/tappaas/.bundle" 2>/dev/null && return 1
+    if _sl_ca_sh "${ip}" "${user}" sudo >/dev/null 2>&1 <<EOF
 d=/usr/local/share/ca-certificates/tappaas
 rm -f /usr/local/share/ca-certificates/tappaas-site.crt
 rm -rf "\$d" && mkdir -p "\$d"

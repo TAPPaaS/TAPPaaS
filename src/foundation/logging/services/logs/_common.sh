@@ -105,6 +105,16 @@ logs_apply_client() {
         debug "  [dry-run] Alloy journal client on ${CONSUMER} (${t})"
         return 0
     fi
+    # The client pushes over TLS: the guest must trust the site's CAs first. A
+    # container may run no sshd, so it takes them through its node, as the client does.
+    if [[ -f "${SITE_LOCALE_LIB:-/home/tappaas/bin/site-locale.sh}" ]]; then
+        # shellcheck source=../../../tappaas-cicd/lib/site-locale.sh
+        . "${SITE_LOCALE_LIB:-/home/tappaas/bin/site-locale.sh}"
+        case "${t}" in
+            lxc:*) apply_site_ca_debian "${t}" root || true ;;
+            ssh:*) apply_site_ca_debian "${t#ssh:}" tappaas || true ;;
+        esac
+    fi
     if out="$(apply_log_shipping_debian "${t}" "${CONSUMER}" 2>&1)"; then
         if [[ "${out}" == *"(changed)"* ]]; then
             info "  ${GN}✓${CL} ${CONSUMER}: $(tail -1 <<<"${out}" | sed 's/ (changed)//') (${t%%:*})"
