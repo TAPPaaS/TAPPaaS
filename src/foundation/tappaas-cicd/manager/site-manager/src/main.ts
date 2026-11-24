@@ -11,6 +11,7 @@
 //   node                   → list | add | delete
 //   repository             → list | add | modify | delete | reconcile
 //   support                → list | bundle | mail | test (support.ts)
+//   subscription           → set | show | clear (subscription.sh)
 // Plus top-level lifecycle verbs:
 //   add        create the site singleton (= create-site.sh: cluster discovery)
 //   validate   validate site.json well-formed (= validate-site.sh)
@@ -46,7 +47,7 @@ import { listMedia, prepareMedia } from "./media";
 import { Site, SiteClient } from "./types";
 import { runningVersion } from "./version";
 import { cmdSupport } from "./support";
-import { spawnGuarded } from "../../../lib/ts/src/exec";
+import { spawnGuarded, stream as runStreaming } from "../../../lib/ts/src/exec";
 import { existsSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
@@ -351,6 +352,18 @@ export const HELP: HelpSpec = {
         ["--deep", "Forward --deep to each module test (heavy / regression suite; creates real VMs)."],
         ["--verbose", "Print every module test's whole output as it runs, instead of one line per module."],
       ] },
+    { usage: "subscription set --user <account> [--host <h>] [--switch] [--no-check]", effect: { noPreview: "stores this site's subscriber token in ~/secrets and registers git's credential helper for the forge" },
+      note: "(the token is read from the terminal, never from the command line)",
+      options: [
+        ["--user <account>", "The forge account the token was issued to (needed the first time)."],
+        ["--host <h>", "The TAPPaaS forge (default forgejo.tappaas.org)."],
+        ["--switch", "Also point the TAPPaaS repository at the subscriber line."],
+        ["--no-check", "Do not ask the forge whether it accepts the token."],
+      ] },
+    { usage: "subscription show [--offline]", effect: "read",
+      options: [["--offline", "Do not ask the forge whether it accepts the token."]] },
+    { usage: "subscription clear [--switch]", effect: { noPreview: "removes the token and the credential helper" },
+      options: [["--switch", "Also point the TAPPaaS repository back at the public line."]] },
     { usage: "support list [--json]", effect: "read",
       note: "(the support bundles kept on the mothership, newest first, with why each was made)" },
     { usage: "support bundle --reason <text> [--unit <unit>]... [--since <time> [--until <time>]] [--no-cluster] [--mail [--to <addr>] [--note <text>]] [--dry-run]",
@@ -1966,6 +1979,9 @@ export function run(argv: string[], client: SiteClient): number {
       case "repository":
         cmdRepository(o, client);
         return 0;
+      case "subscription":
+        // subscription.sh reads the token from the terminal itself — forward raw args.
+        return runStreaming(process.env.SITE_SUBSCRIPTION_BIN ?? "subscription.sh", args.slice(1));
       case "add":
         // create-site.sh has its own flag set — forward raw args, not parsed.
         cmdAdd(args.slice(1), client);
