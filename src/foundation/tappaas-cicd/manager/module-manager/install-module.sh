@@ -223,6 +223,19 @@ module_is_per_environment_foundation() {
 ensure_environment_hosts() {
     local mod="$1" env="$2" def="$3" cfg="${CONFIG_DIR}/$1.json" dep prov inst
     [[ -f "${cfg}" ]] || return 0
+    # An application module on a per-Environment host: node/vmname name the
+    # module (env-control); the instance in this environment is the host. First,
+    # so the host's install already finds its dependent pointed at it.
+    local kind node
+    kind="$(jq -r '.kind // ""' "${cfg}")"
+    node="$(jq -r '.node // ""' "${cfg}")"
+    if [[ "${kind}" == "application" && -n "${node}" ]] && module_is_per_environment_foundation "${node}"; then
+        inst="$(instance_in_environment "${node}" "${env}" "${def}")"
+        if [[ "${node}" != "${inst}" || "$(jq -r '.vmname // ""' "${cfg}")" != "${inst}" ]]; then
+            jq --arg h "${inst}" '.node = $h | .vmname = $h' "${cfg}" > "${cfg}.tmp" && mv "${cfg}.tmp" "${cfg}"
+            info "  runs on ${BL}${inst}${CL} (the ${node} of '${env}')"
+        fi
+    fi
     for dep in $(jq -r '(.dependsOn // [])[]' "${cfg}" 2>/dev/null); do
         prov="${dep%%:*}"
         module_is_per_environment_foundation "${prov}" || continue
@@ -235,18 +248,6 @@ ensure_environment_hosts() {
                 || { error "  installing ${inst} in '${env}' failed"; return 1; }
         fi
     done
-    # An application module on a per-Environment host: node/vmname name the
-    # module (env-control); the instance in this environment is the host.
-    local kind node
-    kind="$(jq -r '.kind // ""' "${cfg}")"
-    node="$(jq -r '.node // ""' "${cfg}")"
-    if [[ "${kind}" == "application" && -n "${node}" ]] && module_is_per_environment_foundation "${node}"; then
-        inst="$(instance_in_environment "${node}" "${env}" "${def}")"
-        if [[ "${node}" != "${inst}" || "$(jq -r '.vmname // ""' "${cfg}")" != "${inst}" ]]; then
-            jq --arg h "${inst}" '.node = $h | .vmname = $h' "${cfg}" > "${cfg}.tmp" && mv "${cfg}.tmp" "${cfg}"
-            info "  runs on ${BL}${inst}${CL} (the ${node} of '${env}')"
-        fi
-    fi
     return 0
 }
 
