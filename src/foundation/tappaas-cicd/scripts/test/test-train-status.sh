@@ -1273,6 +1273,82 @@ FAKE_NOW=$(( 1790000000 + 60*86400 )) run boundary --resume --major
 [[ "$(releases_on_main | jq -r '.releases[] | select(.version=="2.2") | .commit')" == "$(git -C "${TMP}/w" rev-parse --short=12 'v2.2^{commit}')" ]] \
     && ok "2.2's commit is filled in when it reaches production" || bad "2.2 commit: $(releases_on_main | jq -c '.releases[] | select(.version=="2.2")')"
 
+echo "── the roadmap cut from Vikunja (ADR-053 D11): recorded, rehearsed, a fallback ──"
+make_train 3 2
+git -C "${TMP}/w" tag -a v2.0 -m "TAPPaaS 2.0" "origin/stable~1"
+git -C "${TMP}/w" tag -a v2.1 -m "TAPPaaS 2.1" origin/staging
+git -C "${TMP}/w" push -q origin v2.0 v2.1
+mkdir -p "${TMP}/w/release"
+cp "${HERE}/../../../../../release/roadmap-cut.py" "${TMP}/w/release/roadmap-cut.py"
+# A stand-in for release/roadmap-generate.py: logs its arguments, fails on demand, and
+# writes the file for a real cut (its own behaviour is test-roadmap-generate.sh's).
+cat > "${TMP}/w/release/roadmap-generate.py" <<'PY'
+import os, sys
+a = sys.argv[1:]
+open(os.environ["FAKE_GEN_LOG"], "a").write(" ".join(a) + "\n")
+if os.environ.get("FAKE_GEN_FAIL"):
+    print("roadmap-generate: GET /projects: HTTP 401", file=sys.stderr); sys.exit(1)
+v = a[a.index("--cut") + 1] if "--cut" in a else None
+if "--check" in a:
+    print("roadmap-generate: {}: 1 row moves into the release (1 group)".format(v) if v else "roadmap-generate: unchanged")
+    sys.exit(0)
+open(a[a.index("--file") + 1], "w").write("# TAPPaaS Roadmap\n\n## Release {} — from Vikunja\n".format(v))
+print("roadmap-generate: wrote it")
+PY
+printf '# TAPPaaS Roadmap\n\nthe hand-written file\n' > "${TMP}/w/ROADMAP.md"
+git -C "${TMP}/w" add -A; git -C "${TMP}/w" commit -qm "docs: a roadmap and the generator"
+git -C "${TMP}/w" push -q origin main; git -C "${TMP}/w" fetch -q origin
+export FAKE_GEN_LOG="${TMP}/gen.log"; : > "${FAKE_GEN_LOG}"
+printf 'tk_test\n' > "${TMP}/vk.token"
+run roadmap-source
+[[ "${OUT}" == *"roadmap source: roadmap-cut"* ]] && ok "the default roadmap source is roadmap-cut.py" || bad "default source: ${OUT}"
+run roadmap-source vikunja http://vikunja.srvWork.internal:3456 "${TMP}/no-such.token"
+[[ "${RC}" -ne 0 && ! -f "${TMP}/cfg/release-train.json" ]] && ok "an unreadable token file is refused, nothing recorded" \
+    || bad "a missing token file was recorded: ${OUT}"
+run roadmap-source vikunja http://vikunja.srvWork.internal:3456 "${TMP}/vk.token"
+[[ "${RC}" -eq 0 && "$(jq -r '.roadmap.source, .roadmap.url, .roadmap.file' "${TMP}/cfg/release-train.json" | tr '\n' ' ')" \
+   == "vikunja http://vikunja.srvWork.internal:3456 ROADMAP.md " ]] \
+    && ok "roadmap-source vikunja is recorded after the generator read Vikunja" || bad "not recorded: ${OUT}"
+[[ "$(head -1 "${FAKE_GEN_LOG}")" == *"--check"* && "$(head -1 "${FAKE_GEN_LOG}")" != *"--cut"* ]] \
+    && ok "…the check when recording cuts nothing" || bad "recording ran: $(cat "${FAKE_GEN_LOG}")"
+FAKE_NOW=1790000000 run init; proven
+[[ "$(jq -r '.roadmap.source' "${TMP}/cfg/release-train.json")" == "vikunja" ]] \
+    && ok "init keeps the recorded roadmap source" || bad "init dropped it: $(cat "${TMP}/cfg/release-train.json")"
+: > "${FAKE_GEN_LOG}"
+FAKE_NOW=$(( 1790000000 + 20*86400 )) run roadmap-source check
+[[ "${RC}" -eq 0 && "${OUT}" == *"ROADMAP.md (Vikunja): 2.2: 1 row moves"* && "$(cat "${FAKE_GEN_LOG}")" == *"--cut 2.2 "*"--check"* ]] \
+    && ok "roadmap-source check rehearses the next cut with --check" || bad "check: ${OUT} / $(cat "${FAKE_GEN_LOG}")"
+[[ "$(cat "${FAKE_GEN_LOG}")" == *"--token-file ${TMP}/vk.token"* && "$(cat "${FAKE_GEN_LOG}")" == *"--url http://vikunja.srvWork.internal:3456"* ]] \
+    && ok "…with the recorded URL and token file" || bad "args: $(cat "${FAKE_GEN_LOG}")"
+FAKE_NOW=$(( 1790000000 + 20*86400 )) run boundary --resume --dry-run
+[[ "${OUT}" == *"ROADMAP.md (Vikunja): 2.2: 1 row moves"* ]] && ok "the dry run's plan shows the Vikunja cut" || bad "plan: ${OUT}"
+[[ "$(git -C "${TMP}/w" show origin/main:ROADMAP.md)" == *"the hand-written file"* ]] && ok "…and changes nothing" || bad "a dry run changed the roadmap"
+_main_before="$(git -C "${TMP}/w" rev-parse origin/main)"
+export FAKE_GEN_FAIL=1
+FAKE_NOW=$(( 1790000000 + 20*86400 )) run boundary --resume
+unset FAKE_GEN_FAIL
+[[ "${RC}" -ne 0 && "$(git -C "${TMP}/w" rev-parse origin/main)" == "${_main_before}" ]] \
+    && ok "a Vikunja cut that fails stops the boundary before anything reaches main" || bad "failed cut went on: ${OUT}"
+[[ "${OUT}" == *"roadmap-source roadmap-cut, then boundary --resume"* ]] && ok "…and names the fallback" || bad "no fallback named: ${OUT}"
+[[ -z "$(git -C "${TMP}/w" status --porcelain)" ]] && ok "…and leaves the checkout clean for the resume" \
+    || bad "the failed cut left changes: $(git -C "${TMP}/w" status --porcelain)"
+: > "${FAKE_GEN_LOG}"
+FAKE_NOW=$(( 1790000000 + 20*86400 )) run boundary --resume
+[[ "${RC}" -eq 0 ]] && ok "the resumed boundary runs with the Vikunja cut" || bad "boundary failed: ${OUT}"
+[[ "$(cat "${FAKE_GEN_LOG}")" == *"--cut 2.2 --date 2026-10-11 --promoted 2.1"* ]] \
+    && ok "…cutting 2.2 in Vikunja, 2.1 reaching production" || bad "cut args: $(cat "${FAKE_GEN_LOG}")"
+[[ "$(git -C "${TMP}/w" show v2.2:ROADMAP.md)" == *"## Release 2.2 — from Vikunja"* ]] \
+    && ok "…and v2.2 holds the generated ROADMAP.md" || bad "v2.2 roadmap: $(git -C "${TMP}/w" show v2.2:ROADMAP.md)"
+run roadmap-source roadmap-cut
+[[ "$(jq -r '.roadmap // "none"' "${TMP}/cfg/release-train.json")" == "none" ]] \
+    && ok "roadmap-source roadmap-cut goes back to roadmap-cut.py" || bad "still recorded: $(cat "${TMP}/cfg/release-train.json")"
+OUT="$(TAPPAAS_ROADMAP_SOURCE=vikunja TAPPAAS_ROADMAP_URL=http://x:3456 TAPPAAS_CONFIG_DIR="${TMP}/cfg" TAPPAAS_REPO_DIR="${TMP}/w" "${TRAIN}" roadmap-source 2>&1)"
+[[ "${OUT}" == *"roadmap source: vikunja — http://x:3456"*"(from TAPPAAS_ROADMAP_SOURCE)"* ]] \
+    && ok "TAPPAAS_ROADMAP_SOURCE overrides the recorded source" || bad "env override: ${OUT}"
+H="$("${TRAIN}" --help 2>&1)"
+[[ "${H}" == *"roadmap-source"* ]] && ok "--help lists roadmap-source" || bad "--help lacks roadmap-source"
+unset FAKE_GEN_LOG
+
 echo "── a rehearsal numbers nothing ──"
 make_train 3 2
 git -C "${TMP}/w" tag -a v2.1 -m "TAPPaaS 2.1" origin/staging; git -C "${TMP}/w" push -q origin v2.1

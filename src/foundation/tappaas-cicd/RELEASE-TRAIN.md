@@ -258,8 +258,17 @@ A site on `main` between boundaries shows as `2.2+14`: fourteen commits past 2.2
   release that reached production its date. `--dry-run` shows what it would move; a rehearsal
   cuts nothing. Keep `## Next release` current as work lands — that text is the release's
   summary.
+  **From Vikunja** (ADR-053 D11, once the roadmap lives there): `tappaas-train.sh roadmap-source
+  vikunja <url> <token-file> [<file>]` records it (the URL and token are the vikunja module's, in
+  `~/secrets/vikunja-roadmap.<vmname>.{url,token}`); a boundary then runs
+  [`release/roadmap-generate.py`](../../../release/roadmap-generate.py) `--cut`, which does the
+  same in Vikunja and writes `<file>` (`ROADMAP.md`) into the commit. `roadmap-source check`
+  rehearses the next cut with `--check`. If the Vikunja cut fails, nothing is committed; the
+  fallback for that boundary is `roadmap-source roadmap-cut`, then `boundary --resume`.
+  `TAPPAAS_ROADMAP_SOURCE` (`_URL`, `_TOKEN_FILE`, `_FILE`) overrides what is recorded.
 - **On the mothership that drives the train**, for the run: `~/config/release-train.json` — the
-  soak clock, a boundary half way through, a recorded fault, the urgent fixes a channel carries.
+  soak clock, a boundary half way through, a recorded fault, the urgent fixes a channel carries,
+  and what the operator recorded (staging site, canary, roadmap source).
   It changes several times within one run, so it is not committed. It is written to be read:
   dates, and each channel with its version and the day it last moved.
 

@@ -31,6 +31,13 @@
 #   tappaas-train canary [<module> | --clear]
 #                                          the NixOS guest that meets a new pin first, recorded
 #                                          once; without one, a low-risk app guest by default
+#   tappaas-train roadmap-source [roadmap-cut | vikunja <url> <token-file> [<file>] | check]
+#                                          what a boundary cuts the roadmap with (ADR-053 D11):
+#                                          release/roadmap-cut.py on ROADMAP.md (the default), or
+#                                          release/roadmap-generate.py --cut — the cut done in
+#                                          Vikunja, <file> (ROADMAP.md) generated. `check` rehearses
+#                                          the next cut with --check, writing nothing. Overridden by
+#                                          TAPPAAS_ROADMAP_SOURCE (+ _URL, _TOKEN_FILE, _FILE)
 #   tappaas-train fault <what>             record a staging fault; blocks the next promotion
 #   tappaas-train fault --resolved <commit>  clear it — the commit must be on main
 #   tappaas-train patch <staging|production> <commit> --why "<what>" [--dry-run]
@@ -414,14 +421,68 @@ JQ_SECURITY='
   end'
 
 
-# Cut ROADMAP.md for the version a boundary cuts (release/roadmap-cut.py, run from
-# the checkout being released, so the script always matches the file it edits): the
-# ✅ rows leave the waves for a `## Release <version>` section, `## Next release`
-# becomes its summary, the promoted release gets its production date. A repository
-# without a ROADMAP.md is left alone.
+# What a boundary cuts the roadmap with (ADR-053 D11, go-live item 6): `roadmap-cut`
+# (release/roadmap-cut.py on ROADMAP.md, the default) or `vikunja` (release/
+# roadmap-generate.py --cut: the cut is done in Vikunja with the roadmap writer's
+# token and the file is generated from it). Recorded with `roadmap-source` in the
+# state file; TAPPAAS_ROADMAP_SOURCE, _URL, _TOKEN_FILE and _FILE override it.
+# Sets RM_SOURCE, RM_URL, RM_TOKEN_FILE and RM_FILE (relative to the repository).
+roadmap_source() {
+    RM_SOURCE="${TAPPAAS_ROADMAP_SOURCE:-}"; RM_URL="${TAPPAAS_ROADMAP_URL:-}"
+    RM_TOKEN_FILE="${TAPPAAS_ROADMAP_TOKEN_FILE:-}"; RM_FILE="${TAPPAAS_ROADMAP_FILE:-}"
+    if [[ -z "${RM_SOURCE}" && -f "${STATE_FILE}" ]]; then
+        RM_SOURCE="$(jq -r '.roadmap.source // empty' "${STATE_FILE}" 2>/dev/null)"
+        [[ -n "${RM_URL}" ]] || RM_URL="$(jq -r '.roadmap.url // empty' "${STATE_FILE}" 2>/dev/null)"
+        [[ -n "${RM_TOKEN_FILE}" ]] || RM_TOKEN_FILE="$(jq -r '.roadmap.tokenFile // empty' "${STATE_FILE}" 2>/dev/null)"
+        [[ -n "${RM_FILE}" ]] || RM_FILE="$(jq -r '.roadmap.file // empty' "${STATE_FILE}" 2>/dev/null)"
+    fi
+    RM_SOURCE="${RM_SOURCE:-roadmap-cut}"
+    RM_FILE="${RM_FILE:-ROADMAP.md}"
+}
+
+# The Vikunja cut's command line, for a version and a production date (--check added
+# by the caller). The token file and URL are checked first: a boundary that cannot
+# reach Vikunja stops before it commits anything.
+#   $1 the version cut   $2 the version that reached production, or ""
+roadmap_generate_args() {
+    local v="$1" p="$2" script="${REPO_DIR}/release/roadmap-generate.py"
+    [[ -f "${script}" ]] || { error "the roadmap source is vikunja, but this checkout has no release/roadmap-generate.py"; return 1; }
+    [[ -n "${RM_URL}" ]] || { error "the roadmap source is vikunja, but no Vikunja URL is recorded (${SCRIPT_NAME} roadmap-source)"; return 1; }
+    [[ -r "${RM_TOKEN_FILE}" ]] || { error "the roadmap source is vikunja, but the token file '${RM_TOKEN_FILE}' cannot be read"; return 1; }
+    RM_ARGS=("${script}" --file "${REPO_DIR}/${RM_FILE}" --url "${RM_URL}" --token-file "${RM_TOKEN_FILE}"
+             --cut "${v}" --date "$(day_utc "$(now_epoch)")")
+    [[ -n "${p}" ]] && RM_ARGS+=(--promoted "${p}")
+    return 0
+}
+
+# Cut the roadmap for the version a boundary cuts, by the recorded source:
+#   roadmap-cut  release/roadmap-cut.py on ROADMAP.md (run from the checkout being
+#                released, so the script always matches the file it edits): the ✅
+#                rows leave the waves for a `## Release <version>` section, `## Next
+#                release` becomes its summary, the promoted release gets its production
+#                date. A repository without a ROADMAP.md is left alone.
+#   vikunja      release/roadmap-generate.py --cut does the same in Vikunja and writes
+#                the file. If it fails nothing is committed; to fall back to
+#                roadmap-cut.py for this boundary: `roadmap-source roadmap-cut`, then
+#                `boundary --resume` (a second Vikunja cut for the version is a no-op).
 #   $1  the version cut   $2  the version that reached production, or ""
 roadmap_cut() {
     local v="$1" p="$2" script="${REPO_DIR}/release/roadmap-cut.py"
+    roadmap_source
+    if [[ "${RM_SOURCE}" == "vikunja" ]]; then
+        roadmap_generate_args "${v}" "${p}" || { error "the roadmap was not cut for ${v} — nothing was committed"; return 1; }
+        local gout grc
+        gout="$(python3 "${RM_ARGS[@]}" 2>&1)"; grc=$?
+        [[ -n "${gout}" ]] && sed 's/^/  /' <<< "${gout}"
+        if (( grc != 0 )); then
+            error "the roadmap could not be cut in Vikunja for ${v} — nothing was committed"
+            error "  to cut with roadmap-cut.py instead: ${SCRIPT_NAME} roadmap-source roadmap-cut, then boundary --resume"
+            g checkout -q -- "${RM_FILE}" 2>/dev/null
+            return 1
+        fi
+        g add "${RM_FILE}"
+        return 0
+    fi
     [[ -f "${REPO_DIR}/ROADMAP.md" ]] || { info "  no ROADMAP.md in this repository — nothing to cut"; return 0; }
     if [[ ! -f "${script}" ]]; then
         warn "  ROADMAP.md is not cut: this checkout has no release/roadmap-cut.py"
@@ -468,7 +529,10 @@ record_release() {
         || { error "could not render ${RELEASES_PAGE}"; return 1; }
     g add "${RELEASES_FILE}" "${RELEASES_PAGE}"
     if [[ -n "${cutv}" ]]; then
-        roadmap_cut "${cutv}" "${promoted}" || { g checkout -q -- "${RELEASES_FILE}" "${RELEASES_PAGE}" 2>/dev/null; g reset -q; return 1; }
+        # A failed cut leaves main as it was: unstage first, then restore (a checkout before
+        # the reset would restore the staged record), and drop a record file this made.
+        roadmap_cut "${cutv}" "${promoted}" || { g reset -q; g checkout -q -- "${RELEASES_FILE}" "${RELEASES_PAGE}"
+                                                 g clean -fq -- "${RELEASES_FILE}" "${RELEASES_PAGE}"; return 1; }
     fi
     if g diff --cached --quiet; then info "  the release record already says this"; return 0; fi
     g commit -q -m "${subject}" || { error "could not commit the release record"; return 1; }
@@ -592,6 +656,10 @@ cmd_status() {
     else
         warn "  no staging site recorded — a boundary skips phase 6: ${SCRIPT_NAME} staging-site <host>"
     fi
+    roadmap_source
+    if [[ "${RM_SOURCE}" == "vikunja" ]]; then
+        info "  roadmap cut in Vikunja (${RM_URL:-no URL}), ${RM_FILE} generated: ${SCRIPT_NAME} roadmap-source check rehearses it"
+    fi
     if choose_canary; then
         info "  canary ${BL}${CANARY}${CL} (${CANARY_WHY}): meets a new pin first"
     else
@@ -709,18 +777,21 @@ cmd_init() {
         return 0
     fi
     local now; now="$(now_epoch)"
-    local tmp="${STATE_FILE}.tmp.$$" keep_host="" keep_canary=""
+    local tmp="${STATE_FILE}.tmp.$$" keep_host="" keep_canary="" keep_roadmap="null"
     [[ -f "${STATE_FILE}" ]] && keep_host="$(jq -r '.stagingHost // empty' "${STATE_FILE}" 2>/dev/null)"
     [[ -f "${STATE_FILE}" ]] && keep_canary="$(jq -r '.canaryGuest // empty' "${STATE_FILE}" 2>/dev/null)"
+    [[ -f "${STATE_FILE}" ]] && keep_roadmap="$(jq -c '.roadmap // null' "${STATE_FILE}" 2>/dev/null || echo null)"
     jq -n --arg started "$(iso_utc "${now}")" --arg next "$(day_utc $(( now + BOUNDARY_DAYS * 86400 )))" \
-          --argjson channels "$(channels_state "" "")" --arg pin "${PIN_REV}" --arg sh "${keep_host}" --arg cg "${keep_canary}" '{
+          --argjson channels "$(channels_state "" "")" --arg pin "${PIN_REV}" --arg sh "${keep_host}" --arg cg "${keep_canary}" \
+          --argjson rm "${keep_roadmap:-null}" '{
             soakStarted: $started,
             nextBoundary: $next,
             channels: $channels,
             pin: $pin,
             fault: null
           } + (if $sh == "" then {} else {stagingHost: $sh} end)
-            + (if $cg == "" then {} else {canaryGuest: $cg} end)' > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" \
+            + (if $cg == "" then {} else {canaryGuest: $cg} end)
+            + (if $rm == null then {} else {roadmap: $rm} end)' > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" \
         || { rm -f "${tmp}"; error "could not write ${STATE_FILE}"; return 1; }
     info "  ${GN}✓${CL} soak clock started — a boundary becomes due in ${BOUNDARY_DAYS} days"
     return 0
@@ -1723,10 +1794,7 @@ cmd_boundary() {
         info "  5  promote main → ${STAGING_BRANCH}   (a rehearsal: no version is cut or recorded)"
     else
         info "  5  record the release and cut ROADMAP.md on main, then promote main → ${STAGING_BRANCH} and tag it ${BL}v${cut}${CL}$([[ "${kind}" == major ]] && echo " (a MAJOR)")"
-        if [[ "${DRY_RUN}" == "1" && -f "${REPO_DIR}/ROADMAP.md" && -f "${REPO_DIR}/release/roadmap-cut.py" ]]; then
-            python3 "${REPO_DIR}/release/roadmap-cut.py" --check --file "${REPO_DIR}/ROADMAP.md" --version "${cut}" \
-                --date "$(day_utc "$(now_epoch)")" ${soaked:+--promoted "${soaked}"} 2>&1 | sed 's/^roadmap-cut: /       ROADMAP.md: /'
-        fi
+        if [[ "${DRY_RUN}" == "1" ]]; then roadmap_check "${cut}" "${soaked}" "       "; fi
     fi
     if [[ -n "${STAGING_HOST}" ]]; then
         info "  6  verify the staging site: pull ${STAGING_BRANCH} and run its update on ${BL}${STAGING_HOST}${CL}"
@@ -1881,6 +1949,76 @@ cmd_staging_site() {
     fi
     mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
     info "  ${GN}✓${CL} staging site recorded: ${host} (channel ${rchan:-unset}) — every boundary that is not a rehearsal verifies it in phase 6"
+}
+
+# ── roadmap source ───────────────────────────────────────────────────
+# The roadmap cut a boundary would make, with --check (nothing written): the
+# dry run's step 5, and `roadmap-source check`, the rehearsal before the first
+# boundary on Vikunja.   $1 version  $2 promoted or ""  $3 indent
+roadmap_check() {
+    local v="$1" p="$2" ind="${3:-  }"
+    roadmap_source
+    if [[ "${RM_SOURCE}" == "vikunja" ]]; then
+        roadmap_generate_args "${v}" "${p}" || return 1
+        python3 "${RM_ARGS[@]}" --check 2>&1 | sed "s/^roadmap-generate: /${ind}${RM_FILE} (Vikunja): /"
+        return "${PIPESTATUS[0]}"
+    fi
+    [[ -f "${REPO_DIR}/ROADMAP.md" && -f "${REPO_DIR}/release/roadmap-cut.py" ]] || return 0
+    python3 "${REPO_DIR}/release/roadmap-cut.py" --check --file "${REPO_DIR}/ROADMAP.md" --version "${v}" \
+        --date "$(day_utc "$(now_epoch)")" ${p:+--promoted "${p}"} 2>&1 | sed "s/^roadmap-cut: /${ind}ROADMAP.md: /"
+    return "${PIPESTATUS[0]}"
+}
+
+# Which tool a boundary cuts the roadmap with, recorded once for this site
+# (roadmap_source). `vikunja` is checked when recorded: the token file is read
+# and the generator reaches Vikunja with it (a --check of the file, nothing cut).
+cmd_roadmap_source() {
+    local what="${1:-}" tmp="${STATE_FILE}.tmp.$$"
+    case "${what}" in
+        "")
+            roadmap_source
+            if [[ "${RM_SOURCE}" == "vikunja" ]]; then
+                info "roadmap source: vikunja — ${RM_URL:-no URL}, token ${RM_TOKEN_FILE:-none}, writes ${RM_FILE}${TAPPAAS_ROADMAP_SOURCE:+ (from TAPPAAS_ROADMAP_SOURCE)}"
+            else
+                info "roadmap source: roadmap-cut — release/roadmap-cut.py on ROADMAP.md${TAPPAAS_ROADMAP_SOURCE:+ (from TAPPAAS_ROADMAP_SOURCE)}"
+            fi ;;
+        check)
+            local v p
+            v="$(jq -r '.boundary.cut // empty' "${STATE_FILE}" 2>/dev/null)"
+            [[ -n "${v}" ]] || v="$(next_cut)"
+            p="$(version_of "origin/${STAGING_BRANCH}" 2>/dev/null)"; p="${p%%+*}"
+            roadmap_source
+            info "Rehearsing the roadmap cut for ${v}${p:+ (${p} reaching production)} with ${RM_SOURCE} — nothing is written"
+            roadmap_check "${v}" "${p}" "  " || die "the rehearsal failed: a boundary would stop at its roadmap cut"
+            info "  ${GN}✓${CL} the roadmap cut for ${v} would run" ;;
+        roadmap-cut)
+            if [[ -f "${STATE_FILE}" ]]; then
+                jq 'del(.roadmap)' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" \
+                    || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
+            fi
+            info "  ${GN}✓${CL} roadmap source: roadmap-cut — boundaries cut ROADMAP.md with release/roadmap-cut.py" ;;
+        vikunja)
+            local url="${2:-}" tok="${3:-}" file="${4:-ROADMAP.md}"
+            [[ "${url}" =~ ^https?://[A-Za-z0-9.:_-]+/?$ ]] || die "Usage: ${SCRIPT_NAME} roadmap-source vikunja <http(s)://vikunja-host[:port]> <token-file> [<file>]"
+            [[ -r "${tok}" ]] || die "cannot read the token file '${tok}' (the vikunja update writes /home/tappaas/secrets/vikunja-roadmap.<vmname>.token)"
+            [[ "${file}" != /* && "${file}" != *..* ]] || die "the file is a path inside the repository, not '${file}'"
+            [[ -f "${REPO_DIR}/release/roadmap-generate.py" ]] || die "this checkout has no release/roadmap-generate.py"
+            local out
+            out="$(python3 "${REPO_DIR}/release/roadmap-generate.py" --check --file "${REPO_DIR}/${file}" \
+                --url "${url}" --token-file "${tok}" 2>&1)" \
+                || die "the generator cannot read Vikunja at ${url} with that token — nothing recorded: ${out}"
+            if [[ -f "${STATE_FILE}" ]]; then
+                jq --arg u "${url%/}" --arg t "${tok}" --arg f "${file}" \
+                   '.roadmap = {source: "vikunja", url: $u, tokenFile: $t, file: $f}' "${STATE_FILE}" > "${tmp}"
+            else
+                jq -n --arg u "${url%/}" --arg t "${tok}" --arg f "${file}" \
+                   '{roadmap: {source: "vikunja", url: $u, tokenFile: $t, file: $f}}' > "${tmp}"
+            fi
+            mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
+            info "  ${GN}✓${CL} roadmap source: vikunja (${url%/}) — boundaries cut in Vikunja and generate ${file}"
+            info "    rehearse it: ${SCRIPT_NAME} roadmap-source check; back to roadmap-cut.py: ${SCRIPT_NAME} roadmap-source roadmap-cut" ;;
+        *) die "Usage: ${SCRIPT_NAME} roadmap-source [roadmap-cut | vikunja <url> <token-file> [<file>] | check]" ;;
+    esac
 }
 
 # ── canary ───────────────────────────────────────────────────────────
@@ -2400,7 +2538,7 @@ cmd_releases() {
 
 # The range must cover the whole header block above: extend it when the header
 # grows, or --help quietly stops before its last line.
-usage() { sed -n '3,67p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,74p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
 NO_FETCH=0; DRY_RUN=0; RESUME=0; FORCE_BOUNDARY=0
@@ -2512,6 +2650,7 @@ case "${1:-}" in
     candidates) shift; python3 "${TRAIN_SCRIPTS}/pin-candidates.py" --repo "${REPO_DIR}" --config "${CONFIG_DIR}" "$@" ;;
     staging-site) shift; cmd_staging_site "$@" ;;
     canary)   shift; cmd_canary "$@" ;;
+    roadmap-source) shift; cmd_roadmap_source "$@" ;;
     -h|--help|help|"") usage ;;
-    *) die "unknown command '${1}' (status | init | boundary | staging-site | canary | fault | patch | preview | ack | candidates | releases)" ;;
+    *) die "unknown command '${1}' (status | init | boundary | staging-site | canary | roadmap-source | fault | patch | preview | ack | candidates | releases)" ;;
 esac
