@@ -168,6 +168,12 @@ export class CliClient implements Client {
     run(args);
   }
 
+  removeFromJob(vmid: string, bucket?: string): void {
+    const args = [...this.ep(), "remove-from-job", vmid];
+    if (bucket) args.push("--bucket", bucket);
+    run(args);
+  }
+
   applySchedule(spec: string): void {
     run([...this.ep(), "apply-schedule", spec]);
   }

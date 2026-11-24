@@ -63,6 +63,17 @@ export class FakeClient implements Client {
     this.log.push(`list ${module}`);
     return [...(this.snapshots.get(module) ?? [])];
   }
+  removeFromJob(vmid: string, bucket?: string): void {
+    if (this.failOn.has("removeFromJob")) throw new Error("simulated removeFromJob failure");
+    this.log.push(`remove-from-job ${vmid}${bucket ? ` bucket=${bucket}` : ""}`);
+    this.job = {
+      ...this.job,
+      vmids: this.job.vmids.filter((v) => v !== vmid),
+      buckets: this.job.buckets.map((x) =>
+        !bucket || x.bucket === bucket ? { ...x, vmids: x.vmids.filter((v) => v !== vmid) } : x,
+      ),
+    };
+  }
   addToJob(vmid: string, retention?: string, bucket?: string): void {
     if (this.failOn.has("addToJob")) throw new Error("simulated addToJob failure");
     this.log.push(

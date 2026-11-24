@@ -26,14 +26,16 @@ manager **owns the `.backup` writes** on the deployed module JSON (`modify` /
 `add` / `delete`) and re-wires the *config*; `install-module` still calls
 `resolve` to **record** the resolved policy after a deploy (that path is
 unchanged — the manager does not duplicate it). The *live* PBS job membership
-converges on `reconcile`.
+converges on `reconcile`: a module that turns its backup off, drops its
+`backup:vm` opt-in or is archived leaves the job there, and its backups stay on
+PBS. A guest in the job that no module owns is reported and left in place.
 
 ## Verb / controller split (ADR-007 verb-alignment)
 
 **The manager resolves the cascade; the controller mutates PBS.** `backup-manager
 reconcile` resolves the Site→Environment→Module policy for every deployed module
-and calls the controller's mutation verbs (`add-to-job <vmid>`, `apply-schedule
-<spec>`) to make PBS match. The manager never talks to PBS directly.
+and calls the controller's mutation verbs (`add-to-job <vmid>`, `remove-from-job
+<vmid>`, `apply-schedule <spec>`) to make PBS match. The manager never talks to PBS directly.
 
 ## Implementation
 
@@ -128,7 +130,7 @@ backup-manager key import --usb [--node N] | --file DIR
 backup-manager reconcile [--apply] [--config-dir DIR]
         Converge resolved policies → PBS (whole-cluster; PREVIEW by default,
         --apply commits). Idempotent. Calls pbs-controller add-to-job /
-        apply-schedule.
+        remove-from-job / apply-schedule.
 
 backup-manager restore list <module> | restore <module> [opts] | list-all
         SPECIAL recovery verb — delegates to the foundation backup/restore.sh and
@@ -218,7 +220,7 @@ Until the metamodel has its fields (``datastore.gc|restorePoints|syncJobs``), cm
 
 - [`pbs-controller`](../../controller/pbs-controller/) — PBS job status,
   snapshot listing, verify, namespaces (`--json` for machine output), the
-  `reconcile` mutations `add-to-job` / `apply-schedule`, and `backup` (an
+  `reconcile` mutations `add-to-job` / `remove-from-job` / `apply-schedule`, and `backup` (an
   on-demand backup through the module's job) — reusing the foundation PBS libs.
 - The foundation [`backup/restore.sh`](../../../backup/restore.sh) for the actual
   VM restore.
@@ -252,7 +254,7 @@ is given.
 compiles the sources + unit tests, runs the unit suite under `test/unit/`
 (a `FakeClient` for the controller boundary, fixtures under
 `test/fixtures/config/`): cascade resolution, `validate`, `list`/`show`, the
-`reconcile` plan (idempotent ensure-job-member + apply-schedule, and the
+`reconcile` plan (idempotent ensure-job-member, remove-job-member + apply-schedule, and the
 controller-mutation apply path), the `restore` delegation, and the
 `modify`/`add`/`delete` atomic `.backup` writes. It then exercises the compiled
 CLI against temp fixtures: cascade resolution at each layer, the `7y → 5y → 1y`

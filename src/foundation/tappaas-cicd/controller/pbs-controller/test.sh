@@ -187,7 +187,7 @@ fi
 
 # ADR-012 P7: backup-manager's CliClient puts `--pbs <host>` BEFORE the verb.
 # Each call shape it emits must parse (it used to fail "Unknown command: --pbs").
-for _args in "job-status --json" "list foo --json" "add-to-job 321 --bucket weekly" "apply-schedule daily" "key list"; do
+for _args in "job-status --json" "list foo --json" "add-to-job 321 --bucket weekly" "remove-from-job 321 --bucket weekly" "remove-from-job 321" "apply-schedule daily" "key list"; do
     # shellcheck disable=SC2086  # word-split on purpose
     _out="$(TAPPAAS_KEY_ESCROW="${FIX}" CONFIG_DIR="${FIX}" run_offline --pbs sat1 ${_args} 2>&1)" && _rc=0 || _rc=$?
     if [[ ${_rc} -eq 0 ]] && ! grep -q 'Unknown command' <<<"${_out}"; then
@@ -196,6 +196,8 @@ for _args in "job-status --json" "list foo --json" "add-to-job 321 --bucket week
         bad "--pbs <host> ${_args} failed (rc ${_rc}): ${_out##*$'\n'}"
     fi
 done
+_rc=0; run_offline remove-from-job >/dev/null 2>&1 || _rc=$?
+if [[ ${_rc} -eq 2 ]]; then ok "remove-from-job without a vmid is a usage error (2)"; else bad "remove-from-job without a vmid: rc ${_rc}, expected 2"; fi
 if run_offline --pbs sat1 job-status --json 2>/dev/null | jq -e '.reachable == false' >/dev/null; then
     ok "--pbs before the verb keeps --json structured output"
 else

@@ -14,6 +14,10 @@ pbs-controller list <module> [--json]
                                         List snapshots for a module's VM (by vmid).
 pbs-controller verify <module>       Trigger/report a PBS verify for a module's VM.
 pbs-controller namespaces [--json]   List the datastore's namespaces.
+pbs-controller remove-from-job <vmid> [--bucket daily|weekly|monthly]
+                                        Take <vmid> out of that bucket's managed
+                                        job (every bucket when none is given).
+                                        Its snapshots on PBS stay.
 pbs-controller add-to-job <vmid> [--retention SPEC]
                                         Add <vmid> to the shared managed PBS
                                         backup job (PBS mutation; reuses
@@ -48,7 +52,7 @@ they emit a single machine-readable JSON object (including `{"reachable":
 false}` when PBS is offline) so the `backup-manager` (`CliClient`)
 parses structured output instead of scraping human lines.
 
-`add-to-job` / `apply-schedule` are the **PBS mutations** that `backup-manager
+`add-to-job` / `remove-from-job` / `apply-schedule` are the **PBS mutations** that `backup-manager
 reconcile` drives: the *manager* resolves the Site→Environment→Module cascade and
 calls these; the *controller* owns the PBS write. They reuse the foundation
 `pbs-job.sh` (`pbs_ensure_vmid`, the shared managed job) — no PBS API is

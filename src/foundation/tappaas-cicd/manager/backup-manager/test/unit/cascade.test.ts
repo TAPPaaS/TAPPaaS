@@ -712,6 +712,39 @@ check(!retentionValid("7") && !retentionValid("7x") && !retentionValid(""), "inv
   );
 }
 
+// ── a member that no longer belongs leaves the job ────────────────────
+// backup-manager modify --enabled false and backup-manager delete change the
+// config; reconcile is what takes the guest out of the job. Its backups stay.
+{
+  const tmp = mkdtempSync(join(tmpdir(), "bm-leave-"));
+  const mod = (name: string, o: Record<string, unknown>) =>
+    writeFileSync(join(tmp, `${name}.json`), JSON.stringify({ vmname: name, ...o }), "utf8");
+  mod("keep", { vmid: 340, dependsOn: ["backup:vm"] });
+  mod("off", { vmid: 341, dependsOn: ["backup:vm"], backup: { enabled: false } });
+  mod("optout", { vmid: 342, dependsOn: ["cluster:vm"] });
+  mod("gone", { vmid: 343, status: "archived", dependsOn: ["backup:vm"] });
+  mod("oddsched", { vmid: 344, dependsOn: ["backup:vm"], backup: { schedule: "hourly" } });
+
+  const fake = new FakeClient();
+  fake.seedBucket("daily", ["340", "341", "342", "343", "344", "999"]);
+  const plan = computePlan(tmp, fake.jobStatus());
+  const removes = plan.actions.filter((a) => a.kind === "remove-job-member");
+  eq(removes.map((a) => a.target.match(/vmid (\d+)/)?.[1]).join(","), "341,342,343",
+    "reconcile takes out the disabled, the opted-out and the archived module, nothing else");
+  check(removes.some((a) => a.target.includes("'off'") && a.target.includes("backup turned off")), "…says the backup was turned off");
+  check(removes.some((a) => a.target.includes("'optout'") && a.target.includes("no longer opts into backup:vm")), "…says the opt-in is gone");
+  check(removes.every((a) => a.target.includes("its backups stay")), "…and that the backups stay");
+  check(!removes.some((a) => a.target.includes("'oddsched'")), "a module only warned about (bad schedule) stays in");
+  check(plan.warnings.some((w) => w.includes("vmid 999") && w.includes("no module owns it")), "a vmid no module owns is reported and left in place");
+
+  applyPlan(fake, plan);
+  check(fake.log.includes("remove-from-job 341 bucket=daily"), "apply calls the controller's remove-from-job with the bucket");
+  check(!computePlan(tmp, fake.jobStatus()).actions.some((a) => a.kind === "remove-job-member"), "a second reconcile removes nothing");
+
+  const offline = computePlan(tmp, { ...fake.jobStatus(), reachable: false });
+  check(!offline.actions.some((a) => a.kind === "remove-job-member"), "nothing is removed when the cluster did not answer");
+}
+
 // ── ADR-012: placement + off-site peers ───────────────────────────────
 {
   const tmp = mkdtempSync(join(tmpdir(), "bm-placement-"));

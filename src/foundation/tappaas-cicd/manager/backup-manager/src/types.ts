@@ -263,6 +263,10 @@ export interface Client {
   // pbs-controller add-to-job <vmid> [--retention <spec>] — ensure a vmid
   // is a member of the shared managed PBS backup job.
   addToJob(vmid: string, retention?: string, bucket?: string): void;
+  // pbs-controller remove-from-job <vmid> [--bucket <b>] — take a vmid out of a
+  // managed job (a module that turned backup off or no longer opts in). Its
+  // snapshots on PBS stay.
+  removeFromJob(vmid: string, bucket?: string): void;
   // pbs-controller apply-schedule <spec> — set the shared job's start time.
   applySchedule(spec: string): void;
   // pbs-controller backup <module>... — take each module's backup NOW, through
@@ -297,7 +301,7 @@ export interface Client {
 // The manager RESOLVES the Site→Environment→Module policy; the controller OWNS
 // the PBS write (add-to-job / apply-schedule). Modelled as a preview/apply plan
 // matching the network-manager reconcile shape.
-export type ActionKind = "ensure-job-member" | "apply-schedule" | "metrics-target";
+export type ActionKind = "ensure-job-member" | "remove-job-member" | "apply-schedule" | "metrics-target";
 
 export interface Action {
   kind: ActionKind;

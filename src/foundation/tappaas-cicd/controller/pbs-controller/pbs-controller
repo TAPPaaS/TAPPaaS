@@ -34,6 +34,9 @@
 #                           remove it from the others — a guest belongs to exactly
 #                           one. --retention is recorded; the datastore prune-job
 #                           applies retention today.
+#   remove-from-job <vmid> [--bucket daily|weekly|monthly]
+#                           Take <vmid> out of that bucket's backup job (every
+#                           bucket when none is given). Its backups stay on PBS.
 #   key list                List the escrowed client encryption keys
 #   key export <dest>       Copy the encryption keys to removable media. Keep
 #                           this copy off the machine: the keys are stored on the
@@ -117,6 +120,7 @@ namespaces: --json --pbs=
 runs: --json --pbs=
 discover: --json --pbs=
 add-to-job: --retention= --bucket=
+remove-from-job: --bucket=
 apply-schedule:
 key list:
 key export:
@@ -612,6 +616,32 @@ cmd_add_to_job() {
     pbs_place_vmid "$vmid" "$bucket"
 }
 
+# remove-from-job <vmid> [--bucket daily|weekly|monthly] — take <vmid> out of
+# the managed backup job of that bucket, or of every bucket. Driven by reconcile
+# for a module that turned its backup off or no longer opts in. The guest's
+# snapshots on PBS are not touched.
+cmd_remove_from_job() {
+    local vmid="" bucket="" b
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --bucket) bucket="$2"; shift 2 ;;
+            -*) error "remove-from-job: unknown option $1"; return 2 ;;
+            *) vmid="$1"; shift ;;
+        esac
+    done
+    [[ "$vmid" =~ ^[0-9]+$ ]] || { error "remove-from-job: <vmid> required"; return 2; }
+    have_pbs_libs || skip_offline "remove-from-job (PBS libs not loaded)"
+    type pbs_remove_vmid >/dev/null 2>&1 || skip_offline "remove-from-job (pbs-job lib missing)"
+    pbs_reachable || skip_offline "remove-from-job ${vmid}"
+    if [[ -n "$bucket" ]]; then
+        pbs_remove_vmid "$vmid" "$bucket"
+        return
+    fi
+    while IFS= read -r b; do
+        pbs_remove_vmid "$vmid" "$b" quiet || return 1
+    done < <(pbs_buckets)
+}
+
 # apply-schedule <spec> — assert the calendar event on the backup job for the
 # bucket <spec> resolves to (ADR-012 §3.2). <spec> is daily|weekly|monthly or a
 # bare HH:MM; the bucket's job is the one carrying that bucket's marker.
@@ -922,6 +952,7 @@ main() {
         runs)           cmd_runs "$@" ;;
         discover)       cmd_discover "$@" ;;
         add-to-job)     cmd_add_to_job "$@" ;;
+        remove-from-job) cmd_remove_from_job "$@" ;;
         apply-schedule) cmd_apply_schedule "$@" ;;
         key)            cmd_key "$@" ;;
         --selftest)     selftest ;;

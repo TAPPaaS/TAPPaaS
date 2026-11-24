@@ -75,6 +75,24 @@ ck "opt-in: a module with no vmid is skipped, the rest survive" \
    "130,340" "$(sorted "$(pbs_optin_vmids)")"
 rm -f "${CONFIG_DIR}/novmid.json"
 
+# ── backup turned off is OUT, the declaration kept ───────────────────
+# backup-manager modify --enabled false writes .backup.enabled; the module still
+# declares backup:vm, and must not be put back into the job on every update.
+jq '.backup = {"enabled": false}' "${CONFIG_DIR}/app.json" > "${CONFIG_DIR}/app.tmp" \
+    && mv "${CONFIG_DIR}/app.tmp" "${CONFIG_DIR}/app.json"
+ck "disabled: backup off drops a declared module out of the opt-in set" \
+   "130" "$(sorted "$(pbs_optin_vmids)")"
+jq '.backup = {} | .config = {"backup:vm": {"backup": {"enabled": false}}}' "${CONFIG_DIR}/app.json" > "${CONFIG_DIR}/app.tmp" \
+    && mv "${CONFIG_DIR}/app.tmp" "${CONFIG_DIR}/app.json"
+ck "disabled: …also when only an older config block says so" \
+   "130" "$(sorted "$(pbs_optin_vmids)")"
+jq '.backup = {"enabled": true}' "${CONFIG_DIR}/app.json" > "${CONFIG_DIR}/app.tmp" \
+    && mv "${CONFIG_DIR}/app.tmp" "${CONFIG_DIR}/app.json"
+ck "disabled: …and the top level wins over the block: on again is in again" \
+   "130,340" "$(sorted "$(pbs_optin_vmids)")"
+jq 'del(.config) | del(.backup)' "${CONFIG_DIR}/app.json" > "${CONFIG_DIR}/app.tmp" \
+    && mv "${CONFIG_DIR}/app.tmp" "${CONFIG_DIR}/app.json"
+
 # ── archived modules are OUT, however they declared (#627) ───────────
 # `module-manager module delete --archive` removes the VM and keeps the config,
 # its snapshots, and its backup:vm declaration — so a restore re-wires itself.

@@ -255,10 +255,20 @@ pbs_optin_vmids() {
         # `if`, not `&& continue`: a false `&&` list as the last statement in
         # the loop body is what truncated pbs_always_vmids under `set -e`.
         if _pbs_is_archived "$f"; then continue; fi
+        # Backup turned off (backup-manager modify --enabled false) keeps the
+        # declaration but leaves the job, as backup-manager reconcile reads it.
+        if _pbs_backup_disabled "$f"; then continue; fi
         vmid=$(jq -r '.vmid // empty' "$f" 2>/dev/null || true)
         [[ -n "$vmid" ]] && printf '%s\n' "$vmid"
     done
     return 0
+}
+
+# rc 0 when the module config turns its backup off: `.backup.enabled` false,
+# read over the older copies in config blocks (the top level is the newer one).
+_pbs_backup_disabled() {
+    jq -e '([(.config // {})[]? | objects | .backup? | objects] | add // {}) + ((.backup // {}) | objects)
+           | .enabled == false' "$1" >/dev/null 2>&1
 }
 
 # CSV of every VMID that should be backed up: everything that opted in through

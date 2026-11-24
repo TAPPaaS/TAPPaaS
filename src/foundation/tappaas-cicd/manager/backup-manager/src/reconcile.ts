@@ -16,11 +16,14 @@
 
 import {
   listBackupModules,
+  listModules,
   moduleArchived,
   moduleOptedIntoVmBackup,
   moduleVmid,
   resolvePolicy,
 } from "./config";
+import { readFileSync } from "fs";
+import { join } from "path";
 import { Action, Client, JobStatus, Plan, ScheduleBucket } from "./types";
 
 // vmid → the bucket job that holds it, over EVERY managed bucket (ADR-012 D16).
@@ -46,6 +49,18 @@ export function jobBucketIndex(job: JobStatus): Map<string, ScheduleBucket> {
   return idx;
 }
 
+// The deprecated alwaysBackup list in backup.json, read while the shell still
+// honours it, so reconcile never takes out a guest the backup module puts in.
+function alwaysBackupVmids(configDir: string): string[] {
+  try {
+    const b = JSON.parse(readFileSync(join(configDir, "backup.json"), "utf8")) as { alwaysBackup?: unknown };
+    const names = Array.isArray(b.alwaysBackup) ? b.alwaysBackup.filter((x): x is string => typeof x === "string") : [];
+    return names.map((n) => moduleVmid(configDir, n)).filter((v): v is string => !!v);
+  } catch {
+    return [];
+  }
+}
+
 export function computePlan(configDir: string, job: JobStatus, metricsState: string | null = null): Plan {
   const actions: Action[] = [];
   const warnings: string[] = [];
@@ -60,6 +75,9 @@ export function computePlan(configDir: string, job: JobStatus, metricsState: str
   // cluster backup job per distinct frequency (ADR-012 D16). The controller's
   // add-to-job carries the bucket, so a schedule change is a move between jobs.
   const buckets = new Set<string>();
+  // Every vmid that belongs in a managed job: what the loop below places, plus
+  // modules it only warns about, which must not be taken out for that.
+  const keep = new Set<string>(alwaysBackupVmids(configDir));
 
   // Target discovery is the opted-in set (#544): real modules, shape-detected,
   // that declare a backup capability under dependsOn or integratesWith. It used
@@ -75,6 +93,7 @@ export function computePlan(configDir: string, job: JobStatus, metricsState: str
     if (moduleArchived(configDir, module)) continue;
 
     const vmid = moduleVmid(configDir, module);
+    if (vmid) keep.add(vmid);
     if (!vmid) {
       warnings.push(`module '${module}' is wired into the PBS job but has no vmid — skipped`);
       continue;
@@ -99,6 +118,36 @@ export function computePlan(configDir: string, job: JobStatus, metricsState: str
       target: `module '${module}' (vmid ${vmid}) → ${pol.scheduleBucket} PBS job (retention ${pol.retention})`,
       apply: (client: Client) => client.addToJob(vmid, pol.retention, pol.scheduleBucket ?? "daily"),
     });
+  }
+
+  // The other direction: a member of a managed job that no longer belongs in
+  // one leaves it — its backup turned off, its backup:vm opt-in gone, or the
+  // module archived. Its snapshots stay on PBS. A vmid no module owns is left
+  // in place and reported: a guest nobody declared is never dropped unseen.
+  if (job.reachable) {
+    const owner = new Map<string, string>();
+    for (const m of listModules(configDir)) {
+      const v = moduleVmid(configDir, m);
+      if (v) owner.set(v, m);
+    }
+    for (const [vmid, bucket] of Array.from(liveBucketOf.entries()).sort((a, b) => Number(a[0]) - Number(b[0]))) {
+      if (keep.has(vmid)) continue;
+      const module = owner.get(vmid);
+      if (!module) {
+        warnings.push(`vmid ${vmid} is in the ${bucket} PBS job but no module owns it — left in place`);
+        continue;
+      }
+      const why = moduleArchived(configDir, module)
+        ? "archived"
+        : !moduleOptedIntoVmBackup(configDir, module)
+          ? "no longer opts into backup:vm"
+          : "backup turned off";
+      actions.push({
+        kind: "remove-job-member",
+        target: `module '${module}' (vmid ${vmid}) ← ${bucket} PBS job (${why}; its backups stay)`,
+        apply: (client: Client) => client.removeFromJob(vmid, bucket),
+      });
+    }
   }
 
   // Each distinct bucket in use gets its schedule asserted on its own job.
