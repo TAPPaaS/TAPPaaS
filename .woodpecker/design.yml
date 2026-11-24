@@ -1,0 +1,20 @@
+# The ADRs stay public as they are written (ADR-048 D6): a push to main that
+# touches docs/ADR/ copies exactly that directory to Codeberg's design branch.
+when:
+  - event: push
+    branch: main
+    path:
+      include:
+        - docs/ADR/**
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+
+steps:
+  - name: design
+    image: docker.io/library/alpine:3.20
+    environment:
+      CODEBERG_TOKEN:
+        from_secret: codeberg_publish_token
+      PUBLIC_REMOTE: https://codeberg.org/TAPPaaS/TAPPaaS.git
+    commands:
+      - . .woodpecker/forge-env.sh
+      - bash "$PUBLISH" design

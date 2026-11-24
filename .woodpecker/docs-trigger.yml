@@ -12,9 +12,12 @@
 # Prerequisite (one-time): a Woodpecker secret `woodpecker_token` on this repo —
 # a personal token from ci.codeberg.org → user settings, limited to event `push`.
 
+# Codeberg's CI only: after the self-hosting cut-over the forge's docs pipeline
+# is triggered by the forge itself.
 when:
   - event: push
     branch: main
+    evaluate: 'CI_FORGE_URL == "https://codeberg.org"'
     path:
       include:
         - INSTALL.md

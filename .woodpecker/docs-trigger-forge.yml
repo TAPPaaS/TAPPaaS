@@ -1,0 +1,42 @@
+# The TAPPaaS forge's twin of docs-trigger.yml: rebuild the docs site
+# (TAPPaaS/Documentation on the forge's Woodpecker) when a push to main touches
+# a file the site syncs. Same path list as docs-trigger.yml; keep them in step.
+# Secrets on this repository in the forge's Woodpecker:
+#   docs_pipeline_url  <woodpecker>/api/repos/<Documentation's id>/pipelines
+#   woodpecker_token   a personal Woodpecker token, limited to event `push`
+
+when:
+  - event: push
+    branch: main
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+    path:
+      include:
+        - INSTALL.md
+        - docs/install/*.md
+        - GLOSSARY.md
+        - BUILD.md
+        - TESTING.md
+        - docs/ADR/README.md
+        - src/**/*.md
+        - RELEASES.md
+        - .woodpecker/docs-trigger-forge.yml
+
+skip_clone: true
+
+steps:
+  - name: trigger-docs-build
+    image: docker.io/alpine/curl:8.14.1
+    environment:
+      WOODPECKER_TOKEN:
+        from_secret: woodpecker_token
+      DOCS_PIPELINE_URL:
+        from_secret: docs_pipeline_url
+    commands:
+      - |
+        token=$$(printf '%s' "$${WOODPECKER_TOKEN}" | tr -d '[:space:]')
+        code=$$(curl -sS -o /tmp/reply -w '%{http_code}' -X POST \
+          -H "Authorization: Bearer $${token}" \
+          -H "Content-Type: application/json" \
+          -d '{"branch":"main"}' "$${DOCS_PIPELINE_URL}")
+        echo "docs pipeline trigger: HTTP $${code}"
+        case "$${code}" in 2*) ;; *) head -c 500 /tmp/reply; echo; exit 1 ;; esac

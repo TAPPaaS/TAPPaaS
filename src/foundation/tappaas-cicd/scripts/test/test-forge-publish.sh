@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+#
+# test-forge-publish.sh — what leaves the forge (ADR-048 D6, D10), on throwaway
+# repositories standing in for the forge, Codeberg and TAPPaaSBiz/production.
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TRAIN="${HERE}/../tappaas-train.sh"; PUB="${HERE}/../forge-publish.sh"
+command -v jq >/dev/null || { echo "jq not found — cannot run here."; exit 77; }
+PASS=0; FAIL=0
+ok()  { echo "  ok: $1"; PASS=$((PASS+1)); }
+bad() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/fpub.XXXXXX")"; trap 'rm -rf "${TMP}"' EXIT
+export GIT_CONFIG_GLOBAL="${TMP}/gitconfig" GIT_CONFIG_NOSYSTEM=1
+git config --file "${GIT_CONFIG_GLOBAL}" user.email t@t; git config --file "${GIT_CONFIG_GLOBAL}" user.name t
+git config --file "${GIT_CONFIG_GLOBAL}" init.defaultBranch main; git config --file "${GIT_CONFIG_GLOBAL}" core.hooksPath /dev/null
+F="${TMP}/forge"; CB="${TMP}/codeberg"; PR="${TMP}/production"; W="${TMP}/w"; S="${TMP}/ci"
+git init -q --bare "${F}"; git init -q --bare "${CB}"; git init -q --bare "${PR}"
+mkdir -p "${TMP}/cfg"
+export TAPPAAS_CONFIG_DIR="${TMP}/cfg" TAPPAAS_BIN_DIR="${TMP}/bin" PUBLIC_REMOTE="${CB}" SUBSCRIBER_REMOTE="${PR}"
+c() { mkdir -p "$(dirname "${W}/$1")"; echo "$2" > "${W}/$1"; git -C "${W}" add -A; git -C "${W}" commit -qm "$3" ${4:+-m "$4"}; git -C "${W}" rev-parse HEAD; }
+git clone -q "${F}" "${W}" 2>/dev/null; git -C "${W}" checkout -q -B main
+c docs/ADR/ADR-001.md "one" "docs(adr): one" >/dev/null; c src/app "a" "feat(app): a" >/dev/null
+git -C "${W}" tag -a v2.4 -m "TAPPaaS 2.4"; git -C "${W}" branch -f stable HEAD
+c src/app "b" "feat(app): b" >/dev/null; git -C "${W}" tag -a v2.5 -m "TAPPaaS 2.5"; git -C "${W}" branch -f staging HEAD
+git -C "${W}" push -q origin main staging stable --tags
+git clone -q "${F}" "${S}" 2>/dev/null
+pub() { (cd "${S}" && TAPPAAS_REPO_DIR="${S}" bash "${PUB}" "$@" 2>&1); }
+train() { TAPPAAS_REPO_DIR="${S}" "${TRAIN}" "$@" 2>&1; }
+
+echo "== the public half"
+out="$(pub publish)"; [[ $? == 0 ]] && ok "publish runs" || bad "publish: ${out}"
+[[ "$(git -C "${CB}" rev-parse stable)" == "$(git -C "${F}" rev-parse 'v2.4^{commit}')" ]] && ok "Codeberg stable = v2.4" || bad "Codeberg stable wrong"
+git -C "${CB}" rev-parse -q --verify refs/tags/v2.5 >/dev/null && bad "v2.5 (staging) reached Codeberg" || ok "the staging release stays on the forge"
+git -C "${CB}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main reached Codeberg" || ok "main stays on the forge"
+grep -q "no subscriber tag" <<<"${out}" && ok "no subscriber tag: nothing for production" || bad "subscriber half: ${out}"
+out="$(pub publish)"; grep -q "nothing new for codeberg" <<<"${out}" && ok "a second run pushes nothing" || bad "rerun: ${out}"
+
+echo "== the subscriber half"
+train line open 2.4 >/dev/null
+FIX="$(c src/app2 "x" "fix(app): data loss" "Patch: data")"; git -C "${W}" push -q origin main
+train patch-day >/dev/null; git -C "${S}" fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+SUBTIP="$(git -C "${F}" rev-parse sub/2.4)"
+git -C "${S}" tag -a 'v2.4.0+s1' -m "TAPPaaS 2.4.0+s1" -m "line: 2.4
+line-base: $(git -C "${F}" rev-parse 'v2.4^{commit}')
+ring: release
+patches: 
+embargoed: ${FIX:0:12}" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
+git -C "${S}" tag -a 'v2.5.0+s1' -m "staging line" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.5.0+s1'
+out="$(pub publish)"
+[[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "production stable = v2.4.0+s1" || bad "production: ${out}"
+git -C "${PR}" rev-parse -q --verify 'refs/tags/v2.4.0+s1' >/dev/null && ok "the subscriber tag is in production" || bad "no +s1 in production"
+git -C "${PR}" rev-parse -q --verify 'refs/tags/v2.5.0+s1' >/dev/null && bad "a staging-line tag reached production" || ok "staging-line tags stay on the forge"
+git -C "${CB}" rev-parse -q --verify 'refs/tags/v2.4.0+s1' >/dev/null && bad "a subscriber tag reached Codeberg" || ok "subscriber tags never reach Codeberg"
+git -C "${PR}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main reached production" || ok "production holds no development branch"
+
+echo "== nothing embargoed leaves (D3 rule 7)"
+git -C "${S}" tag -a v2.4.9 -m "bad" -m "line: 2.4" origin/main; git -C "${S}" push -q origin refs/tags/v2.4.9
+git -C "${S}" push -q -f origin origin/main:refs/heads/stable
+out="$(pub publish)"; [[ $? != 0 ]] && grep -q "embargoed patch" <<<"${out}" && ok "a stable holding an embargoed fix is refused" || bad "embargo leak: ${out}"
+[[ "$(git -C "${CB}" rev-parse stable)" == "$(git -C "${F}" rev-parse 'v2.4^{commit}')" ]] && ok "Codeberg kept its stable" || bad "Codeberg moved"
+
+echo "== design"
+out="$(pub design)"; [[ $? == 0 ]] && ok "design runs" || bad "design: ${out}"
+[[ "$(git -C "${CB}" ls-tree -r --name-only design)" == "docs/ADR/ADR-001.md" ]] && ok "design holds docs/ADR only" || bad "design tree: $(git -C "${CB}" ls-tree -r --name-only design)"
+out="$(pub design)"; grep -q "unchanged" <<<"${out}" && ok "an unchanged ADR set pushes nothing" || bad "design rerun: ${out}"
+c docs/ADR/ADR-002.md "two" "docs(adr): two" >/dev/null; git -C "${W}" push -q origin main
+D1="$(git -C "${CB}" rev-parse design)"; pub design >/dev/null
+[[ "$(git -C "${CB}" rev-parse design^)" == "${D1}" ]] && ok "a new ADR is a new commit on design's own history" || bad "design history"
+git -C "${CB}" merge-base --is-ancestor design "$(git -C "${F}" rev-parse main)" 2>/dev/null && bad "design shares history with main" || ok "design shares no history with main"
+
+echo; echo "${PASS} passed, ${FAIL} failed"; (( FAIL == 0 ))

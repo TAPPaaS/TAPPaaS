@@ -1,0 +1,25 @@
+# What leaves the forge (ADR-048 D6, D10): on a signed release tag or a move of
+# stable, Codeberg gets public stable and its release tags, TAPPaaSBiz/production
+# the newest subscriber tag of the release in production. Pushes only what
+# differs; GitHub follows Codeberg's own mirror.
+when:
+  - event: tag
+    ref: refs/tags/v*
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+  - event: push
+    branch: stable
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+
+steps:
+  - name: publish
+    image: docker.io/library/alpine:3.20
+    environment:
+      FORGE_TOKEN:
+        from_secret: forge_publish_token
+      CODEBERG_TOKEN:
+        from_secret: codeberg_publish_token
+      PUBLIC_REMOTE: https://codeberg.org/TAPPaaS/TAPPaaS.git
+      SUBSCRIBER_REMOTE: ${CI_FORGE_URL}/TAPPaaSBiz/production.git
+    commands:
+      - . .woodpecker/forge-env.sh
+      - bash "$PUBLISH" publish

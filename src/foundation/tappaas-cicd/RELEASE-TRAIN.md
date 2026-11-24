@@ -811,6 +811,22 @@ tappaas-train line open 2.5 --at v2.5.1 --from origin/main   # patches counted f
 tappaas-train line close 2.4                                 # once both tips are signed
 ```
 
+**On the forge.** Woodpecker runs the routine from `.woodpecker/` (never on Codeberg's CI):
+
+| Pipeline | Starts on | Runs |
+|---|---|---|
+| `patch-day.yml` | a push to `main` | `patch-day` |
+| `embargo-port.yml` | the cron `embargo-port`, daily, set on the forge's Woodpecker | `port`, `embargo-check` |
+| `publish.yml` | a pushed `v*` tag, or a move of `stable` | `forge-publish.sh publish`: Codeberg gets public `stable` and its release tags, `TAPPaaSBiz/production` the newest subscriber tag of the release in production |
+| `design.yml` | a push to `main` touching `docs/ADR/` | `forge-publish.sh design`: Codeberg's `design` branch, the ADRs only |
+| `docs-trigger-forge.yml` | a push touching the synced docs | the docs site's build |
+
+Secrets on the repository: `forge_train_token` (push to `rel/*` and `sub/*`), `forge_publish_token`
+(push to `TAPPaaSBiz/production`), `codeberg_publish_token` (push to Codeberg's `stable`, tags
+and `design`), `woodpecker_token` and `docs_pipeline_url`. No pipeline holds a release key;
+`sign-day` runs on the signer's own machine. Gate 1 runs on the staging site
+(`tappaas-train gate run <X.Y>`), which builds the systems.
+
 **First cut limits.** The production canary and its canary tags, the signed decision feed, the
 licence service and the boundary's port of release faults are not built yet. A fault found while
 a release soaks goes through `patch-day` like any other patch.

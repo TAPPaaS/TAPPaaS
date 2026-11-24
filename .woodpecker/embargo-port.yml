@@ -1,0 +1,19 @@
+# The end of each embargo (ADR-048 D3 rule 2, D10): once a day, every patch whose
+# 14 days are over goes from sub/ to rel/; sign-day signs the public tag. Talks
+# to the TAPPaaS forge only — the cron `embargo-port` is set on this forge's
+# Woodpecker, never on Codeberg's.
+when:
+  - event: cron
+    cron: embargo-port
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+
+steps:
+  - name: port
+    image: docker.io/library/alpine:3.20
+    environment:
+      FORGE_TOKEN:
+        from_secret: forge_train_token
+    commands:
+      - . .woodpecker/forge-env.sh
+      - bash "$TRAIN" port
+      - bash "$TRAIN" embargo-check

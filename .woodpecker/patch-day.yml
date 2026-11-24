@@ -1,0 +1,18 @@
+# Daily patches (ADR-048 D4, D10): every push to main puts the new marked fixes,
+# pin moves and CVE decisions on sub/ of each release in service. Cheap when
+# there is nothing: patch-day reads git and exits. Runs on the TAPPaaS forge
+# only; Codeberg's CI never runs it.
+when:
+  - event: push
+    branch: main
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+
+steps:
+  - name: patch-day
+    image: docker.io/library/alpine:3.20
+    environment:
+      FORGE_TOKEN:
+        from_secret: forge_train_token
+    commands:
+      - . .woodpecker/forge-env.sh
+      - bash "$TRAIN" patch-day
