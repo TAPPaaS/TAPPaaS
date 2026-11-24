@@ -58,12 +58,17 @@ repo_catalog_file() {
 # becomes so by moving into that stack. Nothing else says it, so nothing else
 # can disagree (#676 retired module.tier, which said the same thing twice).
 #
+# One exception (ADR-054 D3): a foundation module may declare
+# `"scope": "environment"` — one instance per Environment, in its zone
+# (env-control). Only a foundation module may declare a scope.
+#
 # During the release that retires `tier`, a JSON with no `stack` falls back to
 # it — a deployed config the merge has not yet given a stack, or a module from a
 # repository whose module JSONs carry none. The fallback goes with the release
 # after. `zone.tier` (ADR-014) is a different field and is untouched.
 module_scope_filter() {
-    printf '%s' 'if (.stack // "") == "foundation" then "site"
+    printf '%s' 'if (.stack // "") == "foundation" then
+                   (if (.scope // "") == "environment" then "environment" else "site" end)
                  elif (.stack // "") != "" then "environment"
                  elif (.tier // "") == "foundation" then "site"
                  else "environment" end'

@@ -131,6 +131,20 @@ const CONFIG =
   check(moduleScope({ stack: "communication", tier: "foundation" }) === "environment", "moduleScope: the stack outranks a contradicting tier");
   check(moduleScope({ tier: "foundation" }) === "site", "moduleScope: no stack → the retired tier, for one release");
   check(moduleScope({}) === "environment" && moduleScope(null) === "environment", "moduleScope: nothing said → environment");
+  // ADR-054 D3: a foundation module may declare one instance per Environment.
+  check(moduleScope({ stack: "foundation", scope: "environment" }) === "environment", "moduleScope: foundation + scope:environment → environment");
+  check(moduleScope({ stack: "ai", scope: "site" }) === "environment", "moduleScope: a declared scope outside the foundation is ignored");
+  const declared = validateModules(
+    [
+      { name: "env-control", stack: "foundation", scope: "environment", source: "official" } as ModuleConfig,
+      { name: "fork-ctl", stack: "foundation", scope: "environment", source: "community" } as ModuleConfig,
+      { name: "app-ctl", stack: "ai", scope: "environment", source: "official" } as ModuleConfig,
+    ],
+    {},
+  );
+  check(!declared.findings.some((f) => f.module === "env-control" && f.severity === "error"), "validate: foundation + scope:environment + official passes");
+  check(declared.findings.some((f) => f.module === "fork-ctl" && f.severity === "error" && /source:official/.test(f.message)), "validate: a per-environment foundation module still requires source:official");
+  check(declared.findings.some((f) => f.module === "app-ctl" && f.severity === "error" && /only be declared by a foundation module/.test(f.message)), "validate: only a foundation module may declare a scope");
   const contra = validateModules([{ name: "mail", stack: "communication", tier: "foundation", source: "community" } as ModuleConfig], {});
   check(
     contra.errors === 0 && contra.findings.some((f) => /is ignored/.test(f.message)),

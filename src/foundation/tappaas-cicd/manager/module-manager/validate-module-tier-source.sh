@@ -171,14 +171,27 @@ main() {
         fi
     fi
 
+    # scope — declared only by a foundation module, and only as "environment"
+    # (ADR-054 D3: one instance per Environment, like env-control).
+    local declared_scope
+    declared_scope="$(jq -r '.scope // empty' "$TARGET")"
+    if [[ -n "$declared_scope" ]]; then
+        if [[ "$stack" != "foundation" ]]; then
+            lint_error "${base}: 'scope' may only be declared by a foundation module (stack is '${stack:--}'); scope follows the stack"
+        elif [[ "$declared_scope" != "environment" ]]; then
+            lint_error "${base}: 'scope: ${declared_scope}' is not allowed — a foundation module is site-scoped unless it declares 'scope: environment'"
+        fi
+    fi
+
     # source enum check (the defaulted value is always valid, so this only fires
     # on an explicit out-of-range value).
     if ! in_set "$source" "$VALID_SOURCES"; then
         lint_error "${base}: invalid source '${source}' (must be one of: ${VALID_SOURCES})"
     fi
 
-    # LINT RULE: a site-scoped module requires source:official (unless --allow-fork).
-    if [[ "$scope" == "site" && "$source" != "official" ]]; then
+    # LINT RULE: a foundation module requires source:official (unless --allow-fork),
+    # site-scoped or declared per Environment (ADR-054 D3).
+    if [[ ( "$scope" == "site" || "$stack" == "foundation" ) && "$source" != "official" ]]; then
         if [[ "$ALLOW_FORK" == "true" ]]; then
             lint_warn "${base}: site-scoped (stack foundation) with source:'${source}' permitted by --allow-fork (foundation fork)"
         else

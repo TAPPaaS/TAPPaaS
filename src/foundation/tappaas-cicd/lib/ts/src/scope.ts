@@ -12,10 +12,18 @@
 // a repository whose module JSONs carry none. The fallback goes with the release
 // after. `zone.tier` (ADR-014) is a different field and is untouched.
 
+//
+// One exception (ADR-054 D3): a foundation module may declare
+// `"scope": "environment"` — one instance per Environment, in its zone
+// (env-control). Only a foundation module may declare a scope.
+
 export type Scope = "site" | "environment";
 
-export function moduleScope(raw: { stack?: unknown; tier?: unknown } | null | undefined): Scope {
+export function moduleScope(
+  raw: { stack?: unknown; tier?: unknown; scope?: unknown } | null | undefined,
+): Scope {
   const stack = typeof raw?.stack === "string" ? raw.stack : "";
-  if (stack) return stack === "foundation" ? "site" : "environment";
+  if (stack === "foundation") return raw?.scope === "environment" ? "environment" : "site";
+  if (stack) return "environment";
   return raw?.tier === "foundation" ? "site" : "environment";
 }

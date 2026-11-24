@@ -86,14 +86,25 @@ export function validateModule(
     );
   }
 
+  // scope — declared only by a foundation module, and only as "environment"
+  // (ADR-054 D3: one instance per Environment, like env-control).
+  if (m.scope != null) {
+    if (m.stack !== "foundation") {
+      err(`'scope' may only be declared by a foundation module (stack is '${m.stack ?? "-"}'); scope follows the stack`);
+    } else if (m.scope !== "environment") {
+      err(`'scope: ${m.scope}' is not allowed — a foundation module is site-scoped unless it declares 'scope: environment'`);
+    }
+  }
+
   // source — default 'official' when absent (always valid).
   const source = m.source ?? "official";
   if (!(VALID_SOURCES as readonly string[]).includes(source)) {
     err(`invalid source '${source}' (must be one of: ${VALID_SOURCES.join(" ")})`);
   }
 
-  // RULE: a site-scoped module requires source:official (unless --allow-fork).
-  if (scope === "site" && source !== "official") {
+  // RULE: a foundation module requires source:official (unless --allow-fork),
+  // site-scoped or declared per Environment (ADR-054 D3).
+  if ((scope === "site" || m.stack === "foundation") && source !== "official") {
     if (opts.allowFork) {
       warn(`site-scoped (stack foundation) with source:'${source}' permitted by --allow-fork (foundation fork)`);
     } else {

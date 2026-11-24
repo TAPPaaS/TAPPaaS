@@ -50,7 +50,8 @@ module_size_for() {
     fi
     local site="${dir}/site.json" scope="environment"
     if [[ -n "${json}" && -f "${json}" ]]; then
-        scope="$(jq -r 'if (.stack // "") == "foundation" then "site"
+        scope="$(jq -r 'if (.stack // "") == "foundation" then
+                          (if (.scope // "") == "environment" then "environment" else "site" end)
                         elif (.stack // "") != "" then "environment"
                         elif (.tier // "") == "foundation" then "site"
                         else "environment" end' "${json}" 2>/dev/null || echo environment)"

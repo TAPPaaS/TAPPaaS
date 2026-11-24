@@ -462,8 +462,11 @@ def module_scope(cfg: dict) -> str:
     stack is `foundation`; with no stack, a retired `tier` for one release (#676).
     """
     stack = cfg.get("stack") or ""
+    if stack == "foundation":
+        # ADR-054 D3: a foundation module may declare one instance per Environment.
+        return "environment" if cfg.get("scope") == "environment" else "site"
     if stack:
-        return "site" if stack == "foundation" else "environment"
+        return "environment"
     return "site" if cfg.get("tier") == "foundation" else "environment"
 
 def foundation_machines(modules: list[str]) -> list[str]:

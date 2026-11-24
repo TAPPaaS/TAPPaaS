@@ -180,6 +180,11 @@
       "apply": "none",
       "changeNote": "Written by the release: the stack the catalogue lists the module under. Not changed by hand; moving a module is a release change."
     },
+    "scope": {
+      "class": "immutable",
+      "apply": "none",
+      "changeNote": "Written by the release: only a foundation module installed once per Environment declares it. Not changed by hand."
+    },
     "roles": {
       "class": "manual",
       "apply": "none",

@@ -50,6 +50,22 @@ run --allow-fork "$f_com" && ok "foundation stack + community + --allow-fork pas
                           || bad "--allow-fork should permit a foundation fork"
 
 # environment-scoped: any source valid
+# ADR-054 D3: only a foundation module may declare a scope, and only "environment"
+s_env="$(mkfix scope_env   '{"stack":"foundation","scope":"environment","source":"official"}')"
+s_envc="$(mkfix scope_envc '{"stack":"foundation","scope":"environment","source":"community"}')"
+s_site="$(mkfix scope_site '{"stack":"foundation","scope":"site","source":"official"}')"
+s_app="$(mkfix scope_app   '{"stack":"ai","scope":"environment","source":"official"}')"
+run "$s_env"  && ok "foundation + scope:environment + official passes" || bad "foundation per-environment module should pass"
+run "$s_envc" && bad "foundation + scope:environment + community should FAIL" \
+              || ok "a per-environment foundation module still requires source:official"
+run "$s_site" && bad "scope:site should FAIL (only 'environment' may be declared)" || ok "scope:site rejected"
+run "$s_app"  && bad "an app module declaring scope should FAIL" || ok "only a foundation module may declare a scope"
+. "${HERE}/../../lib/module-catalog-lib.sh" 2>/dev/null
+[[ "$(module_scope_of "$s_env")" == "environment" ]] && ok "module_scope_of: foundation + scope:environment → environment" \
+                                                     || bad "module_scope_of should honour a declared environment scope"
+[[ "$(module_scope_of "$f_off")" == "site" ]] && ok "module_scope_of: foundation without scope → site" \
+                                              || bad "module_scope_of: foundation should stay site"
+
 run "$a_off"  && ok "app stack + official passes"   || bad "app+official should pass"
 run "$a_com"  && ok "app stack + community passes"  || bad "app+community should pass"
 run "$a_priv" && ok "app stack + private passes"    || bad "app+private should pass"

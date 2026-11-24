@@ -713,6 +713,19 @@
       "example": "collaboration",
       "note": "A repository's catalogue repeats it so `repository list` can group without opening every module file; the catalogue check reports a disagreement. A module with no stack reads as an application module and breaks nothing, but the value is not free-form: use `misc` rather than inventing one, so a catalogue cannot grow a group nobody declared. The list is kept deliberately short — a stack with a single member is usually `misc` in disguise. The list is descriptive — `module-manager validate` does not reject an unlisted value today."
     },
+    "scope": {
+      "description": "Declared only by a foundation module that is installed once per Environment instead of once per Site: one instance in each Environment that needs it, in that Environment's zone, named <module>-<environment> outside the default Environment. Every other module's scope follows its stack (foundation is site-scoped, every other stack environment-scoped) and declares none.",
+      "type": "string",
+      "values": {
+        "environment": "One instance per Environment, in its zone; still official-only and deleted only with --force (env-control)."
+      },
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "example": "environment",
+      "note": "Lint rule (validate-module-tier-source.sh, `module validate`): only a foundation module may declare it, and only as `environment`."
+    },
     "roles": {
       "description": "What a machine is for (a facet, not what it is) — for a satellite, the roles it carries: `reverse-proxy`, `admin-vpn`, `mail-relay`, and `backup` once it is locked down as a pull vault. Given at `module add` as a JSON array, e.g. --roles '[\"reverse-proxy\"]'.",
       "type": "array",

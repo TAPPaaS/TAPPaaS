@@ -406,8 +406,11 @@ main() {
 
     # ── Site-scope protection (ADR-007 P5, ADR-022e D3) ──────────────
     # A site-scoped module (the foundation stack) is a platform component every
-    # Environment relies on — refuse to delete it unless --force is given.
-    if [[ "$(module_scope_of "${module_json}")" == "site" ]]; then
+    # Environment relies on — refuse to delete it unless --force is given. A
+    # foundation module declared per Environment (env-control, ADR-054 D3) is
+    # protected the same way: environment-manager removes it with --force.
+    if [[ "$(module_scope_of "${module_json}")" == "site" ]] \
+       || [[ "$(jq -r '.stack // ""' "${module_json}" 2>/dev/null)" == "foundation" ]]; then
         if [[ "${OPT_FORCE}" != true ]]; then
             error "Cannot delete foundation module '${module}' without --force."
             die "Foundation modules are critical platform components — re-run with --force to proceed."
