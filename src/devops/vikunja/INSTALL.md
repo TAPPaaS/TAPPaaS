@@ -56,6 +56,25 @@ lists `vikunja:tasks` in `integratesWith` (the Leantime trial) gets that token, 
 `tasks-reader` joins the team the consumer names (`tasksTeam`), so it sees that team's shared
 projects. Nothing to do by hand; `./test.sh` checks that the token reads and may not write.
 
+## The roadmap writer
+
+The module makes a third local user, `roadmap-writer`, for the roadmap scripts in `release/`
+(ADR-053 D11): its token may read projects, views, tasks and labels, make and change labels, make,
+change, place and delete tasks, put labels on tasks and take them off, and make a project and share
+it with a team. It may not delete a project or a label. It joins the Forgejo link's team, so it may
+change the mirrored tasks, and it owns the roadmap's labels (`ease:`, `risk:`, `group:`, `wave:`,
+`release:`, `roadmap:`, `from: future work`): Vikunja lets only a label's owner change it, so the
+setup takes over such labels made by others (each update; the labels keep their names, texts and
+tasks, and people change them through `release/roadmap-edit.py`).
+
+Every update copies its token to the mothership, where the scripts run:
+`/home/tappaas/secrets/vikunja-roadmap.<vmname>.token` (and Vikunja's address in `….url`).
+A `Roadmap` project made by another user (the P5 test's) becomes the writer's once, on the VM:
+
+```bash
+sudo vikunja-roadmap-adopt Roadmap
+```
+
 ## Settings of your own
 
 Put settings in `/var/lib/vikunja-secrets/local.env` on the VM, one `VIKUNJA_…=value` per line
@@ -102,6 +121,7 @@ panel, make a user an instance admin with `sudo vikunja-admin user set-admin <na
 | `https://vikunja.<domain>` | answers through the proxy, links built from that name |
 | the Forgejo link (when wired) | relay running, organisations linked, team found, signed check accepted, unsigned refused |
 | `tasks-reader` (vikunja:tasks) | setup active, its token reads and may not write, consumers listed |
+| `roadmap-writer` | setup active, its token changes its own check label and may not delete a project, the token is on the mothership |
 
 ## Troubleshooting
 

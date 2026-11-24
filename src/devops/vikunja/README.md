@@ -44,6 +44,10 @@ and links to other tasks. People sign in with the site's Authentik account.
 |---|---|
 | [`vikunja:tasks`](services/tasks/README.md) | A token that can only read projects, views, tasks, labels and comments, of the local user `tasks-reader`, which joins the team the consumer names. Used by the Leantime trial's sync |
 
+The roadmap writer (`roadmap-writer`, ADR-053 D11) is the module's own: a local user whose token
+the release scripts on the mothership use to seed, cut, edit and publish the TAPPaaS roadmap.
+INSTALL.md, *The roadmap writer*, says what it may do and where its token goes.
+
 ## Data and backup
 
 Tasks, projects and comments are in Postgres on the VM, dumped every night to

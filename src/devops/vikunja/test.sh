@@ -139,6 +139,37 @@ read -r _rr _rw <<<"${_rc}"
 _teams="$(remote "ls /etc/vikunja-tasks/teams 2>/dev/null | paste -sd' ' -")"
 [[ -n "${_teams}" ]] && pass "vikunja:tasks consumers: ${_teams}" || skipt "no vikunja:tasks consumer wired"
 
+# 7. The roadmap writer (ADR-053 D11): always made; its token may change labels,
+#    may not delete a project, and is on the mothership for the release scripts.
+#    The write check updates one label of its own (made once), so a test run
+#    leaves nothing behind; the delete check names a project id that does not
+#    exist, so a token that wrongly could would still delete nothing (Vikunja
+#    checks a token's rights before it looks the project up: 401, else 404).
+[[ "$(remote "systemctl is-active vikunja-roadmap-setup")" == "active" ]] && pass "vikunja-roadmap-setup is active" \
+    || fail "vikunja-roadmap-setup is not active (journalctl -u vikunja-roadmap-setup on the VM)"
+_wc="$(remote 'bash -s' <<'EOSH'
+t=$(sudo cat /var/lib/vikunja-roadmap-secrets/token 2>/dev/null)
+A="Authorization: Bearer $t"; J='Content-Type: application/json'; V=http://127.0.0.1:3456/api/v1
+name='tappaas: roadmap-writer check'
+id=$(curl -s --max-time 10 -H "$A" "$V/labels?per_page=50&s=roadmap-writer" | jq -r --arg n "$name" '.[]? | select(.title == $n) | .id' | head -1)
+if [ -z "$id" ]; then
+    id=$(curl -s --max-time 10 -X PUT -H "$A" -H "$J" --data-raw "{\"title\":\"$name\"}" "$V/labels" | jq -r '.id // empty')
+fi
+u=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H "$A" -H "$J" \
+    --data-raw "{\"title\":\"$name\",\"description\":\"checked $(date -u +%F)\"}" "$V/labels/${id:-0}")
+d=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X DELETE -H "$A" "$V/projects/2147480000")
+echo "${id:-none} $u $d"
+EOSH
+)"
+read -r _wid _wu _wd <<<"${_wc}"
+[[ "${_wu}" == "200" ]] && pass "the roadmap writer may change labels (label ${_wid})" \
+    || fail "the roadmap writer could not change its own label (HTTP ${_wu:-?}, label ${_wid:-?})"
+[[ "${_wd}" == "401" || "${_wd}" == "403" ]] && pass "the roadmap writer may not delete projects (HTTP ${_wd})" \
+    || fail "a project delete with the roadmap writer's token answered HTTP ${_wd:-?}"
+_wf="${TAPPAAS_SECRETS_DIR:-/home/tappaas/secrets}/vikunja-roadmap.${VMNAME}.token"
+[[ -s "${_wf}" && "$(stat -c %a "${_wf}" 2>/dev/null)" == "600" ]] && pass "the writer's token is on this mothership (${_wf})" \
+    || fail "no ${_wf} (0600) on this mothership: run the vikunja update"
+
 echo ""
 info "Results: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]

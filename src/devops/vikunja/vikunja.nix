@@ -37,7 +37,13 @@
 #     the same way, with a token that may only read projects, views, tasks,
 #     labels, comments and users. vikunja:tasks hands it to the modules that
 #     list the service in integratesWith and adds the reader to the team they
-#     name (vikunja-reader-setup, vikunja-reader-team).
+#     name (vikunja-reader-setup, vikunja-reader-team);
+#   - the roadmap writer (ADR-053 D11): the local user roadmap-writer, made the
+#     same way, with a token that may do what the roadmap scripts in release/
+#     do (seed, cut, generate, edit, the public seed) and no more. It joins the
+#     Forgejo link's team and owns the roadmap's labels (Vikunja lets only a
+#     label's owner change it). update.sh copies the token to tappaas-cicd,
+#     where the scripts run (vikunja-roadmap-setup).
 # ============================================================================
 
 { config, lib, pkgs, ... }:
@@ -110,7 +116,7 @@ let
     # forgejo-link never signs in, so its membership stays.
     if [ -n "$id" ]; then
       runuser -u postgres -- ${psql} -d vikunja -Atc "insert into team_members (team_id, user_id, admin, created)
-        select $id, u.id, false, now() from users u where u.username = 'forgejo-link'
+        select $id, u.id, false, now() from users u where u.username in ('forgejo-link', '${writerUser}')
         and not exists (select 1 from team_members m where m.team_id = $id and m.user_id = u.id)" >/dev/null
     fi
     install -d -m 0755 ${linkRun}
@@ -244,6 +250,95 @@ let
       q "update api_tokens set permissions = '$perms' where token_sha256 = '$sha'" >/dev/null
     fi
     ${readerTeam}
+  '';
+
+  # -- The roadmap writer (ADR-053 D11) ---------------------------------------
+  # A third module-made local user, roadmap-writer, for the roadmap scripts in
+  # release/ (roadmap-seed, roadmap-generate --cut, roadmap-edit,
+  # roadmap-public-seed), which run on tappaas-cicd. Its token may read what the
+  # generator reads and write only what they write: labels made and changed,
+  # tasks made, changed, placed and deleted (the seed's kept rows), labels put on
+  # and taken off tasks, the Roadmap project made and shared with a team. It may
+  # not delete a project or a label. Route groups as Vikunja 2.8.0 names them
+  # (pkg/models/api_routes.go): POST /tasks/:task/position is tasks.position.
+  writerUser = "roadmap-writer";
+  writerSecrets = "/var/lib/vikunja-roadmap-secrets";
+  writerPermissions = pkgs.writeText "roadmap-writer-permissions.json" (builtins.toJSON {
+    projects = [ "read_all" "read_one" "create" ];
+    projects_views = [ "read_all" "read_one" ];
+    projects_views_tasks = [ "read_all" ];
+    projects_teams = [ "read_all" "create" ];
+    tasks = [ "read_all" "read_one" "create" "update" "delete" "position" ];
+    tasks_labels = [ "read_all" "create" "delete" ];
+    labels = [ "read_all" "read_one" "create" "update" ];
+  });
+  # The roadmap's labels, by the prefixes release/roadmap_vikunja.py manages.
+  writerLabels = "title like 'ease: %' or title like 'risk: %' or title like 'group: %' or title like 'wave: %'"
+    + " or title like 'release: %' or title like 'roadmap: %' or title = 'from: future work'";
+
+  # The writer's account and token, made as tasks-reader's are. It joins the
+  # Forgejo link's team (linkTeam adds it beside forgejo-link), so it may change
+  # the mirrored tasks shared with that team. It then takes over the roadmap's
+  # labels: Vikunja lets only a label's owner change it, and labels made before
+  # (by the test seed's temporary token, or by hand) would otherwise stay
+  # out of the scripts' reach and be made twice.
+  writerSetup = pkgs.writeShellScript "vikunja-roadmap-setup" ''
+    set -euo pipefail
+    umask 077
+    install -d -m 0700 ${writerSecrets}
+    q() { runuser -u postgres -- ${psql} -v ON_ERROR_STOP=1 -d vikunja -Atc "$1"; }
+    for _ in $(seq 1 60); do
+      curl -sf --max-time 5 http://127.0.0.1:${toString port}/api/v1/info >/dev/null && break
+      sleep 2
+    done
+
+    uid="$(q "select id from users where username = '${writerUser}'")"
+    if [ -z "$uid" ]; then
+      systemd-run --quiet --wait --pipe --collect \
+        --property=DynamicUser=yes --property=User=vikunja --property=StateDirectory=vikunja \
+        --property=EnvironmentFile=${envDir}/env --working-directory=/var/lib/vikunja \
+        ${vikunjaPkg}/bin/vikunja user create --username ${writerUser} \
+          --email ${writerUser}@tappaas.invalid --password "$(openssl rand -hex 24)" >/dev/null
+      uid="$(q "select id from users where username = '${writerUser}'")"
+      [ -n "$uid" ] || { echo "vikunja-roadmap-setup: could not make the Vikunja user ${writerUser}" >&2; exit 1; }
+      echo "vikunja-roadmap-setup: Vikunja user ${writerUser} made ($uid)"
+    fi
+
+    perms="$(cat ${writerPermissions})"
+    token=""
+    [ -s ${writerSecrets}/token ] && token="$(cat ${writerSecrets}/token)"
+    case "$token" in tk_*) ;; *) token="tk_$(openssl rand -hex 20)"; printf '%s' "$token" > ${writerSecrets}/token ;; esac
+    sha="$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
+    last8="$(printf '%s' "$token" | tail -c 8)"
+    if [ -z "$(q "select id from api_tokens where token_sha256 = '$sha' and owner_id = $uid")" ]; then
+      q "delete from api_tokens where owner_id = $uid and title = '${writerUser}'" >/dev/null
+      q "insert into api_tokens (title, token_last_eight, token_sha256, permissions, expires_at, created, owner_id)
+         values ('${writerUser}', '$last8', '$sha', '$perms', '2099-12-31 00:00:00', now(), $uid)" >/dev/null
+      echo "vikunja-roadmap-setup: API token of ${writerUser} written"
+    else
+      q "update api_tokens set permissions = '$perms' where token_sha256 = '$sha'" >/dev/null
+    fi
+
+    n="$(q "with u as (update labels set created_by_id = $uid where created_by_id <> $uid and (${writerLabels}) returning 1) select count(*) from u")"
+    [ "$n" = "0" ] || echo "vikunja-roadmap-setup: ${writerUser} took over $n roadmap label(s)"
+    ${linkTeam} || echo "vikunja-roadmap-setup: could not join the link team (forgejo-link-team retries)" >&2
+  '';
+
+  # Once, by hand, for a Roadmap project another user made (the P5 test's):
+  # roadmap-writer becomes its owner, so the seed can share it and the scripts
+  # can change its tasks. `sudo vikunja-roadmap-adopt Roadmap` on the VM.
+  writerAdopt = pkgs.writeShellScriptBin "vikunja-roadmap-adopt" ''
+    set -euo pipefail
+    title="''${1:-Roadmap}"
+    case "$title" in *"'"*) echo "a title without quotes, please" >&2; exit 2 ;; esac
+    q() { ${pkgs.util-linux}/bin/runuser -u postgres -- ${psql} -v ON_ERROR_STOP=1 -d vikunja -Atc "$1"; }
+    uid="$(q "select id from users where username = '${writerUser}'")"
+    [ -n "$uid" ] || { echo "no user ${writerUser}: systemctl start vikunja-roadmap-setup" >&2; exit 1; }
+    ids="$(q "select id from projects where title = '$title' and coalesce(parent_project_id, 0) = 0")"
+    [ "$(printf '%s\n' "$ids" | grep -c .)" = "1" ] \
+      || { echo "need exactly one top-level project '$title', found: ''${ids:-none}" >&2; exit 1; }
+    q "update projects set owner_id = $uid where id = $ids" >/dev/null
+    echo "project '$title' ($ids) now belongs to ${writerUser}"
   '';
 
   # Builds Vikunja's environment from the kept secret, the Authentik client
@@ -482,6 +577,21 @@ in
     timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "10min"; };
   };
 
+  # -- The roadmap writer -------------------------------------------------------
+  # Always made, so update.sh can hand its token to tappaas-cicd.
+  systemd.services.vikunja-roadmap-setup = {
+    description = "Vikunja account and token of the roadmap writer";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "vikunja.service" ];
+    wants = [ "vikunja.service" ];
+    path = [ pkgs.coreutils pkgs.gnused pkgs.curl pkgs.openssl pkgs.systemd pkgs.util-linux ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = writerSetup;
+    };
+  };
+
   # -- Backup: daily database dump, kept 14 days --------------------------------
   # The attachments (/var/lib/private/vikunja/files) and the dumps are on the
   # VM's disk, which backup:vm takes whole.
@@ -514,6 +624,7 @@ in
   environment.systemPackages = [
     pkgs.jq
     pkgs.openssl   # test.sh signs a check event for the Forgejo link
+    writerAdopt
     (pkgs.writeShellScriptBin "vikunja-admin" ''
       exec ${pkgs.systemd}/bin/systemd-run --quiet --pty --wait --collect \
         --property=DynamicUser=yes --property=User=vikunja \
