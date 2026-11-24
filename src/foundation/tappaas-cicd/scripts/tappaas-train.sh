@@ -167,7 +167,8 @@ read_train() {
     # reasons about a train that has already moved. It touches no working tree
     # and no branch — only refs/remotes. --no-fetch is for tests and offline.
     if [[ "${NO_FETCH}" != "1" ]]; then
-        g fetch --quiet --tags origin main staging stable || \
+        g fetch --quiet --tags origin main staging stable \
+            '+refs/heads/rel/*:refs/remotes/origin/rel/*' '+refs/heads/sub/*:refs/remotes/origin/sub/*' || \
             warn "could not reach the forge — the positions below are this machine's last fetch"
     fi
     SITE_CHANNEL="$(jq -r '.channel // empty' "${SITE_FILE}" 2>/dev/null)"
@@ -191,6 +192,10 @@ read_train() {
 # sideways into a channel. Sets ANCESTRY_OK and ANCESTRY_WHY.
 check_ancestry() {
     ANCESTRY_OK=1; ANCESTRY_WHY=""
+    # With patch lines (ADR-048 D3 rule 6) a channel may sit on a line, whose
+    # cherry-picks are not ancestors of main: provenance and the tree check
+    # stand in for ancestry there.
+    if ! is_rehearsal && [[ -n "$(pl_lines)" ]]; then check_ancestry_lines; return; fi
     # An alternative production branch that does not exist yet is not a
     # divergence — it is a rehearsal target, and promote_ref creates it.
     if ! g rev-parse --verify --quiet "origin/${PROD_BRANCH}" >/dev/null; then
@@ -203,6 +208,28 @@ check_ancestry() {
         ANCESTRY_OK=0
         ANCESTRY_WHY="${STAGING_BRANCH} is not an ancestor of main — it has commits main does not"
     fi
+}
+
+# check_ancestry with patch lines: staging sits on main or on its release's sub,
+# stable on main or on its release's rel, and every line's branches agree.
+check_ancestry_lines() {
+    local x tx sx
+    tx="$(version_of origin/staging | cut -d+ -f1 | cut -d. -f1-2)"
+    sx="$(version_of origin/stable | cut -d+ -f1 | cut -d. -f1-2)"
+    if ! g rev-parse --verify --quiet origin/stable >/dev/null; then
+        ANCESTRY_OK=0; ANCESTRY_WHY="origin/stable does not exist"; return
+    fi
+    if ! g merge-base --is-ancestor origin/staging origin/main \
+       && ! g merge-base --is-ancestor origin/staging "origin/sub/${tx}"; then
+        ANCESTRY_OK=0; ANCESTRY_WHY="staging is on neither main nor sub/${tx}"; return
+    fi
+    if ! g merge-base --is-ancestor origin/stable origin/main \
+       && ! g merge-base --is-ancestor origin/stable "origin/rel/${sx}"; then
+        ANCESTRY_OK=0; ANCESTRY_WHY="stable is on neither main nor rel/${sx}"; return
+    fi
+    for x in $(pl_lines); do
+        pl_check_line "${x}" || { ANCESTRY_OK=0; ANCESTRY_WHY="the ${x} lines disagree: ${PL_WHY%%$'\n'*}"; return; }
+    done
 }
 
 # Dates in the state file are written for people (ISO 8601, UTC) and read back
@@ -1249,6 +1276,61 @@ promote_ref() {
     return 0
 }
 
+# ── promotion with patch lines (ADR-048 D3 "At a boundary") ──────────
+# The release leaving staging has two lines. Public production (this forge's
+# stable, and from it Codeberg's) moves to its rel tip; subscriber production
+# reads its sub tip from TAPPaaSBiz/production, which the forge's publish job
+# fills from the signed tags. Neither is a fast-forward of the line before it:
+# the verifier's cross-line rule is what lets a site follow.
+
+# The release on staging when it has patch lines; 1 when it has none.
+boundary_lines_release() {
+    local tx; tx="$(version_of origin/staging | cut -d+ -f1 | cut -d. -f1-2)"
+    [[ -n "${tx}" ]] && g rev-parse --verify --quiet "origin/sub/${tx}" >/dev/null || return 1
+    echo "${tx}"
+}
+
+promote_lines_production() {
+    local tx rel old
+    tx="$(boundary_lines_release)"
+    pl_check_line "${tx}" || { error "the ${tx} lines disagree — no production move: ${PL_WHY}"; return 1; }
+    rel="$(g rev-parse "origin/rel/${tx}")"; old="$(g rev-parse origin/stable)"
+    [[ -n "$(release_tag_at "${rel}")" ]] || { error "rel/${tx}'s tip $(g rev-parse --short "${rel}") has no public tag — run sign-day first"; return 1; }
+    [[ -n "$(sub_tag_at "$(g rev-parse "origin/sub/${tx}")")" ]] \
+        || warn "  sub/${tx}'s tip has no subscriber tag: subscribers stay on their last one until sign-day"
+    if [[ "${rel}" == "${old}" ]]; then info "  stable already at rel/${tx}"; return 0; fi
+    info "  public production: stable $(g rev-parse --short "${old}") → rel/${tx} $(g rev-parse --short "${rel}") ($(release_tag_at "${rel}"))"
+    [[ "${DRY_RUN}" == "1" ]] && { info "    (dry run: not pushed)"; return 0; }
+    g push -q --force-with-lease="stable:${old}" origin "${rel}:refs/heads/stable" || { error "could not move stable"; return 1; }
+    g fetch --quiet origin stable
+}
+
+# Staging sits on its release's sub; the new cut comes from main, which does not
+# descend from the cherry-picks. The lease keeps it from overwriting a move it
+# did not see.
+promote_lines_staging() {
+    local old; old="$(g rev-parse origin/staging)"
+    info "  staging leaves its patch line: $(g rev-parse --short "${old}") → main $(g rev-parse --short origin/main)"
+    [[ "${DRY_RUN}" == "1" ]] && { info "    (dry run: not pushed)"; return 0; }
+    g push -q --force-with-lease="staging:${old}" origin "origin/main:refs/heads/staging" || { error "could not move staging"; return 1; }
+    g fetch --quiet origin staging
+}
+
+# After the tag: the new release gets its lines, patches counted from its cut;
+# the release that left production is retired once its tips are tagged.
+boundary_lines() {
+    local cut="$1" x keep_s keep_p
+    if ! g rev-parse --verify --quiet "origin/sub/${cut}" >/dev/null; then
+        ( line_open "${cut}" --at "v${cut}" --from "$(g rev-parse origin/main)" ) || { error "could not open the ${cut} lines"; return 1; }
+    fi
+    keep_s="$(version_of origin/staging | cut -d+ -f1 | cut -d. -f1-2)"
+    keep_p="$(version_of origin/stable | cut -d+ -f1 | cut -d. -f1-2)"
+    for x in $(pl_lines); do
+        [[ "${x}" == "${keep_s}" || "${x}" == "${keep_p}" ]] && continue
+        ( line_close "${x}" ) || warn "  the ${x} lines stay open: $(echo "retire them with line close ${x} once their tips are signed")"
+    done
+}
+
 # ── phase 1: branch, and move the estate pin ─────────────────────────
 # One lock decides the estate (ADR-028 D1), so this is one command. The branch
 # exists so the move is reviewable and revertible before it reaches main.
@@ -1844,7 +1926,9 @@ cmd_boundary() {
     echo
     info "${BOLD}Promoting${CL}"
     if phase_pending "production"; then
-        if g rev-parse --verify --quiet "origin/${STAGING_BRANCH}" >/dev/null; then
+        if ! is_rehearsal && boundary_lines_release >/dev/null; then
+            promote_lines_production || return 1
+        elif g rev-parse --verify --quiet "origin/${STAGING_BRANCH}" >/dev/null; then
             promote_ref "${STAGING_BRANCH}" "${PROD_BRANCH}" || return 1
         else
             # Nothing has soaked on a ref that does not exist yet, so there is
@@ -1856,8 +1940,19 @@ cmd_boundary() {
     # The record and the ROADMAP.md cut go onto main FIRST, so what reaches staging
     # — and its tag — already carries them; nobody edits either mid-boundary.
     phase_pending "record"  && { do_phase_record "${cut}" "${forced}" "${kind}" || return 1; phase_done "record"; }
-    phase_pending "staging" && { promote_ref main "${STAGING_BRANCH}" || return 1; phase_done "staging"; }
+    if phase_pending "staging"; then
+        if ! is_rehearsal && [[ -n "$(pl_lines)" ]] && ! g merge-base --is-ancestor origin/staging origin/main; then
+            promote_lines_staging || return 1
+        else
+            promote_ref main "${STAGING_BRANCH}" || return 1
+        fi
+        phase_done "staging"
+    fi
     phase_pending "tag"     && { do_phase_tag "${cut}" "${forced}" || return 1; phase_done "tag"; }
+    if ! is_rehearsal && [[ -n "$(pl_lines)" ]] && phase_pending "lines"; then
+        boundary_lines "${cut}" || return 1
+        phase_done "lines"
+    fi
 
     # The clock restarts from the promotion, not from when someone remembered.
     # Written for people: dates, and each channel's version. The urgent fixes a

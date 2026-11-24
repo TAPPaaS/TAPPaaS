@@ -128,7 +128,9 @@ The rules that keep them from drifting:
 7. **Nothing public points into the embargo.** A ref that leaves the forge for Codeberg or
    GitHub (a public tag, `stable`, an image-build tag) must point at a commit with no embargoed
    patch in its history. `embargo-check --publishable <commit>` tests it, and `publish` and the
-   image tag step refuse anything else.
+   image tag step refuse anything else. One exception: a boundary's feature release ends the
+   embargo of every patch it already holds, since a release cut from `main` reaches public
+   production 14 days after the cut while a patch's embargo runs 14 days from its subscriber tag.
 
 **At a boundary**, for the release leaving staging:
 

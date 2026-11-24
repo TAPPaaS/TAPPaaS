@@ -340,6 +340,32 @@ _main_now="$(git -C "${TMP}/w" rev-parse origin/main)"
 [[ "$(jq -r '.soakStarted' "${TMP}/cfg/release-train.json")" == "2026-10-11T14:13:20Z" ]] \
     && ok "the soak clock restarts from the promotion" || bad "clock not restarted"
 
+echo "── a boundary with patch lines (ADR-048 D3) ──"
+make_train 3 2
+syncw() { git -C "${TMP}/w" fetch -q --prune --tags origin '+refs/heads/*:refs/remotes/origin/*'; }
+git -C "${TMP}/w" tag -a v1.0 -m "TAPPaaS 1.0" origin/stable; git -C "${TMP}/w" tag -a v1.1 -m "TAPPaaS 1.1" origin/staging
+git -C "${TMP}/w" push -q origin --tags; syncw
+run line open 1.0; syncw; run line open 1.1; syncw
+[[ "$(git -C "${TMP}/w" rev-parse origin/sub/1.1 2>/dev/null)" != "" ]] && ok "lines open for both releases in service" || bad "line open: ${OUT}"
+echo fixed > "${TMP}/w/fixfile"; git -C "${TMP}/w" add -A; git -C "${TMP}/w" commit -qm "fix(app): data loss" -m "Patch: data"
+git -C "${TMP}/w" push -q origin main; syncw
+run patch-day; syncw; run gate pass 1.1; syncw; run sign-day --yes; syncw
+[[ "$(git -C "${TMP}/w" rev-parse origin/staging)" == "$(git -C "${TMP}/w" rev-parse origin/sub/1.1)" ]] \
+    && ok "patched staging: staging sits on sub/1.1" || bad "staging not on sub/1.1: ${OUT}"
+run status
+[[ "${RC}" -eq 0 ]] && ok "status accepts a channel on its patch line" || bad "status on a patch line: ${OUT}"
+FAKE_NOW=1790000000 run init
+jq '.boundary.phasesDone = ["branch","prove","main"]' "${TMP}/cfg/release-train.json" > "${TMP}/x" && mv "${TMP}/x" "${TMP}/cfg/release-train.json"
+_rel11="$(git -C "${TMP}/w" rev-parse origin/rel/1.1)"
+FAKE_NOW=$(( 1790000000 + 20*86400 )) run boundary --resume; syncw
+[[ "${RC}" -eq 0 ]] && ok "a boundary with patch lines runs" || bad "boundary with lines failed: ${OUT}"
+[[ "$(git -C "${TMP}/w" rev-parse origin/stable)" == "${_rel11}" ]] \
+    && ok "public production became rel/1.1, not the patched staging" || bad "stable is not rel/1.1"
+git -C "${TMP}/w" merge-base --is-ancestor origin/staging origin/main \
+    && ok "staging left its patch line for the new cut" || bad "staging still off main"
+git -C "${TMP}/w" rev-parse -q --verify origin/sub/1.2 >/dev/null && ok "the new release got its lines" || bad "no 1.2 lines: ${OUT}"
+git -C "${TMP}/w" rev-parse -q --verify origin/sub/1.0 >/dev/null && bad "1.0 lines not retired" || ok "the release that left production was retired"
+
 echo "── the fault rule (ADR-028 D9) ──"
 make_train 3 2
 FAKE_NOW=1790000000 run init

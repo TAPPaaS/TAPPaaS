@@ -753,6 +753,68 @@ of its checkout is lying about what it runs: nothing reports the divergence, and
 control-plane refresh relinks `~/bin` from the checkout and reverts it silently. If you must, to
 stop active damage, treat it as a bridge to the channel move and not a substitute.
 
+## The daily patch lines
+
+Security fixes, serious bug fixes, pin moves inside a minor and CVE decisions reach the releases
+in service every day, without waiting for a boundary. Each release in service has two branches on
+the forge:
+
+| Branch | Holds | Tags |
+|---|---|---|
+| `rel/X.Y` | the release, plus every patch whose 14-day embargo has ended | `vX.Y.N`, the public line (Codeberg) |
+| `sub/X.Y` | `rel/X.Y` plus the patches still under embargo | `vX.Y.N+sK`, the subscriber line |
+
+`staging` follows `sub/` of the release on staging; `stable` follows `rel/` of the release in
+production. Subscribers read the subscriber tags from `TAPPaaSBiz/production`.
+
+**What may be a patch.** A `fix` with a `Patch:` trailer (`data`, `security`, `service` or
+`operation`), a `build(pin)` and a `chore(vex)`. A fix without the trailer waits for the release.
+Never a `feat`, a migration, a `fields.json`, `module-catalog.json` or `flake.nix` change, or a new
+module. Check a commit before marking it:
+
+```bash
+tappaas-train patch-scope <commit>
+```
+
+**The day.**
+
+```bash
+tappaas-train patch-day              # main's new patches onto every sub/ (cherry-pick -x)
+tappaas-train gate run 2.5           # gate 1: every NixOS system of sub/2.5 built; recorded on the forge
+tappaas-train gate run 2.4
+tappaas-train sign-day               # on the signer's machine: one screen per tag, one confirmation
+tappaas-train port                   # every patch whose 14 days are over goes to rel/ (daily job)
+tappaas-train line                   # each line: tips, tags, what is under embargo, the check
+```
+
+`sign-day` signs a subscriber tag only when gate 1 passed on its tree and, for the production
+line, every embargoed patch has run two days on staging without a `patch-fault`. A staging-line
+tag moves `staging`; a production public tag moves `stable`.
+
+**A known-exploited CVE** goes to both lines the same day:
+
+```bash
+tappaas-train patch-day --expedite <commit> --why "security: CVE-… exploited, <what>"
+```
+
+**The check.** `tappaas-train embargo-check` holds the two branches together: every patch commit is
+on `main` or a recorded cherry-pick of one, merges change no file, and `sub`'s tree is `rel`'s with
+the embargoed patches applied in order. Nothing is tagged on a line that fails it.
+`embargo-check --publishable <commit>` says whether a commit may leave the forge (an image tag, a
+public tag): it may not while it holds an embargoed patch.
+
+**Opening and closing lines.** A boundary opens the lines of the release it cuts and retires the
+lines of the release that left production. By hand:
+
+```bash
+tappaas-train line open 2.5 --at v2.5.1 --from origin/main   # patches counted from main's tip
+tappaas-train line close 2.4                                 # once both tips are signed
+```
+
+**First cut limits.** The production canary and its canary tags, the signed decision feed, the
+licence service and the boundary's port of release faults are not built yet. A fault found while
+a release soaks goes through `patch-day` like any other patch.
+
 ## What preflight refuses
 
 Every one of these is a refusal, not a warning:
