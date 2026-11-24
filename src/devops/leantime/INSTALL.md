@@ -1,6 +1,6 @@
 # Leantime — Installation
 
-Primary audience: TAPPaaS admin. The module is `Experimental`: the ADR-053 D12 trial.
+Primary audience: TAPPaaS admin. The module is `Development`: the ADR-053 D12 trial, removed again if Vikunja stays.
 
 ## Prerequisites
 

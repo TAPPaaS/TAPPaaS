@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TAPPaaS Module: leantime — Installation (Experimental: the ADR-053 D12 trial)
+# TAPPaaS Module: leantime — Installation (Development: the ADR-053 D12 trial)
 #
 # The VM (cluster:vm), its NixOS configuration (templates:nixos), the route
 # (network:proxy), the firewall rules (network:rules), the backups (backup:vm),

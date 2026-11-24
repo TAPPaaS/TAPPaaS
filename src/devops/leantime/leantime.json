@@ -7,7 +7,7 @@
   "appVersion": "3.17.0",
   "releaseDate": "2026-11-23",
   "maintainer": "@larsrossen",
-  "status": "Experimental",
+  "status": "Development",
   "vmname": "leantime",
   "vmid": 355,
   "vmtag": "TAPPaaS,App,Projects",

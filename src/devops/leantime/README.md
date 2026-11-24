@@ -1,4 +1,4 @@
-# Leantime — projects and portfolios (Experimental)
+# Leantime — projects and portfolios (trial)
 
 Leantime is a project and portfolio tool: projects grouped under clients, milestones on a Gantt
 chart, goals that track milestones, timesheets, retrospectives, idea boards, and a "My Work"
@@ -6,7 +6,7 @@ view across all projects. People sign in with the site's Authentik account.
 
 **This module is a trial** (ADR-053 D12). It runs beside Vikunja, which stays the master for the
 TAPPaaS roadmap and tasks, so the operator and the team can work in both for a week and decide
-(ADR-053 O9). It is `Experimental` and not in a release.
+(ADR-053 O9). It is `Development`, a trial: removed again if Vikunja stays.
 
 ## What you get
 

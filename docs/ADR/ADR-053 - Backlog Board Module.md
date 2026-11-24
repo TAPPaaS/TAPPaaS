@@ -343,7 +343,7 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
   rights the generator also lacks (views, positions): the vikunja module makes a second local
   user for read-only consumers and hands its token over through a new service `vikunja:tasks`
   (`integratesWith`), which closes the gap D11's scripts have.
-- **The module** `src/devops/leantime`, `Experimental`, not in a release: a NixOS VM running the
+- **The module** `src/devops/leantime`, `Development` (the catalog has no experimental status), removed again if the trial ends for Vikunja: a NixOS VM running the
   official Leantime image (3.17 or later, pinned by digest) under Podman, MariaDB from nixpkgs on
   the VM, sign-in through Authentik (`LEAN_OIDC_*`), behind the gate for *TAPPaaS developers*
   only, as the other `tappaas` services. Because of the API's record, the proxy does not publish
@@ -412,7 +412,7 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
   writing into the test Documentation repository. At go-live only: the boundary calling the
   generator instead of `roadmap-cut.py`.
 - **P6** — the Leantime trial (D12): the `vikunja:tasks` service and read-only user in the vikunja
-  module, the `leantime` module (`Experimental`), the one-way sync from Vikunja, installed in
+  module, the `leantime` module (`Development`), the one-way sync from Vikunja, installed in
   hrossen's `tappaas` environment, a week's use by the operator and Erik, then O9 decided and the
   loser removed. **Built, not installed yet** (2026-11-23, offline against fakes): vikunja 0.3.0
   makes `tasks-reader` (read-only token: projects, views, view tasks, tasks, task labels and

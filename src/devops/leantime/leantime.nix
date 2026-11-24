@@ -5,7 +5,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # ============================================================================
-# TAPPaaS - Leantime (Experimental: the ADR-053 D12 trial)
+# TAPPaaS - Leantime (Development: the ADR-053 D12 trial)
 # ============================================================================
 # Self-contained NixOS configuration, applied by update-os.sh on install and
 # every update (built on the mothership against the release's nixpkgs).
