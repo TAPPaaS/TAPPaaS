@@ -276,9 +276,8 @@ A Stack manager keeps three kinds of state, all on `env-control`:
 - **The two CMDBs stay apart.** The mothership's CMDB keeps the modules as nodes and apps
   (ADR-040 D3) and knows nothing inside them. The Environment CMDB knows the inside and nothing of
   the site. How the two refer to the same module instance is part of the callback (open question 3).
-- **Backup.** `env-control` is backed up by the foundation like every module (ADR-012). The
-  `config/` directory is the state that cannot be rebuilt. The CMDB's actual state can be rebuilt
-  by a discovery sweep, but its history cannot, so it is backed up too.
+- **Backup.** `env-control` is backed up as a whole VM, like every module (ADR-012), which covers
+  `config/` and the CMDB.
 
 ## Consequences
 
