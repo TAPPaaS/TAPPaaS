@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 in test on hrossen's `tappaas` environment, production unchanged; Leantime trial beside it, D12; O9 open) |
-| **Version** | 0.10 |
-| **Date** | 2026-11-23 |
+| **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 in test on hrossen's `tappaas` environment, production unchanged; Vikunja chosen for now (O9), Leantime may stay beside it; no question open) |
+| **Version** | 0.11 |
+| **Date** | 2026-11-24 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.10 (2026-11-23): **Leantime re-evaluated** (*Re-evaluation: Leantime*, D12, O9): the need grew from a development backlog to a backlog mixed with customer projects and portfolio tracking, which Vikunja does not cover. Leantime runs as a trial beside Vikunja in hrossen's `tappaas` environment, filled one way from Vikunja, which stays the master for the TAPPaaS roadmap and tasks. Plane stays out (SSO paid). · v0.9 (2026-11-18): **P5 is a test, not a switch** (D11): production keeps Codeberg's issues, the hand-written `ROADMAP.md` and `roadmap-cut.py` at the boundary until go-live; on hrossen's `tappaas` environment the roadmap lives in Vikunja and is to be published to the test docs site. Live seed done (407 rows, 44 planning tasks); the round trip kept every score and note. · v0.8 (2026-11-18): **P5's scripts built** (D11): `release/roadmap-seed.py` writes today's `ROADMAP.md` into Vikunja, `release/roadmap-generate.py` writes it back and does the boundary's cut in Vikunja; a round trip against a fake Vikunja gives the same file but for counts the file had stale. A row's place in its group is its position in the Table view; a release keeps its section's frame in its label. · v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.11 (2026-11-24): **O9 decided: Vikunja for now** (operator); the Leantime trial may stay beside it. After the self-hosting cut-over Codeberg's issues are a public intake, not locked; the forge holds the private work issues and a public reference list for the roadmap (D11, *After the cut-over*). The relay and the roadmap scripts match organisations without regard to case, as Forgejo does, so the rename `tappaas` → `TAPPaaS` keeps every task. · v0.10 (2026-11-23): **Leantime re-evaluated** (*Re-evaluation: Leantime*, D12, O9): the need grew from a development backlog to a backlog mixed with customer projects and portfolio tracking, which Vikunja does not cover. Leantime runs as a trial beside Vikunja in hrossen's `tappaas` environment, filled one way from Vikunja, which stays the master for the TAPPaaS roadmap and tasks. Plane stays out (SSO paid). · v0.9 (2026-11-18): **P5 is a test, not a switch** (D11): production keeps Codeberg's issues, the hand-written `ROADMAP.md` and `roadmap-cut.py` at the boundary until go-live; on hrossen's `tappaas` environment the roadmap lives in Vikunja and is to be published to the test docs site. Live seed done (407 rows, 44 planning tasks); the round trip kept every score and note. · v0.8 (2026-11-18): **P5's scripts built** (D11): `release/roadmap-seed.py` writes today's `ROADMAP.md` into Vikunja, `release/roadmap-generate.py` writes it back and does the boundary's cut in Vikunja; a round trip against a fake Vikunja gives the same file but for counts the file had stale. A row's place in its group is its position in the Table view; a release keeps its section's frame in its label. · v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -263,8 +263,8 @@ level.
 **Where the issues come from.** TAPPaaS's issues are on Codeberg (99 open, 761 closed on
 2026-11-18). They move to the site's Forgejo by Forgejo's own repository migration (code, issues,
 labels, milestones; issue numbers kept): once now, for the test, into `tappaas/TAPPaaS` on hrossen's
-`tappaas` environment, and once more at go-live, after which Codeberg is locked with a link to the
-new place, as GitHub was. The Forgejo link (D10) then carries every issue into Vikunja. The relay
+`tappaas` environment, and once more at the self-hosting cut-over (#935), after which Codeberg's
+issues are a public intake only (*After the cut-over*). The Forgejo link (D10) then carries every issue into Vikunja. The relay
 imports closed issues too, since the roadmap's ✅ rows and its releases are closed issues.
 
 **What carries what, in Vikunja.**
@@ -292,6 +292,28 @@ done task in a wave that has no `release:` label gets the new release's label, `
 description becomes the release label's, and the file is generated. `roadmap-cut.py`'s rules
 (counts, a finished group leaving the waves) move into the generator. The first check is a round
 trip: seed from today's file, generate, and compare.
+
+**After the cut-over** (operator, 2026-11-24; the public list is still being designed). Three
+layers: Codeberg's issues are a public intake — anyone reports there, triage answers with a link
+to a forge item and closes it; the forge's `TAPPaaS/TAPPaaS` issues are the private work tracker,
+migrated with today's numbers so `#N` and `close #N` keep their meaning; a public repository on the
+forge (working name `TAPPaaS/Roadmap`, issues only) is the public reference list the published
+roadmap cites. How this design fits it:
+
+- The relay mirrors every repository of a linked organisation, so a public `TAPPaaS/Roadmap` in
+  the same organisation becomes its own Vikunja project (`TAPPaaS/Roadmap`) without new code.
+- The roadmap scripts already read rows written `<Repo>#N` from the project `<org>/<Repo>`, so
+  a roadmap that cites public items as `Roadmap#N` seeds and generates as it is; `#N` rows stay
+  the private tracker's.
+- Organisation names are compared without regard to case (the forge's `tappaas` becomes
+  `TAPPaaS` by a display rename): tasks, projects and seeded labels survive the rename.
+- The fresh migration at the cut-over replaces the test pull; the relay keys tasks by
+  organisation, repository and number, so the seeded labels and notes stay on their tasks. Run
+  it while the relay is stopped, or the relay's start-up check may mark issues missing during the
+  gap as deleted.
+- Open, with the public list's design: whether the published roadmap cites `Roadmap#N` and main
+  keeps `#N`; seeding one public item per open row; keeping the old Codeberg numbers as links on
+  released (✅) rows.
 
 ### Re-evaluation: Leantime (2026-11-23)
 
@@ -353,8 +375,10 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
   daily use; which of risk register, strategy and program management are free; whether Authentik
   groups can become Leantime teams or roles; the "My Work" view and the ADHD-minded features
   against Vikunja's saved filters; MCP against the site's own AI stack; how each feels to use.
-- **After it.** If Vikunja stays: the Leantime module and VM go, the `vikunja:tasks` service stays
-  for the generator. If Leantime wins: a new revision of this ADR moves the master — the Forgejo
+- **After it.** Decided 2026-11-24: Vikunja, for now (O9). The Leantime module may stay beside it
+  for customer projects and portfolio work (whether business tasks live there or as issues in the
+  forge's `TAPPaaSAdm` repositories is open); if it goes, the `vikunja:tasks` service stays for the
+  generator. If Leantime wins: a new revision of this ADR moves the master — the Forgejo
   link and the roadmap generator are rebuilt on Leantime's API, with its record in mind — before
   the cut-over (#935) carries the tracker to `forgejo.tappaas.org`.
 
@@ -460,9 +484,11 @@ roadmap.
   token is the module's own job.
 - **O7. The reference syntax.** `task 123`.
 - **O8. The roadmap.** Generated from Vikunja, everything in it (D11), tested on hrossen's `tappaas` environment first. TAPPaaS's issues come by a
-  Forgejo migration from Codeberg: once now for the test, once at go-live, then Codeberg is locked.
+  Forgejo migration from Codeberg: once now for the test, once at the cut-over, then Codeberg's
+  issues are a public intake (D11, *After the cut-over*).
+- **O9. Vikunja or Leantime.** Vikunja, for now (operator, 2026-11-24), after a day of the trial
+  (D12); Leantime may stay beside it.
 
 ## Open questions
 
-- **O9. Vikunja or Leantime** for a development backlog mixed with customer projects and portfolio
-  tracking, decided after the trial (D12) on what it answers. Until then Vikunja is the master.
+None. The public reference list after the cut-over (D11) is designed with #935.
