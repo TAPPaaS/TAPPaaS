@@ -2,6 +2,15 @@
   "_README": "Every TAPPaaS version: the revision it names and when it reached each channel (ADR-028 D13). tappaas-train writes this at each boundary and urgent fix; RELEASES.md is rendered from it (tappaas-train releases --render after a hand edit). Dates are UTC days. kind: minor | major (a boundary), patch (an urgent fix, ADR-028 D12), release (made by hand, before the train).",
   "releases": [
     {
+      "version": "2.5.1",
+      "commit": "2749011c3ed1",
+      "staging": "2026-11-24",
+      "production": null,
+      "kind": "patch",
+      "channel": "staging",
+      "why": "disruption: Loki refused new log streams once SSH logins passed 5000; staging verification misread its result"
+    },
+    {
       "version": "2.5",
       "commit": "",
       "staging": "2026-11-24",
