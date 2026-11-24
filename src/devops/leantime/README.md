@@ -14,7 +14,7 @@ TAPPaaS roadmap and tasks, so the operator and the team can work in both for a w
 |---|---|---|
 | Projects under clients, tickets on boards, lists and tables, milestones on a Gantt | the internet and the `home`, `work`, `mgmt` and `netbird` networks, behind the site's sign-in | `https://leantime.<domain>` |
 | Goals tracking milestones, the "My Work" view, timesheets, retrospectives, idea boards | Same as above | Leantime's menus |
-| A copy of Vikunja | Same as above | When the site has Vikunja (`vikunja:tasks`): every ten minutes, each Vikunja project the team sees is a project under the client *TAPPaaS*; each task a ticket (title, text, done or open, assignees by user name); every label a tag; each `group: …` label a milestone; each `wave: …` label a goal on the board *TAPPaaS waves* in the project *TAPPaaS roadmap*, tracking its groups' milestones; Vikunja's `Roadmap` project is *TAPPaaS roadmap* |
+| A copy of Vikunja | Same as above | When the site has Vikunja (`vikunja:tasks`): every ten minutes, each Vikunja project the team sees is a project under the client *TAPPaaS*; each task a ticket (title, text, done or open, assignees by user name); every label a tag; each `group: …` label a milestone; each `wave: …` label a goal on a board *TAPPaaS waves* in each project that holds group milestones, tracking those milestones (Leantime links a goal only to milestones of its own project); Vikunja's `Roadmap` project is *TAPPaaS roadmap* |
 | Customer projects and portfolio items | Same as above | Made by hand in Leantime; the copy never touches them |
 
 ## What is not included

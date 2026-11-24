@@ -539,9 +539,12 @@ class Sync:
                 "milestones": sorted(as_int(m.get("id")) for m in g.get("milestones") or [])}
         return out
 
-    def sync_waves(self, roadmap_lp, wave_groups, labels):
-        desired_board = {"title": WAVES_BOARD, "projectId": roadmap_lp}
-        row = self.state.get("board", "waves")
+    def sync_waves(self, lp, wave_groups, labels):
+        # Leantime links a goal only to milestones of its own project, so each
+        # project that holds group milestones gets its own waves board.
+        bkey = "waves:{}".format(lp)
+        desired_board = {"title": WAVES_BOARD, "projectId": lp}
+        row = self.state.get("board", bkey)
         current = None
         if row:
             b = self.lean.call("Goalcanvas.Goalcanvas.getSingleCanvas", {"id": row["lid"]})
@@ -549,7 +552,7 @@ class Sync:
                 b = b[0] if b else None
             current = {"title": b.get("title"), "projectId": as_int(b.get("projectId"))} if b else None
         board, wrote = self.ensure(
-            "board", "waves", desired_board, current,
+            "board", bkey, desired_board, current,
             lambda: as_int(self.lean.call("Goalcanvas.Goalcanvas.createGoalboard",
                                           {"values": dict(desired_board, description="")}, write=True)),
             lambda lid: self.lean.call("Goalcanvas.Goalcanvas.updateGoalboard",
@@ -558,7 +561,7 @@ class Sync:
             b = self.lean.call("Goalcanvas.Goalcanvas.getSingleCanvas", {"id": board})
             if isinstance(b, list):
                 b = b[0] if b else None
-            self.settle("board", "waves", {"title": b.get("title"), "projectId": as_int(b.get("projectId"))} if b else None)
+            self.settle("board", bkey, {"title": b.get("title"), "projectId": as_int(b.get("projectId"))} if b else None)
 
         goals = self.goals_repr(board)
         written = []
@@ -567,7 +570,7 @@ class Sync:
             want = sorted(set(wave_groups[wid]))
             desired = {"title": lab.get("title", WAVE + str(wid))[len(WAVE):].strip(),
                        "description": lab.get("description") or "", "milestones": want}
-            vkey = str(wid)
+            vkey = "{}:{}".format(lp, wid)
             row = self.state.get("goal", vkey)
             current = goals.get(row["lid"]) if row else None
 
@@ -587,7 +590,8 @@ class Sync:
             for m in sorted(have - set(want)):
                 self.lean.call("Goalcanvas.Goalcanvas.removeMilestoneFromGoal", {"goalId": gid, "milestoneId": m}, write=True)
             for m in sorted(set(want) - have):
-                self.lean.call("Goalcanvas.Goalcanvas.addMilestoneToGoal", {"goalId": gid, "milestoneId": m}, write=True)
+                if not self.lean.call("Goalcanvas.Goalcanvas.addMilestoneToGoal", {"goalId": gid, "milestoneId": m}, write=True):
+                    log("goal {}: Leantime did not link milestone {}".format(gid, m))
             if wrote or have != set(want):
                 written.append(vkey)
         if written:
@@ -600,25 +604,19 @@ class Sync:
         self.read_users()
         client = self.ensure_client()
         seen = set()
-        roadmap_lp = None
-        wave_groups = {}
+        wave_groups = {}   # Leantime project -> wave label id -> its milestones there
         for p, tasks in projects:
             lp, milestones = self.sync_project(p, tasks, labels, client)
-            if p.get("title") == ROADMAP_PROJECT:
-                roadmap_lp = lp
             for t in tasks:
                 seen.add(str(t["id"]))
                 tl = t.get("labels") or []
                 g = sorted((lab for lab in tl if lab["title"].startswith(GROUP)), key=lambda lab: lab["title"])
                 for w in (lab for lab in tl if lab["title"].startswith(WAVE)):
-                    wave_groups.setdefault(w["id"], [])
                     if g and g[0]["id"] in milestones:
-                        wave_groups[w["id"]].append(milestones[g[0]["id"]])
+                        wave_groups.setdefault(lp, {}).setdefault(w["id"], []).append(milestones[g[0]["id"]])
         self.mark_deleted(seen)
-        if wave_groups:
-            if roadmap_lp is None:
-                roadmap_lp = self.ensure_project("roadmap", ROADMAP_NAME, "", client)
-            self.sync_waves(roadmap_lp, wave_groups, labels)
+        for lp in sorted(wave_groups):
+            self.sync_waves(lp, wave_groups[lp], labels)
         log("vikunja-to-leantime: {} projects; {} made, {} written back or changed, {} unchanged; {} Leantime writes".format(
             len(projects), self.made, self.changed, self.kept, self.lean.writes))
 

@@ -243,6 +243,10 @@ def rpc(method, p):
     if method == "Goalcanvas.Goalcanvas.patchGoalItem":
         g = L["goals"][int(p["id"])]; before = dict(g); g.update(p["params"]); return g != before
     if method == "Goalcanvas.Goalcanvas.addMilestoneToGoal":
+        # As Leantime: only a milestone of the goal's own project, else false.
+        g = L["goals"][int(p["goalId"])]; m = L["tickets"].get(int(p["milestoneId"]))
+        if not m or str(m["projectId"]) != str(L["boards"][g["canvasId"]]["projectId"]):
+            return False
         L["edges"].add((int(p["goalId"]), int(p["milestoneId"]))); return True
     if method == "Goalcanvas.Goalcanvas.removeMilestoneFromGoal":
         L["edges"].discard((int(p["goalId"]), int(p["milestoneId"]))); return True
@@ -364,7 +368,7 @@ check(t1 and t1["description"] == "<p>Text<br />more</p><p>Roadmap note: keep it
 check(t1 and not done(t1) and done(t2) and done(t3), "done and open as in Vikunja")
 check(t4 and str(t4["projectId"]) == str(rp["id"]) and t4["tags"] == "roadmap: decision", "the Roadmap project's tasks are tickets in TAPPaaS roadmap")
 board = next(iter(L["boards"].values()), None)
-check(board and board["title"] == "TAPPaaS waves" and board["projectId"] == rp["id"], "a goal board in TAPPaaS roadmap")
+check(board and board["title"] == "TAPPaaS waves" and str(board["projectId"]) == str(tp["id"]), "a goal board in the project that holds the milestones")
 goal = next(iter(L["goals"].values()), None)
 check(goal and goal["title"] == "7 Enhance the stacks" and goal["description"] == "<p>Wave 7 intro.</p>", "the wave label is a goal")
 check(goal and L["edges"] == {(goal["id"], ms["id"])}, "the goal tracks its group's milestone")

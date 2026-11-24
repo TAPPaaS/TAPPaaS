@@ -425,7 +425,8 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
   labels, a new group as a milestone, hand-made items left alone, drift written back, a deleted task,
   quiet second runs. Learnt from Leantime's source (v3.17.0): goals *are* in the API
   (`Goalcanvas.createGoal`, `addMilestoneToGoal`), so waves are goals on a board *TAPPaaS waves*
-  that track their groups' milestones; a milestone is per project, so a group is one milestone in
+  that track their groups' milestones — one board in each project with milestones, since Leantime
+  links a goal only to milestones of its own project (found live: it answers false otherwise); a milestone is per project, so a group is one milestone in
   each project with its tasks; a milestone's `tags` field is its colour, so a group's labels are not
   tags on it; dates go in the API user's format (en-US `m/d/Y`, UTC set on the VM); an open task
   leaves its ticket in any open status (New, In progress …), only done is enforced; no API maps
