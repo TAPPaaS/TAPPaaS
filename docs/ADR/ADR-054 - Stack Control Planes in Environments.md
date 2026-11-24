@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.6 |
+| **Version** | 0.7 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-022e (a foundation module with `scope: environment`), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Changelog** | v0.7 (2026-11-24): the Environment Console discovers the Stack managers on its VM from one directory that each manager module's install fills and its delete empties; no registry file (D7, Q2 settled). · v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -170,13 +170,27 @@ The shape of the callback (reads, events, the requests allowed) is open question
 ### D7. The Environment Console
 
 Each control-plane VM serves an **Environment Console**. It works the way the site console does
-(ADR-034): it reads the registry of the components on its VM, offers only the verbs their
+(ADR-034): it finds the Stack managers on its VM (below), offers only the verbs their
 `--help --json` declares, runs every change as a job with a preview, and keeps an Activity log. It
 shows the Environment's modules and their state as read through the callback (D5), read-only. What
 it can change is what the stack managers can change.
 
 The site console stays the site administrator's. The Environment Console is the Environment
 administrator's. Both are built from one code base.
+
+**It discovers the managers on its VM.** There is no registry file. Each Stack manager module's
+basic controller puts its executables and a small descriptor in one known directory on
+`env-control` (for example `/var/lib/tappaas/stack/<name>/`), and its delete removes them. The
+descriptor names the component, whether it is a manager or a controller, its module and Stack, its
+version and the repository it came from. The console scans the directory, and asks each manager for
+its `--help --json`.
+
+- Nothing has to be kept in sync: what is in the directory is what is installed on the VM.
+- The console keeps working while the mothership is down.
+- module-manager's configuration on the mothership stays the site's record of which Stack manager
+  modules are installed, as for every module.
+- Every Stack manager answers `--help --json` (ADR-034 D4), compiled ones included; one that does
+  not is shown as present but offers no verbs.
 
 Its route, its gate and its pages are open question 7.
 
@@ -257,10 +271,10 @@ No code before the 2.6 boundary (2026-12-07).
 1. ~~**Names.**~~ Settled in v0.4: the module is `env-control`, instance `env-control-<env>`, a
    foundation module with `scope: environment` (D3); `environment-manager` drives it through
    module-manager (v0.2).
-2. **The component registry on the control-plane VM.** The Environment Console reads a registry
-   of the managers on its VM (D7). module-manager writes it as it does `control-plane.json`
-   (ADR-035 D5), but on the VM. (Settled in v0.3: Stack managers are application modules from the
-   registered repositories; the module catalog is the announcement.)
+2. ~~**The component registry on the control-plane VM.**~~ Settled in v0.7: no registry file; the
+   console discovers the managers from one directory on `env-control` (D7). Earlier (v0.3): Stack
+   managers are application modules from the registered repositories; the module catalog is the
+   announcement. Left: the directory's path and the descriptor's exact fields.
 3. **The callback.** Which reads, which events, which requests; how the Environment authenticates;
    its version.
 4. **The credential handover.** The module's admin API token or an SSH user on the module; a
