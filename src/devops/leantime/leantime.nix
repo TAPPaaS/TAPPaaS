@@ -156,9 +156,15 @@ let
     # On a new database this installs the schema and the local owner
     # leantime-admin@tappaas.invalid (the break-glass account, INSTALL.md);
     # on an installed one it runs the pending migrations.
-    ${podman} exec leantime php bin/leantime db:migrate --no-interaction \
-      --email=leantime-admin@tappaas.invalid --password="$(cat ${secrets}/admin)" \
-      --company-name=TAPPaaS --first-name=TAPPaaS --last-name=Admin
+    # Leantime 3.17.0's first install exits 1 after it has made the schema,
+    # the owner and a default project (an authorization check that has no
+    # user in the CLI); a second run finishes the migrations.
+    migrate() {
+      ${podman} exec leantime php bin/leantime db:migrate --no-interaction \
+        --email=leantime-admin@tappaas.invalid --password="$(cat ${secrets}/admin)" \
+        --company-name=TAPPaaS --first-name=TAPPaaS --last-name=Admin
+    }
+    migrate || { echo "leantime-setup: the first migration run failed, running it again"; migrate; }
 
     # The sync's account: an API key is a zp_user row with source 'api', the
     # key lt_<username>_<secret>, the secret checked with password_verify().
