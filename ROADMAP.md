@@ -127,7 +127,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 1 | 7 |
-| 2 | G2.2 DNS resolver robustness | L | M | 8 | 1 | 2 |
+| 2 | G2.2 DNS resolver robustness | L | M | 8 | 1 | 3 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
 
 ## Planning items still open
@@ -479,7 +479,7 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #973 | network:nat: two modules can forward the same WAN port without a warning | L | M | **Opened 2026-11-24** (from the #964 discussion): forwards are matched by module description only, so a second module on the same port and interface is added silently and never matches; also a natRule on 80/443 would take the WAN traffic from Caddy. Fix: refuse a held port at install/update naming its owner, refuse 80/443 on the WAN, and flag it in `module-manager validate`. Needed before a second mail server |
 | ✅ #971 | Site CA never reaches a container without SSH, so its journal client cannot push | L | L | **Closed 2026-11-24** (`ad28a7c61`): the site CAs go onto a container through its node before the journal client; proven on hrossen (vllm-amd trusts Loki's certificate) |
 
-### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 1 · open: 2
+### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 1 · open: 3
 
 A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSSEC with split horizon, and DNS blocklists kept fresh, with one threat-only list on by default for new sites.
 
@@ -487,6 +487,7 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 |---|-------|:-:|:-:|------|
 | #923 | DNS blocklists: refresh them daily, drop `atf`, skip an unknown list code | L | M | **Opened 2026-11-09** from #157: no cron refreshes the lists; OPNsense 26.7.8 drops `atf`, which our docs and tests use. Before sites move to 26.7. Guide rewritten here |
 | #924 | A threat-only DNS blocklist on by default for new sites | L | M | **Opened 2026-11-09** from #157: hagezi `hgz011` for home and guest zones on fresh installs; existing sites untouched. After #923 |
+| #974 | The published-name check misses the zone's nameservers below a sub-domain | L | M | **Opened 2026-11-24**: `public_a_record` and `network-manager split-horizon-target` fell back to public resolvers, whose negative cache rolled back a new name's first update. Fixed on `main` (`d9e8750b8`, `acad09230`): authoritative servers first, found by walking up the labels; lazysite's test accepts the gate's redirect. Closes once a hrossen sweep runs it |
 | ✅ #964 | A non-HTTP service cannot be reached by its public name from inside a wildcard site | M | M | **Closed 2026-11-24** (`7a722e610`..`f041fed55`), live on hrossen: no `*` record any more; every published name gets its own inside record and everything else is answered by public DNS, so TXT/MX/SOA and DNS-01 work inside. `unbound-manager retire-wildcard` migrates a site with no gap (proven on a scratch subdomain); `network:nat` `natDomain` points a non-HTTP module's name at its VM. Several mail servers per site: a later design |
 
 ---
