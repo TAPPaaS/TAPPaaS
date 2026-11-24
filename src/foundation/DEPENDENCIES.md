@@ -6,7 +6,7 @@ What a foundation program is, and what each code file under `src/foundation/` de
 
 ## Summary
 
-174 programs, 926 code files read (444 bash, 378 typescript, 76 python, 28 nix), 1652 direct dependencies.
+174 programs, 926 code files read (444 bash, 378 typescript, 76 python, 28 nix), 1649 direct dependencies.
 
 | Area | Bash | Python | TypeScript | Nix | Files |
 |------|-----:|-------:|-----------:|----:|------:|
@@ -87,9 +87,9 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | `common-install-routines.sh` | 163 | script — tappaas-cicd/lib |
 | `site.json` | 130 | config file |
 | `module-manager` | 101 | program — manager: module-manager |
-| `zones.json` | 93 | config file |
+| `zones.json` | 92 | config file |
 | `site-manager` | 70 | program — manager: site-manager |
-| `network-manager` | 55 | program — manager: network-manager |
+| `network-manager` | 54 | program — manager: network-manager |
 | `backup-manager` | 52 | program — manager: backup-manager |
 | `health-manager` | 49 | program — manager: health-manager |
 | `environments/` | 34 | config file |

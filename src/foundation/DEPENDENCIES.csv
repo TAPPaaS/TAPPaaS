@@ -196,7 +196,7 @@ test.sh,logging/,common-install-routines.sh; log-shipping.sh; metrics-shipping.s
 update.sh,logging/,common-install-routines.sh; log-shipping.sh; metrics-shipping.sh; security-monitoring.sh; ca-manager; module-manager; site.json
 #
 # === logging/services/logs ===
-_common.sh,logging/services/logs/,common-install-routines.sh; log-shipping.sh; metrics-shipping.sh; module-manager; update-module.sh
+_common.sh,logging/services/logs/,common-install-routines.sh; log-shipping.sh; site-locale.sh; metrics-shipping.sh; module-manager; update-module.sh
 delete-service.sh,logging/services/logs/,log-shipping.sh; metrics-shipping.sh
 install-service.sh,logging/services/logs/,log-shipping.sh
 update-service.sh,logging/services/logs/,
@@ -252,14 +252,14 @@ update-service.sh,network/services/dns/,common-install-routines.sh
 # === network/services/nat ===
 delete-service.sh,network/services/nat/,common-install-routines.sh; nat-common.sh; nat-manager; opnsense-controller; network.json
 install-service.sh,network/services/nat/,common-install-routines.sh; nat-common.sh; nat-manager; opnsense-controller; network.json
-nat-common.sh,network/services/nat/,network-manager; nat-manager; module-manager; zones.json
+nat-common.sh,network/services/nat/,network-manager; nat-manager; module-manager; unbound-manager; zones.json
 update-service.sh,network/services/nat/,common-install-routines.sh; nat-common.sh; nat-manager; opnsense-controller; network.json
 #
 # === network/services/proxy ===
-access-list.sh,network/services/proxy/,caddy-manager; environment-manager; unbound-manager; network-manager; refresh-control-plane.sh
+access-list.sh,network/services/proxy/,caddy-manager; environment-manager; network-manager; unbound-manager; refresh-control-plane.sh
 delete-service.sh,network/services/proxy/,common-install-routines.sh; access-list.sh; caddy-manager; opnsense-controller; network.json
-install-service.sh,network/services/proxy/,common-install-routines.sh; access-list.sh; caddy-manager; opnsense-controller; unbound-manager; environment-manager; zones.json; network.json
-update-service.sh,network/services/proxy/,common-install-routines.sh; access-list.sh; caddy-manager; opnsense-controller; unbound-manager; acme-manager; environment-manager; zones.json; network.json
+install-service.sh,network/services/proxy/,common-install-routines.sh; access-list.sh; caddy-manager; opnsense-controller; environment-manager; zones.json; network.json
+update-service.sh,network/services/proxy/,common-install-routines.sh; access-list.sh; caddy-manager; opnsense-controller; acme-manager; environment-manager; zones.json; network.json
 #
 # === network/services/rules ===
 delete-service.sh,network/services/rules/,common-install-routines.sh; rules-manager; opnsense-controller; network.json
@@ -609,7 +609,7 @@ clients.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; module
 cmdb-report.ts,tappaas-cicd/manager/environment-manager/src/,site.json; environments/
 config.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; zones.json
 main.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; health-manager; module-manager; unbound-manager; acme-manager; tappaas-metrics-target.sh; site.json; zones.json; environments/
-reconcile.ts,tappaas-cicd/manager/environment-manager/src/,ca-manager; network-manager; zones.json
+reconcile.ts,tappaas-cicd/manager/environment-manager/src/,ca-manager; network-manager
 types.ts,tappaas-cicd/manager/environment-manager/src/,
 validate.ts,tappaas-cicd/manager/environment-manager/src/,zones.json
 #
@@ -869,7 +869,7 @@ update.sh,tappaas-cicd/manager/switch-manager/,
 0029-dns-credential-becomes-provider.sh,tappaas-cicd/migrations/,ca-manager; acme-setup.sh
 #
 # === tappaas-cicd/scripts ===
-acme-setup.sh,tappaas-cicd/scripts/,common-install-routines.sh; environment-manager; acme-manager; ca-manager; network-manager; unbound-manager; rest-of-foundation.sh; site.json; environments/
+acme-setup.sh,tappaas-cicd/scripts/,common-install-routines.sh; environment-manager; acme-manager; ca-manager; rest-of-foundation.sh; site.json; environments/
 cicd-key.sh,tappaas-cicd/scripts/,common-install-routines.sh; update-tappaas
 compose-fields.sh,tappaas-cicd/scripts/,site.json; module-catalog.json
 control-plane-registry.sh,tappaas-cicd/scripts/,common-install-routines.sh; site.json; components.json; control-plane.json
