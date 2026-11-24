@@ -871,40 +871,63 @@ with_proxy_source_v6() {
 # created ourselves and can never fail. That silently suppressed the "no A
 # record" warning for every domain that has no public DNS at all.
 #
-# Prefer the zone's authoritative nameservers: no third-party dependency, and
-# immune to the negative caching a public resolver applies after an NXDOMAIN.
-# Fall back to public resolvers, then give up rather than warn on a guess.
+# Ask the zone's authoritative nameservers first: no third-party dependency,
+# and immune to the negative caching a public resolver applies after an
+# NXDOMAIN — a record created minutes after an earlier lookup otherwise reads
+# as absent for the zone's SOA minimum. The zone is found by walking up the
+# name's labels to the first one with NS records (biz.tappaas.example.org asks
+# tappaas.example.org, then example.org): the parent label is not a zone in
+# general. When an authoritative server answers, its answer is the verdict.
+# Public resolvers are asked only when no authoritative server could be
+# reached, and an answer counts only with status NOERROR or NXDOMAIN — a
+# SERVFAIL or REFUSED is "could not check", never "no record".
 #
 # Echoes the answer when found. Exit: 0 = resolved, 1 = definitively absent,
 # 2 = could not check (no dig, or no resolver reachable) — callers must not
 # report 2 as a missing record.
 public_a_record() {
-    local fqdn="$1"
-    local zone="${fqdn#*.}"
-    local ns answer reached=0
-    local -a servers=()
+    local fqdn="${1%.}"
+    local zone ns answer rc
+    local -a auth=()
 
     command -v dig >/dev/null 2>&1 || return 2
 
-    while read -r ns; do
-        [ -n "${ns}" ] && servers+=("${ns%.}")
-    done < <(dig +short +time=3 +tries=1 NS "${zone}" 2>/dev/null || true)
-    servers+=(1.1.1.1 8.8.8.8)
-
-    for ns in "${servers[@]}"; do
-        # dig exits non-zero only when the server could not be reached; an
-        # empty answer with rc 0 is a real "no such record".
-        if answer="$(dig +short +time=3 +tries=1 A "${fqdn}" "@${ns}" 2>/dev/null)"; then
-            reached=1
-            if [ -n "${answer}" ]; then
-                printf '%s\n' "${answer}"
-                return 0
-            fi
-        fi
+    zone="${fqdn}"
+    while [[ "${zone}" == *.* && ${#auth[@]} -eq 0 ]]; do
+        while read -r ns; do
+            [[ -n "${ns}" ]] && auth+=("${ns%.}")
+        done < <(dig +time=3 +tries=1 +noall +answer NS "${zone}" 2>/dev/null \
+                 | awk '$4 == "NS" { print $5 }')
+        zone="${zone#*.}"
     done
 
-    [ "${reached}" -eq 1 ] && return 1
+    for ns in "${auth[@]}"; do
+        rc=0; answer="$(_dns_a_answer "${fqdn}" "${ns}")" || rc=$?
+        [[ ${rc} -eq 0 ]] || continue
+        if [[ -n "${answer}" ]]; then printf '%s\n' "${answer}"; return 0; fi
+        return 1
+    done
+
+    local reached=0
+    for ns in 1.1.1.1 8.8.8.8; do
+        rc=0; answer="$(_dns_a_answer "${fqdn}" "${ns}")" || rc=$?
+        [[ ${rc} -eq 0 ]] || continue
+        reached=1
+        if [[ -n "${answer}" ]]; then printf '%s\n' "${answer}"; return 0; fi
+    done
+    [[ ${reached} -eq 1 ]] && return 1
     return 2
+}
+
+# _dns_a_answer <fqdn> <server> — the A query's answer section (one value per
+# line: addresses, or a CNAME target) when the server answered with NOERROR or
+# NXDOMAIN; exit 2 when it could not be reached or answered with anything else.
+_dns_a_answer() {
+    local out status
+    out="$(dig +time=3 +tries=1 +noall +comments +answer A "$1" "@$2" 2>/dev/null)" || return 2
+    status="$(sed -n 's/.*status: \([A-Z]*\).*/\1/p' <<<"${out}" | head -n 1)"
+    case "${status}" in NOERROR|NXDOMAIN) ;; *) return 2 ;; esac
+    awk '$0 !~ /^;/ && NF >= 5 { print $5 }' <<<"${out}"
 }
 
 # Push the deployed zones.json to every Proxmox node's /root/tappaas/zones.json so

@@ -17,7 +17,7 @@
 process.env.TAPPAAS_CMDB = "off";
 
 import { opnsenseDryRunResult, proxmoxNeedsRecheck, proxmoxStatus } from "../../src/planes";
-import { coveredBySiteWildcard, gatewayIpOf, resolveSplitHorizonTarget } from "../../src/splithorizon";
+import { coveredBySiteWildcard, gatewayIpOf, resolveSplitHorizonTarget, zoneCandidates } from "../../src/splithorizon";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { HELP, run } from "../../src/main";
 import { renderManifest, undocumentedOptions } from "../../../../lib/ts/src/help";
@@ -2191,6 +2191,13 @@ function tmpZones(): string {
   check(!coveredBySiteWildcard(join(envs, "absent"), "x.lab.example.org"), "…and no environments directory covers nothing");
   writeFileSync(join(envs, "home.json"), JSON.stringify({ domains: { primary: "lab9.home.arpa", dnsMode: "local" } }));
   check(coveredBySiteWildcard(envs, "grafana.lab9.home.arpa"), "…a dnsMode local environment's names are covered too (ADR-043 D4)");
+
+  // The published check asks the zone's authoritative servers, walking up the labels.
+  check(JSON.stringify(zoneCandidates("biz.tappaas.example.org")) ===
+    JSON.stringify(["biz.tappaas.example.org", "tappaas.example.org", "example.org"]),
+    "zoneCandidates walks up to the registered domain, nearest first");
+  check(JSON.stringify(zoneCandidates("example.org.")) === JSON.stringify(["example.org"]),
+    "zoneCandidates: the apex, a trailing dot ignored, never the bare TLD");
 
   // No dmz zone at all → ERROR: the site cannot express an answer.
   const noDmz = resolveSplitHorizonTarget(docOf({ srv: { ip: "10.2.0.0/24" } }), "x.example.org", true);
