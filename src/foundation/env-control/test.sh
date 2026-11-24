@@ -19,8 +19,11 @@ info "${BOLD}env-control on ${TARGET}${CL}"
 remote "exit 0" || { fail "cannot reach tappaas@${TARGET}"; echo "Results: ${PASSED} passed, ${FAILED} failed"; exit 1; }
 [[ "$(remote "stat -c %U /var/lib/tappaas/stack")" == "tappaas" ]] \
     && pass "/var/lib/tappaas/stack belongs to tappaas" || fail "/var/lib/tappaas/stack is missing or not tappaas's"
-[[ "$(remote "stat -c %a /home/tappaas/config")" == "750" ]] \
-    && pass "~tappaas/config is there, mode 750" || fail "~tappaas/config is missing or not mode 750"
+[[ "$(remote "stat -c %a /home/tappaas/config")" == "711" ]] \
+    && pass "~tappaas/config is there, mode 711 (passed through, not listed)" || fail "~tappaas/config is missing or not mode 711"
+# No Stack manager runs as tappaas, which has sudo (ADR-054 D5).
+_astappaas="$(remote "ps -o args= -u tappaas" | grep -F /var/lib/tappaas/stack/ || true)"
+[[ -z "${_astappaas}" ]] && pass "no Stack manager runs as tappaas" || fail "a Stack manager runs as tappaas: ${_astappaas}"
 
 # Every Stack manager on it belongs to this Environment (ADR-054 D4).
 _others=""

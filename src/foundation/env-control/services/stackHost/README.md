@@ -20,11 +20,16 @@ manager only ever runs on its own Environment's control plane.
 
 What the manager gets on the control plane:
 
-| Path | For |
+| What | For |
 |---|---|
+| a user of its own, named like the module, in the group `stack-<stack>` | it runs as this user, never as `tappaas` (which has sudo) |
 | `/var/lib/tappaas/stack/<module>/` | its executables and its descriptor, which the Environment Console reads |
-| `~tappaas/config/<stack>/` | its config and the desired state of its Stack's modules |
+| `/var/lib/tappaas/stack/<module>/credentials/` | the credentials its modules issued for it, readable by its user alone |
+| `~tappaas/config/<stack>/` | its config and the desired state of its Stack's modules, shared by the Stack's managers through `stack-<stack>` |
 
-When the manager is deleted, its `/var/lib/tappaas/stack/<module>/` goes and
-`~tappaas/config/<stack>/` stays, so a reinstall finds the desired state it
-left. The modules it managed keep their configuration.
+A manager's processes (its timers, and the verbs the Environment Console runs)
+run as its user, so no manager can read another's credentials.
+
+When the manager is deleted, its user and `/var/lib/tappaas/stack/<module>/`
+go, and `~tappaas/config/<stack>/` stays, so a reinstall finds the desired state
+it left. The modules it managed keep their configuration.

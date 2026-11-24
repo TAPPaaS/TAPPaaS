@@ -17,6 +17,8 @@ what. Those managers run here, apart from every other Environment.
 - **What runs on it** are Stack managers, each an application module of its
   Stack (see [services/stackHost](services/stackHost/README.md)). A module of
   another Environment is never placed on it.
+- **Each manager runs as its own user**, never as `tappaas`, so the
+  credentials its modules issued for it are readable by it alone.
 - **State.** Each Stack keeps its config and desired state under
   `~tappaas/config/<stack>/`. The VM is backed up as a whole.
 - **Updates** come with the nightly run, like every module.

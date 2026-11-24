@@ -35,11 +35,14 @@
   };
 
   # Where Stack managers live (D7) and keep their state (D12). The tappaas user
-  # is the baseline's.
+  # is the baseline's. Each manager runs as a user of its own (stackHost makes
+  # it), so ~tappaas and ~tappaas/config can be passed through but not listed;
+  # ~tappaas/config/<stack>/ is open to its Stack's group only.
+  users.users.tappaas.homeMode = "711";
   systemd.tmpfiles.rules = [
     "d /var/lib/tappaas 0755 root root -"
     "d /var/lib/tappaas/stack 0755 tappaas tappaas -"
-    "d /home/tappaas/config 0750 tappaas tappaas -"
+    "d /home/tappaas/config 0711 tappaas tappaas -"
   ];
 
   environment.systemPackages = with pkgs; [ jq ];

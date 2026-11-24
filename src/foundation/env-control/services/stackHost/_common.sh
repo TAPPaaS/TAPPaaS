@@ -26,6 +26,8 @@ _cfg="$(read_module_config "${CONSUMER}")" || die "env-control:stackHost: ${CONS
 # environment's suffix (one instance per environment, one host per environment).
 COMPONENT="$(jq -r '(.moduleSource // .location // "") | rtrimstr("/") | split("/") | last // ""' <<<"${_cfg}")"
 [[ -n "${COMPONENT}" ]] || COMPONENT="${CONSUMER}"
+[[ "${COMPONENT}" =~ ^[a-z][a-z0-9-]{0,31}$ ]] \
+    || die "env-control:stackHost: '${COMPONENT}' cannot be a user name on env-control (lowercase, at most 32 characters)"
 STACK="$(jq -r '.stack // ""' <<<"${_cfg}")"
 [[ -n "${STACK}" && "${STACK}" != "foundation" ]] \
     || die "env-control:stackHost: ${CONSUMER} names no Stack (or the foundation, which has its managers on the mothership)"
@@ -38,6 +40,12 @@ _hcfg="$(read_module_config "${HOSTVM}" 2>/dev/null)" || die "env-control:stackH
 [[ "$(jq -r '.environment // ""' <<<"${_hcfg}")" == "${_env}" ]] \
     || die "env-control:stackHost: ${CONSUMER} is in '${_env}' but '${HOSTVM}' is in '$(jq -r '.environment // ""' <<<"${_hcfg}")' — a Stack manager runs only on its own Environment's control plane"
 HOST="${HOSTVM}.$(jq -r '.zone0 // "srv"' <<<"${_hcfg}").internal"
+
+# Each manager runs as its own user, never as tappaas (which has sudo): its
+# credentials are readable by it alone (ADR-054 D5). A Stack's managers share
+# ~tappaas/config/<stack>/ through the group stack-<stack>.
+MGR_USER="${COMPONENT}"
+STACK_GROUP="stack-${STACK}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o BatchMode=yes)
 vm() { ssh "${SSH_OPTS[@]}" "tappaas@${HOST}" "$@"; }

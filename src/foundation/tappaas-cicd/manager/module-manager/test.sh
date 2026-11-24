@@ -1174,6 +1174,11 @@ grep -q '^HOST tappaas@env-control-foo.foo.internal' "${SCW}/ssh.log" && grep -q
     && grep -q 'umask 077' "${SCW}/ssh.log" && grep -q 'STDIN {"credential":1,"instance":"jellyfin-foo"' "${SCW}/ssh.log" \
     && ok "…and it goes on env-control-foo, under credentials/, written with umask 077" \
     || bad "install: ssh log is '$(cat "${SCW}/ssh.log" 2>/dev/null)'"
+grep -q "sudo -u 'hm' sh -c" "${SCW}/ssh.log" && grep -q "install -d -m 0700 -o 'hm' -g 'hm'" "${SCW}/ssh.log" \
+    && ok "…owned by the manager's own user, written as that user" \
+    || bad "install: not written as the manager's user: $(grep '^CMD' "${SCW}/ssh.log")"
+bash -n -c "$(sed -n 's/^CMD //p' "${SCW}/ssh.log" | head -1)" \
+    && ok "…and the command sent to env-control is valid shell" || bad "the remote command does not parse"
 ! grep -rq 'SECRET' "${SCC}" \
     && ok "…and the mothership's config keeps no copy" || bad "a credential was written to the mothership's config"
 

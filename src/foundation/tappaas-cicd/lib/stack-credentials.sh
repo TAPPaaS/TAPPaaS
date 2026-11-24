@@ -9,6 +9,10 @@
 #
 #   /var/lib/tappaas/stack/<component>/credentials/<instance>.json   (0700 dir, 0600 file)
 #
+# owned by the manager's own user (<component>, made by env-control:stackHost),
+# so no other manager on the same env-control can read it. Managers never run
+# as tappaas, which has sudo there.
+#
 # The mothership keeps no copy: the credential lives in a shell variable for as
 # long as the copy takes. Deleting the manager revokes its credential at every
 # module; deleting a module revokes its credential at every manager and removes
@@ -108,7 +112,7 @@ stack_credential_issue() {
         return 1
     fi
     if printf '%s\n' "${cred}" | _sc_ssh "${host}" \
-        "umask 077 && install -d -m 0700 '${dir}' && cat > '${dir}/${inst}.json.new' && mv '${dir}/${inst}.json.new' '${dir}/${inst}.json'"; then
+        "id -u '${comp}' >/dev/null && sudo install -d -m 0700 -o '${comp}' -g '${comp}' '${dir}' && sudo -u '${comp}' sh -c \"umask 077 && cat > '${dir}/${inst}.json.new' && mv '${dir}/${inst}.json.new' '${dir}/${inst}.json'\""; then
         cred=""
         info "  ${GN}✓${CL} ${comp} holds a credential for ${inst}"
     else
@@ -124,7 +128,7 @@ stack_credential_revoke() {
     local inst="$1" mgr="$2" comp host rc=0
     comp="$(_sc_component "${mgr}")"; host="$(_sc_host "${mgr}")"
     _sc_hook "${inst}" revoke "${comp}" >/dev/null || { warn "  ${inst}: revoking ${comp}'s credential failed — revoke it at the module"; rc=1; }
-    _sc_ssh "${host}" "rm -f '/var/lib/tappaas/stack/${comp}/credentials/${inst}.json'" \
+    _sc_ssh "${host}" "sudo rm -f '/var/lib/tappaas/stack/${comp}/credentials/${inst}.json'" \
         || { warn "  ${comp}'s credential file for ${inst} could not be removed on ${host}"; rc=1; }
     [[ "${rc}" -eq 0 ]] && info "  ${GN}✓${CL} ${comp} no longer holds a credential for ${inst}"
     return "${rc}"
