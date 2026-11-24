@@ -817,7 +817,7 @@ tappaas-train line close 2.4                                 # once both tips ar
 |---|---|---|
 | `patch-day.yml` | a push to `main` | `patch-day` |
 | `embargo-port.yml` | the cron `embargo-port`, daily, set on the forge's Woodpecker | `port`, `embargo-check` |
-| `publish.yml` | a pushed `v*` tag, or a move of `stable` | `forge-publish.sh publish`: Codeberg gets public `stable` and its release tags, `TAPPaaSBiz/production` the newest subscriber tag of the release in production |
+| `publish.yml` | the cron `publish`, every 15 minutes on the forge's Woodpecker (reads only the forge unless something is due) | `forge-publish.sh publish`: Codeberg gets public `stable` and its release tags, `TAPPaaSBiz/production` the newest subscriber tag of the release in production |
 | `design.yml` | a push to `main` touching `docs/ADR/` | `forge-publish.sh design`: Codeberg's `design` branch, the ADRs only |
 | `docs-trigger-forge.yml` | a push touching the synced docs | the docs site's build |
 

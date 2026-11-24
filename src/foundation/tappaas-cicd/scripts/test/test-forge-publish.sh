@@ -33,7 +33,9 @@ out="$(pub publish)"; [[ $? == 0 ]] && ok "publish runs" || bad "publish: ${out}
 git -C "${CB}" rev-parse -q --verify refs/tags/v2.5 >/dev/null && bad "v2.5 (staging) reached Codeberg" || ok "the staging release stays on the forge"
 git -C "${CB}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main reached Codeberg" || ok "main stays on the forge"
 grep -q "no subscriber tag" <<<"${out}" && ok "no subscriber tag: nothing for production" || bad "subscriber half: ${out}"
-out="$(pub publish)"; grep -q "nothing new for codeberg" <<<"${out}" && ok "a second run pushes nothing" || bad "rerun: ${out}"
+out="$(PUBLIC_REMOTE="${TMP}/nowhere" pub publish)"; [[ $? == 0 ]] && grep -q "published already" <<<"${out}" \
+    && ok "a second run reads only the forge: Codeberg is not contacted" || bad "rerun: ${out}"
+git -C "${F}" rev-parse -q --verify refs/tags/published/public >/dev/null && ok "the forge records what was published" || bad "no published/public marker"
 
 echo "== the subscriber half"
 train line open 2.4 >/dev/null

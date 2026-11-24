@@ -3,9 +3,10 @@
 # forge-publish.sh — what leaves the forge, and only that (ADR-048 D6, D10).
 #
 # Run by the forge's pipelines in a full clone of TAPPaaS/TAPPaaS. It reconciles
-# the two copies outside the forge with what the forge says they should be, and
-# pushes only when they differ — so a run with nothing new contacts Codeberg
-# with one ls-remote and nothing else.
+# the two copies outside the forge with what the forge says they should be. What
+# was last published is kept on the forge itself, as the tags published/public
+# and published/subscriber, so a run with nothing new reads only the forge and
+# never contacts Codeberg: the pipeline can run often without idle load there.
 #
 #   publish   public: Codeberg's stable := the forge's stable, when that tip is a
 #             public release; plus every public release tag reachable from it.
@@ -72,6 +73,14 @@ push_set() {
         || { error "  push to ${remote} failed"; return 1; }
 }
 
+# What was last published, as a tag on the forge; and recording it there.
+marker() { g rev-parse -q --verify "refs/tags/published/$1^{commit}" 2>/dev/null; }
+mark() {
+    [[ "${DRY_RUN}" == "1" ]] && return 0
+    g tag -f "published/$1" "$2" >/dev/null && g push --quiet --force origin "refs/tags/published/$1:refs/tags/published/$1" \
+        || warn "  published, but could not record it on the forge: the next run checks the target again"
+}
+
 publish_public() {
     local tip tags t c
     [[ -n "${PUBLIC_REMOTE:-}" ]] || { warn "PUBLIC_REMOTE unset: the public half is skipped"; return 0; }
@@ -89,8 +98,9 @@ publish_public() {
         [[ "$(g cat-file -t "refs/tags/${c}")" == tag ]] || continue
         tags+=("${c}")
     done < <(g tag --merged "${tip}")
+    if [[ "$(marker public)" == "${tip}" ]]; then info "public: ${t} is published already"; return 0; fi
     info "public: Codeberg stable → ${t} ($(pl_short "${tip}")), ${#tags[@]} release tag(s)"
-    push_set "${PUBLIC_REMOTE}" "${tip}" "${tags[@]}"
+    push_set "${PUBLIC_REMOTE}" "${tip}" "${tags[@]}" && mark public "${tip}"
 }
 
 publish_subscriber() {
@@ -109,8 +119,9 @@ publish_subscriber() {
         { [[ "${t}" =~ ${SUB_RE} && "${t}" == "v${x}."* ]] || [[ "${t}" =~ ${PUBLIC_RE} ]]; } || continue
         [[ "$(g cat-file -t "refs/tags/${t}")" == tag ]] && tags+=("${t}")
     done < <(g tag --merged "${c}")
+    if [[ "$(marker subscriber)" == "${c}" ]]; then info "subscribers: ${top} is published already"; return 0; fi
     info "subscribers: production stable → ${top} ($(pl_short "${c}")), ${#tags[@]} release tag(s)"
-    push_set "${SUBSCRIBER_REMOTE}" "${c}" "${tags[@]}"
+    push_set "${SUBSCRIBER_REMOTE}" "${c}" "${tags[@]}" && mark subscriber "${c}"
 }
 
 cmd_publish() {

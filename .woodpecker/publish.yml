@@ -1,13 +1,15 @@
-# What leaves the forge (ADR-048 D6, D10): on a signed release tag or a move of
-# stable, Codeberg gets public stable and its release tags, TAPPaaSBiz/production
-# the newest subscriber tag of the release in production. Pushes only what
-# differs; GitHub follows Codeberg's own mirror.
+# What leaves the forge (ADR-048 D6, D10): Codeberg gets public stable and its
+# release tags, TAPPaaSBiz/production the newest subscriber tag of the release
+# in production. On a cron on this forge's Woodpecker (every 15 minutes), not on
+# the tag or branch event: those build from the tagged commit, and a release
+# line's tree is the release, which may predate this file. A run compares the
+# forge with what it last published (tags published/*) and contacts Codeberg
+# only when something new is due; GitHub follows Codeberg's own mirror.
 when:
-  - event: tag
-    ref: refs/tags/v*
+  - event: cron
+    cron: publish
     evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
-  - event: push
-    branch: stable
+  - event: manual
     evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
 
 steps:
