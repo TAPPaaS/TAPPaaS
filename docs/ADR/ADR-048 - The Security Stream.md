@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — v0.5 draft: the forge, the repositories and Codeberg follow the 2026-11-24 decisions; open questions below |
+| **Status** | **Proposed** — v0.5: the forge, the repositories and Codeberg follow the 2026-11-24 decisions; no question open; for the operator's acceptance |
 | **Version** | 0.5 |
 | **Date** | 2026-11-24 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | The delivery half of [ADR-047](<ADR-047 - CVE Decisions and the Daily Work.md>). Amends ADR-028 (private channels, a daily patch line, a public line 14 days behind), ADR-033 (subscriber tags, a second remote, a stream key for data) and ADR-045 (decisions no longer travel only with a release). |
-| **Changelog** | v0.1 (2026-11-10): first draft, a soft paywall over open development. v0.2 (2026-11-11): the operator's model, replacing it. **Development is private**: unstable and staging live on a server we run. **Production exists twice**: a subscriber line with daily bug, security and decision patches, and a public line that gets the same feature releases at the same boundaries and each patch 14 days later. Access by **per-site tokens** on that server. Both the decision feed and the patches are paid. A person signs every patch release. Canary: hrossen and makerfloss, two days. v0.3 (2026-11-11): **Proposed.** A fix for a known-exploited CVE goes to the public line at once. The licence stays plain MPL-2.0 and the embargo is practical only: no subscriber terms, no contributor agreement. The forge is Forgejo on a rented server, its own TAPPaaS site, administered by Lars, best effort. A lapsed token works for 14 more days. A production canary on the subscriber line joins the ring. The roadmap and the ADRs are published at once from private `main`. A bug fix enters the daily patch only with a `Patch:` trailer naming how it affects operation. v0.4 (2026-11-11): the production canary runs a separately signed **canary tag** that only canary-ring sites accept, signed in the same `sign-day` sitting (D4, D8). The two remaining choices are listed as deferred. No question is open. v0.5 (2026-11-24): the operator's decisions for the self-hosting cut-over. **The forge is forgejo.tappaas.org in hrossen's `tappaas` environment**, with a Hetzner standby later; development lives in `TAPPaaS/TAPPaaS`, the subscriber line in `TAPPaaSBiz/production`, and the staging site reads development with a read token (D7). **Codeberg receives a filtered publication**, never a push mirror: public `stable`, the tags reachable from it and `design`; its other branches are deleted after the 2.6 boundary (D6). Codeberg issues are the public intake, the forge holds the work tracker and a public reference list (D6). The paid line carries security and serious bug fixes only (D2). A line's cherry-picked patches replace ADR-028's `staging ⊆ main` with a provenance rule (D3). The pipelines that run it are D10. A first cut for the 2.6 boundary is named under Phases. Tokens are issued by hand and billing is outside TAPPaaS. |
+| **Changelog** | v0.1 (2026-11-10): first draft, a soft paywall over open development. v0.2 (2026-11-11): the operator's model, replacing it. **Development is private**: unstable and staging live on a server we run. **Production exists twice**: a subscriber line with daily bug, security and decision patches, and a public line that gets the same feature releases at the same boundaries and each patch 14 days later. Access by **per-site tokens** on that server. Both the decision feed and the patches are paid. A person signs every patch release. Canary: hrossen and makerfloss, two days. v0.3 (2026-11-11): **Proposed.** A fix for a known-exploited CVE goes to the public line at once. The licence stays plain MPL-2.0 and the embargo is practical only: no subscriber terms, no contributor agreement. The forge is Forgejo on a rented server, its own TAPPaaS site, administered by Lars, best effort. A lapsed token works for 14 more days. A production canary on the subscriber line joins the ring. The roadmap and the ADRs are published at once from private `main`. A bug fix enters the daily patch only with a `Patch:` trailer naming how it affects operation. v0.4 (2026-11-11): the production canary runs a separately signed **canary tag** that only canary-ring sites accept, signed in the same `sign-day` sitting (D4, D8). The two remaining choices are listed as deferred. No question is open. v0.5 (2026-11-24): the operator's decisions for the self-hosting cut-over. **The forge is forgejo.tappaas.org in hrossen's `tappaas` environment**, with a Hetzner standby later; development lives in `TAPPaaS/TAPPaaS`, the subscriber line in `TAPPaaSBiz/production`, and the staging site reads development with a read token (D7). **Codeberg receives a filtered publication**, never a push mirror: public `stable`, the tags reachable from it and `design`; its other branches are deleted after the 2.6 boundary (D6). Codeberg issues are the public intake, the forge holds the work tracker and a public reference list (D6). The paid line carries security and serious bug fixes only (D2). A line's cherry-picked patches replace ADR-028's `staging ⊆ main` with a provenance rule (D3). The pipelines that run it are D10. A first cut for the 2.6 boundary is named under Phases. Tokens are issued by hand and billing is outside TAPPaaS. The five draft questions were answered the same day (Open questions); an image tag may only sit on a publishable commit (D3 rule 7). |
 
 A production site gets a fix or a CVE decision when the release that carries it reaches `stable`,
 up to four weeks after it was made. This ADR adds a daily stream of bug fixes, security patches
@@ -125,6 +125,10 @@ The rules that keep them from drifting:
    with the tree rule; a patch that lives only on a line is refused, which keeps D15's promise
    that the next boundary cannot reintroduce a fault. The staging release has its lines too:
    patched staging is `sub/X.Y` of the release on staging, and the `staging` branch follows it.
+7. **Nothing public points into the embargo.** A ref that leaves the forge for Codeberg or
+   GitHub (a public tag, `stable`, an image-build tag) must point at a commit with no embargoed
+   patch in its history. `embargo-check --publishable <commit>` tests it, and `publish` and the
+   image tag step refuse anything else.
 
 **At a boundary**, for the release leaving staging:
 
@@ -460,16 +464,22 @@ the staging site reads development with a token; no cron or polling against Code
 
 ## Open questions
 
-1. **Is `Patch: operation` serious?** An update, test or check that fails or misleads. Proposed:
-   yes, with the patch-day maintainer dropping anything an operator would not miss; `chore(vex)`
-   and `fix(health-rules)` stay patches.
-2. **A daily job against our own forge** (`embargo-port`): the no-cron rule is about Codeberg.
-   Proposed: allowed.
-3. **Image tags** publish their commit early through GitHub. Proposed: accept until images build
-   on our own runners (#415).
-4. **The first cut leaves out** the production canary and canary tags, the decision feed and the
-   licence service. Proposed: as listed under Phases.
-5. **The test subscriber site** for the first live patch: lab2 or htest.
+None open. The five questions of the v0.5 draft were answered on 2026-11-24 by the plan session
+on Lars's instruction; he can override any of them.
+
+1. **Is `Patch: operation` serious?** Yes. Serious covers data safety, security, service down,
+   and an update or check that fails or misleads, because a broken update blocks every later
+   patch. `chore(vex)` and `fix(health-rules)` ride the paid line as commits. *Answered 2026-11-24, by the plan session on Lars's instruction.*
+2. **A daily job against our own forge** (`embargo-port`): allowed. The no-polling rule is about
+   Codeberg, which is contacted only on publish events. *Answered 2026-11-24, by the plan session on Lars's instruction.*
+3. **Image tags** publish their commit through GitHub: accepted for 2.6 on one condition. An image
+   tag may only be put on a commit that passes `embargo-check`'s publication test: it carries no
+   patch still under embargo (D3, rule 7). Images move to our own runners (#415) after 2.6. *Answered 2026-11-24, by the plan session on Lars's instruction.*
+4. **The first cut** leaves out the production canary, canary tags, the decision feed (S4), the
+   licence service and the grace automation, as listed under Phases. `sign-day` is the operator's
+   daily step on his own machine: one screen, one confirmation. *Answered 2026-11-24, by the plan session on Lars's instruction.*
+5. **The test subscriber site** for the first live patch is lab2, with htest as the fallback;
+   gate 2 is makerfloss alone. *Answered 2026-11-24, by the plan session on Lars's instruction.*
 
 ## Deferred
 
