@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** (P1 and P4 verified on hrossen; P5 in test on hrossen's `tappaas` environment, production unchanged; Vikunja chosen for now (O9), Leantime may stay beside it; no question open) |
-| **Version** | 0.12 |
+| **Version** | 0.13 |
 | **Date** | 2026-11-24 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Adds a kanban and backlog tool to the devops stack. Uses identity:identity as ADR-006 defines it; sizes per ADR-044; pins move at the boundary as every other pin does. |
-| **Changelog** | v0.12 (2026-11-24): **The public list decided** (D11, *After the cut-over*): `TAPPaaS/Roadmap` on the forge, one public item per publishable open row (security rows private), released rows keep their Codeberg numbers; `ROADMAP.md` is sunset at the cut-over. What go-live still needs, listed. · v0.11 (2026-11-24): **O9 decided: Vikunja for now** (operator); the Leantime trial may stay beside it. After the self-hosting cut-over Codeberg's issues are a public intake, not locked; the forge holds the private work issues and a public reference list for the roadmap (D11, *After the cut-over*). The relay and the roadmap scripts match organisations without regard to case, as Forgejo does, so the rename `tappaas` → `TAPPaaS` keeps every task. · v0.10 (2026-11-23): **Leantime re-evaluated** (*Re-evaluation: Leantime*, D12, O9): the need grew from a development backlog to a backlog mixed with customer projects and portfolio tracking, which Vikunja does not cover. Leantime runs as a trial beside Vikunja in hrossen's `tappaas` environment, filled one way from Vikunja, which stays the master for the TAPPaaS roadmap and tasks. Plane stays out (SSO paid). · v0.9 (2026-11-18): **P5 is a test, not a switch** (D11): production keeps Codeberg's issues, the hand-written `ROADMAP.md` and `roadmap-cut.py` at the boundary until go-live; on hrossen's `tappaas` environment the roadmap lives in Vikunja and is to be published to the test docs site. Live seed done (407 rows, 44 planning tasks); the round trip kept every score and note. · v0.8 (2026-11-18): **P5's scripts built** (D11): `release/roadmap-seed.py` writes today's `ROADMAP.md` into Vikunja, `release/roadmap-generate.py` writes it back and does the boundary's cut in Vikunja; a round trip against a fake Vikunja gives the same file but for counts the file had stale. A row's place in its group is its position in the Table view; a release keeps its section's frame in its label. · v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
+| **Changelog** | v0.13 (2026-11-24): **Go-live items 1–6 and 8 built** offline (D11, *Go-live*): the roadmap writer `roadmap-writer` (vikunja 0.4.0) with its token on the mothership, the seed sharing `Roadmap` and keeping short titles, `roadmap-generate.py --public`, `roadmap-public-seed.py`, `roadmap-edit.py`, `tappaas-train roadmap-source`, and the Documentation page built from `roadmap/ROADMAP.public.md`; the live run and items 7 and 9 remain. · v0.12 (2026-11-24): **The public list decided** (D11, *After the cut-over*): `TAPPaaS/Roadmap` on the forge, one public item per publishable open row (security rows private), released rows keep their Codeberg numbers; `ROADMAP.md` is sunset at the cut-over. What go-live still needs, listed. · v0.11 (2026-11-24): **O9 decided: Vikunja for now** (operator); the Leantime trial may stay beside it. After the self-hosting cut-over Codeberg's issues are a public intake, not locked; the forge holds the private work issues and a public reference list for the roadmap (D11, *After the cut-over*). The relay and the roadmap scripts match organisations without regard to case, as Forgejo does, so the rename `tappaas` → `TAPPaaS` keeps every task. · v0.10 (2026-11-23): **Leantime re-evaluated** (*Re-evaluation: Leantime*, D12, O9): the need grew from a development backlog to a backlog mixed with customer projects and portfolio tracking, which Vikunja does not cover. Leantime runs as a trial beside Vikunja in hrossen's `tappaas` environment, filled one way from Vikunja, which stays the master for the TAPPaaS roadmap and tasks. Plane stays out (SSO paid). · v0.9 (2026-11-18): **P5 is a test, not a switch** (D11): production keeps Codeberg's issues, the hand-written `ROADMAP.md` and `roadmap-cut.py` at the boundary until go-live; on hrossen's `tappaas` environment the roadmap lives in Vikunja and is to be published to the test docs site. Live seed done (407 rows, 44 planning tasks); the round trip kept every score and note. · v0.8 (2026-11-18): **P5's scripts built** (D11): `release/roadmap-seed.py` writes today's `ROADMAP.md` into Vikunja, `release/roadmap-generate.py` writes it back and does the boundary's cut in Vikunja; a round trip against a fake Vikunja gives the same file but for counts the file had stale. A row's place in its group is its position in the Table view; a release keeps its section's frame in its label. · v0.7 (2026-11-18): **the roadmap from Vikunja** (D11, O8): TAPPaaS's issues migrated from Codeberg into the site's Forgejo (once for the test, once at go-live, then Codeberg locked), Vikunja holding waves, groups, scores, notes, planning items and releases, seeded once from today's file; a generator writes `ROADMAP.md`. · v0.6 (2026-11-18): **P4 built and live-tested** on hrossen's `tappaas` environment (D10, *Learnt in the live test*). · v0.5 (2026-11-18): **operator's answers on P4.** Forgejo issues mirrored one way into Vikunja, which keeps tasks of its own; `task 123` references; organisations named in the config; wired through `integratesWith` and a new service `forgejo:issues`. The roadmap may come from Vikunja (O8, P5). · v0.4 (2026-11-18): **P4 drafted** (D10): three ways to link Forgejo and Vikunja, B recommended (code that names a task comments on it and closes it); a relay on the Vikunja VM and a new `forgejo:events` service; O5–O7 open. · v0.3 (2026-11-18): **P1 verified.** Installed in hrossen's `tappaas` environment; the operator signed in and the team *TAPPaaS developers* appeared. The gate uses the module's `gateGroups` (one field for both identity services); the team mapping is named per instance; VMID 354 (352 and 353 went to artifact-keeper and nix-cache). · v0.2 (2026-11-18): **operator's answers.** The package is the pinned release's (O1). Members of an Authentik group `devops` form the Vikunja team *devops*, through a new `identity.teamClaim` field (O2, D5). Published to the internet (O3). Ships as `Development` (O4). P1 runs on hrossen instead of lab2. · v0.1 (2026-11-18): first draft. Vikunja over Tenzu, Taiga, Planka, Plane, OpenProject, WeKan, Kanboard and Leantime; a NixOS VM from the nixpkgs module; sign-in with Authentik only; no team sync in the first version. |
 
 The devops stack has a forge (Forgejo) and CI (Woodpecker) but nothing to plan work in.
 Forgejo's project boards are basic (no swimlanes, WIP limits, estimates or due-date views),
@@ -317,39 +317,67 @@ Vikunja and is published from it. How this design fits it:
   released (✅) rows keep their old Codeberg numbers as links, with no public items made for them.
   The published roadmap cites `Roadmap#N`; the private work issue links to its public item.
 
-**Go-live: what D11 still needs, from the P5 test to production.**
+**Go-live: what D11 still needs, from the P5 test to production.** Built offline on 2026-11-24
+(branch `feat/adr053-golive`, tested against fakes; not yet live): items 1–6 and 8. Items 7 and 9
+stay operator steps.
 
-1. **Where the roadmap is published.** The generator writes `ROADMAP.md`'s layout into a file;
-   production needs it written into the Documentation repository on the forge (a page lazysite
-   publishes) and, for the public `design` copy, a version that cites only `Roadmap#N` and leaves
-   private rows out. Not built.
-2. **The public list's seed.** A script that makes one `TAPPaaS/Roadmap` issue per publishable
-   open row and links it with the private issue, and a way to mark a row private (security). Not
-   built.
-3. **Tokens.** The generator can read with `vikunja:tasks`'s read-only token (`tasks-reader`,
-   since vikunja 0.3.0). Seeding and the boundary's cut write labels, positions and label texts;
-   no module-made token can, and the test seed used a temporary one. Needs a module-made roadmap
-   writer (a second service or a CLI on the Vikunja VM).
-4. **The seed shares `Roadmap`** with the team itself (done by hand in the test).
-5. **Editing in Vikunja.** Today people and Claude sessions edit `ROADMAP.md` by hand many times a
-   day. After go-live they edit Vikunja: a short guide for the labels, notes and positions, and a
-   way for sessions to do it (a CLI or MCP server on the roadmap writer's token). `ROADMAP.md`
-   becomes a pointer to the published page; the cicd test that reads it changes with it.
-6. **The boundary.** `tappaas-train.sh` cuts with `roadmap-cut.py` today; it calls
-   `roadmap-generate.py --cut` instead, rehearsed with `--check` before the first real boundary
-   on Vikunja (2.6, 2026-12-07). `roadmap-cut.py` stays as the fallback for that boundary.
-7. **The cut-over itself.** The fresh migration with the relay stopped, then the relay, then the
-   seed rerun from `ROADMAP.md` as it stands at the freeze (idempotent), then the public seed,
-   then a generate compared with the frozen file.
-8. **Titles.** The generated roadmap takes each issue's Forgejo title (337 differ from the
-   roadmap's short ones on 2026-11-18). Accepted, or a `Roadmap title:` line in the task text
-   that the generator prefers.
-9. **Backup.** Vikunja becomes the roadmap's only copy: its daily dump and the VM's PBS backup,
-   with one restore tried, before the freeze.
+1. **Where the roadmap is published — built.** `roadmap-generate.py --public` writes the published
+   copy: a row labelled `roadmap: private` is left out of the waves (a group whose every row is
+   private too), a planning item with that label as well; a row cites its public item `Roadmap#N`
+   (from its task's `Public:` line), else its own `#N`; with `--codeberg-last N` a main-repo row
+   above N with neither is left out with a warning (a new private issue never on Codeberg).
+   Released rows keep their `#N`. The copy is committed to the Documentation repository as
+   `roadmap/ROADMAP.public.md`; its `sync-source.py` builds the Roadmap page from it when it is
+   there (else from `ROADMAP.md`, as before), and `roadmap_page.py` links `Roadmap#N` to the
+   forge's `TAPPaaS/Roadmap` issues and `#N`/`<Repo>#N` to Codeberg's, both bases set at build time
+   (`TAPPAAS_ROADMAP_PUBLIC_REPO`, default `https://forgejo.tappaas.org/TAPPaaS/Roadmap`;
+   `TAPPAAS_ROADMAP_ARCHIVE_ORG`, default `https://codeberg.org/TAPPaaS`).
+2. **The public list's seed — built.** `release/roadmap-public-seed.py` marks private rows by rule
+   (`--private`, default `group:G1.6` and `label:security`; the label is only added), makes one
+   issue in `TAPPaaS/Roadmap` per open publishable row (title, note and group as its text, labels
+   `wave: N` and `group: Gx.y`, closed when done) and writes `Public: Roadmap#N` into the private
+   task's roadmap block. Idempotent: an item is found by that line, or by the `roadmap-key` marker
+   in its text. Its Forgejo token is a restricted user's `write:issue` token, write collaborator on
+   that repository only; making the repository and the token is the operator's
+   (`release/README.md`, *The public list*).
+3. **Tokens — built (vikunja 0.4.0).** A third module-made user, `roadmap-writer`, whose token may
+   read projects, views, tasks and labels; make and change labels; make, change, place
+   (`tasks.position`) and delete tasks (the seed's kept rows); put labels on tasks and take them
+   off; make a project and share it with a team — not delete a project or a label (route groups of
+   Vikunja 2.8.0's `pkg/models/api_routes.go`). It joins the Forgejo link's team and takes over the
+   roadmap's labels (Vikunja lets only a label's owner change one; the test seed's labels belong
+   to its temporary user). Handed to cicd as a file, not a service: `update.sh`, which runs on the
+   mothership, writes `~/secrets/vikunja-roadmap.<vmname>.token` (and `.url`), the way
+   `forgejo:repo` keeps its push token there — a `vikunja:roadmap` service would have tappaas-cicd
+   as its consumer, which has no environment, so the provider would resolve to `vikunja`, never to
+   `vikunja-tappaas`. `test.sh` checks the writer changes a label and may not delete a project. A
+   `Roadmap` project made by another user is adopted once with `sudo vikunja-roadmap-adopt Roadmap`.
+4. **The seed shares `Roadmap` — built.** With the teams the main repo's project is shared with
+   (the relay's team), read and write; `--no-share` leaves it.
+5. **Editing in Vikunja — built.** `release/roadmap-edit.py` on the writer's token: `show`, `set`
+   (scores, note, group and its wave, place, title, private), `item add/set/move/close/show`,
+   `next`; `--dry-run` throughout. The guide is `release/README.md`, *Editing the roadmap*. Still
+   to do at the cut-over: `ROADMAP.md` becomes a pointer to the published page, and the cicd test
+   that reads it (`test-roadmap-cut.sh`'s last check, `test-roadmap-generate.sh`'s source) moves to
+   a frozen copy.
+6. **The boundary — built.** `tappaas-train roadmap-source vikunja <url> <token-file> [<file>]`
+   records the Vikunja cut (default stays `roadmap-cut.py`; `TAPPAAS_ROADMAP_SOURCE` overrides);
+   a boundary then runs `roadmap-generate.py --cut` and commits the generated file.
+   `roadmap-source check` rehearses the next cut with `--check`; the dry run shows it. A failed
+   Vikunja cut commits nothing; the fallback is `roadmap-source roadmap-cut` and `boundary --resume`.
+7. **The cut-over itself — operator.** The fresh migration with the relay stopped, then the relay,
+   then the seed rerun from `ROADMAP.md` as it stands at the freeze (idempotent), then the public
+   seed, then a generate compared with the frozen file, then the published copy into the
+   Documentation repository.
+8. **Titles — built.** The seed writes `Roadmap title:` when Forgejo's title differs from the row's
+   short one (and drops it when they agree again); the generator prefers it, so the round trip
+   keeps today's titles.
+9. **Backup — operator.** Vikunja becomes the roadmap's only copy: its daily dump and the VM's PBS
+   backup, with one restore tried, before the freeze.
 
-Items 1–4 and 6 are code; 5, 8 and 9 are small. Feasible for the cut-over on 2026-12-01/02 if
-1–4 start now; otherwise the freeze moves to the 2.6 boundary, with hand edits to `ROADMAP.md`
-until then.
+Left for the 1–2 Dec date: the live run of 3–6 on hrossen (vikunja update, the writer's check, the
+seed rerun with the writer's token, the public repository and its token, the public seed, a
+generate into the Documentation repository), then 7 and 9.
 
 ### Re-evaluation: Leantime (2026-11-23)
 
@@ -466,10 +494,9 @@ the same TAPPaaS data, so the operator and Erik can work in both for about a wee
   project's Table view; a release label holds the summary and the section's frame (`{{5:#N}}` per
   row). **Live seed in the test** (2026-11-18, `vikunja-tappaas`): 407 rows on the 860 mirrored
   issues, 44 tasks in `Roadmap` (shared with *TAPPaaS developers*), a second run changes nothing;
-  generated back, every score and note is kept, titles come from Forgejo. Still to do in the test:
-  a Vikunja token with the seed's and generator's rights (views, task positions, label updates —
-  the seed used a temporary one), the seed sharing `Roadmap` with the team, and the generator
-  writing into the test Documentation repository. At go-live only: the boundary calling the
+  generated back, every score and note is kept, titles come from Forgejo. Built offline on 2026-11-24, to run
+  live in the test: the writer's token (vikunja 0.4.0), the seed sharing `Roadmap`, the published
+  copy for the Documentation repository, the public list (D11, *Go-live*). At go-live only: the boundary calling the
   generator instead of `roadmap-cut.py`.
 - **P6** — the Leantime trial (D12): the `vikunja:tasks` service and read-only user in the vikunja
   module, the `leantime` module (`Development`), the one-way sync from Vikunja, installed in
