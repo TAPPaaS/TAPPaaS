@@ -336,6 +336,39 @@ EOF
         target_label  = "unit"
       }
 
+      // Transient units get a fresh name each time: every SSH login is
+      // session-N.scope, every systemd-run call run-uN.service, every
+      // per-connection sshd sshd@N-addr.service, every container libpod-ID.
+      // Each name would be a stream of its own and the count grows with
+      // logins until Loki refuses new streams. One unit value per kind.
+      rule {
+        source_labels = ["unit"]
+        regex         = "session-[0-9a-z]+\\.scope"
+        replacement   = "session.scope"
+        target_label  = "unit"
+      }
+
+      rule {
+        source_labels = ["unit"]
+        regex         = "run-(?:[ru][0-9a-f]+|p[0-9]+-i[0-9]+)\\.(scope|service)"
+        replacement   = "run.$1"
+        target_label  = "unit"
+      }
+
+      rule {
+        source_labels = ["unit"]
+        regex         = "sshd@.+\\.service"
+        replacement   = "sshd@.service"
+        target_label  = "unit"
+      }
+
+      rule {
+        source_labels = ["unit"]
+        regex         = "(libpod(?:-conmon)?)-[0-9a-f]+\\.scope"
+        replacement   = "$1.scope"
+        target_label  = "unit"
+      }
+
       // The kernel's audit records (ADR-050): the only lines on the journal's
       // audit transport, kept longer than the rest (lib/security-monitoring.sh).
       rule {

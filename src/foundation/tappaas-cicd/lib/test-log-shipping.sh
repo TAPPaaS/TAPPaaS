@@ -61,6 +61,34 @@ grep -q 'CREDENTIALS_DIRECTORY' "${T}/config.alloy" && ok || no "the push secret
 # the string's own terminator.
 if _ls_alloy_pipeline web dmz "${drop}" | grep -cE "\\\$\\{|''" >/dev/null; then no "pipeline carries \${ or '' (breaks the Nix string)"; else ok; fi
 
+# ── transient units collapse to one stream per kind ──────────────────
+# The unit rules applied in order (Alloy relabel: anchored, $1 expanded) to
+# real names: a login, a systemd-run call or a container is no new stream.
+unit_rules() { awk '/^ *rule \{/{b="";r=1} r{l=$0; sub(/^ +/, "", l); b=b l "\n"} r&&/^ *\}/{r=0; if (b ~ /source_labels = \["unit"\]/) printf "%s", b}' "$1"; }
+unit_rules "${T}/config.alloy" > "${T}/unit-rules"
+want=(session-4711.scope=session.scope session-c2.scope=session.scope run-u815.service=run.service run-r3f9a0c.scope=run.scope run-p1234-i5678.service=run.service sshd@7-10.0.0.5:22-10.0.0.9:50122.service=sshd@.service libpod-0a1b2c3d4e5f.scope=libpod.scope libpod-conmon-0a1b2c3d.scope=libpod-conmon.scope sshd.service=sshd.service user@1000.service=user@1000.service caddy-access=caddy-access)
+if command -v python3 >/dev/null; then
+    got="$(python3 - "${T}/unit-rules" "${want[@]}" <<'PY2'
+import re, sys
+rules = re.findall(r'regex\s*=\s*"((?:[^"\\]|\\.)*)"\s*replacement\s*=\s*"([^"]*)"', open(sys.argv[1]).read())
+bad = []
+for pair in sys.argv[2:]:
+    unit, exp = pair.split("=", 1)
+    for rx, rep in rules:
+        m = re.fullmatch(rx.replace("\\\\", "\\"), unit)
+        if m: unit = re.sub(r"\$(\d)", lambda g: m.group(int(g.group(1))) or "", rep)
+    if unit != exp: bad.append(f"{pair.split('=')[0]} -> {unit}")
+print(len(rules), "; ".join(bad))
+PY2
+)"
+    [[ "${got}" == "4 " ]] && ok || no "transient units do not collapse (${got})"
+fi
+# The logging VM ships its own journal with the same rules.
+LNIX="${HERE}/../../logging/logging.nix"
+if [[ -f "${LNIX}" ]]; then
+    unit_rules "${LNIX}" | cmp -s - "${T}/unit-rules" && ok || no "logging.nix and log-shipping.sh collapse units differently"
+fi
+
 render_logging_alloy 'bad host' dmz >/dev/null 2>&1 && no "a bad host was accepted" || ok
 render_logging_alloy web 'bad;zone' >/dev/null 2>&1 && no "a bad zone was accepted" || ok
 
