@@ -296,6 +296,51 @@ else
     echo "  (ssh-keygen not found — tappaas_forget_guest_host_keys not tested here)"
 fi
 
+echo "restart_units_on_change (guest side):"
+# A stub systemctl: `cat` prints the unit's definition (DEF_<unit> overrides it),
+# `show` reads its state from $UT/state.<unit>, `restart` logs and makes it active
+# (or fails for the unit named in FAIL_UNIT).
+UT="$(mktemp -d)"; mkdir -p "$UT/bin" "$UT/secrets" "$UT/nixos" "$UT/stamps"
+cat > "$UT/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+    cat) v="DEF_${2//[-.@]/_}"; echo "[Service] ExecStart=/nix/store/x-$2 ${!v:-}" ;;
+    show) st="$(cat "$UT/state.$5" 2>/dev/null || echo "inactive success")"
+          [[ "$3" == ActiveState ]] && echo "${st% *}" || echo "${st#* }" ;;
+    restart) echo "$2" >> "$UT/restarts"; [[ "$2" == "${FAIL_UNIT:-}" ]] && exit 1
+             [[ "$2" == u-b && -n "${LATE:-}" ]] && echo "written by u-b" > "$UT/secrets/late.env"
+             echo "active success" > "$UT/state.$2" ;;
+esac
+STUB
+chmod +x "$UT/bin/systemctl"
+echo "OWNER=a@example.org" > "$UT/secrets/owner.env"; echo '{"a":1}' > "$UT/nixos/m.json"; echo '{ }' > "$UT/nixos/m.nix"
+units() { : > "$UT/restarts"; env UT="$UT" PATH="$UT/bin:$PATH" UNIT_INPUTS_DIR="$UT/stamps" \
+    UNIT_INPUT_PATHS="$UT/secrets $UT/nixos" "$@" sh -c "${_UNITS_ON_CHANGE_SH}" sh u-a u-b | paste -sd, -; }
+[[ "$(units)" == "RAN u-a,RAN u-b" ]]                    && ok "first run: every unit runs"                 || bad "first run ($(units))"
+[[ "$(units)" == "SKIP u-a,SKIP u-b" ]]                  && ok "nothing changed: nothing restarts"           || bad "unchanged run"
+[[ ! -s "$UT/restarts" ]]                                && ok "  …and systemctl restart is not called"      || bad "no restarts"
+echo "OWNER=b@example.org" > "$UT/secrets/owner.env"
+[[ "$(units)" == "RAN u-a,RAN u-b" ]]                    && ok "a changed secret re-runs the units"          || bad "secret change"
+echo '{"a":2}' > "$UT/nixos/m.json"
+[[ "$(units)" == "RAN u-a,RAN u-b" ]]                    && ok "a changed rendered config re-runs them"      || bad "config change"
+echo '{ x }' > "$UT/nixos/m.nix"
+[[ "$(units)" == "SKIP u-a,SKIP u-b" ]]                  && ok "a .nix change alone does not (the switch handles it)" || bad ".nix ignored"
+[[ "$(units DEF_u_b=v2)" == "SKIP u-a,RAN u-b" ]]        && ok "a changed unit definition re-runs that unit only" || bad "unit def change"
+echo "failed failed" > "$UT/state.u-a"
+[[ "$(units DEF_u_b=v2)" == "RAN u-a,SKIP u-b" ]]        && ok "a unit whose last run failed runs again"     || bad "failed unit"
+touch -d '8 days ago' "$UT/stamps/u-b"
+[[ "$(units DEF_u_b=v2)" == "SKIP u-a,RAN u-b" ]]        && ok "a week-old run is repeated"                  || bad "week-old"
+echo "OWNER=c@example.org" > "$UT/secrets/owner.env"
+rc=0; out="$(units FAIL_UNIT=u-a DEF_u_b=v2)" || rc=$?
+[[ "$out" == "FAIL u-a" ]]                               && ok "a failed restart stops there"                || bad "fail stops ($out)"
+[[ ! -f "$UT/stamps/u-a" ]]                              && ok "  …and leaves no stamp, so the next update retries" || bad "no stamp after fail"
+# A unit that writes a file an earlier unit hashes settles in one run.
+rm -f "$UT/stamps/"* "$UT/secrets/late.env"; out1="$(units LATE=1)"; out2="$(units LATE=1)"
+[[ "$out1|$out2" == "RAN u-a,RAN u-b|SKIP u-a,SKIP u-b" ]] && ok "a file a later unit writes does not re-run an earlier one next time" || bad "stamp after all ($out1 / $out2)"
+rc=0; restart_units_on_change host 'bad;name' >/dev/null 2>&1 || rc=$?
+[[ "$rc" -ne 0 ]]                                        && ok "a unit name with shell characters is refused" || bad "unit name check"
+rm -rf "$UT"
+
 echo "----"
 printf 'passed %d, failed %d\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

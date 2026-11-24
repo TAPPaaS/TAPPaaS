@@ -198,7 +198,7 @@ REMOTE
     # and nothing consumes it, with every step still reporting success.
     debug "Step 4: Push environment-owner identity"
 
-    local _env _owner_org _owner_user _owner_email _owner_name
+    local _env _owner_org _owner_user _owner_email _owner_name _units=""
     _env="$(get_config_value 'environment' '')"
     _owner_org="$(get_variant_config "${_env}" 2>/dev/null | jq -r '.ownerOrg // empty' 2>/dev/null || true)"
     [[ -z "${_owner_org}" ]] && _owner_org="$(jq -r '.owner // empty' /home/tappaas/config/site.json 2>/dev/null || true)"
@@ -224,12 +224,16 @@ REMOTE
                     "${_owner_email}" "${_owner_name:-${_owner_user}}" \
                 | ssh ${SSH_OPTS} "tappaas@${VM_HOST}" \
                     "{ [ -d /etc/secrets ] || sudo install -d -m 700 /etc/secrets; } && \
-                     sudo install -m600 -o root -g root /dev/stdin /etc/secrets/openwebui-owner.env && \
-                     sudo systemctl restart openwebui-integrations.service && \
-                     sudo systemctl restart openwebui-apply-connection.service && \
-                     sudo systemctl restart openwebui-seed-admin.service" 2>/dev/null
+                     sudo install -m600 -o root -g root /dev/stdin /etc/secrets/openwebui-owner.env" 2>/dev/null \
+                && _units="$(restart_units_on_change "${VM_HOST}" \
+                    openwebui-integrations.service openwebui-apply-connection.service openwebui-seed-admin.service)"
             then
-                info "  ${GN}✓${CL} OpenWebUI owner ${_owner_user} pushed; admin seeded if the instance has no accounts yet"
+                debug "  ${_units//$'\n'/; }"
+                if [[ "${_units}" == *RAN* ]]; then
+                    info "  ${GN}✓${CL} OpenWebUI owner ${_owner_user} pushed; admin seeded if the instance has no accounts yet"
+                else
+                    debug "  ${GN}✓${CL} OpenWebUI owner ${_owner_user} unchanged — nothing re-run"
+                fi
             else
                 warn "  Could not push owner identity to ${VM_HOST} (is the VM up?)"
             fi

@@ -35,8 +35,11 @@ debug "  VM:    ${VMNAME} (VMID: ${VMID})"
 debug "  Node:  ${NODE}"
 debug "  Zone:  ${ZONE0NAME}"
 
-# ── Step 1: Pull latest DocumentServer container image and restart ────────────
-debug "Pulling DocumentServer image and restarting service…"
+# ── Step 1: Pull the DocumentServer image; restart only for a new one ─────────
+# A restart costs DocumentServer half a minute before it serves again, so it is
+# taken only when the pull brought an image the running container is not on
+# (or the container is not running).
+debug "Pulling DocumentServer image…"
 # The pull writes a "Copying blob <sha>" line per layer, which is progress, not
 # news. Dots instead; the whole thing stays in the log, and run_with_dots prints
 # its tail if the pull fails. LogLevel=ERROR drops ssh's "Permanently added …
@@ -45,8 +48,16 @@ if run_with_dots "/tmp/euro-office-pull.log" \
     ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=10 \
     "tappaas@${VMNAME}.${ZONE0NAME}.internal" \
     "sudo podman pull ${CONTAINER_IMAGE} \
-     && sudo systemctl restart podman-euro-office"; then
-    debug "  Container image updated and service restarted successfully."
+     && new=\$(sudo podman image inspect --format '{{.Id}}' ${CONTAINER_IMAGE}) \
+     && cur=\$(sudo podman inspect --format '{{.Image}}' euro-office 2>/dev/null || true) \
+     && if [ -n \"\$cur\" ] && [ \"\$cur\" = \"\$new\" ] && systemctl is-active -q podman-euro-office; then \
+            echo 'IMAGE-CURRENT'; \
+        else sudo systemctl restart podman-euro-office && echo 'IMAGE-RESTARTED'; fi"; then
+    if grep -q 'IMAGE-RESTARTED' /tmp/euro-office-pull.log; then
+        debug "  Container image updated and service restarted successfully."
+    else
+        debug "  Container already runs the pulled image — not restarted."
+    fi
 else
     warn "  Failed to pull/restart euro-office container — service may be running on the previous image."
 fi

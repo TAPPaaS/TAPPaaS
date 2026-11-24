@@ -2761,3 +2761,57 @@ vm_node_holding() {
     done
     return 0
 }
+
+# ── Re-run a guest's one-shot units only when their inputs changed ──────────
+# A module's update.sh re-runs one-shot units on its guest (seeding, service
+# registration, credential wiring) so that a changed owner, endpoint or secret
+# is applied. Restarting them on every update cost a sweep its waits on nights
+# when nothing changed. What such a unit reads is its own definition, the
+# guest's /etc/secrets and the rendered module config beside its .nix, so they
+# are hashed after each run. The next update restarts the unit only when that
+# hash differs, when the unit is not active and successful, or when its last run
+# is a week old (anything the hash cannot see, such as an application's own
+# database, is put right at least that often).
+#
+# The guest side, run as root with the unit names as arguments. Prints one
+# "RAN <unit>" / "SKIP <unit>" line per unit, or "FAIL <unit>" and exits 1.
+# UNIT_INPUTS_DIR and UNIT_INPUT_PATHS exist for the tests.
+_UNITS_ON_CHANGE_SH='
+d="${UNIT_INPUTS_DIR:-/var/lib/tappaas/unit-inputs}"
+paths="${UNIT_INPUT_PATHS:-/etc/secrets /etc/nixos}"
+mkdir -p "$d" && chmod 0700 "$d" || exit 1
+inputs() {
+    { systemctl cat "$1" 2>/dev/null
+      for p in $paths; do
+          [ -d "$p" ] && find "$p" -maxdepth 1 -type f ! -name "*.nix" -print 2>/dev/null
+      done | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done
+    } | sha256sum | cut -d" " -f1
+}
+ran=""
+for u in "$@"; do
+    if [ "$(systemctl show -p ActiveState --value "$u" 2>/dev/null)" = active ] \
+        && [ "$(systemctl show -p Result --value "$u" 2>/dev/null)" = success ] \
+        && [ -f "$d/$u" ] && [ -n "$(find "$d/$u" -mtime -7 2>/dev/null)" ] \
+        && [ "$(cat "$d/$u")" = "$(inputs "$u")" ]; then
+        echo "SKIP $u"; continue
+    fi
+    if ! systemctl restart "$u"; then rm -f "$d/$u"; echo "FAIL $u"; exit 1; fi
+    ran="$ran $u"; echo "RAN $u"
+done
+# Stamped once all have run: a later unit may write a file an earlier one hashes.
+for u in $ran; do inputs "$u" > "$d/$u"; done
+'
+
+# restart_units_on_change <host> <unit>... — on tappaas@<host>, restart each unit
+# in order unless its inputs are unchanged (see above). Prints the guest's
+# RAN/SKIP/FAIL lines; fails when a restart failed or the guest was unreachable.
+restart_units_on_change() {
+    local host="$1"; shift
+    [[ $# -gt 0 ]] || return 0
+    local u
+    for u in "$@"; do
+        [[ "${u}" =~ ^[A-Za-z0-9@_.:-]+$ ]] || { warn "restart_units_on_change: not a unit name: ${u}"; return 1; }
+    done
+    printf '%s' "${_UNITS_ON_CHANGE_SH}" | ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new \
+        -o LogLevel=ERROR -o BatchMode=yes "tappaas@${host}" "sudo -n sh -s -- $*"
+}

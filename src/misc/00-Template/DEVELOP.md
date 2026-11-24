@@ -62,7 +62,11 @@ image/OS choices, providing services, debugging, naming.
   environment is named `myapp-<env>`, and a fixed hostname re-registers it in DNS under the
   wrong name, so the proxy and other modules lose it.
 - **`update.sh`** — called on the platform's update schedule; keeps the app patched
-  without operator attention.
+  without operator attention. It runs on every update, mostly when nothing changed, so it
+  must be cheap and change nothing then: run it twice in a row and the second run restarts
+  nothing. Re-run one-shot units on the guest with `restart_units_on_change <host> <unit>...`
+  (it restarts a unit only when its definition, `/etc/secrets` or the rendered config
+  changed), and restart a container only when its pull brought a new image.
 - **`test.sh`** — your regression check; the same tests gate updates.
 - **`icon.svg`** and **`displayName`** — if your app signs in through the identity provider,
   its tile on the start page shows this icon (square, SVG or PNG) and this name. Without an

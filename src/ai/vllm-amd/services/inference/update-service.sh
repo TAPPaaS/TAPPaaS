@@ -112,11 +112,12 @@ fi
 # Let the consumer re-apply immediately when it ships a hook for it (LiteLLM
 # registers the model from this file). Absent or failing hook is not fatal here:
 # the consumer's own converge runs it too.
-ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR \
+# Only when the file (or anything else they read) changed: restart_units_on_change.
+_hooks="$(ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR \
     "tappaas@${CONSUMER_HOST}" \
-    "systemctl list-unit-files litellm-integrations.service >/dev/null 2>&1 && \
-     sudo systemctl restart litellm-integrations.service; \
-     systemctl list-unit-files litellm-register-vllm.service >/dev/null 2>&1 && \
-     sudo systemctl restart litellm-register-vllm.service" >/dev/null 2>&1 || true
+    "systemctl list-unit-files --no-legend litellm-integrations.service litellm-register-vllm.service" 2>/dev/null \
+    | awk '{print $1}' | grep -xE 'litellm-integrations\.service|litellm-register-vllm\.service' || true)"
+# shellcheck disable=SC2086  # one unit name per word
+[[ -z "${_hooks}" ]] || restart_units_on_change "${CONSUMER_HOST}" ${_hooks} >/dev/null 2>&1 || true
 
 debug "  ${GN}✓${CL} vllm-amd:inference wired for ${MODULE}"

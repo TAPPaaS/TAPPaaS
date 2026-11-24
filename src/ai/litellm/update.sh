@@ -69,18 +69,23 @@ else
     [[ -n "${_owner_email}" ]] && debug "  Owner: ${BL}${_owner_user}${CL} <${_owner_email}>"
     [[ -n "${_proxy_domain}" ]] && debug "  Public URL: ${BL}https://${_proxy_domain}${CL}"
 
-    # `restart`, NOT `start`: these are Type=oneshot with RemainAfterExit, so once
-    # they have run at boot `start` is a silent no-op and nothing re-applies.
+    # These are Type=oneshot with RemainAfterExit, so `start` after boot is a
+    # silent no-op: they are restarted, but only when what they read changed.
+    _units=""
     if printf 'LITELLM_OWNER_EMAIL=%s\nLITELLM_PUBLIC_URL=%s\n' \
             "${_owner_email}" "${_proxy_domain:+https://${_proxy_domain}}" \
         | ssh ${_SSH_OPTS} "tappaas@${_VM_HOST}" \
             "{ [ -d /etc/secrets ] || sudo install -d -m 700 /etc/secrets; } && \
-             sudo install -m600 -o root -g root /dev/stdin /etc/secrets/litellm-owner.env && \
-             sudo systemctl restart litellm-integrations.service && \
-             sudo systemctl restart litellm-register-vllm.service && \
-             sudo systemctl restart litellm-seed-admin.service" 2>/dev/null
+             sudo install -m600 -o root -g root /dev/stdin /etc/secrets/litellm-owner.env" 2>/dev/null \
+        && _units="$(restart_units_on_change "${_VM_HOST}" \
+            litellm-integrations.service litellm-register-vllm.service litellm-seed-admin.service)"
     then
-        debug "  ${GN}✓${CL} owner + public URL applied (admin promoted, vLLM model registered)"
+        debug "  ${_units//$'\n'/; }"
+        if [[ "${_units}" == *RAN* ]]; then
+            debug "  ${GN}✓${CL} owner + public URL applied (admin promoted, vLLM model registered)"
+        else
+            debug "  ${GN}✓${CL} owner, public URL and vLLM registration unchanged — nothing re-run"
+        fi
     else
         warn "  Could not apply owner/public URL on ${_VM_HOST} (is the VM up?)"
     fi
