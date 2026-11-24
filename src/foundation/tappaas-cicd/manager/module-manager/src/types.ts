@@ -95,6 +95,8 @@ export interface ModifyOptions {
   // allowDisruption = authorize downtime (reboot / offline migrate) for this module.
   force?: boolean;
   allowDisruption?: boolean;
+  // Build and switch a NixOS guest's system although nothing that goes into it changed.
+  rebuildOs?: boolean;
   noSnapshot?: boolean;
   debug?: boolean;
   silent?: boolean;

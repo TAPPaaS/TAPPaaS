@@ -1598,6 +1598,12 @@ def main():
         os.environ["TAPPAAS_MODULE_FORCE"] = "1"
     allow_disruption = (request is not None and request.get("allowDisruption") is True) \
         or os.environ.get("TAPPAAS_ALLOW_DISRUPTION") == "1"
+    # --rebuild-os: every NixOS guest is built and switched, also where nothing
+    # that goes into its system changed. update-os.sh reads it from the env.
+    if (request is not None and request.get("rebuildOs") is True) \
+            or os.environ.get("TAPPAAS_REBUILD_OS") == "1":
+        os.environ["TAPPAAS_REBUILD_OS"] = "1"
+        log.info("--rebuild-os: every NixOS guest's system is built and switched, changed or not")
     if not args.dry_run:
         set_stage("sweep")
 

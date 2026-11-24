@@ -49,6 +49,9 @@ readonly MGMT="mgmt"
 # nightly run, where they were rows of "." under nothing.
 announce() { [[ "${OPT_SILENT}" -eq 1 ]] || echo -e "${DGN}[Info]${CL} $*"; }
 DOTS=0; [[ -t 1 ]] && DOTS=1
+# outcome() stays [Info] inside a module update too: the one line that says a
+# guest's system was current and left alone, which a sweep shows per guest.
+outcome() { [[ "${OPT_SILENT}" -eq 1 ]] || echo -e "${DGN}[Info]${CL} $*"; }
 if [[ "${TAPPAAS_OS_AS_DEBUG:-0}" == "1" ]]; then
     info() { debug "$@"; }
     announce() { debug "$@"; }
@@ -135,7 +138,7 @@ run_quiet() {
 
 usage() {
     cat << EOF
-Usage: ${SCRIPT_NAME} <vmname> <vmid> <node>
+Usage: ${SCRIPT_NAME} <vmname> <vmid> <node> [--rebuild-os]
 
 Update a VM's operating system based on its type (NixOS or Debian/Ubuntu).
 
@@ -144,13 +147,18 @@ Arguments:
     vmid    Proxmox VM ID
     node    Proxmox node name (e.g., tappaas1)
 
+Options:
+    --rebuild-os  Build and switch a NixOS guest's system even when nothing
+                  that goes into it changed (also TAPPAAS_REBUILD_OS=1)
+
 Examples:
     ${SCRIPT_NAME} myvm 610 tappaas1
 
 The script will:
   - Detect the VM's IP address (via guest agent or DHCP leases)
   - Detect the OS type (NixOS or Debian/Ubuntu)
-  - For NixOS: Run nixos-rebuild using ./<vmname>.nix and reboot
+  - For NixOS: build its system from ./<vmname>.nix on the mothership and
+    switch to it, unless nothing that goes into it changed; then reboot
   - For Debian/Ubuntu: Run apt update/upgrade
   - Fix DHCP hostname registration
 EOF
@@ -373,6 +381,8 @@ RUN_QUIET_LOG=""
 # a cross-release guest rebuild runs minutes, not an hour.
 SSH_REBUILD_OPTS=(-o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=6)
 REBUILD_MAX_SECONDS="${REBUILD_MAX_SECONDS:-3600}"
+# Set by update_nixos when the guest's system was current and nothing ran on it.
+UPDATE_OS_UNCHANGED=0
 
 run_quiet_rc() {
     local desc="$1" rc
@@ -687,6 +697,21 @@ guest_build_on_cicd() {
     ssh -n -o BatchMode=yes "tappaas@${vm_ip}" "sudo -n tar -C /etc/nixos -cf - ." \
         | sudo -n tar -C "${stage}" -xf - || return 1
 
+    # Nothing that goes into the system changed: no build, no copy (rc 4).
+    local inputs=""
+    inputs="$(guest_build_inputs "${stage}" "${src}" "${cfg}")" || inputs=""
+    if [[ -n "${inputs}" && "${TAPPAAS_REBUILD_OS:-0}" != 1 ]] && out="$(guest_build_unchanged "${vmname}" "${vm_ip}" "${inputs}")"; then
+        printf '%s' "${out}"
+        return 4
+    fi
+    # Kept for guest_build_promote, which records it once the switch succeeds.
+    # A hash that could not be taken records none: the next update builds.
+    sudo -n rm -f "${GUEST_BUILD_INPUTS}/${vmname}.new" || true
+    if [[ -n "${inputs}" ]] && sudo -n install -d -m 0700 "${GUEST_BUILD_INPUTS}"; then
+        printf '%s\n' "${inputs}" | sudo -n tee "${GUEST_BUILD_INPUTS}/${vmname}.new" >/dev/null \
+            || sudo -n rm -f "${GUEST_BUILD_INPUTS}/${vmname}.new" || true
+    fi
+
     # Unreachable cache: build from what the mothership's store holds, without
     # asking it. Reachable: fallback=true still builds whatever a cache that fails
     # part-way could not deliver.
@@ -771,16 +796,70 @@ guest_system_record() {
 
 guest_build_promote() {
     local vmname="$1" ok="$2"
-    local r="${GUEST_BUILD_GCROOTS}/${vmname}"
+    local r="${GUEST_BUILD_GCROOTS}/${vmname}" i="${GUEST_BUILD_INPUTS}/${vmname}"
     if [[ "${ok}" == 1 ]]; then
         if [[ -L "${r}.current" && "$(readlink "${r}.current")" != "$(readlink "${r}.new")" ]]; then
             sudo -n mv -fT "${r}.current" "${r}.previous" || true
         fi
         sudo -n mv -fT "${r}.new" "${r}.current" || true
+        # The inputs this system was built from: the next update compares
+        # against them. Only a switched system gets them.
+        if sudo -n test -f "${i}.new"; then
+            sudo -n mv -fT "${i}.new" "${i}" || true
+        else
+            sudo -n rm -f "${i}" || true
+        fi
     else
-        sudo -n rm -f "${r}.new" || true
+        sudo -n rm -f "${r}.new" "${i}.new" || true
     fi
 }
+
+# ── A guest whose inputs did not change is not rebuilt ───────────────────────
+# Everything that goes into a guest's system sits in its /etc/nixos (the
+# module's .nix and siblings, the rendered config, the baseline, the site and
+# logging fragments, the build facts, the hardware config), which
+# guest_build_on_cicd stages here; the rest is the pinned nixpkgs. The hash of
+# both is recorded when the system is switched. A later update with the same
+# hash, on a guest that still runs and boots that system, has nothing to build,
+# copy or activate. TAPPAAS_REBUILD_OS=1 (--rebuild-os) builds anyway.
+GUEST_BUILD_INPUTS="${GUEST_BUILD_INPUTS:-${GUEST_BUILD_STAGE}/.inputs}"
+# Raise when what the build depends on changes beyond the hashed files
+# (its nix-build options, say), so every guest is built once more.
+GUEST_BUILD_INPUTS_FORMAT=1
+
+# guest_build_inputs <stage dir> <nixpkgs store path> <config basename>
+# Prints the inputs hash. File names, contents and modes count; times and
+# owners do not.
+guest_build_inputs() {
+    local stage="$1" src="$2" cfg="$3" tree
+    tree="$(sudo -n tar -C "${stage}" --format=gnu --sort=name --mtime=@0 \
+        --owner=0 --group=0 --numeric-owner -cf - . | sha256sum; exit "${PIPESTATUS[0]}")" || return 1
+    [[ "${tree}" =~ ^[0-9a-f]{64} ]] || return 1
+    printf 'format %s\nnixpkgs %s\nconfig %s\nnix %s\ntree %s\n' \
+        "${GUEST_BUILD_INPUTS_FORMAT}" "${src}" "${cfg}" \
+        "$(nix --version 2>/dev/null | head -n 1)" "${tree%% *}" \
+        | sha256sum | cut -d' ' -f1
+}
+
+# guest_build_unchanged <vmname> <vm_ip> <inputs hash>
+# Prints the guest's system and succeeds when it needs no build: the same
+# inputs as its last switched system, which the guest runs now and boots next.
+guest_build_unchanged() {
+    local vmname="$1" ip="$2" inputs="$3" rec cur run boot
+    rec="$(sudo -n cat "${GUEST_BUILD_INPUTS}/${vmname}" 2>/dev/null)" || return 1
+    [[ -n "${inputs}" && "${rec}" == "${inputs}" ]] || return 1
+    cur="$(readlink "${GUEST_BUILD_GCROOTS}/${vmname}.current" 2>/dev/null)" || return 1
+    [[ "${cur}" == /nix/store/*-nixos-system-* ]] || return 1
+    read -r run boot < <(ssh -n -o BatchMode=yes -o ConnectTimeout=10 "tappaas@${ip}" \
+        "echo \$(readlink -f /run/current-system) \$(readlink -f /nix/var/nix/profiles/system)" 2>/dev/null) \
+        || return 1
+    if [[ "${run}" != "${cur}" || "${boot}" != "${cur}" ]]; then
+        info "  ${vmname}'s inputs are unchanged, but it does not run the system built from them: rebuilding" >&2
+        return 1
+    fi
+    printf '%s' "${cur}"
+}
+
 
 # The command that activates a system already in the guest's store — what
 # nixos-rebuild does after its build: point the system profile at it, then run
@@ -1028,6 +1107,19 @@ update_nixos() {
         else
             local _brc=0
             _built="$(guest_build_on_cicd "${vmname}" "${vm_ip}" "${nix_basename}" "${_src}")" || _brc=$?
+            # Unchanged, unless the platform's hardening check now finds a gap
+            # in it: then it is built again, and that build refuses it below.
+            if [[ "${_brc}" -eq 4 ]] && declare -F nixos_hardening_findings >/dev/null \
+                && [[ "$(security_monitoring 2>/dev/null)" == on && -n "$(nixos_hardening_findings "${_built}")" ]]; then
+                _brc=0
+                _built="$(TAPPAAS_REBUILD_OS=1 guest_build_on_cicd "${vmname}" "${vm_ip}" "${nix_basename}" "${_src}")" || _brc=$?
+            fi
+            if [[ "${_brc}" -eq 4 ]]; then
+                outcome "  ${GN}✓${CL} ${vmname}'s NixOS system is current: nothing that goes into it changed, so it is not rebuilt"
+                guest_system_record "${vmname}" "${vm_ip}" || true
+                UPDATE_OS_UNCHANGED=1
+                return 0
+            fi
             if [[ "${_brc}" -eq 0 ]]; then
                 info "  ${GN}✓${CL} built on the mothership and copied: ${_built##*/}"
                 # The hardening, checked on the system as built (ADR-050 D6):
@@ -1351,6 +1443,14 @@ fix_dhcp_hostname() {
     warn "Could not find ethernet connection/device for DHCP fix"
 }
 
+# Whether <vmname>.<zone0>.internal resolves to <vm_ip> now.
+dhcp_name_registered() {
+    local vmname="$1" vm_ip="$2" zone0
+    zone0="$(jq -r '.zone0 // empty' "${CONFIG_DIR}/${vmname}.json" 2>/dev/null || true)"
+    [[ -n "${zone0}" ]] || return 1
+    getent ahostsv4 "${vmname}.${zone0}.internal" 2>/dev/null | awk '{print $1}' | grep -qxF -- "${vm_ip}"
+}
+
 # Main function
 main() {
     # Check for help flag
@@ -1358,6 +1458,15 @@ main() {
         usage
         exit 0
     fi
+
+    local _a _args=()
+    for _a in "$@"; do
+        case "${_a}" in
+            --rebuild-os) export TAPPAAS_REBUILD_OS=1 ;;
+            *) _args+=("${_a}") ;;
+        esac
+    done
+    set -- ${_args[@]+"${_args[@]}"}
 
     # Validate arguments
     if [[ $# -lt 3 ]]; then
@@ -1417,15 +1526,20 @@ main() {
     esac
 
     # Wait for VM to come back up after updates (especially for NixOS reboot)
-    if [[ "${os_type}" == "nixos" ]]; then
+    if [[ "${os_type}" == "nixos" && "${UPDATE_OS_UNCHANGED}" != 1 ]]; then
         info "Waiting for VM to come back up..."
         vm_ip=$(wait_for_vm_ip "${node}" "${vmid}" 12) || die "Could not get VM IP address after reboot"
         info "VM IP address after reboot: ${vm_ip}"
         update_ssh_known_hosts "${vm_ip}"
     fi
 
-    # Fix DHCP hostname registration
-    fix_dhcp_hostname "${vmname}" "${vm_ip}"
+    # Fix DHCP hostname registration. A guest nothing ran on keeps its lease:
+    # re-registered only when its name does not resolve to it.
+    if [[ "${UPDATE_OS_UNCHANGED}" == 1 ]] && dhcp_name_registered "${vmname}" "${vm_ip}"; then
+        debug "  ${vmname} is registered in DNS at ${vm_ip}"
+    else
+        fix_dhcp_hostname "${vmname}" "${vm_ip}"
+    fi
 
     # fix_dhcp_hostname triggers a DHCP re-acquire (nmcli device reapply). Wait until
     # the module's FQDN resolves in DNS (DHCP re-registration + Unbound update)

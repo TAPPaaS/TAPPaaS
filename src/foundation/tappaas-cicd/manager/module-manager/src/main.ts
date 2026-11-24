@@ -181,7 +181,7 @@ export const HELP: HelpSpec = {
       ],
     },
     {
-      usage: "update <module> [--environment ENV] [--force] [--allow-disruption] [--no-snapshot] [--debug] [--silent]", effect: { noPreview: "takes the module to its release: a snapshot, then the converge of its guest and services; a disruptive change waits for --allow-disruption" },
+      usage: "update <module> [--environment ENV] [--force] [--allow-disruption] [--rebuild-os] [--no-snapshot] [--debug] [--silent]", effect: { noPreview: "takes the module to its release: a snapshot, then the converge of its guest and services; a disruptive change waits for --allow-disruption" },
       name: "update",
       note: "(take the release forward; local modifications survive the 3-way merge)",
       options: [
@@ -194,13 +194,14 @@ export const HELP: HelpSpec = {
           "--allow-disruption",
           "Authorize downtime for this module now — a reboot or an offline migrate. Without it such a change is deferred, not applied.",
         ],
+        ["--rebuild-os", "Build and switch a NixOS guest's system although nothing that goes into it changed."],
         ["--no-snapshot", "Skip the pre-change VM snapshot."],
         ["--debug", "Verbose diagnostic output."],
         ["--silent", "Suppress non-essential output."],
       ],
     },
     {
-      usage: "modify <module> --set field=value... [--unset field]... [--lockdown] [--environment ENV] [--force] [--allow-disruption] [--no-snapshot] [--debug] [--silent]",
+      usage: "modify <module> --set field=value... [--unset field]... [--lockdown] [--environment ENV] [--force] [--allow-disruption] [--rebuild-os] [--no-snapshot] [--debug] [--silent]",
       name: "modify",
       note: "(change a declared field, then converge; bare `modify` is the deprecated spelling of `update`)",
       options: [
@@ -221,6 +222,7 @@ export const HELP: HelpSpec = {
         ["--environment ENV", "Target environment to modify."],
         ["--force", "As for `update`: proceed past a fatally failed pre-update test or an archived/external status."],
         ["--allow-disruption", "As for `update`: authorize downtime for this module now."],
+        ["--rebuild-os", "Build and switch a NixOS guest's system although nothing that goes into it changed."],
         ["--no-snapshot", "Skip the pre-change VM snapshot."],
         ["--debug", "Verbose diagnostic output."],
         ["--silent", "Suppress non-essential output."],
@@ -348,6 +350,7 @@ interface Opts {
   allowFork: boolean;
   force: boolean;
   allowDisruption: boolean;
+  rebuildOs: boolean;
   failFast: boolean;
   reinstall: boolean;
   noSnapshot: boolean;
@@ -392,6 +395,7 @@ function parseOpts(args: string[]): Opts {
     force: false,
     reinstall: false,
     allowDisruption: false,
+    rebuildOs: false,
     failFast: false,
     noSnapshot: false,
     debug: false,
@@ -454,6 +458,8 @@ function parseOpts(args: string[]): Opts {
       o.force = true;
     } else if (a === "--allow-disruption") {
       o.allowDisruption = true;
+    } else if (a === "--rebuild-os") {
+      o.rebuildOs = true;
     } else if (a === "--no-update") {
       o.noUpdate = true;
     } else if (a === "--fail-fast") {
@@ -1222,6 +1228,7 @@ function cmdModify(opts: Opts, client: ModuleClient, verb: "update" | "modify"):
     environment: opts.environment,
     force: opts.force,
     allowDisruption: opts.allowDisruption,
+    rebuildOs: opts.rebuildOs,
     noSnapshot: opts.noSnapshot,
     debug: opts.debug,
     silent: opts.silent,

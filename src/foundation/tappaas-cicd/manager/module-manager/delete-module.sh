@@ -276,8 +276,12 @@ drop_guest_build() {
     local vmname="$1"
     local roots="${GUEST_BUILD_GCROOTS:-/nix/var/nix/gcroots/tappaas-guests}"
     local stage="${GUEST_BUILD_STAGE:-/var/lib/tappaas-guest-build}"
-    compgen -G "${roots}/${vmname}.*" >/dev/null || [[ -d "${stage}/${vmname}" ]] || return 0
+    # The record of the inputs it was built from sits in a root-only directory.
+    local inputs="${stage}/.inputs/${vmname}"
+    compgen -G "${roots}/${vmname}.*" >/dev/null || [[ -d "${stage}/${vmname}" ]] \
+        || sudo -n test -e "${inputs}" 2>/dev/null || return 0
     if sudo -n rm -f "${roots}/${vmname}.current" "${roots}/${vmname}.previous" "${roots}/${vmname}.new" \
+            "${inputs}" "${inputs}.new" \
         && sudo -n rm -rf "${stage:?}/${vmname}"; then
         info "  ${GN}✓${CL} Dropped ${vmname}'s system build on the mothership (GC roots, staged /etc/nixos)"
     else

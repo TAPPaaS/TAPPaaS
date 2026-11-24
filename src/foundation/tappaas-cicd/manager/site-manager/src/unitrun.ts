@@ -19,6 +19,8 @@ export interface UpdateRequest {
   force: boolean;
   allowDisruption: boolean;
   noGitPull: boolean;
+  // Build every NixOS guest's system, also where nothing that goes into it changed.
+  rebuildOs?: boolean;
   requestedBy: string;
   at: string; // ISO 8601
 }
@@ -27,8 +29,8 @@ export function requestPath(configDir: string): string {
   return join(configDir.replace(/\/$/, ""), ".update-request.json");
 }
 
-export function buildRequest(force: boolean, allowDisruption: boolean, noGitPull: boolean, by: string, now: Date): UpdateRequest {
-  return { force, allowDisruption, noGitPull, requestedBy: by, at: now.toISOString() };
+export function buildRequest(force: boolean, allowDisruption: boolean, noGitPull: boolean, by: string, now: Date, rebuildOs = false): UpdateRequest {
+  return { force, allowDisruption, noGitPull, ...(rebuildOs ? { rebuildOs } : {}), requestedBy: by, at: now.toISOString() };
 }
 
 export function writeRequest(configDir: string, req: UpdateRequest): string {

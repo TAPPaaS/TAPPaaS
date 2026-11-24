@@ -102,6 +102,8 @@ Options:
     --allow-disruption
                       Authorize downtime for this module now — a reboot or an
                       offline migrate. Without it such a change is deferred
+    --rebuild-os      Build and switch the NixOS guest's system although
+                      nothing that goes into it changed
     --no-snapshot     Skip pre-update test, snapshot, and rollback
     --debug           Show Debug-level messages
     --silent          Suppress Info-level messages
@@ -542,6 +544,7 @@ main() {
             --force)        OPT_FORCE=1; shift ;;
             --no-snapshot)  OPT_NO_SNAPSHOT=1; shift ;;
             --allow-disruption) OPT_ALLOW_DISRUPTION=1; shift ;;
+            --rebuild-os)   export TAPPAAS_REBUILD_OS=1; shift ;;
             --debug)        OPT_DEBUG=1; export TAPPAAS_DEBUG=1; shift ;;
             --silent)    OPT_SILENT=1; export TAPPAAS_SILENT=1; shift ;;
             --environment)

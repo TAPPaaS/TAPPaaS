@@ -328,12 +328,13 @@ export const HELP: HelpSpec = {
         ["--apply", "Commit (default is preview)."],
         ["--deep", "Cascade people → network → (every) environment."],
       ] },
-    { usage: "update [--dry-run] [--force] [--allow-disruption] [--no-git-pull] | update --stop",
+    { usage: "update [--dry-run] [--force] [--allow-disruption] [--rebuild-os] [--no-git-pull] | update --stop",
       note: "(run the whole-site update sweep NOW — packages update-tappaas)",
       options: [
         ["--dry-run", "Preview the update plan; change nothing."],
         ["--force", "Update every module even when its pre-update test failed fatally, or its status is archived/external. Never reboots anything."],
         ["--allow-disruption", "Open the downtime window for this run: a module with rebootOk may be rebooted or migrated offline, the others keep their disruptive changes deferred. Never overrides rebootOk:false — that is `module-manager module update <m> --allow-disruption`."],
+        ["--rebuild-os", "Build and switch every NixOS guest's system, also those where nothing that goes into it changed."],
         ["--no-git-pull", "Update whatever is checked out; skip pulling each repository (test local, not-yet-pushed changes)."],
         ["--stop", "Stop the running update gracefully: the module in progress finishes, the rest are skipped (the next update takes them), and the run is recorded as interrupted. Ctrl-C only stops following a run; `sudo systemctl stop update-tappaas.service` stops it at once, without rolling back the module in progress."],
       ] },
@@ -413,7 +414,7 @@ interface Opts {
 // Flags that take NO value (everything else with a value is captured generically).
 const NOARG = new Set(["--apply", "--deep", "--force", "--json",
   "--install", "--pxe", "--provision", "--config-only", "--yes", "--no-wan", "--no-reboot", "--wipe",
-  "--dry-run", "--no-git-pull", "--allow-disruption", "--shutdown", "--erase", "--unsigned", "--primary", "--check",
+  "--dry-run", "--no-git-pull", "--allow-disruption", "--rebuild-os", "--shutdown", "--erase", "--unsigned", "--primary", "--check",
   "--verbose", "--stop", "--discover", "--lost", "--archive", "--remove", "--mail", "--no-cluster"]);
 
 function parseOpts(args: string[]): Opts {
@@ -1725,6 +1726,7 @@ function cmdUpdate(o: Opts, client: SiteClient): number {
   const noGitPull = o.boolFlags.has("--no-git-pull");
   const force = o.force === true;
   const allowDisruption = o.boolFlags.has("--allow-disruption");
+  const rebuildOs = o.boolFlags.has("--rebuild-os");
   const nowSec = Math.floor(Date.now() / 1000);
   const holds = readHolds(o.configDir);
 
@@ -1757,7 +1759,8 @@ function cmdUpdate(o: Opts, client: SiteClient): number {
       `stop it after the module in progress: site-manager update --stop`);
   }
   const by = process.env.SUDO_USER || process.env.USER || "unknown";
-  writeRequest(o.configDir, buildRequest(force, allowDisruption, noGitPull, by, new Date()));
+  if (rebuildOs) info("--rebuild-os: every NixOS guest's system is built and switched, changed or not.");
+  writeRequest(o.configDir, buildRequest(force, allowDisruption, noGitPull, by, new Date(), rebuildOs));
   const started = client.startUnit();
   if (!started.ok) {
     dropRequest(o.configDir);

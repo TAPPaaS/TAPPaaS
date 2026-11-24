@@ -96,6 +96,7 @@ export class CliModuleClient implements ModuleClient {
     if (opts.environment) args.push("--environment", opts.environment);
     if (opts.force) args.push("--force");
     if (opts.allowDisruption) args.push("--allow-disruption");
+    if (opts.rebuildOs) args.push("--rebuild-os");
     if (opts.noSnapshot) args.push("--no-snapshot");
     if (opts.debug) args.push("--debug");
     if (opts.silent) args.push("--silent");
