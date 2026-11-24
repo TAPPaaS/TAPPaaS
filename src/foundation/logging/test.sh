@@ -116,9 +116,11 @@ check_loki_metrics() {
 check_grafana_http() {
     info "Check 4: Grafana login page"
     local http_code
+    # Right after a restart Grafana answers 500 while its migrations hold the
+    # database (SQLITE_BUSY): ask for up to two minutes before failing.
     # shellcheck disable=SC2086
     http_code=$(ssh ${SSH_OPTS} "tappaas@${VM_HOST}" \
-        "curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3000/login" 2>/dev/null) || true
+        "for i in \$(seq 12); do c=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3000/login); case \$c in 200|302|307) break;; esac; sleep 10; done; echo \$c" 2>/dev/null) || true
     # With SSO, Grafana's auto-login answers /login with a 307 to its OIDC login.
     if [[ "${http_code}" =~ ^(200|302|307)$ ]]; then
         check_pass "Grafana login responding (status ${http_code})"
@@ -132,7 +134,7 @@ check_grafana_health() {
     local body
     # shellcheck disable=SC2086
     body=$(ssh ${SSH_OPTS} "tappaas@${VM_HOST}" \
-        "curl -s --max-time 10 http://127.0.0.1:3000/api/health" 2>/dev/null) || true
+        "for i in \$(seq 12); do b=\$(curl -s --max-time 10 http://127.0.0.1:3000/api/health); case \$b in *'\"database\":'*'\"ok\"'*) break;; esac; sleep 10; done; echo \"\$b\"" 2>/dev/null) || true
     if [[ "${body}" == *"\"database\":"*"\"ok\""* ]]; then
         check_pass "Grafana health: database ok"
     else
