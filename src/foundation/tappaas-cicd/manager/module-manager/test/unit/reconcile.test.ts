@@ -13,6 +13,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "os";
 import { join } from "path";
 import { reconcileModule } from "../../src/reconcile";
+import { canonical, configForHash, unchanged, REAPPLY_MAX_AGE_MS } from "../../src/reapply";
+import { spawnSync } from "child_process";
 
 // The provider entry point reconcile invokes. Step 3 of the #495 work flips this
 // from install-service.sh (create semantics — wrong for an already-installed
@@ -86,6 +88,9 @@ const OPTS = { silent: false, debug: false } as const;
 
 // Reconcile reads the config root from TAPPAAS_CONFIG (the canonical override).
 process.env.TAPPAAS_CONFIG = CONFIG;
+// The skip records (#943) go to a temp dir, never /var/lib/tappaas.
+const STATE = join(ROOT, "state");
+process.env.TAPPAAS_RECONCILE_STATE_DIR = STATE;
 
 // ── 1. happy path: dependency services then the module's own update.sh ──
 {
@@ -246,6 +251,158 @@ process.env.TAPPAAS_CONFIG = CONFIG;
   resetLog();
   reconcileModule("app-g", { ...OPTS });
   check(calls().every((l) => l.endsWith("env=unset")), "#727: without the flag, nobody sees an authorization");
+}
+
+// ── 9. #943: the record's pure parts ────────────────────────────────────
+{
+  check(canonical({ b: 1, a: [2, { d: 3, c: 4 }] }) === canonical({ a: [2, { c: 4, d: 3 }], b: 1 }),
+    "#943: key order is no change");
+  check(configForHash({ a: 1, updateTime: "x" }) === configForHash({ a: 1, updateTime: "y" }),
+    "#943: updateTime is left out of the config hash");
+  check(configForHash({ a: 1 }) !== configForHash({ a: 2 }), "#943: any other field counts");
+  const now = Date.parse("2026-11-24T12:00:00Z");
+  const rec = { hash: "h", at: "2026-11-24T11:00:00Z" };
+  check(unchanged(rec, "h", now), "#943: same hash, recent record → unchanged");
+  check(!unchanged(rec, "other", now), "#943: another hash → changed");
+  check(!unchanged(undefined, "h", now), "#943: no record → changed");
+  check(!unchanged({ hash: "h", at: new Date(now - REAPPLY_MAX_AGE_MS - 1000).toISOString() }, "h", now),
+    "#943: a record older than a week → re-applied");
+  check(!unchanged({ hash: "h", at: "garbage" }, "h", now), "#943: an unreadable time → re-applied");
+}
+
+// ── 10. #943: --skip-unchanged in a git checkout ────────────────────────
+// A checkout with tappaas-cicd, a provider whose web service has a verifier,
+// the templates provider (never skipped), and the consuming module. The web
+// service's verifier reports drift while a DRIFT file exists; its apply
+// removes it.
+{
+  const REPO = join(ROOT, "repo");
+  const git = (...a: string[]): void => {
+    const r = spawnSync("git", ["-C", REPO, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${a.join(" ")}: ${r.stderr}`);
+  };
+  mkdirSync(join(REPO, "src", "foundation", "tappaas-cicd"), { recursive: true });
+  writeFileSync(join(REPO, "src", "foundation", "tappaas-cicd", "lib.sh"), "# lib\n");
+  const DRIFT = join(ROOT, "web.drift");
+  const sp = join(REPO, "src", "sp");
+  for (const [svc, extra] of [["web", `rm -f "${DRIFT}"\n`], ["nov", ""]] as const) {
+    mkdirSync(join(sp, "services", svc), { recursive: true });
+    writeFileSync(join(sp, "services", svc, "update-service.sh"),
+      `#!/usr/bin/env bash\nprintf '%s|%s|%s\\n' "sp:${svc}:apply" "$*" "$PWD" >> "${LOG}"\n${extra}exit 0\n`);
+    chmodSync(join(sp, "services", svc, "update-service.sh"), 0o755);
+  }
+  writeFileSync(join(sp, "services", "web", "test-service.sh"),
+    `#!/usr/bin/env bash\nprintf '%s|%s\\n' "sp:web:verify" "$*" >> "${LOG}"\n[[ -e "${DRIFT}" ]] && exit 1\nexit 0\n`);
+  chmodSync(join(sp, "services", "web", "test-service.sh"), 0o755);
+  const tp = join(REPO, "src", "templates");
+  mkdirSync(join(tp, "services", "nixos"), { recursive: true });
+  for (const k of ["update-service.sh", "test-service.sh"]) {
+    writeFileSync(join(tp, "services", "nixos", k),
+      `#!/usr/bin/env bash\nprintf '%s|%s\\n' "templates:nixos:${k}" "$*" >> "${LOG}"\nexit 0\n`);
+    chmodSync(join(tp, "services", "nixos", k), 0o755);
+  }
+  const md = join(REPO, "src", "app-s");
+  mkdirSync(md, { recursive: true });
+  writeFileSync(join(md, "update.sh"),
+    `#!/usr/bin/env bash\nprintf '%s|%s\\n' "app-s:update.sh" "$*" >> "${LOG}"\n[[ -e "${ROOT}/app-s.fail" ]] && exit 1\nexit 0\n`);
+  chmodSync(join(md, "update.sh"), 0o755);
+  spawnSync("git", ["init", "-q", REPO], { encoding: "utf8" });
+  git("add", "-A");
+  git("commit", "-qm", "init");
+
+  writeFileSync(join(CONFIG, "sp.json"), JSON.stringify({ location: sp }, null, 2));
+  writeFileSync(join(CONFIG, "templates.json"), JSON.stringify({ location: tp }, null, 2));
+  const cfg = { location: md, dependsOn: ["sp:web", "templates:nixos", "sp:nov"], vmid: 901, vmname: "app-s", updateTime: "t0" };
+  const writeCfg = (extra: Record<string, unknown> = {}): void =>
+    writeFileSync(join(CONFIG, "app-s.json"), JSON.stringify({ ...cfg, ...extra }, null, 2));
+  writeCfg();
+  const SKIP = { ...OPTS, skipUnchanged: true };
+  const run = (o: Record<string, unknown> = SKIP): { rc: number; c: string[] } => {
+    resetLog();
+    const rc = reconcileModule("app-s", o);
+    return { rc, c: calls() };
+  };
+  const applied = (c: string[], svc: string): boolean => c.some((l) => l.startsWith(`sp:${svc}:apply|`));
+  const recFile = join(STATE, "app-s.json");
+  const readRec = (): Record<string, { hash: string; at: string; seconds?: number }> =>
+    existsSync(recFile) ? JSON.parse(readFileSync(recFile, "utf8")) : {};
+
+  let r = run();
+  check(r.rc === 0 && applied(r.c, "web"), "#943: first run applies (nothing recorded yet)");
+  const rec1 = readRec();
+  check(typeof rec1["sp:web"]?.hash === "string" && typeof rec1["sp:web"]?.seconds === "number",
+    "#943: the apply is recorded with its hash and duration");
+  check(rec1["templates:nixos"] !== undefined, "#943: templates are recorded too (but never skipped)");
+
+  r = run();
+  check(r.rc === 0, "#943: an unchanged run succeeds");
+  check(!applied(r.c, "web"), "#943: an unchanged coordinate with a verifier is not re-applied");
+  check(r.c.some((l) => l.startsWith("sp:web:verify|app-s")), "#943: …but it is verified");
+  check(r.c.some((l) => l.startsWith("templates:nixos:update-service.sh|")), "#943: templates:nixos always runs");
+  check(applied(r.c, "nov"), "#943: a coordinate without a verifier is always re-applied");
+  check(readRec()["sp:web"].at === rec1["sp:web"].at, "#943: a skipped coordinate keeps its record's age");
+
+  r = run({ ...OPTS });
+  check(applied(r.c, "web"), "#943: without --skip-unchanged everything is re-applied");
+
+  r = run({ ...SKIP, allowDisruption: true });
+  check(applied(r.c, "web"), "#943: --allow-disruption re-applies (a deferred change must land)");
+
+  writeCfg({ updateTime: "t1" });
+  r = run();
+  check(!applied(r.c, "web"), "#943: an updateTime bump alone is no change");
+
+  writeCfg({ updateTime: "t2", memory: 4096 });
+  r = run();
+  check(applied(r.c, "web"), "#943: a consumer config change re-applies");
+  r = run();
+  check(!applied(r.c, "web"), "#943: …once");
+
+  writeFileSync(join(CONFIG, "sp.json"), JSON.stringify({ location: sp, port: 1 }, null, 2));
+  r = run();
+  check(applied(r.c, "web"), "#943: a provider config change re-applies");
+
+  writeFileSync(join(CONFIG, "zones.json"), JSON.stringify({ srv: { vlan: 210 } }));
+  r = run();
+  check(applied(r.c, "web"), "#943: a site file change re-applies");
+
+  writeFileSync(join(sp, "services", "web", "notes.txt"), "dirty\n");
+  r = run();
+  check(applied(r.c, "web"), "#943: uncommitted changes in the provider's tree → re-applied");
+  r = run();
+  check(applied(r.c, "web"), "#943: …every time while the tree is dirty");
+  git("add", "-A");
+  git("commit", "-qm", "provider change");
+  r = run();
+  check(applied(r.c, "web"), "#943: a committed provider change re-applies");
+  r = run();
+  check(!applied(r.c, "web"), "#943: …and then is skipped again");
+
+  writeFileSync(join(REPO, "src", "foundation", "tappaas-cicd", "lib.sh"), "# lib v2\n");
+  git("commit", "-qam", "cicd change");
+  r = run();
+  check(applied(r.c, "web"), "#943: a tappaas-cicd change re-applies");
+
+  writeFileSync(DRIFT, "");
+  r = run();
+  check(r.rc === 0, "#943: drift on a skipped coordinate is repaired");
+  const iApply = r.c.findIndex((l) => l.startsWith("sp:web:apply|"));
+  const iUpd = r.c.findIndex((l) => l.startsWith("app-s:update.sh|"));
+  check(iApply > iUpd, "#943: …by re-applying it after the verify that found it (after Step 3)");
+  check(!existsSync(DRIFT), "#943: …and the re-apply ran");
+
+  const old = readRec();
+  old["sp:web"].at = new Date(Date.now() - REAPPLY_MAX_AGE_MS - 60000).toISOString();
+  writeFileSync(recFile, JSON.stringify(old));
+  r = run();
+  check(applied(r.c, "web"), "#943: a record older than a week → full re-apply");
+
+  writeFileSync(join(ROOT, "app-s.fail"), "");
+  r = run();
+  check(r.rc === 1 && !existsSync(recFile), "#943: a failed reconcile leaves no record");
+  rmSync(join(ROOT, "app-s.fail"));
+  r = run();
+  check(applied(r.c, "web") && existsSync(recFile), "#943: …so the next run re-applies everything and records again");
 }
 
 rmSync(ROOT, { recursive: true, force: true });

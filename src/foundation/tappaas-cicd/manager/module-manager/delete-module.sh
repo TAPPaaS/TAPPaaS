@@ -698,6 +698,8 @@ main() {
     if [[ "${is_machine}" -eq 0 ]]; then
         drop_guest_build "${vmname}"
     fi
+    # And the record of what its dependency services were last applied from.
+    rm -f "${TAPPAAS_RECONCILE_STATE_DIR:-/var/lib/tappaas/reconcile}/${module}.json" 2>/dev/null || true
 
     # ── Step 5d: The instance's end in the CMDB (ADR-040 D7) ─────────
     # Here, not in `module-manager delete`: test teardowns and --reinstall call

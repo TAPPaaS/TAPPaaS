@@ -102,8 +102,9 @@ Options:
     --allow-disruption
                       Authorize downtime for this module now — a reboot or an
                       offline migrate. Without it such a change is deferred
-    --rebuild-os      Build and switch the NixOS guest's system although
-                      nothing that goes into it changed
+    --rebuild-os      Build and switch the NixOS guest's system and re-apply
+                      every dependency service, although nothing that goes
+                      into them changed
     --no-snapshot     Skip pre-update test, snapshot, and rollback
     --debug           Show Debug-level messages
     --silent          Suppress Info-level messages
@@ -252,6 +253,9 @@ attempt_rollback() {
     # The config comes back either way: it is this script's own write, and a
     # module without a VM has nothing else to roll back (#584).
     restore_module_config "${module}" || true
+    # What its services were applied from no longer describes the rolled-back
+    # guest: the next update re-applies them all (#943).
+    rm -f "${TAPPAAS_RECONCILE_STATE_DIR:-/var/lib/tappaas/reconcile}/${module}.json" 2>/dev/null || true
     if [[ "${OPT_NO_SNAPSHOT}" -eq 1 ]]; then
         warn "VM rollback skipped (--no-snapshot) — manual intervention required"
         return
@@ -885,6 +889,9 @@ main() {
     # module's own update.sh has waited minutes on a guest that is about to be
     # reverted. Without one there is no way back, and #495 holds: Step 3 runs.
     [[ "${snapshot_created}" == "true" ]] && reconcile_args+=(--fail-fast)
+    # #943: a dependency whose inputs are as at its last apply is verified, not
+    # re-applied. --rebuild-os (TAPPAAS_REBUILD_OS=1) re-applies everything.
+    [[ "${TAPPAAS_REBUILD_OS:-0}" == "1" ]] || reconcile_args+=(--skip-unchanged)
 
     if ! module-manager reconcile "${reconcile_args[@]}"; then
         fatal_with_rollback "${module}" "${snapshot_created}" \

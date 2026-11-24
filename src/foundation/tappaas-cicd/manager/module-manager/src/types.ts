@@ -133,6 +133,10 @@ export interface ReconcileOptions {
   // Only for a caller that rolls back — `module update`, which took a snapshot.
   // Without it Step 3 always runs after a Step 2 failure (#495).
   failFast?: boolean;
+  // SKIP UNCHANGED DEPENDENCIES (#943): a coordinate whose inputs match its
+  // last successful apply is verified, not re-applied (src/reapply.ts). Passed
+  // by update-module.sh unless the operator asked for a full re-apply.
+  skipUnchanged?: boolean;
 }
 
 // Options for the READ-ONLY inspect (`reconcile` without --apply, and each

@@ -52,7 +52,25 @@ import {
 } from "./config";
 import { ReconcileOptions } from "./types";
 import { OutLine } from "./inspect";
-import { checkDependencyServices, serviceSummaryLines } from "./services";
+import {
+  checkDependencyServices,
+  planServiceChecks,
+  realServiceFs,
+  runServiceChecks,
+  serviceSummaryLines,
+} from "./services";
+import {
+  REAPPLY_SITE_FILES,
+  ReapplyRecords,
+  cicdDirFor,
+  coordinateHash,
+  fileForHash,
+  gitTrees,
+  readRecords,
+  removeRecords,
+  unchanged,
+  writeRecords,
+} from "./reapply";
 import { BL, BOLD, CL, GN, debug, error, info, warn } from "./shlog";
 
 // Whether the operator suspended this deployed module (`suspended: true` in its
@@ -263,6 +281,41 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
   // Coordinates whose apply script exited 0 — the ones Step 4 must then VERIFY.
   const applied: string[] = [];
 
+  // #943: what each coordinate's last successful apply was made from (see
+  // reapply.ts). The record is removed now and written back only when this
+  // reconcile succeeds, so a failed or interrupted run re-applies everything.
+  const records = readRecords(module);
+  removeRecords(module);
+  const skipped: { dep: string; optional: boolean }[] = [];
+  const where = new Map<string, { providerModule: string; providerDir: string }>();
+  const applySeconds = new Map<string, number>();
+  const treeCache = new Map<string, string | null>();
+  const hashFor = (dep: string): string | null => {
+    const w = where.get(dep);
+    if (!w || !moduleDir) return null;
+    let trees = treeCache.get(w.providerDir);
+    if (trees === undefined) {
+      const cicd = cicdDirFor(w.providerDir);
+      trees = gitTrees([w.providerDir, moduleDir, ...(cicd ? [cicd] : [])]);
+      treeCache.set(w.providerDir, trees);
+    }
+    if (trees === null) return null;
+    const read = (f: string): Record<string, unknown> | null => {
+      try {
+        return readJsonObject(f);
+      } catch {
+        return null;
+      }
+    };
+    return coordinateHash({
+      dep,
+      consumer: read(moduleJson),
+      provider: read(join(configDir, `${w.providerModule}.json`)),
+      site: REAPPLY_SITE_FILES.map((f) => fileForHash(join(configDir, f))),
+      trees,
+    });
+  };
+
   // Converge one coordinate via its provider's update-service.sh. `optional`
   // (integratesWith) downgrades a not-installed provider from a warning to an
   // info line and never records it as a failure — the whole point of the soft
@@ -274,7 +327,7 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
   // There is deliberately NO fallback to install-service.sh: a service that
   // cannot converge is a contract violation caught by test.sh. Skip cleanly when
   // a provider ships no service script at all.
-  const applyConverge = (dep: string, optional: boolean): void => {
+  const applyConverge = (dep: string, optional: boolean, force = false): void => {
     const colon = dep.indexOf(":");
     const providerName = colon === -1 ? dep : dep.slice(0, colon); // ${dep%%:*}
     const serviceName = dep.slice(dep.lastIndexOf(":") + 1); // ${dep##*:}
@@ -301,6 +354,22 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
       debug(`  ${dep}: no update-service.sh — skipping`);
       return;
     }
+    where.set(dep, { providerModule, providerDir });
+
+    // #943: unchanged since its last apply → verified after Step 3 instead.
+    // Never for the OS templates (templates:nixos has its own build skip and
+    // its switch is what the module's update.sh repairs after), never when the
+    // operator authorized disruption (a change deferred earlier must apply
+    // now), and only where a verifier exists to catch drift.
+    if (!force && opts.skipUnchanged && !opts.allowDisruption && providerName !== "templates" &&
+        existsSync(join(providerDir, "services", serviceName, "test-service.sh"))) {
+      const h = hashFor(dep);
+      if (h !== null && unchanged(records[dep], h, Date.now())) {
+        debug(`  ${dep}: unchanged since its last apply (${records[dep].at}) — verified after the module's re-apply`);
+        skipped.push({ dep, optional });
+        return;
+      }
+    }
 
     debug(`  Re-applying ${BL}${dep}${CL} for '${module}'...`);
     // --allow-disruption authorizes downtime (ADR-020 v0.10 D8), and is not
@@ -314,8 +383,10 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
     // failed the re-apply and rolled a healthy module back to its snapshot.
     const svcArgs = [module];
     // Run from the module directory (#495) — same cwd update-module.sh uses.
+    const t0 = Date.now();
     const svcRc = withDisruption(opts.allowDisruption, () =>
       runScript(svcScript, svcArgs, moduleDir ?? undefined));
+    applySeconds.set(dep, Math.round((Date.now() - t0) / 1000));
     if (svcRc === 0) {
       // "re-applied", NOT "converged" (#583). All this measures is that the
       // apply script exited 0. Whether the live plane actually reached the
@@ -413,8 +484,27 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
   // cannot be clean under one verb and drifted under the other.
   let verifyDrift = 0;
   let verifyUnknown = 0;
-  if (applied.length > 0) {
+  if (applied.length > 0 || skipped.length > 0) {
     info(`${BOLD}Reconcile Step 4: Verify the re-applied services${CL}`);
+  }
+  // #943: the coordinates skipped as unchanged are verified first; one that
+  // drifted is re-applied now and joins the applied ones verified below.
+  const keptRecords: ReapplyRecords = {};
+  if (skipped.length > 0) {
+    const outcomes = runServiceChecks(
+      module, planServiceChecks(skipped.map((s) => s.dep), moduleEnvironment, realServiceFs(configDir)));
+    const clean = new Set(outcomes.filter((o) => o.status === "clean").map((o) => o.check.dep));
+    for (const s of skipped) if (clean.has(s.dep)) keptRecords[s.dep] = records[s.dep];
+    if (clean.size > 0) {
+      info(`  ${clean.size} dependency service(s) unchanged since their last apply: verified, not re-applied`);
+    }
+    for (const s of skipped) {
+      if (clean.has(s.dep)) continue;
+      info(`  ${s.dep} drifted since its last apply — re-applying`);
+      applyConverge(s.dep, s.optional, true);
+    }
+  }
+  if (applied.length > 0) {
     const svc = checkDependencyServices(configDir, module, applied, moduleEnvironment);
     // All clean: the per-service ticks are detail. Drift or an unknown prints in
     // full — that report is what the failure below points at.
@@ -471,6 +561,17 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
         `(${depFailures.join(", ")}) — reconcile of '${module}' did not converge. ` +
         `The module's own re-apply (Step 3) was still run.`,
     );
+  }
+  // #943: record what each applied coordinate was applied from, for the next
+  // update's skip. Skipped ones keep their record (and its age).
+  const at = new Date().toISOString();
+  const recs: ReapplyRecords = { ...keptRecords };
+  for (const dep of applied) {
+    const h = hashFor(dep);
+    if (h !== null) recs[dep] = { hash: h, at, ...(applySeconds.has(dep) ? { seconds: applySeconds.get(dep) } : {}) };
+  }
+  if (Object.keys(recs).length > 0 && !writeRecords(module, recs)) {
+    debug("  could not record the applied services' inputs — the next update re-applies them");
   }
   info(`${GN}${BOLD}Module '${module}' reconciled (converged to current config)${CL}`);
 }

@@ -334,7 +334,7 @@ export const HELP: HelpSpec = {
         ["--dry-run", "Preview the update plan; change nothing."],
         ["--force", "Update every module even when its pre-update test failed fatally, or its status is archived/external. Never reboots anything."],
         ["--allow-disruption", "Open the downtime window for this run: a module with rebootOk may be rebooted or migrated offline, the others keep their disruptive changes deferred. Never overrides rebootOk:false — that is `module-manager module update <m> --allow-disruption`."],
-        ["--rebuild-os", "Build and switch every NixOS guest's system, also those where nothing that goes into it changed."],
+        ["--rebuild-os", "Build and switch every NixOS guest's system and re-apply every module's dependency services, also where nothing that goes into them changed."],
         ["--no-git-pull", "Update whatever is checked out; skip pulling each repository (test local, not-yet-pushed changes)."],
         ["--stop", "Stop the running update gracefully: the module in progress finishes, the rest are skipped (the next update takes them), and the run is recorded as interrupted. Ctrl-C only stops following a run; `sudo systemctl stop update-tappaas.service` stops it at once, without rolling back the module in progress."],
       ] },
@@ -1759,7 +1759,7 @@ function cmdUpdate(o: Opts, client: SiteClient): number {
       `stop it after the module in progress: site-manager update --stop`);
   }
   const by = process.env.SUDO_USER || process.env.USER || "unknown";
-  if (rebuildOs) info("--rebuild-os: every NixOS guest's system is built and switched, changed or not.");
+  if (rebuildOs) info("--rebuild-os: every NixOS guest's system is built and switched, and every dependency service re-applied, changed or not.");
   writeRequest(o.configDir, buildRequest(force, allowDisruption, noGitPull, by, new Date(), rebuildOs));
   const started = client.startUnit();
   if (!started.ok) {

@@ -1603,7 +1603,7 @@ def main():
     if (request is not None and request.get("rebuildOs") is True) \
             or os.environ.get("TAPPAAS_REBUILD_OS") == "1":
         os.environ["TAPPAAS_REBUILD_OS"] = "1"
-        log.info("--rebuild-os: every NixOS guest's system is built and switched, changed or not")
+        log.info("--rebuild-os: every NixOS guest's system is built and switched, and every dependency service re-applied, changed or not")
     if not args.dry_run:
         set_stage("sweep")
 

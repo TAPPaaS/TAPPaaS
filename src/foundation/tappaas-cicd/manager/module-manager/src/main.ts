@@ -194,7 +194,7 @@ export const HELP: HelpSpec = {
           "--allow-disruption",
           "Authorize downtime for this module now — a reboot or an offline migrate. Without it such a change is deferred, not applied.",
         ],
-        ["--rebuild-os", "Build and switch a NixOS guest's system although nothing that goes into it changed."],
+        ["--rebuild-os", "Build and switch a NixOS guest's system and re-apply every dependency service, although nothing that goes into them changed."],
         ["--no-snapshot", "Skip the pre-change VM snapshot."],
         ["--debug", "Verbose diagnostic output."],
         ["--silent", "Suppress non-essential output."],
@@ -222,7 +222,7 @@ export const HELP: HelpSpec = {
         ["--environment ENV", "Target environment to modify."],
         ["--force", "As for `update`: proceed past a fatally failed pre-update test or an archived/external status."],
         ["--allow-disruption", "As for `update`: authorize downtime for this module now."],
-        ["--rebuild-os", "Build and switch a NixOS guest's system although nothing that goes into it changed."],
+        ["--rebuild-os", "Build and switch a NixOS guest's system and re-apply every dependency service, although nothing that goes into them changed."],
         ["--no-snapshot", "Skip the pre-change VM snapshot."],
         ["--debug", "Verbose diagnostic output."],
         ["--silent", "Suppress non-essential output."],
@@ -264,12 +264,13 @@ export const HELP: HelpSpec = {
       ],
     },
     {
-      usage: "reconcile <module> [--apply] [--allow-disruption] [--fail-fast] [--environment ENV] [--no-snapshot] [--no-services]",
+      usage: "reconcile <module> [--apply] [--allow-disruption] [--fail-fast] [--skip-unchanged] [--environment ENV] [--no-snapshot] [--no-services]",
       name: "reconcile",
       options: [
         ["--apply", "Converge the module's config → VM/service. Default is a read-only three-way (released/desired/running) drift INSPECT."],
         ["--allow-disruption", "--apply: authorize a disruptive change (reboot / offline migrate). Without it such a change is deferred, not applied."],
         ["--fail-fast", "--apply: stop at the first dependency that fails to re-apply and skip the module's own update.sh — for a caller that rolls back (module update)."],
+        ["--skip-unchanged", "--apply: do not re-apply a dependency whose inputs (both configs, the site files, the code) are the same as at its last apply less than a week ago; it is verified instead, and re-applied on drift. Never with --allow-disruption."],
         ["--environment ENV", "Target environment to reconcile."],
         ["--no-snapshot", "Skip any pre-change VM snapshot (--apply; leaf re-apply is idempotent)."],
         ["--no-services", "INSPECT only: skip the dependency-service drift check (declared firewall/NAT/discovery state), which is ON by default."],
@@ -352,6 +353,7 @@ interface Opts {
   allowDisruption: boolean;
   rebuildOs: boolean;
   failFast: boolean;
+  skipUnchanged: boolean;
   reinstall: boolean;
   noSnapshot: boolean;
   debug: boolean;
@@ -397,6 +399,7 @@ function parseOpts(args: string[]): Opts {
     allowDisruption: false,
     rebuildOs: false,
     failFast: false,
+    skipUnchanged: false,
     noSnapshot: false,
     debug: false,
     silent: false,
@@ -464,6 +467,8 @@ function parseOpts(args: string[]): Opts {
       o.noUpdate = true;
     } else if (a === "--fail-fast") {
       o.failFast = true;
+    } else if (a === "--skip-unchanged") {
+      o.skipUnchanged = true;
     } else if (a === "--reinstall") {
       o.reinstall = true;
     } else if (a === "--no-snapshot") {
@@ -1494,6 +1499,7 @@ function cmdReconcile(opts: Opts, client: ModuleClient): number {
     silent: opts.silent,
     allowDisruption: opts.allowDisruption,
     failFast: opts.failFast,
+    skipUnchanged: opts.skipUnchanged,
   };
   return client.reconcile(module, r);
 }
