@@ -68,9 +68,21 @@ _spoof="$(remote "curl -s --max-time 10 -H 'X-Remote-User: admin' -H 'X-Remote-G
 # 6. Published: through the firewall's Caddy.
 PUB="$(remote "jq -r 'select(.proxyPublished != false) | .proxyDomain // empty' /etc/nixos/lazysite.json")"
 FW4="$(getent ahostsv4 firewall.mgmt.internal | awk '{print $1; exit}')"
+# Behind identity:accessControl an anonymous request is redirected to the
+# Authentik login; that service's own test follows the redirect to the login.
+_cfg="${TAPPAAS_CONFIG:-/home/tappaas/config}/${1:-lazysite}.json"
+_gated=false
+jq -e '(.dependsOn // []) | index("identity:accessControl")' "${_cfg}" >/dev/null 2>&1 && _gated=true
 if [[ -n "${PUB}" && -n "${FW4}" ]]; then
-    _c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "${PUB}:443:${FW4}" "https://${PUB}/")"
-    [[ "${_c}" == "200" ]] && pass "https://${PUB}/ answers 200" || fail "https://${PUB}/ answers ${_c}"
+    _r="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 15 --resolve "${PUB}:443:${FW4}" "https://${PUB}/")"
+    _c="${_r%% *}"; _loc="${_r#* }"
+    if [[ "${_gated}" == true ]]; then
+        [[ "${_c}" == "302" && "${_loc}" == */application/o/authorize/* ]] \
+            && pass "https://${PUB}/ sends an anonymous visitor to the Authentik login" \
+            || fail "https://${PUB}/ is behind identity:accessControl but answers ${_c} ${_loc%%\?*}"
+    else
+        [[ "${_c}" == "200" ]] && pass "https://${PUB}/ answers 200" || fail "https://${PUB}/ answers ${_c}"
+    fi
 else
     skipt "not published — checked on the VM only"
 fi
