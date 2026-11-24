@@ -185,6 +185,16 @@
       "apply": "none",
       "changeNote": "Written by the release: only a foundation module installed once per Environment declares it. Not changed by hand."
     },
+    "stackManager": {
+      "class": "manual",
+      "apply": "none",
+      "changeNote": "What a Stack manager is and which modules it may manage: a change alters which credentials it is handed, so it is made in the module's JSON and released, never set on a running site."
+    },
+    "stackCredential": {
+      "class": "manual",
+      "apply": "none",
+      "changeNote": "Whether and how the module hands a Stack manager a credential: released with the module's hook, never set on a running site."
+    },
     "roles": {
       "class": "manual",
       "apply": "none",

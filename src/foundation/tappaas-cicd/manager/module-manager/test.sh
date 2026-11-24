@@ -1123,6 +1123,84 @@ ehrun ensure_environment_hosts hm home home
     || bad "ensure_environment_hosts: default environment: node $(jq -r '.node' "${EHC}/hm.json"), installs $(cat "${EHS}/installs")"
 
 # ---------------------------------------------------------------------------
+# Stack credentials (ADR-054 D5): handed over on install, revoked on delete,
+# only within one Environment, no copy on the mothership. Offline: the module's
+# hook and ssh are stubs.
+# ---------------------------------------------------------------------------
+echo ""
+echo "== Stack credentials (ADR-054 D5) =="
+
+SCW="${WORK}/sc"; SCC="${SCW}/cfg"; mkdir -p "${SCC}" "${SCW}/src/jellyfin" "${SCW}/src/hm"
+cat > "${SCW}/src/jellyfin/stack-credential.sh" <<HOOK
+#!/usr/bin/env bash
+echo "\$*" >> "${SCW}/hook.log"
+[[ "\$1" == issue ]] && printf '{"credential":1,"instance":"%s","kind":"api-key","value":"SECRET-%s"}\n' "\$2" "\$3"
+exit 0
+HOOK
+chmod +x "${SCW}/src/jellyfin/stack-credential.sh"
+cat > "${SCW}/ssh" <<SSH
+#!/usr/bin/env bash
+while [[ "\$1" == -o ]]; do shift 2; done
+host="\$1"; shift
+{ echo "HOST \${host}"; echo "CMD \$*"; [[ "\$*" == *"cat >"* ]] && echo "STDIN \$(cat)"; } >> "${SCW}/ssh.log"
+SSH
+chmod +x "${SCW}/ssh"
+echo '{"environment":"foo","zone0":"foo","stack":"foundation","scope":"environment"}' > "${SCC}/env-control-foo.json"
+echo '{"kind":"application","stack":"home","environment":"foo","node":"env-control-foo","moduleSource":"'"${SCW}"'/src/hm","stackManager":{"component":"hm","manages":["jellyfin"]}}' > "${SCC}/hm-foo.json"
+echo '{"kind":"vm","stack":"home","environment":"foo","moduleSource":"'"${SCW}"'/src/jellyfin","stackCredential":{"kind":"api-key","port":8096}}' > "${SCC}/jellyfin-foo.json"
+echo '{"kind":"vm","stack":"home","environment":"home","moduleSource":"'"${SCW}"'/src/jellyfin","stackCredential":{"kind":"api-key","port":8096}}' > "${SCC}/jellyfin.json"
+SCSH="${SCW}/sc.sh"
+{
+    echo 'CONFIG_DIR="$1"; shift'
+    echo 'GN=""; CL=""; info(){ :; }; debug(){ :; }; warn(){ echo "WARN $*" >&2; }; error(){ echo "ERR $*" >&2; }'
+    echo 'get_module_dir(){ jq -r ".moduleSource" "${CONFIG_DIR}/$1.json"; }'
+    sed '/^if \[\[ "\${BASH_SOURCE\[0\]}" == "\${0}" \]\]; then/,$d' "${HERE}/../../lib/stack-credentials.sh"
+    echo '"$@"'
+} > "${SCSH}"
+scrun() { STACK_CRED_SSH="${SCW}/ssh" bash "${SCSH}" "${SCC}" "$@"; }
+
+[[ "$(scrun stack_managed_by hm-foo | tr '\n' ' ')" == "jellyfin-foo " ]] \
+    && ok "stack_managed_by: the manager's modules in its own Environment only" \
+    || bad "stack_managed_by: got '$(scrun stack_managed_by hm-foo | tr '\n' ' ')'"
+[[ "$(scrun stack_managers_of jellyfin-foo | tr '\n' ' ')" == "hm-foo " && -z "$(scrun stack_managers_of jellyfin)" ]] \
+    && ok "stack_managers_of: a module in another Environment has no manager here" \
+    || bad "stack_managers_of: wrong managers"
+
+scrun stack_credentials_after_install hm-foo
+grep -qx 'issue jellyfin-foo hm' "${SCW}/hook.log" \
+    && ok "install of a manager: each managed module's hook issues a credential for it" \
+    || bad "install: hook log is '$(cat "${SCW}/hook.log" 2>/dev/null)'"
+grep -q '^HOST tappaas@env-control-foo.foo.internal' "${SCW}/ssh.log" && grep -q 'credentials/jellyfin-foo.json' "${SCW}/ssh.log" \
+    && grep -q 'umask 077' "${SCW}/ssh.log" && grep -q 'STDIN {"credential":1,"instance":"jellyfin-foo"' "${SCW}/ssh.log" \
+    && ok "…and it goes on env-control-foo, under credentials/, written with umask 077" \
+    || bad "install: ssh log is '$(cat "${SCW}/ssh.log" 2>/dev/null)'"
+! grep -rq 'SECRET' "${SCC}" \
+    && ok "…and the mothership's config keeps no copy" || bad "a credential was written to the mothership's config"
+
+: > "${SCW}/hook.log"; : > "${SCW}/ssh.log"
+scrun stack_credentials_after_install jellyfin-foo
+grep -qx 'issue jellyfin-foo hm' "${SCW}/hook.log" \
+    && ok "install of a module: the managers already there get its credential" || bad "module install: hook log '$(cat "${SCW}/hook.log")'"
+
+: > "${SCW}/hook.log"; : > "${SCW}/ssh.log"
+scrun stack_credentials_before_delete hm-foo
+grep -qx 'revoke jellyfin-foo hm' "${SCW}/hook.log" && grep -q "rm -f '/var/lib/tappaas/stack/hm/credentials/jellyfin-foo.json'" "${SCW}/ssh.log" \
+    && ok "delete of a manager: revoked at each module, and its file removed on env-control" \
+    || bad "delete: hook '$(cat "${SCW}/hook.log")' ssh '$(cat "${SCW}/ssh.log")'"
+
+# a hook that prints no credential: nothing goes to env-control
+cat > "${SCW}/src/jellyfin/stack-credential.sh" <<'HOOK'
+#!/usr/bin/env bash
+[[ "$1" == issue ]] && echo "not json"
+exit 0
+HOOK
+: > "${SCW}/ssh.log"
+scrun stack_credential_issue jellyfin-foo hm-foo 2>/dev/null \
+    && bad "issue: a hook that prints no credential should fail" \
+    || { [[ ! -s "${SCW}/ssh.log" ]] && ok "issue: a hook that prints no credential sends nothing to env-control" \
+                                      || bad "issue: something was sent: $(cat "${SCW}/ssh.log")"; }
+
+# ---------------------------------------------------------------------------
 # integratesWith helpers (#501): the soft-guard + reverse-lookup primitives.
 # Offline — pure functions over a fixture CONFIG_DIR, no cluster.
 # ---------------------------------------------------------------------------

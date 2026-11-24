@@ -145,6 +145,20 @@ const CONFIG =
   check(!declared.findings.some((f) => f.module === "env-control" && f.severity === "error"), "validate: foundation + scope:environment + official passes");
   check(declared.findings.some((f) => f.module === "fork-ctl" && f.severity === "error" && /source:official/.test(f.message)), "validate: a per-environment foundation module still requires source:official");
   check(declared.findings.some((f) => f.module === "app-ctl" && f.severity === "error" && /only be declared by a foundation module/.test(f.message)), "validate: only a foundation module may declare a scope");
+  // ADR-054 D2/D5: a Stack manager's and a managed module's declarations.
+  const sm = validateModules(
+    [
+      { name: "hm", kind: "application", stack: "home", dependsOn: ["env-control:stackHost"], stackManager: { component: "hm", role: "manager", manages: ["jellyfin"] } } as unknown as ModuleConfig,
+      { name: "hm-vm", kind: "vm", stack: "home", dependsOn: [], stackManager: { manages: [] } } as unknown as ModuleConfig,
+      { name: "jellyfin", kind: "vm", stack: "home", stackCredential: { kind: "api-key", port: 8096 } } as unknown as ModuleConfig,
+      { name: "badcred", kind: "vm", stack: "home", stackCredential: { kind: "password" } } as unknown as ModuleConfig,
+    ],
+    {},
+  );
+  check(!sm.findings.some((f) => (f.module === "hm" || f.module === "jellyfin") && f.severity === "error"), "validate: a well-formed Stack manager and managed module pass");
+  check(["kind is", "env-control:stackHost", "manages"].every((w) => sm.findings.some((f) => f.module === "hm-vm" && f.severity === "error" && f.message.includes(w))),
+    "validate: a Stack manager must be an application on env-control:stackHost that names what it manages");
+  check(sm.findings.some((f) => f.module === "badcred" && f.severity === "error" && /api-key or ssh-user/.test(f.message)), "validate: stackCredential.kind is api-key or ssh-user");
   const contra = validateModules([{ name: "mail", stack: "communication", tier: "foundation", source: "community" } as ModuleConfig], {});
   check(
     contra.errors === 0 && contra.findings.some((f) => /is ignored/.test(f.message)),

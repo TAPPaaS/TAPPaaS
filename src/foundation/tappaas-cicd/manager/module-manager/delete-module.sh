@@ -79,6 +79,17 @@ OPT_DECOMMISSION=false    # ADR-010 §8.4.5: a machine's delete.sh runs only whe
 # A module's own controllers and managers (ADR-035 D5): beside this script in
 # the checkout, else linked into ~/bin (lib/*.sh are). Absent — a mothership not
 # yet refreshed to it — a module that declares components cannot register them.
+# Stack credentials (ADR-054 D5): a Stack manager's credentials from the
+# modules it manages. Absent on a mothership not yet refreshed: nothing to hand.
+_sc_lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/stack-credentials.sh"
+[[ -r "${_sc_lib}" ]] || _sc_lib="/home/tappaas/bin/stack-credentials.sh"
+if [[ -r "${_sc_lib}" ]]; then
+    # shellcheck source=../../lib/stack-credentials.sh
+    . "${_sc_lib}"
+else
+    stack_credentials_after_install() { return 0; }
+    stack_credentials_before_delete() { return 0; }
+fi
 _cpc_lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/control-plane-components.sh"
 [[ -r "${_cpc_lib}" ]] || _cpc_lib="/home/tappaas/bin/control-plane-components.sh"
 if [[ -r "${_cpc_lib}" ]]; then
@@ -562,6 +573,15 @@ main() {
                 done < <(find_integrateswith_consumers "${module}" "${service}")
             done
         fi
+    fi
+
+    # ── Step 3c: Stack credentials (ADR-054 D5) ──────────────────────
+    # While both ends still run: a Stack manager's credentials are revoked at
+    # every module it manages; a module's, at every manager that holds one.
+    if jq -e '(.stackManager | type) == "object" or (.stackCredential | type) == "object"' \
+            "${module_json}" >/dev/null 2>&1; then
+        info "\n${BOLD}Step 3c: Revoke Stack credentials${CL}"
+        stack_credentials_before_delete "${module}"
     fi
 
     # ── Step 4: Run the module's own delete.sh ───────────────────────

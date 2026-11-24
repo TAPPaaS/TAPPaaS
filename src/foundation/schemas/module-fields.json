@@ -726,6 +726,44 @@
       "example": "environment",
       "note": "Lint rule (validate-module-tier-source.sh, `module validate`): only a foundation module may declare it, and only as `environment`."
     },
+    "stackManager": {
+      "description": "Declared by a Stack manager: an application module of its Stack that runs on its Environment's env-control and configures the inside of the Stack's running modules. `component` is its name on env-control, `role` manager or controller, `manages` the modules it may be handed a credential for. module-manager hands it a credential from each of those modules in its Environment that declares stackCredential, when either is installed, and revokes them when it is deleted.",
+      "type": "object",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "properties": {
+        "component": { "type": "string" },
+        "role": { "type": "string", "enum": ["manager", "controller"] },
+        "manages": { "type": "array", "items": "string" }
+      },
+      "example": {
+        "component": "household-manager",
+        "role": "manager",
+        "manages": ["jellyfin", "immich"]
+      },
+      "note": "The module also declares kind application, node env-control and dependsOn env-control:stackHost. A module never lists its managers: a manager released later names the modules it manages."
+    },
+    "stackCredential": {
+      "description": "Declared by a module that a Stack manager may manage: it issues a credential dedicated to one manager and revocable on its own, through the hook stack-credential.sh in its module directory (issue|revoke <instance> <manager>). `kind` is api-key (an admin credential for the application's API) or ssh-user (a user on the module's VM with sudo limited to the commands the module declares, never root); `port` is where the manager reaches it; `contract` names what the manager may expect of it.",
+      "type": "object",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "properties": {
+        "kind": { "type": "string", "enum": ["api-key", "ssh-user"] },
+        "port": { "type": "integer" },
+        "contract": { "type": "string" }
+      },
+      "example": {
+        "kind": "api-key",
+        "port": 8096,
+        "contract": "jellyfin-admin/1"
+      },
+      "note": "No hook, no credential: a module without stackCredential is never managed. The mothership runs the hook and passes the credential straight to env-control; it keeps no copy."
+    },
     "roles": {
       "description": "What a machine is for (a facet, not what it is) — for a satellite, the roles it carries: `reverse-proxy`, `admin-vpn`, `mail-relay`, and `backup` once it is locked down as a pull vault. Given at `module add` as a JSON array, e.g. --roles '[\"reverse-proxy\"]'.",
       "type": "array",

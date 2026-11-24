@@ -168,6 +168,7 @@ security-monitoring.sh,/home/tappaas/bin/security-monitoring.sh,tappaas-cicd/lib
 service-metrics.sh,/home/tappaas/bin/service-metrics.sh,tappaas-cicd/lib/service-metrics.sh,library
 simulate-gate.sh,/home/tappaas/bin/simulate-gate.sh,tappaas-cicd/lib/simulate-gate.sh,library
 site-locale.sh,/home/tappaas/bin/site-locale.sh,tappaas-cicd/lib/site-locale.sh,library
+stack-credentials.sh,/home/tappaas/bin/stack-credentials.sh,tappaas-cicd/lib/stack-credentials.sh,library
 test-common-install-routines.sh,/home/tappaas/bin/test-common-install-routines.sh,tappaas-cicd/lib/test-common-install-routines.sh,script
 test-config-readers.sh,/home/tappaas/bin/test-config-readers.sh,tappaas-cicd/lib/test-config-readers.sh,script
 test-converge-lib.sh,/home/tappaas/bin/test-converge-lib.sh,tappaas-cicd/lib/test-converge-lib.sh,script

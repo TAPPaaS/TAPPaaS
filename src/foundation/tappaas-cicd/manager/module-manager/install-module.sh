@@ -53,6 +53,17 @@ readonly CONFIG_DIR="/home/tappaas/config"
 # A module's own controllers and managers (ADR-035 D5): beside this script in
 # the checkout, else linked into ~/bin (lib/*.sh are). Absent — a mothership not
 # yet refreshed to it — a module that declares components cannot register them.
+# Stack credentials (ADR-054 D5): a Stack manager's credentials from the
+# modules it manages. Absent on a mothership not yet refreshed: nothing to hand.
+_sc_lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/stack-credentials.sh"
+[[ -r "${_sc_lib}" ]] || _sc_lib="/home/tappaas/bin/stack-credentials.sh"
+if [[ -r "${_sc_lib}" ]]; then
+    # shellcheck source=../../lib/stack-credentials.sh
+    . "${_sc_lib}"
+else
+    stack_credentials_after_install() { return 0; }
+    stack_credentials_before_delete() { return 0; }
+fi
 _cpc_lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../lib/control-plane-components.sh"
 [[ -r "${_cpc_lib}" ]] || _cpc_lib="/home/tappaas/bin/control-plane-components.sh"
 if [[ -r "${_cpc_lib}" ]]; then
@@ -1172,6 +1183,16 @@ main() {
             done < <(find_dependson_consumers "${effective_module}" "${svc}")
         done
         [[ "${rewired_any}" == "false" ]] && info "  No dependent modules to re-wire"
+    fi
+
+    # ── Step 8: Stack credentials (ADR-054 D5) ───────────────────────
+    # A Stack manager is handed a credential from each module of its Stack it
+    # manages; a module that offers one hands it to each manager already there.
+    # After install.sh, so both ends are up.
+    if jq -e '(.stackManager | type) == "object" or (.stackCredential | type) == "object"' \
+            "${CONFIG_DIR}/${effective_module}.json" >/dev/null 2>&1; then
+        info "${BOLD}Step 8: Stack credentials${CL}"
+        stack_credentials_after_install "${effective_module}"
     fi
 
     # ── Done ─────────────────────────────────────────────────────────

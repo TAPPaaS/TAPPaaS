@@ -37,6 +37,8 @@ export interface ModuleConfig {
   zone0?: string | null;
   zone1?: string | null;
   stack?: string | null; // the one stack (#463); `foundation` makes it site-scoped (ADR-022e)
+  stackManager?: { component?: string; role?: string; manages?: unknown } | null; // ADR-054 D2/D5
+  stackCredential?: { kind?: string; port?: number; contract?: string } | null; // ADR-054 D5
   scope?: string | null; // declared only by a foundation module, and only "environment" (ADR-054 D3)
   tier?: string | null; // RETIRED (#676): read only to warn, and as moduleScope's fallback for one release
   source?: string | null; // official | community | private | local (default official)

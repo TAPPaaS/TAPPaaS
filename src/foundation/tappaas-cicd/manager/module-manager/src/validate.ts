@@ -96,6 +96,24 @@ export function validateModule(
     }
   }
 
+  // Stack managers and the modules they manage (ADR-054 D2, D5).
+  if (m.stackManager != null) {
+    const sm = m.stackManager;
+    const manages = Array.isArray(sm.manages) ? sm.manages : [];
+    if (m.kind !== "application") err(`stackManager: a Stack manager is an application module (kind is '${m.kind ?? "-"}')`);
+    if (m.stack === "foundation") err(`stackManager: the foundation's managers run on the mothership; a Stack manager belongs to another stack`);
+    if (!(m.dependsOn ?? []).includes("env-control:stackHost")) err(`stackManager: a Stack manager depends on env-control:stackHost`);
+    if (manages.length === 0 || !manages.every((x) => typeof x === "string" && x !== "")) {
+      err(`stackManager.manages: name the modules it manages (a non-empty list of module names)`);
+    }
+    if (sm.role != null && sm.role !== "manager" && sm.role !== "controller") err(`stackManager.role: '${sm.role}' is not manager or controller`);
+  }
+  if (m.stackCredential != null) {
+    const k = m.stackCredential.kind;
+    if (k !== "api-key" && k !== "ssh-user") err(`stackCredential.kind: '${k ?? "-"}' is not api-key or ssh-user`);
+    if (m.stackManager != null) err(`stackCredential: a Stack manager does not issue credentials to other managers`);
+  }
+
   // source — default 'official' when absent (always valid).
   const source = m.source ?? "official";
   if (!(VALID_SOURCES as readonly string[]).includes(source)) {

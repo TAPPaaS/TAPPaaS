@@ -151,7 +151,7 @@ debianhost-lib.sh,debianhost/lib/,module-manager; ssh-key-only.sh
 #
 # === env-control ===
 env-control.nix,env-control/,
-install.sh,env-control/,common-install-routines.sh; update.sh
+install.sh,env-control/,common-install-routines.sh; update.sh; stack-credentials.sh
 test.sh,env-control/,common-install-routines.sh
 update.sh,env-control/,common-install-routines.sh
 #
@@ -488,6 +488,7 @@ security-monitoring.sh,tappaas-cicd/lib/,site.json
 service-metrics.sh,tappaas-cicd/lib/,cmdb; tappaas
 simulate-gate.sh,tappaas-cicd/lib/,
 site-locale.sh,tappaas-cicd/lib/,site.json; zones.json
+stack-credentials.sh,tappaas-cicd/lib/,common-install-routines.sh
 update-schedule.sh,tappaas-cicd/lib/,site-manager
 verify-repo.sh,tappaas-cicd/lib/,
 wlan-lib.sh,tappaas-cicd/lib/,

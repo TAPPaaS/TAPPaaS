@@ -183,6 +183,16 @@ main() {
         fi
     fi
 
+    # A Stack manager (ADR-054 D2) is an application module on env-control.
+    if jq -e '(.stackManager | type) == "object"' "$TARGET" >/dev/null 2>&1; then
+        jq -e '(.kind // "") == "application"' "$TARGET" >/dev/null 2>&1 \
+            || lint_error "${base}: stackManager: a Stack manager is an application module"
+        jq -e '(.dependsOn // []) | index("env-control:stackHost") != null' "$TARGET" >/dev/null 2>&1 \
+            || lint_error "${base}: stackManager: a Stack manager depends on env-control:stackHost"
+        jq -e '(.stackManager.manages // []) | length > 0 and all(type == "string")' "$TARGET" >/dev/null 2>&1 \
+            || lint_error "${base}: stackManager.manages: name the modules it manages"
+    fi
+
     # source enum check (the defaulted value is always valid, so this only fires
     # on an explicit out-of-range value).
     if ! in_set "$source" "$VALID_SOURCES"; then
