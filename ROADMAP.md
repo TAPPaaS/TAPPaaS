@@ -126,7 +126,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 1 | 6 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 1 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 1 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
 
@@ -463,7 +463,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 1 · open: 6
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 1 · open: 7
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -475,6 +475,7 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #911 | network:rules: `egressPolicy: restricted`, a module's egress below its zone's `access-to` | M | M | Worth building; the proposal needs four changes. Module egress (band 7) runs before the zone baseline (band 8), so the block must come with passes for the gateway's DNS, NTP, DHCP and ICMP. Slots may be shared because all rules are passes, so the block needs a reserved last position and a pass through `rule_overlap.py`. Traffic within a zone probably never reaches the firewall, so sites in one zone may still reach each other, and `to: hosting` in the same zone would have no effect: test that first. IPv4 and IPv6 both; an unresolved host alias makes the block fail open; a restricted NixOS guest loses its package source. From @AndreasJe (hosting) |
 | #926 | CrowdSec community blocklist as an opt-in per site | L | L | **Opened 2026-11-09.** Off by default: enrolling sends each local ban (attacker IP, scenario, time) to CrowdSec SAS, and shared reputation can block CGNAT and VPN users. #925 covers known-bad networks without sharing |
 | #967 | Do IDS and bans cover traffic arriving through a mail-relay satellite tunnel? | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** Suricata watches the WAN only (tunnel not inspected); CrowdSec's pf bans apply on every interface, the tunnel included; nothing bans on mail logins yet — next: module-supplied CrowdSec acquisitions (Postfix/Dovecot from Loki), like module alert rules |
+| #973 | network:nat: two modules can forward the same WAN port without a warning | L | M | **Opened 2026-11-24** (from the #964 discussion): forwards are matched by module description only, so a second module on the same port and interface is added silently and never matches; also a natRule on 80/443 would take the WAN traffic from Caddy. Fix: refuse a held port at install/update naming its owner, refuse 80/443 on the WAN, and flag it in `module-manager validate`. Needed before a second mail server |
 | ✅ #971 | Site CA never reaches a container without SSH, so its journal client cannot push | L | L | **Closed 2026-11-24** (`ad28a7c61`): the site CAs go onto a container through its node before the journal client; proven on hrossen (vllm-amd trusts Loki's certificate) |
 
 ### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 1 · open: 2
