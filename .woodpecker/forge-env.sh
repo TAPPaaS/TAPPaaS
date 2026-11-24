@@ -2,7 +2,16 @@
 # Credentials come from Woodpecker secrets and reach git through its credential
 # helper, never through a URL, so no log line and no remote config holds one.
 set -eu
-apk add --no-cache -q bash git jq coreutils python3 >/dev/null
+apk add --no-cache -q bash git jq coreutils python3 curl >/dev/null
+# Forgejo takes a token as the password only with its owner's login as the user
+# name: ask each forge who owns the token instead of naming an account here.
+if [ -n "${FORGE_TOKEN:-}" ] && [ -z "${FORGE_USER:-}" ]; then
+  FORGE_USER="$(curl -fsS -H "Authorization: token ${FORGE_TOKEN}" "${CI_FORGE_URL}/api/v1/user" | jq -r .login)"
+fi
+if [ -n "${CODEBERG_TOKEN:-}" ] && [ -z "${CODEBERG_USER:-}" ]; then
+  CODEBERG_USER="$(curl -fsS -H "Authorization: token ${CODEBERG_TOKEN}" https://codeberg.org/api/v1/user | jq -r .login)"
+fi
+export FORGE_USER CODEBERG_USER
 git config --global user.name "tappaas-forge"
 git config --global user.email "forge@tappaas.invalid"
 git config --global --add safe.directory "${CI_WORKSPACE:-$PWD}"
