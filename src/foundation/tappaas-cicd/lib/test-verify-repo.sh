@@ -386,5 +386,47 @@ C="${W}/b2"; rm -rf "${C}"; git clone -q -b staging "${U}" "${C}" 2>/dev/null
 check "bootstrap: repository signs nothing yet" "$(bsr staging "")" "0  "
 check "bootstrap: keys published, repository lists none" "$(bsr staging "${FPA}")" "1"
 
+# ── patch lines (ADR-048 D3, D8) ───────────────────────────────────────
+# ltag <repo> <tag> <line> <line-base> <patches> <embargoed> — a signed
+# patch-line tag on HEAD, as tappaas-train sign-day writes it.
+ltag() {
+    local r="$1" lines; lines="$(verify_tag_lines "${r}" HEAD)"
+    git -C "${r}" -c gpg.format=ssh -c user.signingkey="${W}/alice" tag -s "$2" -m "TAPPaaS ${2#v}" \
+        -m "$(printf 'line: %s\nline-base: %s\nring: release\npatches: %s\nembargoed: %s' "$3" "$4" "$5" "$6")" -m "${lines}" HEAD
+}
+P="${W}/p"; git init -q -b main "${P}"
+commit "${P}" base; mkdir -p "${P}/.tappaas"; signer_line alice@x alice > "${P}/.tappaas/allowed_signers"
+commit "${P}" "signers"; stag "${P}" alice v3.0; V30="$(git -C "${P}" rev-parse HEAD)"
+commit "${P}" "main fix"; FIX="$(git -C "${P}" rev-parse HEAD)"; FIXS="${FIX:0:12}"
+# the subscriber line: v3.0 + the fix, cherry-picked
+git -C "${P}" checkout -q -b sub "${V30}"; git -C "${P}" cherry-pick -x "${FIX}" >/dev/null 2>&1
+ltag "${P}" "v3.0.0+s1" 3.0 "${V30}" "" "${FIXS}"; SUB1="$(git -C "${P}" rev-parse HEAD)"
+verify_target "${P}" "${SUB1}" "${V30}"; rc=$?
+check "a subscriber tag verifies" "${rc}/${VERIFY_TAG}" "0/v3.0.0+s1"
+verify_moves_forward "${P}" "${V30}" "${SUB1}" && ok || no "public base → subscriber tag refused"
+# the public line after the port: the same fix, its own commit
+git -C "${P}" checkout -q -b rel "${V30}"; git -C "${P}" cherry-pick -x "${FIX}" >/dev/null 2>&1
+ltag "${P}" v3.0.1 3.0 "${V30}" "${FIXS}" ""; REL1="$(git -C "${P}" rev-parse HEAD)"
+verify_moves_forward "${P}" "${SUB1}" "${REL1}" && ok || no "lapse: subscriber → public tag holding its patches refused"
+# a public tag that lacks the embargoed patch is not a way out
+git -C "${P}" checkout -q -b rel0 "${V30}"; commit "${P}" "other"
+ltag "${P}" v3.0.2 3.0 "${V30}" "" ""; REL0="$(git -C "${P}" rev-parse HEAD)"
+verify_moves_forward "${P}" "${SUB1}" "${REL0}" && no "move to a tag lacking an embargoed patch accepted" || ok
+# never to an older version
+git -C "${P}" checkout -q -b old "${V30}"; commit "${P}" "older"
+ltag "${P}" v2.9.9 2.9 "${V30}" "${FIXS}" ""; OLD="$(git -C "${P}" rev-parse HEAD)"
+verify_moves_forward "${P}" "${SUB1}" "${OLD}" && no "move to an older version accepted" || ok
+# the next release, cut from main, holds the fix in its history
+git -C "${P}" checkout -q main; commit "${P}" "feature"; stag "${P}" alice v3.1; V31="$(git -C "${P}" rev-parse HEAD)"
+verify_moves_forward "${P}" "${SUB1}" "${V31}" && ok || no "boundary: subscriber line → next release refused"
+# a patch tag may not change what only a release may
+git -C "${P}" checkout -q sub; mkdir -p "${P}/m/migrations"; echo x > "${P}/m/migrations/1"; git -C "${P}" add -A; git -C "${P}" commit -qm mig
+ltag "${P}" "v3.0.0+s2" 3.0 "${V30}" "" "${FIXS}"
+verify_target "${P}" HEAD "${V30}"; rc=$?
+check "a patch tag with a migration is refused" "${rc}" "1"
+case "${VERIFY_REASON}" in *migrations*) ok ;; *) no "reason names the path (${VERIFY_REASON})" ;; esac
+[[ "v3.0.0+s1" =~ ${VERIFY_TAG_RE} ]] && ok || no "+sK matches the release pattern"
+[[ "v3.0.0+s1-rc" =~ ${VERIFY_TAG_RE} ]] && no "a canary tag matched the release pattern" || ok
+
 echo "Results: ${pass} passed, ${fail} failed"
 [ "${fail}" -eq 0 ]

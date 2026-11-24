@@ -498,5 +498,5 @@ sign_screen() {
     [[ -n "${emb}" ]] && info "  under embargo: ${emb}"
     [[ -n "${move}" ]] && info "  then ${move} follows it"
     SD_TAGS+=("${tag}"); SD_COMMITS+=("${commit}"); SD_MOVES+=("${move}")
-    SD_MSGS+=("$(printf 'TAPPaaS %s — %s\n\n%s' "${tag#v}" "${what}" "$(pl_tag_fields "${LN_X}" "${pub% }" "${emb% }")")")
+    SD_MSGS+=("$(printf 'TAPPaaS %s — %s\n\n%s' "${tag#v}" "${what}" "$(pl_tag_fields "${LN_X}" "${LN_BASE}" "${pub% }" "${emb% }")")")
 }

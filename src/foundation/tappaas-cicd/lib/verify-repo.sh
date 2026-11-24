@@ -35,7 +35,14 @@ VERIFY_REVOKED_PATH=".tappaas/revoked_signers"
 #        release signed while its key was valid stays verified after the key
 #        expires.
 VERIFY_AT="${VERIFY_AT:-now}"
-VERIFY_TAG_RE='^v[0-9]+\.[0-9]+(\.[0-9]+)?$'
+# A release is vX.Y (a boundary), vX.Y.N (a patch on the public line) or vX.Y.N+sK
+# (the subscriber line: N plus K patches still under embargo, ADR-048 D3).
+# A canary tag (…-rc) never matches: it is not a release.
+VERIFY_TAG_RE='^v[0-9]+\.[0-9]+(\.[0-9]+(\+s[0-9]+)?)?$'
+# Paths only a feature release may change (ADR-048 D2). A patch tag that changes
+# one is refused here too, so a mistake in the release tooling cannot put a
+# migration on a patch line.
+VERIFY_RELEASE_ONLY_RE='(^|/)migrations/|(^|/)fields\.json$|(^|/)module-catalog\.json$|(^|/)flake\.nix$'
 # The recovery key (ADR-033 D4a) is any key whose principal is recovery@<...>.
 # It is kept offline and may sign only a release that changes nothing but
 # .tappaas/ — enough to enrol new signers after both have lost theirs, never
@@ -258,6 +265,8 @@ _verify_one() {
         if [[ "${want}" != "${got}" ]]; then
             VERIFY_REASON="${VERIFY_REASON:+${VERIFY_REASON}; }${t}: tree-sha256 mismatch (tag ${want}, tree ${got})"; continue
         fi
+        local why_scope; why_scope="$(verify_patch_scope "${path}" "${t}" "${target}")" || {
+            VERIFY_REASON="${VERIFY_REASON:+${VERIFY_REASON}; }${t}: ${why_scope}"; continue; }
         if [[ "${sig%% *}" =~ ${VERIFY_RECOVERY_RE} ]] && ! verify_only_signers_changed "${path}" "${base}" "${target}"; then
             VERIFY_REASON="${VERIFY_REASON:+${VERIFY_REASON}; }${t}: signed by the recovery key, which may sign only a release that changes nothing outside .tappaas/"; continue
         fi
@@ -287,7 +296,55 @@ verify_only_signers_changed() {
 # <base> (or is it). A validly signed OLD release is still validly signed: this
 # is what refuses being moved back to it (D6). A rollback is an operator's act.
 verify_moves_forward() {
-    git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null
+    git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null && return 0
+    verify_cross_line "$1" "$2" "$3"
+}
+
+# verify_line_tag <path> <commit> — the patch-line tag on <commit> (one whose
+# message names its `line:`), highest first; empty when there is none.
+verify_line_tag() {
+    local t
+    for t in $(verify_release_tags "$1" "$2"); do
+        [[ -n "$(verify_tag_field "$1" "${t}" line)" ]] && { printf '%s\n' "${t}"; return 0; }
+    done
+    return 0
+}
+
+# verify_cross_line <path> <base> <target> — the moves between patch lines that
+# are not git descents (ADR-048 D7, D8): a subscriber tag to a public tag (a
+# lapsed subscription), a line to the next release's (a boundary). Allowed when
+# <base> carries a patch-line tag, <target> is a release of the same or a later
+# version, and every patch <base> held — public or under embargo — is in
+# <target>: in its history, or named in its tag. Never a move to less.
+verify_cross_line() {
+    local path="$1" base="$2" target="$3" bt tt bv tv id ids have
+    bt="$(verify_line_tag "${path}" "${base}")"; [[ -n "${bt}" ]] || return 1
+    tt="$(verify_release_tags "${path}" "${target}" | head -1)"; [[ -n "${tt}" ]] || return 1
+    bv="${bt#v}"; bv="${bv%%+*}"; tv="${tt#v}"; tv="${tv%%+*}"
+    [[ "$(printf '%s\n%s\n' "${bv}" "${tv}" | sort -V | tail -1)" == "${tv}" ]] || return 1
+    have=" $(verify_tag_field "${path}" "${tt}" patches) $(verify_tag_field "${path}" "${tt}" embargoed) "
+    ids="$(verify_tag_field "${path}" "${bt}" patches) $(verify_tag_field "${path}" "${bt}" embargoed)"
+    for id in ${ids}; do
+        [[ "${have}" == *" ${id} "* ]] && continue
+        git -C "${path}" merge-base --is-ancestor "${id}" "${target}" 2>/dev/null && continue
+        return 1
+    done
+    return 0
+}
+
+# verify_patch_scope <path> <tag> <commit> — a patch-line tag (it names its
+# `line:` and `line-base:`) may change nothing a release alone may change since
+# the commit its line was opened at. Prints why not; 0 for every other tag.
+verify_patch_scope() {
+    local path="$1" tag="$2" commit="$3" lb f
+    [[ -n "$(verify_tag_field "${path}" "${tag}" line)" ]] || return 0
+    lb="$(verify_tag_field "${path}" "${tag}" line-base)"
+    [[ -n "${lb}" ]] || { printf 'a patch-line tag without line-base\n'; return 1; }
+    git -C "${path}" cat-file -e "${lb}^{commit}" 2>/dev/null || { printf 'its line base %s is not in this checkout\n' "${lb:0:12}"; return 1; }
+    while IFS= read -r f; do
+        [[ -n "${f}" && "${f}" =~ ${VERIFY_RELEASE_ONLY_RE} ]] && { printf 'a patch that changes %s, which only a release may change\n' "${f}"; return 1; }
+    done < <(git -C "${path}" diff --name-only "${lb}" "${commit}" 2>/dev/null)
+    return 0
 }
 
 # ── The introduction: first trust for a fresh clone (D5) ───────────────

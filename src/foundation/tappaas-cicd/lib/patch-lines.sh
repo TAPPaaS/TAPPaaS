@@ -317,8 +317,8 @@ pl_tag_n() {
     return 1
 }
 
-# pl_tag_fields <line> <public ids> <embargoed ids> — the fields a patch-line
-# tag carries in its message, which the verifier reads (D8).
+# pl_tag_fields <line> <line base> <public ids> <embargoed ids> — the fields a
+# patch-line tag carries in its message, which the verifier reads (D8).
 pl_tag_fields() {
-    printf 'line: %s\nring: release\npatches: %s\nembargoed: %s\n' "$1" "$2" "$3"
+    printf 'line: %s\nline-base: %s\nring: release\npatches: %s\nembargoed: %s\n' "$1" "$2" "$3" "$4"
 }
