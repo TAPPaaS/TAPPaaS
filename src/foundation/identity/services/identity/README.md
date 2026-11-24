@@ -79,7 +79,7 @@ The Authentik groups whose members may sign in to the module: through its gate (
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 
-**About the field.** A role reaches Authentik as a group of the same name (identity/USERS.md), so `admin` is everyone with the admin role. Use it for a module whose UI can change the machine it runs on (NOMAD's Command Center starts containers).
+**About the field.** A role reaches Authentik as a group of the same name (identity/USERS.md), so `admin` is everyone with the admin role. Use it for a module whose UI can change the machine it runs on (NOMAD's Command Center starts containers). With identity:accessControl, `{environment}` in a name is the module's environment: env-control gates each environment's console on `{environment}-admins`.
 
 **Why this change class.** Defined by identity:accessControl. Here it sets which groups are bound to the module's own single sign-on application; install-service.sh re-applies the bindings live.
 
