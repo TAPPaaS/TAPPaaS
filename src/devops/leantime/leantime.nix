@@ -95,6 +95,9 @@ let
       echo "LEAN_LANGUAGE=en-US"
       echo "LEAN_LOG_CHANNELS=stderr"
       echo "LEAN_ALLOW_TELEMETRY=false"
+      # The sync is the API's only caller, on 127.0.0.1 (nginx does not pass
+      # /api/jsonrpc); its first copy needs thousands of calls.
+      echo "LEAN_RATELIMIT_API=6000"
       oidc=/etc/secrets/leantime.env
       cid="$(readvar "$oidc" OIDC_CLIENT_ID)"; cse="$(readvar "$oidc" OIDC_CLIENT_SECRET)"; dis="$(readvar "$oidc" OIDC_DISCOVERY_URI)"
       if [ -n "$cid" ] && [ -n "$cse" ] && [ -n "$dis" ]; then

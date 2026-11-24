@@ -60,6 +60,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -157,13 +158,22 @@ class Leantime:
         req.add_header("Content-Type", "application/json")
         req.add_header("Accept", "application/json")
         req.add_header("x-api-key", self.key)
-        try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                raw = r.read()
-        except urllib.error.HTTPError as e:
-            raise SyncError("Leantime {}: HTTP {} {}".format(method, e.code, e.read()[:300]))
-        except urllib.error.URLError as e:
-            raise SyncError("Leantime {}: {}".format(method, e.reason))
+        # Leantime's rate limiter refuses a call before it runs it (HTTP 429),
+        # so the same call is sent again after a pause.
+        for attempt in range(12):
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    raw = r.read()
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt < 11:
+                    wait = as_int(e.headers.get("Retry-After")) or 30
+                    log("Leantime is rate-limiting; waiting {} s".format(min(wait, 120)))
+                    time.sleep(min(wait, 120))
+                    continue
+                raise SyncError("Leantime {}: HTTP {} {}".format(method, e.code, e.read()[:300]))
+            except urllib.error.URLError as e:
+                raise SyncError("Leantime {}: {}".format(method, e.reason))
         try:
             reply = json.loads(raw)
         except ValueError:
