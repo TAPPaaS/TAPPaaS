@@ -130,6 +130,23 @@ ck "old counts are rewritten"                            yes "$(has "${F}" '### 
 ck "…and nothing moves"                                  "${before}" "$(grep -c '^| ✅' "${T}/orig" | sed "s/.*/$(rows "${F}")/")"
 ck "a broken file is refused"                            1 "$(printf '# empty\n' > "${T}/bad"; python3 "${CUT}" --file "${T}/bad" --normalize >/dev/null 2>&1; echo $?)"
 
+echo "── rows of another repository (Community#N) ──"
+cp "${T}/orig" "${F}"
+python3 - "${F}" <<'PY'
+import sys; p = sys.argv[1]; s = open(p).read()
+s = s.replace("| #11 | open in two | L | L | open |",
+              "| #11 | open in two | L | L | open |\n| Community#36 | open in Community | L | L | open |\n"
+              "| ✅ Community#37 | done in Community | L | L | done |")
+open(p, "w").write(s)
+PY
+python3 "${CUT}" --file "${F}" --normalize >/dev/null
+ck "an open Community row counts as open"                yes "$(has "${F}" '### G2.1 Mixed — Ease M · Risk L · released: 3 · done for 2.1: 3 · open: 2')"
+python3 "${CUT}" --file "${F}" --version 2.1 --date 2026-10-09 >/dev/null
+waves="$(sed -n '/^## Wave 2/,/^## Next release/p' "${F}")"
+rel="$(sed -n '/^## Release 2.1/,/^## Release 2.0/p' "${F}")"
+ck "…stays in the wave, recounted"                       yes "$(grep -q '| Community#36 | open in Community' <<< "${waves}" && grep -qF 'released: 6 · open: 2' <<< "${waves}" && echo yes || echo no)"
+ck "…and a done one moves into the release"              yes "$(grep -q '| ✅ Community#37 | done in Community' <<< "${rel}" && echo yes || echo no)"
+
 echo "── the real tree ──"
 if [[ -f "${ROOT}/ROADMAP.md" ]]; then
     cp "${ROOT}/ROADMAP.md" "${T}/real"

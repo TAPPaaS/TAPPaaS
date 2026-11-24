@@ -31,7 +31,7 @@ import sys
 WAVE_RE = re.compile(r"^## Wave (\d+) — (.*)$")
 RELEASE_RE = re.compile(r"^## Release (\S+) — (.*)$")
 GROUP_RE = re.compile(r"^### (✅ )?(G\d+\.\d+) (.*)$")
-ROW_RE = re.compile(r"^\| (✅ )?(?:FW )?#\d+ \|")
+ROW_RE = re.compile(r"^\| (✅ )?(?:FW )?(?:[A-Za-z0-9_.-]+)?#\d+ \|")   # #N, FW #N, Community#N
 SEP_RE = re.compile(r"^\|[-:| ]+\|$")
 COUNT_RE = re.compile(r" · (released(?: in [\d.]+)?|done for [\d.]+|open): (\d+)")
 SCORE_RE = re.compile(r" — Ease ([LMH–-]) · Risk ([LMH–-])")
