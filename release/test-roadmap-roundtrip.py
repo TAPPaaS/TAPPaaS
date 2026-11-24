@@ -505,6 +505,15 @@ def main():
     finally:
         srv.shutdown()
 
+    class _Projects:
+        def projects(self):
+            return [{"id": 1, "title": "tappaas"}, {"id": 2, "title": "tappaas/TAPPaaS"},
+                    {"id": 3, "title": "TAPPaaS/Roadmap"}, {"id": 4, "title": "other/TAPPaaS"},
+                    {"id": 5, "title": "Roadmap"}]
+    rp = R.repo_projects(_Projects(), "TAPPaaS/TAPPaaS")
+    check("repo projects: the organisation matched without regard to case",
+          {k: v["id"] for k, v in rp.items()} == {"": 2, "Roadmap": 3}, repr(rp))
+
     print("files in " + tmp)
     if not a.keep and not fails:
         shutil.rmtree(tmp)

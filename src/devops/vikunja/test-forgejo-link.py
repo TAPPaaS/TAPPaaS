@@ -151,6 +151,12 @@ try:
     code, r = post("issues", {"action": "opened", "issue": dict(issue, number=2, state="open"), "repository": {"name": "app", "full_name": "tappaas/app", "owner": {"login": "other"}}})
     check("other organisation ignored", code == 200 and "ignored" in r["result"])
 
+    before = len(V["tasks"])
+    code, r = post("issues", {"action": "edited", "issue": dict(issue, title="First, renamed org"),
+                              "repository": {"name": "app", "full_name": "TAPPaaS/app", "owner": {"login": "TAPPaaS"}}})
+    check("organisation renamed in case: same task, no new one", code == 200 and len(V["tasks"]) == before
+          and V["tasks"][tid]["title"] == "#1 First, renamed org")
+
     code, r = post("push", {"repository": {"full_name": "tappaas/app", "owner": {"login": "tappaas"}},
                             "commits": [{"id": "abcdef1234567", "url": "http://fj/c/abc", "message": "fix it, task %d\n\nmore" % tid}]})
     post("push", {"repository": {"full_name": "tappaas/app", "owner": {"login": "tappaas"}},

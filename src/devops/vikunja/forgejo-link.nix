@@ -45,7 +45,9 @@ ENV = os.environ
 FORGEJO_URL = ENV.get("FORGEJO_URL", "").rstrip("/")
 FORGEJO_TOKEN = ENV.get("FORGEJO_TOKEN", "")
 SECRET = ENV.get("FORGEJO_WEBHOOK_SECRET", "").encode()
-ORGS = [o for o in re.split(r"[\s,]+", ENV.get("FORGEJO_ORGS", "")) if o]
+# Forgejo names are case-insensitive (an organisation renamed tappaas -> TAPPaaS
+# keeps its URLs), so organisations are compared and keyed in lower case.
+ORGS = [o.lower() for o in re.split(r"[\s,]+", ENV.get("FORGEJO_ORGS", "")) if o]
 VIKUNJA_URL = ENV.get("VIKUNJA_URL", "http://127.0.0.1:3456").rstrip("/")
 VIKUNJA_TOKEN = ENV.get("VIKUNJA_TOKEN", "")
 TEAM_ID_FILE = ENV.get("TEAM_ID_FILE", "/run/forgejo-link/team-id")
@@ -170,9 +172,9 @@ def share_org_projects(con):
 
 
 def repo_project(con, owner, repo):
-    parent = ensure_project(con, "org:" + owner, owner)
+    parent = ensure_project(con, "org:" + owner.lower(), owner)
     share_org_projects(con)
-    return ensure_project(con, "repo:%s/%s" % (owner, repo), "%s/%s" % (owner, repo), parent)
+    return ensure_project(con, "repo:%s/%s" % (owner.lower(), repo), "%s/%s" % (owner, repo), parent)
 
 
 def ensure_label(con, title, color=""):
@@ -223,7 +225,7 @@ def to_html(text):
 
 
 def issue_key(owner, repo, number):
-    return "%s/%s#%d" % (owner, repo, number)
+    return "%s/%s#%d" % (owner.lower(), repo, number)
 
 
 def mirror_issue(con, owner, repo, issue, deleted=False):
@@ -346,7 +348,7 @@ def on_pull_request(con, p):
 
 def handle(event, p):
     owner = (p.get("repository") or {}).get("owner", {}).get("login") or (p.get("organization") or {}).get("login")
-    if owner and ORGS and owner not in ORGS:
+    if owner and ORGS and owner.lower() not in ORGS:
         return "ignored: %s is not a linked organisation" % owner
     with LOCK:
         con = db()

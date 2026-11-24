@@ -779,14 +779,20 @@ def task_ref(title):
 
 def repo_projects(vk, repo_project):
     """{repo: project} for the main repo project ('') and every other `<org>/<repo>` project."""
-    org = repo_project.split("/", 1)[0]
+    # The organisation is matched without regard to case, as Forgejo does
+    # (tappaas and TAPPaaS are one organisation).
+    org = repo_project.split("/", 1)[0].lower()
+    main = repo_project.split("/", 1)[1] if "/" in repo_project else ""
     out = {}
     for p in vk.projects():
         t = p.get("title") or ""
-        if t == repo_project:
+        o, _, repo = t.partition("/")
+        if o.lower() != org or not repo or "/" in repo:
+            continue
+        if repo == main:
             out[""] = p
-        elif t.startswith(org + "/") and "/" not in t[len(org) + 1:]:
-            out.setdefault(t[len(org) + 1:], p)
+        else:
+            out.setdefault(repo, p)
     return out
 
 
