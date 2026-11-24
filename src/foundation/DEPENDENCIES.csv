@@ -1,7 +1,7 @@
 File,Location,Direct Dependencies
 # ==========================================================================================
 # TAPPaaS Foundation Layer - Direct Dependencies
-# Generated: 2026-11-22 by src/foundation/generate-dependencies.py — do not edit by hand
+# Generated: 2026-11-24 by src/foundation/generate-dependencies.py — do not edit by hand
 # ==========================================================================================
 # One row per non-test code file (.sh, extensionless bash, .py, .ts/.tsx, .nix); a module's own
 # test.sh is kept. Direct dependencies, semicolon-separated: bash files sourced, TAPPaaS
@@ -148,6 +148,18 @@ update.sh,debianhost/,common-install-routines.sh; debianhost-lib.sh; module-mana
 #
 # === debianhost/lib ===
 debianhost-lib.sh,debianhost/lib/,module-manager; ssh-key-only.sh
+#
+# === env-control ===
+env-control.nix,env-control/,
+install.sh,env-control/,common-install-routines.sh; update.sh
+test.sh,env-control/,common-install-routines.sh
+update.sh,env-control/,common-install-routines.sh
+#
+# === env-control/services/stackHost ===
+_common.sh,env-control/services/stackHost/,common-install-routines.sh
+delete-service.sh,env-control/services/stackHost/,
+install-service.sh,env-control/services/stackHost/,
+update-service.sh,env-control/services/stackHost/,
 #
 # === identity ===
 ak-step.nix,identity/,module-manager
@@ -595,7 +607,7 @@ bootstrap.ts,tappaas-cicd/manager/environment-manager/src/,site.json
 clients.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; module-manager; unbound-manager; acme-manager; ca-manager; zones.json
 cmdb-report.ts,tappaas-cicd/manager/environment-manager/src/,site.json; environments/
 config.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; zones.json
-main.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; health-manager; unbound-manager; acme-manager; tappaas-metrics-target.sh; site.json; zones.json; environments/
+main.ts,tappaas-cicd/manager/environment-manager/src/,network-manager; health-manager; module-manager; unbound-manager; acme-manager; tappaas-metrics-target.sh; site.json; zones.json; environments/
 reconcile.ts,tappaas-cicd/manager/environment-manager/src/,ca-manager; network-manager; zones.json
 types.ts,tappaas-cicd/manager/environment-manager/src/,
 validate.ts,tappaas-cicd/manager/environment-manager/src/,zones.json

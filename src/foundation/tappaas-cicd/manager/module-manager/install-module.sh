@@ -184,6 +184,61 @@ resolve_default_zone() {
 #   1. site.json '.defaultEnvironment' (pre-#426: '.name')  (when it names an
 #                                          existing env file, or no environments dir yet)
 #   2. the single non-mgmt environment   (when exactly one such env file exists)
+# ── Per-Environment hosts (ADR-054 D3) ─────────────────────────────────
+# The instance name a module has in an environment: <module>-<env>, except in
+# the default environment and mgmt, where it is the module's own name.
+instance_in_environment() {
+    local mod="$1" env="$2" def="$3"
+    if [[ -z "${env}" || "${env}" == "mgmt" || "${env}" == "${def}" ]]; then
+        printf '%s\n' "${mod}"
+    else
+        printf '%s\n' "${mod}-${env}"
+    fi
+}
+
+# True when the module's catalogue JSON is a foundation module declared per
+# Environment. Arguments: <module>.
+module_is_per_environment_foundation() {
+    local rm="${TAPPAAS_RESOLVE_MODULE:-/home/tappaas/bin/resolve-module.sh}" j
+    [[ -x "${rm}" ]] || rm="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/resolve-module.sh"
+    j="$("${rm}" "$1" --config-dir "${CONFIG_DIR}" --field json 2>/dev/null)" || return 1
+    [[ -f "${j}" ]] || return 1
+    jq -e '(.stack // "") == "foundation" and (.scope // "") == "environment"' "${j}" >/dev/null 2>&1
+}
+
+# Install, in <env>, every per-Environment foundation module the deployed
+# module depends on and that is not there yet, and point an application module
+# hosted on one at its instance. Arguments: <effective-module> <env> <default-env>.
+ensure_environment_hosts() {
+    local mod="$1" env="$2" def="$3" cfg="${CONFIG_DIR}/$1.json" dep prov inst
+    [[ -f "${cfg}" ]] || return 0
+    for dep in $(jq -r '(.dependsOn // [])[]' "${cfg}" 2>/dev/null); do
+        prov="${dep%%:*}"
+        module_is_per_environment_foundation "${prov}" || continue
+        inst="$(instance_in_environment "${prov}" "${env}" "${def}")"
+        if [[ -f "${CONFIG_DIR}/${inst}.json" ]]; then
+            debug "  ${dep}: ${inst} is installed in '${env}'"
+        else
+            info "  ${dep}: '${env}' has no ${prov} yet — installing ${BL}${inst}${CL} first"
+            "${TAPPAAS_INSTALL_MODULE:-$(readlink -f "${BASH_SOURCE[0]}")}" "${prov}" --environment "${env}" \
+                || { error "  installing ${inst} in '${env}' failed"; return 1; }
+        fi
+    done
+    # An application module on a per-Environment host: node/vmname name the
+    # module (env-control); the instance in this environment is the host.
+    local kind node
+    kind="$(jq -r '.kind // ""' "${cfg}")"
+    node="$(jq -r '.node // ""' "${cfg}")"
+    if [[ "${kind}" == "application" && -n "${node}" ]] && module_is_per_environment_foundation "${node}"; then
+        inst="$(instance_in_environment "${node}" "${env}" "${def}")"
+        if [[ "${node}" != "${inst}" || "$(jq -r '.vmname // ""' "${cfg}")" != "${inst}" ]]; then
+            jq --arg h "${inst}" '.node = $h | .vmname = $h' "${cfg}" > "${cfg}.tmp" && mv "${cfg}.tmp" "${cfg}"
+            info "  runs on ${BL}${inst}${CL} (the ${node} of '${env}')"
+        fi
+    fi
+    return 0
+}
+
 resolve_default_environment() {
     local site_file="${CONFIG_DIR}/site.json"
     local env_dir="${CONFIG_DIR}/environments"
@@ -534,6 +589,12 @@ main() {
     if [[ "${scope}" == "site" && -n "${environment}" && "${environment}" != "mgmt" ]]; then
         die "Site-scoped modules (the foundation stack) can only be installed in the 'mgmt' environment (got '${environment}')"
     fi
+    # A foundation module declared per Environment (ADR-054 D3: env-control)
+    # serves one Environment; mgmt has the mothership instead.
+    if [[ "$(jq -r '.stack // ""' "${source_json}")" == "foundation" && "${scope}" == "environment" ]]; then
+        [[ -n "${environment}" && "${environment}" != "mgmt" ]] \
+            || die "'${module}' is installed once per Environment, and not in mgmt: name one with --environment"
+    fi
 
     # Reject an explicitly-named environment that does not exist (fail fast, before
     # any resource is touched, so a typo cannot create a stray deployment). A
@@ -852,6 +913,17 @@ main() {
             die "Not enough memory on the node for '${effective_module}' — install it on another node (--node <n>), lower its memory, or move a module off first"
         fi
         debug "$(printf '%s' "${_cap}" | tail -n 5)"
+    fi
+
+    # ── Step 2b: Per-Environment hosts (ADR-054 D3) ──────────────────
+    # A dependency on a foundation module declared per Environment
+    # (`scope: environment`, env-control) needs that module's instance in THIS
+    # environment, never another's: install it first when it is missing. An
+    # application module whose `node` names such a module runs on its instance
+    # here, so node and vmname become that instance's name.
+    if [[ -n "${environment}" && "${environment}" != "mgmt" ]]; then
+        ensure_environment_hosts "${effective_module}" "${environment}" "${default_env}" \
+            || die "A per-Environment host for ${effective_module} could not be installed in '${environment}'"
     fi
 
     # ── Step 3: Validate dependencies ────────────────────────────────

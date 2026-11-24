@@ -201,6 +201,12 @@ export interface ModuleClient {
   moduleDeployed(module: string): boolean;
   // Re-apply a deployed module's current config to its VM/service.
   reconcileModule(module: string, apply: boolean): void;
+  // The deployed modules of env that are the environment's own hosts: foundation
+  // modules declared per Environment (ADR-054 D3, env-control). They go with the
+  // environment and do not hold its delete back.
+  environmentHosts(env: string): string[];
+  // Remove a deployed module (module-manager delete <module> --force).
+  deleteModule(module: string): void;
 }
 
 // ── Reconcile plan ────────────────────────────────────────────────────

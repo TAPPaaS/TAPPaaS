@@ -644,8 +644,10 @@ function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTls
         `Refusing to delete the default environment '${name}' (= site.json '.defaultEnvironment'; use --force to override).`,
       );
     }
-    // Dependent-module check.
-    const consumers = mod.modulesForEnvironment(name);
+    // Dependent-module check. The environment's own hosts (env-control,
+    // ADR-054 D3) are not consumers: they go with it, below.
+    const hosts = new Set(mod.environmentHosts(name));
+    const consumers = mod.modulesForEnvironment(name).filter((m) => !hosts.has(m));
     if (consumers.length > 0) {
       die(
         `Refusing to delete environment '${name}': still consumed by ${consumers.length} ` +
@@ -683,6 +685,16 @@ function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTls
   const leftover: string[] = [];
 
   if (dry) info(`delete '${name}' [check] — nothing is changed`);
+  // The environment's own hosts go first, while its file still exists for
+  // module-manager to read (ADR-054 D3: env-control stays until here).
+  for (const h of mod.environmentHosts(name)) {
+    try {
+      if (!dry) mod.deleteModule(h);
+      say(`delete '${h}', the environment's control plane`);
+    } catch (e) {
+      leftover.push(`'${h}' is still installed (module-manager delete ${h} --force): ${(e as Error).message}`);
+    }
+  }
   if (!dry) unlinkGuarded(path);
   say(`remove ${path}`);
 

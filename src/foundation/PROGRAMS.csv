@@ -1,7 +1,7 @@
 Program,Install Location,Source Path,Type
 # ==========================================================================================
 # TAPPaaS Foundation Layer - Executable Programs and Scripts
-# Generated: 2026-11-22 by src/foundation/generate-dependencies.py — do not edit by hand
+# Generated: 2026-11-24 by src/foundation/generate-dependencies.py — do not edit by hand
 # ==========================================================================================
 # Source paths are relative to src/foundation/. A path ending in / is a built package's
 # source tree (TypeScript under src/, Python under its package). Type: program (a built

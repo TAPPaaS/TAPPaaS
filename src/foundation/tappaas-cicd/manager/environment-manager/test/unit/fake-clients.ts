@@ -78,6 +78,19 @@ export class FakeModuleClient implements ModuleClient {
     this.failures.set(module, err);
   }
 
+  // module names that are an environment's own host (env-control, ADR-054 D3).
+  hosts = new Set<string>();
+  seedHost(env: string, module: string): void {
+    this.seedModule(env, module);
+    this.hosts.add(module);
+  }
+  environmentHosts(env: string): string[] {
+    return this.modulesForEnvironment(env).filter((m) => this.hosts.has(m));
+  }
+  deleteModule(module: string): void {
+    this.log.push(`delete-module ${module}`);
+  }
+
   modulesForEnvironment(env: string): string[] {
     return [...(this.byEnv.get(env) ?? [])].sort();
   }

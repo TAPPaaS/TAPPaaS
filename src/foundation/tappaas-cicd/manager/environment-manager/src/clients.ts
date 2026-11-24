@@ -192,6 +192,23 @@ export class CliModuleClient implements ModuleClient {
     args.push(apply ? "--apply" : "--no-services");
     run(MODULE_MANAGER_BIN(), args);
   }
+
+  environmentHosts(env: string): string[] {
+    return this.modulesForEnvironment(env).filter((m) => {
+      try {
+        const o = JSON.parse(readFileSync(join(this.configDir, `${m}.json`), "utf8")) as Record<string, unknown>;
+        return o.stack === "foundation" && o.scope === "environment";
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  deleteModule(module: string): void {
+    // --force: a foundation module, even one declared per Environment, is
+    // deleted only with it (ADR-054 D3: environment-manager removes env-control).
+    run(MODULE_MANAGER_BIN(), ["delete", module, "--force"]);
+  }
 }
 
 // ADR-021 D5: the local `zoneGatewayIp()` that used to live here is GONE.

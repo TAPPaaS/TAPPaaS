@@ -1071,6 +1071,58 @@ _nlog="$(ls "${TMW}"/logs/noisy-*.log 2>/dev/null | head -1)"
     || bad "test: no full-output log (${_nlog})"
 
 # ---------------------------------------------------------------------------
+# Per-Environment hosts (ADR-054 D3): a dependency on env-control installs it in
+# the consumer's environment; an application module on it runs on that instance.
+# Offline — the install and the catalogue lookup are stubs.
+# ---------------------------------------------------------------------------
+echo ""
+echo "== per-Environment hosts (ADR-054 D3) =="
+
+EHSH="${WORK}/eh.sh"; EHC="${WORK}/ehcfg"; EHS="${WORK}/ehstub"
+mkdir -p "${EHC}" "${EHS}"
+{
+    echo 'CONFIG_DIR="$1"; shift'
+    echo 'info(){ :; }; debug(){ :; }; warn(){ :; }; error(){ :; }; BL=""; CL=""'
+    sed -n '/^instance_in_environment() {/,/^}/p' "${INSTALL}"
+    sed -n '/^module_is_per_environment_foundation() {/,/^}/p' "${INSTALL}"
+    sed -n '/^ensure_environment_hosts() {/,/^}/p' "${INSTALL}"
+    echo '"$@"'
+} > "${EHSH}"
+# The catalogue: env-control is a per-Environment foundation module, cluster is not.
+echo '{"stack":"foundation","scope":"environment"}' > "${EHS}/env-control.json"
+echo '{"stack":"foundation"}'                       > "${EHS}/cluster.json"
+printf '#!/usr/bin/env bash\nf="%s/$1.json"; [[ -f "$f" ]] && echo "$f" || exit 1\n' "${EHS}" > "${EHS}/resolve-module.sh"
+# The install stub records its call and writes the instance's config.
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/installs"\nm="$1"; e="$3"; [[ "$e" == "home" ]] && n="$m" || n="$m-$e"\necho "{\\"environment\\":\\"$e\\"}" > "%s/$n.json"\n' "${EHS}" "${EHC}" > "${EHS}/install-module.sh"
+chmod +x "${EHS}/resolve-module.sh" "${EHS}/install-module.sh"
+ehrun() { TAPPAAS_RESOLVE_MODULE="${EHS}/resolve-module.sh" TAPPAAS_INSTALL_MODULE="${EHS}/install-module.sh" bash "${EHSH}" "${EHC}" "$@"; }
+
+[[ "$(ehrun instance_in_environment env-control foo home)" == "env-control-foo" ]] \
+    && ok "instance_in_environment: another environment → <module>-<env>" || bad "instance_in_environment: expected env-control-foo"
+[[ "$(ehrun instance_in_environment env-control home home)" == "env-control" ]] \
+    && ok "instance_in_environment: the default environment → the module's own name" || bad "instance_in_environment: expected env-control"
+
+echo '{"kind":"application","stack":"home","node":"env-control","vmname":"env-control","environment":"foo","dependsOn":["cluster:vm","env-control:stackHost"]}' > "${EHC}/hm-foo.json"
+ehrun ensure_environment_hosts hm-foo foo home \
+    && ok "ensure_environment_hosts: succeeds" || bad "ensure_environment_hosts: failed"
+[[ "$(cat "${EHS}/installs" 2>/dev/null)" == "env-control --environment foo" ]] \
+    && ok "ensure_environment_hosts: a missing env-control is installed in the consumer's environment, and nothing else" \
+    || bad "ensure_environment_hosts: installs were '$(cat "${EHS}/installs" 2>/dev/null)'"
+[[ "$(jq -r '.node + " " + .vmname' "${EHC}/hm-foo.json")" == "env-control-foo env-control-foo" ]] \
+    && ok "ensure_environment_hosts: the application module runs on env-control-foo" \
+    || bad "ensure_environment_hosts: node/vmname are '$(jq -r '.node + " " + .vmname' "${EHC}/hm-foo.json")'"
+: > "${EHS}/installs"
+ehrun ensure_environment_hosts hm-foo foo home
+[[ ! -s "${EHS}/installs" ]] \
+    && ok "ensure_environment_hosts: an env-control already there is not installed again" \
+    || bad "ensure_environment_hosts: installed again: $(cat "${EHS}/installs")"
+echo '{"kind":"application","stack":"home","node":"env-control","vmname":"env-control","environment":"home","dependsOn":["env-control:stackHost"]}' > "${EHC}/hm.json"
+ehrun ensure_environment_hosts hm home home
+[[ "$(jq -r '.node' "${EHC}/hm.json")" == "env-control" && "$(cat "${EHS}/installs")" == "env-control --environment home" ]] \
+    && ok "ensure_environment_hosts: in the default environment the host is env-control itself" \
+    || bad "ensure_environment_hosts: default environment: node $(jq -r '.node' "${EHC}/hm.json"), installs $(cat "${EHS}/installs")"
+
+# ---------------------------------------------------------------------------
 # integratesWith helpers (#501): the soft-guard + reverse-lookup primitives.
 # Offline — pure functions over a fixture CONFIG_DIR, no cluster.
 # ---------------------------------------------------------------------------

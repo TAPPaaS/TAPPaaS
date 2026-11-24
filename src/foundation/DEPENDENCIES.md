@@ -1,12 +1,12 @@
 # TAPPaaS Foundation Layer - Dependency Documentation
 
-Generated: 2026-11-22 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
+Generated: 2026-11-24 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
 
 What a foundation program is, and what each code file under `src/foundation/` depends on: the bash files it sources, the TAPPaaS programs its code names, and the site config files it reads. Read from the code, so a program called through a variable is missed and a name that only appears in a message counts; the generator's docstring has the exact rules.
 
 ## Summary
 
-173 programs, 917 code files read (436 bash, 378 typescript, 76 python, 27 nix), 1644 direct dependencies.
+173 programs, 925 code files read (443 bash, 378 typescript, 76 python, 28 nix), 1650 direct dependencies.
 
 | Area | Bash | Python | TypeScript | Nix | Files |
 |------|-----:|-------:|-----------:|----:|------:|
@@ -36,6 +36,7 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | `tappaas-cicd/manager/asset-manager` | 4 | 0 | 4 | 1 | 9 |
 | `tappaas-cicd/manager/ca-manager` | 3 | 0 | 5 | 1 | 9 |
 | `tappaas-cicd/manager/storage-manager` | 3 | 0 | 5 | 1 | 9 |
+| `env-control` | 7 | 0 | 0 | 1 | 8 |
 | `tappaas-cicd` | 5 | 0 | 0 | 2 | 7 |
 | `tappaas-cicd/controller/proxmox-controller` | 7 | 0 | 0 | 0 | 7 |
 | `pvehost` | 6 | 0 | 0 | 0 | 6 |
@@ -83,9 +84,9 @@ What a foundation program is, and what each code file under `src/foundation/` de
 
 | File or program | Files that name it | What it is |
 |-----------------|------------------:|------------|
-| `common-install-routines.sh` | 158 | script — tappaas-cicd/lib |
+| `common-install-routines.sh` | 162 | script — tappaas-cicd/lib |
 | `site.json` | 130 | config file |
-| `module-manager` | 100 | program — manager: module-manager |
+| `module-manager` | 101 | program — manager: module-manager |
 | `zones.json` | 93 | config file |
 | `site-manager` | 70 | program — manager: site-manager |
 | `network-manager` | 55 | program — manager: network-manager |

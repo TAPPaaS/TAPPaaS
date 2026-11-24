@@ -173,6 +173,56 @@ throwsDie(() => parseOpts(["-x"]), "unknown short flag -x is rejected");
   check(!dt.refids.has("tenant1"), "…but the deleted environment's own refid entry goes");
 }
 
+// ── ADR-054 D3: env-control goes with its environment, and does not hold it back ──
+{
+  const { mkdtempSync, mkdirSync, writeFileSync, existsSync } = require("fs") as typeof import("fs");
+  const { join } = require("path") as typeof import("path");
+  const { tmpdir } = require("os") as typeof import("os");
+  const quiet = <T>(f: () => T): T => {
+    const l = console.log, e = console.error;
+    console.log = () => {}; console.error = () => {};
+    try { return f(); } finally { console.log = l; console.error = e; }
+  };
+  const setup = (): string => {
+    const d = mkdtempSync(join(tmpdir(), "envhost-"));
+    mkdirSync(join(d, "environments"));
+    writeFileSync(join(d, "environments", "foo.json"), JSON.stringify({ name: "foo", displayName: "Foo", ownerOrg: "o" }));
+    return d;
+  };
+
+  // only env-control deployed: no --force needed, and it is deleted first
+  let d = setup();
+  let mod = new FakeModuleClient();
+  mod.seedHost("foo", "env-control-foo");
+  let rc = quiet(() => run(["delete", "foo", "--config-dir", d], new FakeNetworkClient(), mod, new FakeDnsTlsClient()));
+  check(rc === 0 && !existsSync(join(d, "environments", "foo.json")), "delete: an environment with only env-control deletes without --force");
+  check(mod.log.includes("delete-module env-control-foo"), "delete: env-control-<env> is deleted with its environment");
+
+  // --check: names it, deletes nothing
+  d = setup();
+  mod = new FakeModuleClient();
+  mod.seedHost("foo", "env-control-foo");
+  quiet(() => run(["delete", "foo", "--check", "--config-dir", d], new FakeNetworkClient(), mod, new FakeDnsTlsClient()));
+  check(!mod.log.some((l) => l.startsWith("delete-module")) && existsSync(join(d, "environments", "foo.json")),
+    "delete --check deletes no env-control and keeps the environment");
+
+  // a real consumer still refuses the delete, and env-control stays
+  d = setup();
+  mod = new FakeModuleClient();
+  mod.seedHost("foo", "env-control-foo");
+  mod.seedModule("foo", "household-manager-foo");
+  let refused = false;
+  const exit = process.exit;
+  (process as unknown as { exit: (c?: number) => never }).exit = ((c?: number) => { refused = c !== 0; throw new Error("exit"); }) as never;
+  try {
+    quiet(() => run(["delete", "foo", "--config-dir", d], new FakeNetworkClient(), mod, new FakeDnsTlsClient()));
+  } catch { /* die → exit */ } finally {
+    process.exit = exit;
+  }
+  check((refused || existsSync(join(d, "environments", "foo.json"))) && !mod.log.some((l) => l.startsWith("delete-module")),
+    "delete: a Stack manager in the environment still refuses the delete; env-control is not touched");
+}
+
 // ── #865: add / modify / delete link the zone through network-manager ──
 {
   const { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } = require("fs") as typeof import("fs");
