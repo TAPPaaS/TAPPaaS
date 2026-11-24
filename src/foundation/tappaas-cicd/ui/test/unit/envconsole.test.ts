@@ -91,7 +91,7 @@ async function main(): Promise<void> {
     return { rc: 0, ran: true, error: null };
   };
   let srv: EnvConsoleServer | null = null;
-  const jobs = new Jobs({ stateDir: dir, configDir: dir, manifests: () => srv?.manifests ?? null, stream, run, log: () => undefined });
+  const jobs = new Jobs({ stateDir: dir, configDir: dir, manifests: () => srv?.manifests ?? null, stream, run, log: () => undefined, group: "ectest-admins" });
   const access: AccessConfig = { firewall: ["10.2.97.1"], allow: ["127.0.0.1"], setupAllow: [], tokenFile: join(dir, "none"), identityFile: join(dir, "none"), trustLocalHeaders: false, gate: testGate(), group: "ectest-admins" };
   const server = new EnvConsoleServer({ environment: "ectest", access, version: "test", log: () => undefined }, jobs);
   srv = server;
@@ -135,6 +135,8 @@ async function main(): Promise<void> {
   const job = c.json().data as { id: string; argv: string[] } | undefined;
   if (c.status >= 300) console.log(`    (${c.status}: ${c.json().error})`);
   check(c.status < 300 && !!job && job.argv.join(" ") === "hm profile set anna", "a declared verb's preview becomes a job");
+  c = await call("POST", "/api/v1/jobs", {}, "127.0.0.1", { argv: ["hm", "profile", "set", "anna"], preview: true });
+  check(c.status === 403 && /ectest-admins/.test(c.json().error ?? "") && !/installer/.test(c.json().error ?? ""), "a refused write names this console's group, not the site's");
   c = await call("GET", "/api/v1/activity", admin);
   check(((c.json().data as { jobs: unknown[] }).jobs ?? []).length >= 1, "Activity lists it");
 

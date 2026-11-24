@@ -84,7 +84,7 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
     group: o.group,
     gate: new GateKeys(fileKeyFetch(o.gateKeyFile), log),
   };
-  const jobs = new Jobs({ stateDir: o.stateDir, configDir: o.stateDir, manifests: () => server?.manifests ?? null, stream, run, log });
+  const jobs = new Jobs({ stateDir: o.stateDir, configDir: o.stateDir, manifests: () => server?.manifests ?? null, stream, run, log, group: o.group });
   server = new EnvConsoleServer({ environment: o.environment, access, version, log }, jobs);
   const srv = server;
   // The stack directory is the registry: scanned at start and whenever a

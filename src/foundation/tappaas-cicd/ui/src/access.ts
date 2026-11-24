@@ -272,9 +272,11 @@ export type WriteDecision = { ok: true } | { ok: false; status: number; reason: 
 // Whether `me` may start a write, destructive verbs included (their typed name
 // is the job's to check): the gate's installer, or the setup token while setup
 // is open. Loopback without the gate's headers reads only.
-export function mayWrite(me: Me, setup: SetupState): WriteDecision {
-  if (me.via === "local") return { ok: false, status: 403, reason: "a write needs the identity gate (the installer group) or the setup token; loopback reads only" };
+// group: the console's own group (AccessConfig.group), named in the refusal;
+// an Environment Console's is its administrators' (ADR-054 D6).
+export function mayWrite(me: Me, setup: SetupState, group: string = CONSOLE_GROUP): WriteDecision {
+  if (me.via === "local") return { ok: false, status: 403, reason: `a write needs the identity gate (the ${group} group) or the setup token; loopback reads only` };
   if (me.via === "setup-token" && !setup.active) return { ok: false, status: 401, reason: "the setup token is no longer accepted: the console is behind the identity gate" };
-  if (me.role !== "installer") return { ok: false, status: 403, reason: `${me.user ?? "this caller"} is not in the group ${CONSOLE_GROUP}` };
+  if (me.role !== "installer") return { ok: false, status: 403, reason: `${me.user ?? "this caller"} is not in the group ${group}` };
   return { ok: true };
 }

@@ -140,6 +140,7 @@ export interface JobsConfig {
   // The runner has nothing left (no write running or queued, no read running):
   // the moment a deferred restart may happen (takeRestartMarker, main.ts).
   onIdle?: () => void;
+  group?: string; // the console's group, named when a write is refused (default installer; an Environment Console's administrators)
   keep?: number; // summaries held in memory and kept at a rotation (default 500)
   rotateAtBytes?: number; // jobs.jsonl is rewritten with the kept summaries past this size (default 10 MiB)
 }
@@ -461,7 +462,7 @@ export class Jobs {
   // is refused (T3): its apply goes through applyPreview.
   async create(me: Me, setup: SetupState, req: CreateRequest): Promise<CreateResult> {
     // Who first: a caller who may not write is refused whatever it sent (T1).
-    const w = mayWrite(me, setup);
+    const w = mayWrite(me, setup, this.cfg.group);
     if (!w.ok) return { status: w.status, error: w.reason };
     const ms = this.cfg.manifests();
     if (!ms) return { status: 503, error: "the verb manifests are still loading" };
@@ -546,7 +547,7 @@ export class Jobs {
     const v = validateArgv(ms, p.argv);
     if (!v.ok) return { status: 400, error: v.reason };
     if (!sameArgv(baseArgv(v), p.argv)) return { status: 409, error: "the preview's argv no longer validates as the same change" };
-    const w = mayWrite(me, setup);
+    const w = mayWrite(me, setup, this.cfg.group);
     if (!w.ok) return { status: w.status, error: w.reason };
     if (v.destructive && body.confirm !== v.object && body.confirm !== v.objectLabel) {
       return { status: 400, error: `a destructive verb: type '${v.object}' to confirm${v.objectLabel !== v.object ? ` (${v.objectLabel})` : ""}` };
@@ -572,7 +573,7 @@ export class Jobs {
   // between them). A verb with no dry run applies at once, as after its
   // preview. The caller and the typed name are checked before anything runs.
   private async createApply(me: Me, setup: SetupState, v: Validated, card: Job["assistant"], confirm: unknown, secret?: { input: string; timeoutMs?: number }): Promise<CreateResult> {
-    const w = mayWrite(me, setup);
+    const w = mayWrite(me, setup, this.cfg.group);
     if (!w.ok) return { status: w.status, error: w.reason };
     if (v.destructive && confirm !== v.object && confirm !== v.objectLabel) {
       return { status: 400, error: `a destructive verb: type '${v.object}' to confirm${v.objectLabel !== v.object ? ` (${v.objectLabel})` : ""}` };
@@ -595,7 +596,7 @@ export class Jobs {
   // (which never holds it) is what Activity shows, and a verb that printed it
   // would not have it kept.
   async createWithSecret(me: Me, setup: SetupState, argv: string[], secret: { input: string; timeoutMs?: number }): Promise<CreateResult> {
-    const w = mayWrite(me, setup);
+    const w = mayWrite(me, setup, this.cfg.group);
     if (!w.ok) return { status: w.status, error: w.reason };
     const ms = this.cfg.manifests();
     if (!ms) return { status: 503, error: "the verb manifests are still loading" };
@@ -650,7 +651,7 @@ export class Jobs {
   // window and drops its registration), and SIGTERM after the grace period if
   // it is still running. Either is recorded as cancelled, by whom.
   cancel(me: Me, setup: SetupState, id: string): CreateResult {
-    const w = mayWrite(me, setup);
+    const w = mayWrite(me, setup, this.cfg.group);
     if (!w.ok) return { status: w.status, error: w.reason };
     const job = this.jobs.find((j) => j.id === id);
     if (!job) return { status: 404, error: `no job ${id}` };
