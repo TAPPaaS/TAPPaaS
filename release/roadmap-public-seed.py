@@ -17,7 +17,8 @@ published, and the published roadmap cites those items as `Roadmap#N`. This scri
   2. makes one issue in the public repository per row in the waves that is not private and is open
      (or done but above --codeberg-last, so it was never public on Codeberg): its title (the
      `Roadmap title:` line, else Forgejo's), a short text from the note and the group, the labels
-     `wave: N` and `group: Gx.y`; closed when the row is done;
+     `Wave N` and `Gx.y` (never `wave: …`/`group: …`: the relay mirrors the public repository
+     into Vikunja with its labels, and those are the roadmap's own); closed when the row is done;
   3. writes `Public: Roadmap#N` into the private task's text (its roadmap block, which the relay
      keeps), so the private issue carries its public number and `roadmap-generate.py --public`
      cites it.
@@ -52,6 +53,7 @@ DEFAULT_PRIVATE = ["group:G1.6", "label:security"]
 REL_LABEL_RE = re.compile(r"^release: \d+(?:\.\d+)* — ")
 KEY_RE = re.compile(r"<!-- roadmap-key: (\S+) -->")
 LABEL_COLOR = {"wave": "#1971c2", "group": "#2f9e44"}
+PUBLIC_LABEL_RE = re.compile(r"^(Wave \d+|G\d+\.\d+)$")
 SITE = "https://tappaas.org/roadmap/"
 
 
@@ -244,7 +246,8 @@ class Seed:
             lab = self.flabels.get(name)
             if lab is None:
                 lab = self.write("make public label {!r}".format(name), self.fj.create_label, name,
-                                 LABEL_COLOR[name.split(":")[0]], desc) or {"id": self.fake, "name": name}
+                                 LABEL_COLOR["wave" if name.startswith("Wave ") else "group"], desc) \
+                    or {"id": self.fake, "name": name}
                 self.fake -= 1
                 self.flabels[name] = lab
             ids.append(lab["id"])
@@ -284,8 +287,8 @@ class Seed:
             title = b["title"] or t["title"][len(prefix):]
             row = {"note": b["note"], "ease": R.label_value(t, "ease: "), "risk": R.label_value(t, "risk: ")}
             body = public_text(ref, row, group, wave)
-            names = [("wave: {}".format(wn), "Wave {} — {}".format(wn, wave["name"])),
-                     ("group: {}".format(code), "{} {}".format(code, group["name"]))]
+            names = [("Wave {}".format(wn), "Wave {} — {}".format(wn, wave["name"])),
+                     (code, "{} {}".format(code, group["name"]))]
             state = "closed" if done else "open"
             if item is None:
                 ids = self.label_ids(names)
@@ -306,9 +309,9 @@ class Seed:
                     self.write("bring Roadmap#{} in line ({})".format(item["number"], ", ".join(sorted(fields))),
                                self.fj.edit_issue, item["number"], **fields)
                     updated += 1
-                have = sorted(l["name"] for l in item.get("labels") or [] if l["name"].startswith(("wave: ", "group: ")))
+                have = sorted(l["name"] for l in item.get("labels") or [] if PUBLIC_LABEL_RE.match(l["name"]))
                 if have != sorted(n for n, _ in names):
-                    keep = [l["id"] for l in item.get("labels") or [] if not l["name"].startswith(("wave: ", "group: "))]
+                    keep = [l["id"] for l in item.get("labels") or [] if not PUBLIC_LABEL_RE.match(l["name"])]
                     self.write("labels of Roadmap#{}".format(item["number"]), self.fj.set_labels, item["number"],
                                keep + self.label_ids(names))
                     updated += 1

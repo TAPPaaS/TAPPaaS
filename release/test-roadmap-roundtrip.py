@@ -534,8 +534,8 @@ def public_section(text, tmp):
         i = ff.issue(linked[R.row_key(first)][1])
         check("an item's title, text and labels come from the row",
               i["title"] == first["title"] and "<!-- roadmap-key: {} -->".format(R.key_ref(R.row_key(first))) in i["body"]
-              and sorted(l["name"] for l in i["labels"]) == ["group: {}".format(wave_rows[0][0]),
-                                                              "wave: {}".format(R.group_key(wave_rows[0][0])[0])]
+              and sorted(l["name"] for l in i["labels"]) == sorted([wave_rows[0][0],
+                                                                     "Wave {}".format(R.group_key(wave_rows[0][0])[0])])
               and (not first["note"] or first["note"] in i["body"]), json.dumps(i)[:400])
         w, fw = fake.writes, ff.writes
         rc, o = pub()
@@ -549,10 +549,27 @@ def public_section(text, tmp):
         check("a lost `Public:` line is written again from the item's marker, no second item",
               rc == 0 and len(ff.issues) == n_items and R.task_block(t["description"])["public"] == linked[R.row_key(first)], o)
 
+        # the relay mirrors the public repository back into Vikunja, labels and all
+        org = next(p["id"] for p in fake.projects.values() if p["title"] == "tappaas")
+        rpid = fake.project("tappaas/Roadmap", org)
+        for n_, it in sorted(ff.issues.items()):
+            mt = mirror(fake, rpid, "Roadmap", n_, it["title"], it["state"] == "closed")
+            for lid_ in it["label_ids"]:
+                name = ff.labels[lid_]["name"]
+                vl = next((l for l in fake.labels.values() if l["title"] == name), None)
+                if vl is None:
+                    vid = fake.nid()
+                    vl = fake.labels[vid] = {"id": vid, "title": name, "description": "", "hex_color": ""}
+                mt["labels"] = (mt["labels"] or []) + [vl]
+        w, fw = fake.writes, ff.writes
+        rc, o = pub()
+        check("the mirrored public items are not rows: the public seed changes nothing",
+              rc == 0 and fake.writes == w and ff.writes == fw, o)
+
         # the private file is unchanged by all of it
         gen = os.path.join(tmp, "public.private.md")
         rc, o = run("roadmap-generate.py", url, RO, "--file", gen)
-        same("the private file is unchanged by the public seed", baseline, open(gen, encoding="utf-8").read())
+        same("the private file is unchanged by the public seed and the mirrored public items", baseline, open(gen, encoding="utf-8").read())
 
         # --public
         pubf = os.path.join(tmp, "ROADMAP.public.md")

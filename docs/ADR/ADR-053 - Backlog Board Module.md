@@ -335,7 +335,8 @@ stay operator steps.
 2. **The public list's seed — built.** `release/roadmap-public-seed.py` marks private rows by rule
    (`--private`, default `group:G1.6` and `label:security`; the label is only added), makes one
    issue in `TAPPaaS/Roadmap` per open publishable row (title, note and group as its text, labels
-   `wave: N` and `group: Gx.y`, closed when done) and writes `Public: Roadmap#N` into the private
+   `Wave N` and `Gx.y` — not the roadmap's own `wave:`/`group:` labels, since the relay mirrors the
+   public repository back into Vikunja — closed when done) and writes `Public: Roadmap#N` into the private
    task's roadmap block. Idempotent: an item is found by that line, or by the `roadmap-key` marker
    in its text. Its Forgejo token is a restricted user's `write:issue` token, write collaborator on
    that repository only; making the repository and the token is the operator's
