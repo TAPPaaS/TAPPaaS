@@ -5,14 +5,17 @@
                     [--roadmap-project Roadmap] [--dry-run] [--verbose]
 
 It writes, from ROADMAP.md (see roadmap_vikunja.py for the layout in Vikunja):
-  - on each issue row's mirrored task (`#N …` in the repo project): labels `ease: X`, `risk: X`,
+  - on each issue row's mirrored task (`#N …` in the repo project — `tappaas/TAPPaaS`, or
+    `tappaas/<Repo>` for a row written `<Repo>#N`, the organisation taken from --repo-project):
+    labels `ease: X`, `risk: X`,
     `group: …`, `wave: …` (and `release: …` for a row in a release section, `from: future work`
     for an `FW #N` row), a `Roadmap note:` paragraph, and its position in the Table view;
   - labels for every wave, group and release with their texts, and `release: next`;
   - the project `Roadmap` with a task per decision, gate, ADR still to write, housekeeping item and
     parked row.
-A row whose issue has no task is reported and not created; in a release section it stays in the
-release's frame as text. Running it again changes only what differs (idempotent), so it can run once
+A row whose issue has no task (or whose repo has no project) is reported and the mirrored task is
+not created: in a wave the row is kept as a `roadmap: row` task in `Roadmap` (deleted again by the
+seed once the mirrored task exists); in a release section it stays in the release's frame as text. Running it again changes only what differs (idempotent), so it can run once
 more after the go-live pull. --dry-run reads Vikunja and writes nothing.
 
 The token comes from --token-file or VIKUNJA_TOKEN, the URL from --url or VIKUNJA_URL.
@@ -137,7 +140,8 @@ def main(argv=None):
     ap.add_argument("--file", default="ROADMAP.md")
     ap.add_argument("--url", default=os.environ.get("VIKUNJA_URL", ""))
     ap.add_argument("--token-file")
-    ap.add_argument("--repo-project", default="tappaas/TAPPaaS")
+    ap.add_argument("--repo-project", default="tappaas/TAPPaaS",
+                    help="the main repo's project; `<Repo>#N` rows are in `<org>/<Repo>` beside it")
     ap.add_argument("--roadmap-project", default="Roadmap")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--verbose", action="store_true")
@@ -159,16 +163,25 @@ def main(argv=None):
 
 def seed(vk, model, a):
     s = Seeder(vk, a.dry_run, a.verbose)
-    proj = vk.project_by_title(a.repo_project)
-    if not proj:
+    org = a.repo_project.split("/", 1)[0]
+    projects = R.repo_projects(vk, a.repo_project)
+    if "" not in projects:
         raise R.RoadmapError("no project {!r} in Vikunja: is the Forgejo link importing?".format(a.repo_project))
-    view = vk.table_view(proj["id"])
-    tasks = vk.tasks(proj["id"], view)
-    by_num = {}
-    for t in tasks:
-        n = R.task_number(t["title"])
-        if n is not None:
-            by_num.setdefault(n, t)
+    wanted_repos = {r["repo"] for w in model["waves"] for g in w["groups"] for r in g["rows"]}
+    for rel in model["releases"]:
+        wanted_repos |= {R.parse_issue_row(l)["repo"] for l in rel["body"] if R.ROW_RE.match(l)}
+    by_key, view_of, no_project = {}, {}, []
+    for repo in sorted(wanted_repos | {""}):
+        proj = projects.get(repo)
+        if proj is None:
+            no_project.append("{}/{}".format(org, repo))
+            continue
+        view = vk.table_view(proj["id"])
+        for t in vk.tasks(proj["id"], view):
+            n = R.task_number(t["title"])
+            if n is not None and (repo, n) not in by_key:
+                by_key[(repo, n)] = t
+                view_of[t["id"]] = view
     s.load_labels()
 
     waves, groups = wave_and_group_labels(model)
@@ -178,43 +191,53 @@ def seed(vk, model, a):
         s.label(title, desc)
     s.label(R.NEXT_LABEL, R.paras_to_html(model["next"]))
 
-    # every issue row: the first row of an issue owns its task; later rows stay text
-    want, owner, missing, ticks, titles, fw = {}, {}, [], [], 0, []
+    # every issue row: the first row of an issue owns its task; later rows stay text. A row in a
+    # wave with no task is kept as a `roadmap: row` task in the Roadmap project (`kept`).
+    want, owner, missing, ticks, titles, fw, kept = {}, {}, [], [], 0, [], {}
 
-    def own(row, labels, where):
-        nonlocal titles
-        n = row["num"]
-        t = by_num.get(n)
-        if t is None:
-            missing.append("{}#{} ({})".format("FW " if row["fw"] else "", n, where))
-            return False
-        if n in owner:
-            return False
-        owner[n] = where
+    def row_labels(row, labels):
+        labels = list(labels)
         if row["fw"]:
             labels.append(R.FW_LABEL)
-            fw.append(n)
         if row["ease"]:
             labels.append("ease: " + row["ease"])
         if row["risk"]:
             labels.append("risk: " + row["risk"])
-        want[n] = {"labels": labels, "note": row["note"], "pos": None}
+        return labels
+
+    def own(row, labels, where, pos=None):
+        """True when the row is stored (on its task, or kept): it leaves the release frame's text."""
+        nonlocal titles
+        k = R.row_key(row)
+        t = by_key.get(k)
+        if t is None:
+            missing.append("{} ({})".format(R.row_ref(row), where))
+            if pos is None or k in owner:
+                return False
+            owner[k] = where
+            kept[k] = {"row": row, "labels": row_labels(row, labels) + [R.ROW_LABEL], "pos": pos}
+            return True
+        if k in owner:
+            return False
+        owner[k] = where
+        if row["fw"]:
+            fw.append(R.row_ref(row))
+        want[k] = {"labels": row_labels(row, labels), "note": row["note"], "pos": pos}
         if bool(t.get("done")) != row["done"]:
-            ticks.append("#{} ({}): {} in ROADMAP.md, {} in Vikunja".format(
-                n, where, "ticked" if row["done"] else "open", "done" if t.get("done") else "open"))
-        if t["title"] != "#{} {}".format(n, row["title"]):
+            ticks.append("{} ({}): {} in ROADMAP.md, {} in Vikunja".format(
+                R.key_ref(k), where, "ticked" if row["done"] else "open", "done" if t.get("done") else "open"))
+        if t["title"] != "#{} {}".format(row["num"], row["title"]):
             titles += 1
             if a.verbose:
-                say("title differs for #{}: {!r} / {!r}".format(n, row["title"], t["title"]))
+                say("title differs for {}: {!r} / {!r}".format(R.key_ref(k), row["title"], t["title"]))
         return True
 
     pos = 0
     for w in model["waves"]:
         for g in w["groups"]:
             for row in g["rows"]:
-                if own(row, [groups[g["code"]][0], waves[w["n"]][0]], g["code"]):
+                if own(row, [groups[g["code"]][0], waves[w["n"]][0]], g["code"], pos + 1000):
                     pos += 1000
-                    want[row["num"]]["pos"] = pos
 
     for rel in model["releases"]:
         rel_label = "release: " + rel["title"][len("Release "):]
@@ -236,19 +259,19 @@ def seed(vk, model, a):
                     labels.append(groups[g_code][0])
                     labels.append(waves[R.group_key(g_code)[0]][0])
                 if own(row, labels, rel["title"].split(" — ")[0]):
-                    out.append("{{{{{}:{}#{}}}}}".format(row["ncols"], "FW " if row["fw"] else "", row["num"]))
+                    out.append("{{{{{}:{}}}}}".format(row["ncols"], R.row_ref(row)))
                     continue
             out.append(l)
         s.label(rel_label, R.release_desc(summary, out if frame else None))
 
-    for n, w in want.items():
-        t = by_num[n]
+    for k, w in want.items():
+        t = by_key[k]
         s.set_task_labels(t, w["labels"])
         if R.task_note(t.get("description")) != w["note"]:
             nt = dict(t, description=R.with_note(t.get("description"), w["note"]))
             s.write("note on {!r}".format(t["title"]), vk.update_task, nt)
         if w["pos"] is not None:
-            s.set_position(t, view, w["pos"])
+            s.set_position(t, view_of[t["id"]], w["pos"])
 
     # the Roadmap project
     rp = vk.project_by_title(a.roadmap_project)
@@ -256,12 +279,37 @@ def seed(vk, model, a):
         rp = s.write("make project {!r}".format(a.roadmap_project), vk.create_project, a.roadmap_project,
                      "The roadmap's planning items (ADR-053 D11). ROADMAP.md is generated from Vikunja.")
     rview = vk.table_view(rp["id"]) if rp else None
-    existing = {}
+    existing, kept_tasks = {}, {}
     for t in (vk.tasks(rp["id"], rview) if rp else []):
         sec = R.label_value(t, "roadmap: ")
         if sec in R.PLANNING_COLS:
             vals = R.columns_from_html(R.PLANNING_COLS[sec], t.get("description"))
             existing.setdefault((sec, planning_key(sec, vals)), t)
+        elif sec == "row" and R.task_ref(t["title"]):
+            kept_tasks.setdefault(R.task_ref(t["title"]), t)
+
+    # rows kept in the Roadmap project; one whose mirrored task now exists is deleted
+    s.label(R.ROW_LABEL)
+    for k, kr in kept.items():
+        row = kr["row"]
+        title = "{}#{} {}".format(row["repo"], row["num"], row["title"])
+        t = kept_tasks.get(k)
+        if t is None:
+            t = s.write("keep {} as a Roadmap task".format(R.row_ref(row)), vk.create_task, rp["id"] if rp else 0,
+                        title, R.note_html(row["note"]), row["done"])
+            if t is None:
+                continue
+            t["labels"] = t.get("labels") or []
+        elif t["title"] != title or R.task_note(t.get("description")) != row["note"] \
+                or bool(t.get("done")) != row["done"]:
+            t = dict(t, title=title, description=R.with_note(t.get("description"), row["note"]), done=row["done"])
+            s.write("update the kept row {}".format(R.row_ref(row)), vk.update_task, t)
+        s.set_task_labels(t, kr["labels"])
+        s.set_position(t, rview, kr["pos"])
+    retired = [t for k, t in kept_tasks.items() if k in by_key]
+    for t in retired:
+        s.write("delete the kept row {!r}: its mirrored task exists now".format(t["title"]), vk.delete_task, t["id"])
+
     rpos, made = 0, 0
     for key, _, _, cols in R.PLANNING:
         s.label("roadmap: " + key)
@@ -288,13 +336,20 @@ def seed(vk, model, a):
             s.set_position(t, rview, rpos)
 
     s.report.append("{} issue rows on {} tasks; {} Roadmap tasks ({} new)".format(
-        sum(1 for _ in owner), len(want), rpos // 1000, made))
+        len(want), len(want), rpos // 1000, made))
     if fw:
-        s.report.append("FW rows, seeded on the issue's task with `{}`: {}".format(
-            R.FW_LABEL, ", ".join("#%d" % n for n in fw)))
+        s.report.append("FW rows, seeded on the issue's task with `{}`: {}".format(R.FW_LABEL, ", ".join(fw)))
+    for p in no_project:
+        s.report.append("no project {!r} in Vikunja: its rows have no task".format(p))
     if missing:
-        s.report.append("{} row{} with no task in {!r}, not created: {}".format(
-            len(missing), "" if len(missing) == 1 else "s", a.repo_project, ", ".join(missing)))
+        s.report.append("{} row{} with no mirrored task, not created: {}".format(
+            len(missing), "" if len(missing) == 1 else "s", ", ".join(missing)))
+    if kept:
+        s.report.append("kept in {!r} as `{}` tasks (rows in a wave): {}".format(
+            a.roadmap_project, R.ROW_LABEL, ", ".join(R.row_ref(kr["row"]) for kr in kept.values())))
+    if retired:
+        s.report.append("{} kept row{} deleted: the mirrored task exists now".format(
+            len(retired), "" if len(retired) == 1 else "s"))
     for t in ticks:
         s.report.append("tick differs: " + t)
     if titles:

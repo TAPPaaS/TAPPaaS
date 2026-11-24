@@ -9,6 +9,18 @@ Where each part of ROADMAP.md lives in Vikunja:
                      labels `ease: X`, `risk: X`, `group: …`, `wave: …`; a `<p>Roadmap note: …</p>`
                      paragraph in its text; its place in a group is its position in the project's
                      Table view. A row written `FW #N` also has the label `from: future work`.
+  another repo's row a row written `<Repo>#N` (no space, e.g. `Community#36`) is issue N of the repo
+                     `<Repo>` in the same Forgejo organisation: its task is `#N title` in the project
+                     `tappaas/<Repo>`, which the relay (forgejo-link) makes beside `tappaas/TAPPaaS`
+                     under the organisation's parent project. The generator reads every `tappaas/…`
+                     project and writes `<Repo>#N` for a task from any but the main one.
+  a row with no task a row in a wave whose task is missing (its repo's project not imported, or the
+                     issue not mirrored yet) is kept as a task `<Repo>#N title` (`#N title` for the
+                     main repo) in the project `Roadmap`, label `roadmap: row` plus the row's labels,
+                     note and tick, at the row's position — so the row survives the round trip. The
+                     seed reports it, never makes the mirrored task, and deletes that Roadmap task
+                     once the mirrored one exists. In a release section such a row stays text in the
+                     release's frame.
   group              label `group: G7.1 DevOps stack`; text: `Ease H · Risk M`, the intro, and
                      `Left the waves …` once a release carried it completely.
   wave               label `wave: 7 enhance the stacks`; text: the intro (`<hr>` first: a rule before it).
@@ -16,7 +28,8 @@ Where each part of ROADMAP.md lives in Vikunja:
                      parked`; each column a `<p>Column: value</p>` paragraph; ordered by position.
   next release       the text of the label `release: next`.
   a release          label `release: 2.4 — staging …`; text: the summary paragraphs, then the section's
-                     frame in a `<pre><code>` block where each row is `{{5:#N}}` (rendered from task N).
+                     frame in a `<pre><code>` block where each row is `{{5:#N}}` (rendered from task N;
+                     `{{5:Community#N}}` for another repo's, `{{5:FW #N}}` for a Future Work row).
 """
 
 import html
@@ -31,11 +44,13 @@ WAVE_RE = re.compile(r"^## Wave (\d+) — (.*)$")
 RELEASE_RE = re.compile(r"^## Release (\S+) — (.*)$")
 GROUP_RE = re.compile(r"^### (✅ )?(G\d+\.\d+) (.*)$")
 REL_GROUP_RE = re.compile(r"^#### (✅ )?(G\d+\.\d+) (.*)$")
-ROW_RE = re.compile(r"^\| (✅ )?(FW )?#(\d+) \|")
+REPO = r"[A-Za-z0-9_.-]+"
+ROW_RE = re.compile(r"^\| (✅ )?(FW )?(" + REPO + r")?#(\d+) \|")
 SEP_RE = re.compile(r"^\|[-:| ]+\|$")
 COUNT_RE = re.compile(r" · (released(?: in [\d.]+)?|done for [\d.]+|open): (\d+)")
 SCORE_RE = re.compile(r"^(.*?) — (Ease [LMH–-] · Risk [LMH–-])$")
-PLACEHOLDER_RE = re.compile(r"^\{\{(\d):(FW )?#(\d+)\}\}$")
+PLACEHOLDER_RE = re.compile(r"^\{\{(\d):(FW )?(" + REPO + r")?#(\d+)\}\}$")
+TASK_REF_RE = re.compile(r"^(" + REPO + r")?#(\d+) ")
 PARKED_PH_RE = re.compile(r"^\{\{parked:(.+)\}\}$")
 SUMMARY_BEGIN = "<!-- next-release summary -->"
 SUMMARY_END = "<!-- /next-release summary -->"
@@ -45,6 +60,7 @@ LEFT_MARK = "Left the waves"
 
 FW_LABEL = "from: future work"
 NEXT_LABEL = "release: next"
+ROW_LABEL = "roadmap: row"
 MANAGED = ("ease: ", "risk: ", "group: ", "wave: ", "release: ", "roadmap: ", FW_LABEL)
 
 ISSUE_HEADER = ["| # | Issue | Ease | Risk | Note |", "|---|-------|:-:|:-:|------|"]
@@ -207,12 +223,27 @@ def row_line(cs):
     return "|" + "|".join(" {} ".format(c) if c else " " for c in cs) + "|"
 
 
+def row_ref(r):
+    """`#N`, `FW #N`, `Community#N` — the row's first cell without its tick."""
+    return "{}{}#{}".format("FW " if r.get("fw") else "", r.get("repo") or "", r["num"])
+
+
+def row_key(r):
+    """(repo, number): '' is the main repo."""
+    return (r.get("repo") or "", r["num"])
+
+
+def key_ref(key):
+    return "{}#{}".format(key[0], key[1])
+
+
 def parse_issue_row(line):
     cs = cells(line)
-    m = re.match(r"^(✅ )?(FW )?#(\d+)$", cs[0])
+    m = re.match(r"^(✅ )?(FW )?(" + REPO + r")?#(\d+)$", cs[0])
     if not m:
         return None
-    r = {"num": int(m.group(3)), "fw": bool(m.group(2)), "done": bool(m.group(1)), "title": cs[1]}
+    r = {"num": int(m.group(4)), "repo": m.group(3) or "", "fw": bool(m.group(2)), "done": bool(m.group(1)),
+         "title": cs[1]}
     if len(cs) == 5:
         r.update(ease=cs[2], risk=cs[3], note=cs[4])
     else:
@@ -222,7 +253,7 @@ def parse_issue_row(line):
 
 
 def issue_row_line(r, ncols=5):
-    first = "{}{}#{}".format("✅ " if r["done"] else "", "FW " if r.get("fw") else "", r["num"])
+    first = ("✅ " if r["done"] else "") + row_ref(r)
     if ncols == 5:
         return row_line([first, r["title"], r.get("ease", ""), r.get("risk", ""), r.get("note", "")])
     return row_line([first, r["title"], r.get("note", "")])
@@ -672,6 +703,9 @@ class Vikunja:
             page += 1
 
     # projects
+    def projects(self):
+        return list(self.pages("/projects"))
+
     def project_by_title(self, title):
         for p in self.pages("/projects"):
             if p.get("title") == title:
@@ -700,6 +734,9 @@ class Vikunja:
     def create_task(self, pid, title, description="", done=False):
         return self.call("PUT", "/projects/{}/tasks".format(pid),
                          {"title": title, "description": description, "done": done})
+
+    def delete_task(self, tid):
+        return self.call("DELETE", "/tasks/{}".format(tid))
 
     def update_task(self, task):
         return self.call("POST", "/tasks/{}".format(task["id"]), task)
@@ -732,6 +769,25 @@ class Vikunja:
 def task_number(title):
     m = re.match(r"^#(\d+) ", title or "")
     return int(m.group(1)) if m else None
+
+
+def task_ref(title):
+    """(repo, number) from a title `#N …` or `Community#N …`, else None."""
+    m = TASK_REF_RE.match(title or "")
+    return (m.group(1) or "", int(m.group(2))) if m else None
+
+
+def repo_projects(vk, repo_project):
+    """{repo: project} for the main repo project ('') and every other `<org>/<repo>` project."""
+    org = repo_project.split("/", 1)[0]
+    out = {}
+    for p in vk.projects():
+        t = p.get("title") or ""
+        if t == repo_project:
+            out[""] = p
+        elif t.startswith(org + "/") and "/" not in t[len(org) + 1:]:
+            out.setdefault(t[len(org) + 1:], p)
+    return out
 
 
 def task_label_titles(t):

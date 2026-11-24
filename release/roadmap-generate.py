@@ -4,7 +4,8 @@
     roadmap-generate.py [--file ROADMAP.md] [--url URL] [--token-file F] [--check]
     roadmap-generate.py --cut <version> --date YYYY-MM-DD [--promoted <version>] [--dry-run] …
 
-Reads the repo project's mirrored tasks, the `Roadmap` project and the roadmap's labels (layout in
+Reads the mirrored tasks of every `<org>/<repo>` project (the main one is --repo-project; a task
+from any other is written `<Repo>#N`), the rows kept as `roadmap: row` tasks, the `Roadmap` project and the roadmap's labels (layout in
 roadmap_vikunja.py) and writes ROADMAP.md in its usual layout. The fixed text — the introduction,
 *How to read it*, the scores — is in roadmap_vikunja.py. Counts and *At a glance* are computed:
 *released* counts a group's rows in the release sections, *done for <next>* its done tasks still in
@@ -44,19 +45,29 @@ class State:
 
     def __init__(self, vk, repo_project, roadmap_project):
         self.vk = vk
-        proj = vk.project_by_title(repo_project)
-        if not proj:
+        projects = R.repo_projects(vk, repo_project)
+        if "" not in projects:
             raise R.RoadmapError("no project {!r} in Vikunja".format(repo_project))
-        self.tasks = vk.tasks(proj["id"], vk.table_view(proj["id"]))
+        # every repo project's tasks, the main repo's first; key: (repo, number)
+        self.tasks, self.key_of, self.by_key = [], {}, {}
+        for repo, proj in sorted(projects.items()):
+            for t in vk.tasks(proj["id"], vk.table_view(proj["id"])):
+                n = R.task_number(t["title"])
+                if n is not None and (repo, n) not in self.by_key:
+                    self.tasks.append(t)
+                    self.key_of[t["id"]] = (repo, n)
+                    self.by_key[(repo, n)] = t
         rp = vk.project_by_title(roadmap_project)
         self.rtasks = vk.tasks(rp["id"], vk.table_view(rp["id"])) if rp else []
+        # rows kept in the Roadmap project because their task was missing (`roadmap: row`)
+        for t in self.rtasks:
+            k = R.task_ref(t["title"])
+            if R.ROW_LABEL in R.task_label_titles(t) and k and k not in self.by_key:
+                self.tasks.append(t)
+                self.key_of[t["id"]] = k
+                self.by_key[k] = t
         self.labels = vk.labels()
         self.warnings = []
-        self.by_num = {}
-        for t in self.tasks:
-            n = R.task_number(t["title"])
-            if n is not None:
-                self.by_num.setdefault(n, t)
         self.waves, self.groups, self.releases = {}, {}, {}
         for title, lab in self.labels.items():
             m = re.match(r"^wave: (\d+) (.*)$", title)
@@ -79,9 +90,9 @@ class State:
         return any(REL_LABEL_RE.match(x) for x in R.task_label_titles(t))
 
     def row(self, t):
-        n = R.task_number(t["title"])
-        return {"num": n, "fw": R.FW_LABEL in R.task_label_titles(t), "done": bool(t.get("done")),
-                "title": t["title"][len("#{} ".format(n)):],
+        repo, n = self.key_of[t["id"]]
+        return {"num": n, "repo": repo, "fw": R.FW_LABEL in R.task_label_titles(t), "done": bool(t.get("done")),
+                "title": t["title"][len("{}#{} ".format(repo if R.ROW_LABEL in R.task_label_titles(t) else "", n)):],
                 "ease": R.label_value(t, "ease: ") or "–", "risk": R.label_value(t, "risk: ") or "–",
                 "note": R.task_note(t.get("description"))}
 
@@ -90,7 +101,7 @@ class State:
         out = {}
         for t in self.tasks:
             g = R.label_value(t, "group: ")
-            if g is None or self.released(t) or R.task_number(t["title"]) is None:
+            if g is None or self.released(t) or t["id"] not in self.key_of:
                 continue
             out.setdefault(g.split(" ", 1)[0], []).append(t)
         for v in out.values():
@@ -120,10 +131,11 @@ class State:
         for l in frame:
             m = R.PLACEHOLDER_RE.match(l)
             if m:
-                t = self.by_num.get(int(m.group(3)))
+                k = (m.group(3) or "", int(m.group(4)))
+                t = self.by_key.get(k)
                 if t is None:
-                    self.warnings.append("a release names #{} and no task has that number".format(m.group(3)))
-                    out.append(R.row_line(["#" + m.group(3), "(no task)"]))
+                    self.warnings.append("a release names {} and no task has that number".format(R.key_ref(k)))
+                    out.append(R.row_line([R.key_ref(k), "(no task)"]))
                     continue
                 r = self.row(t)
                 r["fw"] = bool(m.group(2))
@@ -187,12 +199,11 @@ class State:
                     frame += [""] + g["intro"]
                 frame += [""] + R.ISSUE_HEADER
                 for t in sorted(by_group[code], key=lambda t: (float(t.get("position") or 0), t["id"])):
-                    frame.append("{{{{5:{}#{}}}}}".format("FW " if R.FW_LABEL in R.task_label_titles(t) else "",
-                                                         R.task_number(t["title"])))
+                    frame.append("{{{{5:{}}}}}".format(R.row_ref(self.row(t))))
         others = [t for t in carried if not R.label_value(t, "group: ")]
         if others:
             frame += ["", "### Future Work", ""] + R.FW_HEADER
-            frame += ["{{{{3:#{}}}}}".format(R.task_number(t["title"])) for t in others]
+            frame += ["{{{{3:{}}}}}".format(R.key_ref(self.key_of[t["id"]])) for t in others]
         if parked:
             frame += ["", "### Parked", ""] + [h for k, _, h, _ in R.PLANNING if k == "parked"][0]
             frame += ["{{{{parked:{}}}}}".format(v[0]) for _, v in parked]

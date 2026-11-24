@@ -12,8 +12,12 @@ would. Then:
      and the differences from ROADMAP.md itself are only the ones listed below (counts the file has
      stale, and G3.2's empty table);
   4. the relay rewriting a task's text keeps its note; the file is unchanged;
-  5. rows without a task are reported, not created;
-  6. --cut moves the done rows, as roadmap-cut.py does on the same file, and a second cut is a no-op.
+  5. --cut moves the done rows, as roadmap-cut.py does on the same file, and a second cut is a no-op
+     (the version after the file's latest release; the latest one, if not in production, is promoted);
+  6. rows without a task are reported, the mirrored task not created; a wave's row is kept in the
+     Roadmap project and the file comes back the same; a release's row stays text;
+  7. rows of another repo (`Community#N`, project `tappaas/Community`): in a wave and in a release
+     section, the task missing, the project missing, and the mirror arriving after the seed.
 Exit 0 when all pass.
 """
 
@@ -129,6 +133,9 @@ def handler(fake):
                 t = F.tasks.get(int(m[1]))
                 if t is None:
                     return self.send(404, {})
+                if method == "DELETE":
+                    del F.tasks[t["id"]]
+                    return self.send(200, {})
                 if method == "POST":
                     b = self.body()
                     for k in ("title", "description", "done", "project_id", "priority"):
@@ -188,7 +195,7 @@ def handler(fake):
 
 
 def issues_in(text):
-    """{N: (title, done)} for every issue row, the first row of an issue deciding, as the seed's."""
+    """{(repo, N): (title, done)} for every issue row, the first row of an issue deciding, as the seed's."""
     m = R.parse(text)
     rows = []
     for w in m["waves"]:
@@ -198,34 +205,56 @@ def issues_in(text):
         rows += [R.parse_issue_row(l) for l in rel["body"] if R.ROW_RE.match(l)]
     out = {}
     for r in rows:
-        out.setdefault(r["num"], (r["title"], r["done"]))
+        out.setdefault(R.row_key(r), (r["title"], r["done"]))
     for v in m["planning"]["parked"]:
         mm = re.match(r"^(✅ )?#(\d+)$", v[0])
         if mm:
-            out.setdefault(int(mm[2]), (v[1], bool(mm[1])))
+            out.setdefault(("", int(mm[2])), (v[1], bool(mm[1])))
     return out
 
 
-def start(text, skip=()):
+def mirror(fake, pid, repo, n, title, done):
+    t = fake.task(pid, "#{} {}".format(n, title),
+                  '<p><a href="https://forgejo/tappaas/{1}/issues/{0}">tappaas/{1}#{0}</a> '
+                  '(from Forgejo: change it there)</p><p>the issue&#39;s text</p>'.format(n, repo or "TAPPaaS"), done)
+    if n % 5 == 0:
+        lid = fake.nid()
+        fake.labels[lid] = {"id": lid, "title": "bug", "description": "", "hex_color": "e11d48"}
+        t["labels"] = [fake.labels[lid]]
+    return t
+
+
+def start(text, skip=(), no_project=()):
+    """A fake Vikunja with a project per repo the file names (as the relay makes them), but those in
+    no_project, holding a task per issue but those in skip ((repo, N); a bare N is the main repo's)."""
     fake = FakeVikunja()
     org = fake.project("tappaas")
-    pid = fake.project("tappaas/TAPPaaS", org)
-    fake.project("tappaas/website", org)
     issues = sorted(issues_in(text).items())
+    pids = {"": fake.project("tappaas/TAPPaaS", org)}
+    fake.project("tappaas/website", org)
+    for repo in sorted({k[0] for k, _ in issues} - {""} - set(no_project)):
+        pids[repo] = fake.project("tappaas/" + repo, org)
+    skip = {k if isinstance(k, tuple) else ("", k) for k in skip}
     random.Random(7).shuffle(issues)                  # the relay's order, not the roadmap's
-    for n, (title, done) in issues:
-        if n in skip:
-            continue
-        t = fake.task(pid, "#{} {}".format(n, title),
-                      '<p><a href="https://forgejo/tappaas/TAPPaaS/issues/{0}">tappaas/TAPPaaS#{0}</a> '
-                      '(from Forgejo: change it there)</p><p>the issue&#39;s text</p>'.format(n), done)
-        if n % 5 == 0:
-            lid = fake.nid()
-            fake.labels[lid] = {"id": lid, "title": "bug", "description": "", "hex_color": "e11d48"}
-            t["labels"] = [fake.labels[lid]]
+    for (repo, n), (title, done) in issues:
+        if (repo, n) not in skip and repo in pids:
+            mirror(fake, pids[repo], repo, n, title, done)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), handler(fake))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return fake, srv, "http://127.0.0.1:%d" % srv.server_port
+
+
+def project_id(fake, title):
+    return next(p["id"] for p in fake.projects.values() if p["title"] == title)
+
+
+def tasks_in(fake, title):
+    pid = project_id(fake, title)
+    return [t for t in fake.tasks.values() if t["project_id"] == pid]
+
+
+def labels_of(t):
+    return [l["title"] for l in t["labels"] or []]
 
 
 def run(script, url, token, *args):
@@ -250,7 +279,68 @@ KNOWN = [
     (re.compile(r"^### (✅ )?G\d+\.\d+ .* · (released|done for|open): "), "group heading: counts computed from the rows"),
     (re.compile(r"^\| # \| Issue \| Ease \| Risk \| Note \|$|^\|---\|-------\|:-:\|:-:\|------\|$|^$"),
      "a group in the waves with no row gets no empty table (G3.2)"),
+    (re.compile(r"^---$"), "the rule before Next release, which roadmap-cut.py drops and the generator keeps"),
 ]
+
+
+def seed_and_generate(text, tmp, name, **kw):
+    """Seed the text into a fresh fake Vikunja, generate it back; (fake, srv, url, seed output, generated)."""
+    src = os.path.join(tmp, name + ".src.md")
+    open(src, "w", encoding="utf-8").write(text)
+    fake, srv, url = start(text, **kw)
+    rc, out = run("roadmap-seed.py", url, RW, "--file", src)
+    check(name + ": seed succeeds", rc == 0, out)
+    gen = os.path.join(tmp, name + ".md")
+    rc2, out2 = run("roadmap-generate.py", url, RO, "--file", gen)
+    check(name + ": generate succeeds", rc2 == 0, out2)
+    return fake, srv, url, src, out, open(gen, encoding="utf-8").read() if rc2 == 0 else ""
+
+
+def same(name, want, got):
+    d = list(difflib.unified_diff(want.split("\n"), got.split("\n"), "parse+render", "generated", lineterm="", n=1))
+    check(name, not d, "\n".join(d[:40]))
+
+
+def next_cut(text):
+    """(the version to cut, the release to promote or None) from the file's release sections."""
+    rels = [m for m in (R.RELEASE_RE.match(l) for l in text.split("\n")) if m]
+    latest = max(rels, key=lambda m: R.version_key(m.group(1)))
+    return R.bump(latest.group(1)), (latest.group(1) if "production at the next boundary" in latest.group(2) else None)
+
+
+CUT_DATE = "2026-12-08"
+
+
+def cut_against_roadmap_cut(name, url, gen, baseline, tmp):
+    """--cut in Vikunja writes what roadmap-cut.py writes on the same file; returns the cut file."""
+    version, promoted = next_cut(baseline)
+    extra = ["--promoted", promoted] if promoted else []
+    rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", version, "--date", CUT_DATE, *extra)
+    check("{}: --cut {} succeeds".format(name, version), rc == 0, out)
+    print("     " + out.strip().replace("\n", "\n     "))
+    cut = open(gen, encoding="utf-8").read()
+    ref = os.path.join(tmp, name + ".cut-reference.md")
+    open(ref, "w", encoding="utf-8").write(baseline)
+    p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "roadmap-cut.py"), "--file", ref,
+                        "--version", version, "--date", CUT_DATE] + extra, capture_output=True, text=True)
+    refd = open(ref, encoding="utf-8").read()
+    # roadmap-cut.py loses the `---` a leaving group carried (before Wave 2 and before Next release);
+    # the generator keeps its rules, so the comparison leaves rules out.
+    norule = lambda s: re.sub(r"\n---\n\n", "\n", s).split("\n")  # noqa: E731
+    d = list(difflib.unified_diff(norule(refd), norule(cut), "roadmap-cut.py", "generate --cut", lineterm="", n=1))
+    check(name + ": --cut writes what roadmap-cut.py writes on the same file (rules aside)",
+          p.returncode == 0 and not d, p.stdout + p.stderr + "\n".join(d[:80]))
+    rows = lambda s: sorted(l for l in s.split("\n") if R.ROW_RE.match(l))  # noqa: E731
+    check(name + ": no row lost or doubled by the cut", rows(cut) == rows(baseline))
+    check(name + ": the rule before Next release stays", "---\n\n## Next release" in cut)
+    whole = [g["code"] for w in R.parse(baseline)["waves"] for g in w["groups"]
+             if g["rows"] and all(r["done"] for r in g["rows"])]
+    check(name + ": a group with nothing open left the waves ({})".format(", ".join(whole) or "none"),
+          all("### ✅ " + c not in cut and "#### " + c + " " in cut for c in whole))
+    if promoted:
+        check("{}: {} reached production".format(name, promoted),
+              re.search(r"^## Release {} — .* · production {}$".format(re.escape(promoted), CUT_DATE), cut, re.M))
+    return cut, version
 
 
 def main():
@@ -314,51 +404,104 @@ def main():
         rc, out = run("roadmap-generate.py", url, RO, "--file", gen, "--check")
         check("the relay's rewrite keeps the note: file unchanged", rc == 0 and "unchanged" in out, out)
 
+        # the Community row of today's file is on its task in tappaas/Community
+        c36 = [t for t in tasks_in(fake, "tappaas/Community") if t["title"].startswith("#36 ")]
+        check("Community#36 is seeded on its task in tappaas/Community",
+              len(c36) == 1 and any(x.startswith("group: G6.1 ") for x in labels_of(c36[0]))
+              and not any(x.startswith("release: ") for x in labels_of(c36[0]))
+              and all(any(x.startswith("release: ") for x in labels_of(t)) and not
+                      any(x.startswith("group: G6.1 ") for x in labels_of(t))
+                      for t in tasks_in(fake, "tappaas/TAPPaaS") if t["title"].startswith("#36 ")))
+
         # --cut, against roadmap-cut.py on the same file
         before = fake.writes
-        rc, out = run("roadmap-generate.py", url, RO, "--file", gen, "--cut", "2.5", "--date", "2026-11-23")
+        version, _ = next_cut(baseline)
+        rc, out = run("roadmap-generate.py", url, RO, "--file", gen, "--cut", version, "--date", CUT_DATE)
         check("--cut with the read-only token fails and writes nothing", rc != 0 and fake.writes == before, out)
-        rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", "2.5", "--date", "2026-11-23",
-                      "--promoted", "2.4")
-        check("--cut 2.5 succeeds", rc == 0, out)
-        print("     " + out.strip().replace("\n", "\n     "))
-        cut = open(gen, encoding="utf-8").read()
-        ref = os.path.join(tmp, "ROADMAP.cut-reference.md")
-        open(ref, "w", encoding="utf-8").write(baseline)
-        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "roadmap-cut.py"), "--file", ref,
-                            "--version", "2.5", "--date", "2026-11-23", "--promoted", "2.4"],
-                           capture_output=True, text=True)
-        refd = open(ref, encoding="utf-8").read()
-        # roadmap-cut.py loses the `---` a leaving group carried (before Wave 2 and before Next release);
-        # the generator keeps its rules, so the comparison leaves rules out.
-        norule = lambda s: re.sub(r"\n---\n\n", "\n", s).split("\n")  # noqa: E731
-        d = list(difflib.unified_diff(norule(refd), norule(cut), "roadmap-cut.py", "generate --cut",
-                                      lineterm="", n=1))
-        check("--cut writes what roadmap-cut.py writes on the same file (rules aside)", p.returncode == 0 and not d,
-              p.stdout + p.stderr + "\n".join(d[:80]))
-        rows = lambda s: sorted(l for l in s.split("\n") if R.ROW_RE.match(l))  # noqa: E731
-        check("the rule before Next release stays", "---\n\n## Next release" in cut)
-        check("no row lost or doubled by the cut", rows(cut) == rows(baseline))
-        check("G3.5 left the waves, 2.4 reached production",
-              "### ✅ G3.5" not in cut and "#### G3.5 Installer UX" in cut
-              and "## Release 2.4 — staging 2026-11-09 · production 2026-11-23" in cut)
+        cut_against_roadmap_cut("today", url, gen, baseline, tmp)
         w = fake.writes
-        rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", "2.5", "--date", "2026-11-23")
-        check("a second --cut 2.5 changes nothing", rc == 0 and fake.writes == w and "unchanged" in out, out)
+        rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", version, "--date", CUT_DATE)
+        check("a second --cut {} changes nothing".format(version),
+              rc == 0 and fake.writes == w and "unchanged" in out, out)
     finally:
         srv.shutdown()
 
     # rows without a task
-    fake, srv, url = start(text, skip={415, 83, 917})
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "missing", skip={415, 83, 917})
     try:
-        rc, out = run("roadmap-seed.py", url, RW, "--file", src)
-        check("rows without a task are reported", rc == 0 and "#415 (G7.1)" in out and "FW #83 (G8.3)" in out
+        check("rows without a task are reported", "#415 (G7.1)" in out and "FW #83 (G8.3)" in out
               and "#917 (Release 2.4)" in out, out)
-        check("and not created", not any(t["title"].startswith(("#415 ", "#83 ", "#917 ")) for t in fake.tasks.values()))
-        gen = os.path.join(tmp, "ROADMAP.missing.md")
+        check("and their mirrored task is not created", not any(
+            t["title"].startswith(("#415 ", "#83 ", "#917 ")) for t in tasks_in(fake, "tappaas/TAPPaaS")))
+        kept = [t for t in tasks_in(fake, "Roadmap") if R.ROW_LABEL in labels_of(t)]
+        check("a wave's rows are kept in Roadmap, a release's is not",
+              sorted(t["title"].split(" ")[0] for t in kept) == ["#415", "#83"], [t["title"] for t in kept])
+        same("rows without a task: the file comes back the same (a release keeps its row as text)", baseline, g)
+        writes = fake.writes
+        rc, out = run("roadmap-seed.py", url, RW, "--file", src)
+        check("rows without a task: a second seed changes nothing", rc == 0 and fake.writes == writes, out)
+    finally:
+        srv.shutdown()
+
+    # another repo's rows: today's Community#36 (a wave), its task missing, then the mirror arrives
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "community-no-task", skip={("Community", 36)})
+    try:
+        check("Community: a missing task is reported", "Community#36 (G6.1)" in out, out)
+        kept = [t for t in tasks_in(fake, "Roadmap") if R.ROW_LABEL in labels_of(t)]
+        check("Community: the row is kept in Roadmap with its labels",
+              len(kept) == 1 and kept[0]["title"].startswith("Community#36 unifi-os:")
+              and {"ease: L", "risk: L"} <= set(labels_of(kept[0]))
+              and any(x.startswith("group: G6.1 ") for x in labels_of(kept[0])),
+              [(t["title"], labels_of(t)) for t in kept])
+        check("Community: nothing made in tappaas/Community", tasks_in(fake, "tappaas/Community") == [])
+        same("Community, task missing: the file comes back the same", baseline, g)
+        title, done = issues_in(text)[("Community", 36)]
+        mirror(fake, project_id(fake, "tappaas/Community"), "Community", 36, title, done)
+        rc, out = run("roadmap-seed.py", url, RW, "--file", src)
+        check("Community: once mirrored, a seed deletes the kept row", rc == 0 and "1 kept row deleted" in out
+              and not [t for t in tasks_in(fake, "Roadmap") if R.ROW_LABEL in labels_of(t)], out)
+        gen = os.path.join(tmp, "community-mirrored.md")
         rc, out = run("roadmap-generate.py", url, RO, "--file", gen)
-        g = open(gen, encoding="utf-8").read()
-        check("a release keeps a row without a task as text", "| ✅ #917 | Scaled deployment" in g and "| #415 |" not in g, out)
+        same("Community, mirrored later: the file comes back the same", baseline, open(gen, encoding="utf-8").read())
+    finally:
+        srv.shutdown()
+
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "community-no-project", no_project={"Community"})
+    try:
+        check("Community: a missing project is reported", "no project 'tappaas/Community'" in out
+              and "Community#36 (G6.1)" in out, out)
+        check("Community: the project is not made", not any(p["title"] == "tappaas/Community"
+                                                            for p in fake.projects.values()))
+        same("Community, project missing: the file comes back the same", baseline, g)
+    finally:
+        srv.shutdown()
+
+    # Community rows in a release section and a done one in a wave, cut against roadmap-cut.py
+    lines = text.split("\n")
+    i = next(i for i, l in enumerate(lines) if l.startswith("| Community#36 |"))
+    lines.insert(i + 1, "| ✅ Community#8 | a Community fix done in a wave | L | L | **Closed** in Community |")
+    j = next(i for i, l in enumerate(lines) if l.startswith("| ✅ #949 |"))
+    lines.insert(j + 1, "| ✅ Community#7 | a Community fix a release carried | M | L | released |")
+    text2 = "\n".join(lines)
+    base2 = R.render(R.model_for_render(R.parse(text2)))
+    fake, srv, url, src, out, g = seed_and_generate(text2, tmp, "community-release")
+    try:
+        same("Community rows in a wave and a release: the file comes back the same", base2, g)
+        rel = [l for l in fake.labels.values() if l["title"].startswith("release: 2.5 ")]
+        check("Community: the release's frame names {{5:Community#7}}",
+              len(rel) == 1 and "{{5:Community#7}}" in rel[0]["description"])
+        cut, version = cut_against_roadmap_cut("community-release", url, os.path.join(tmp, "community-release.md"),
+                                               base2, tmp)
+        sec = cut.split("## Release " + version + " ", 1)[1].split("\n## Release ", 1)[0]
+        check("Community: the done wave row moved into the new release",
+              "| ✅ Community#8 | a Community fix done in a wave" in sec)
+    finally:
+        srv.shutdown()
+
+    fake, srv, url, src, out, g = seed_and_generate(text2, tmp, "community-release-no-project",
+                                                    no_project={"Community"})
+    try:
+        same("Community rows, project missing: the file comes back the same (the release's row as text)", base2, g)
     finally:
         srv.shutdown()
 
