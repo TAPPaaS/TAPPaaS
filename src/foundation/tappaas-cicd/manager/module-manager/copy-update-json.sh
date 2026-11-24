@@ -601,6 +601,18 @@ main() {
     # Validate that the target node is reachable
     local node
     node=$(jq -r '.node // empty' "${dest_json}" 2>/dev/null)
+    # An application module names its Host in node (ADR-022d), which may be a
+    # module rather than a cluster node: a deployed one (tappaas-cicd), or a
+    # foundation module installed per Environment (env-control, ADR-054 D3),
+    # whose instance install-module.sh resolves next. Neither is reassigned.
+    if [[ -n "${node}" && "$(jq -r '.kind // ""' "${dest_json}" 2>/dev/null)" == "application" ]]; then
+        if [[ -f "${CONFIG_DIR}/${node}.json" ]] \
+           || { declare -F module_is_per_environment_foundation >/dev/null 2>&1 \
+                && module_is_per_environment_foundation "${node}"; }; then
+            debug "  node '${node}' is the module this application runs on"
+            node=""
+        fi
+    fi
     if [[ -n "${node}" ]]; then
         local default_node
         default_node="$(get_node_hostname 0)"
