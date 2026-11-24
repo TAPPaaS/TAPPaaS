@@ -3,6 +3,7 @@
 
     roadmap-generate.py [--file ROADMAP.md] [--url URL] [--token-file F] [--check]
     roadmap-generate.py --cut <version> --date YYYY-MM-DD [--promoted <version>] [--dry-run] …
+    roadmap-generate.py --public --file <Documentation>/roadmap/ROADMAP.public.md [--codeberg-last N] …
 
 Reads the mirrored tasks of every `<org>/<repo>` project (the main one is --repo-project; a task
 from any other is written `<Repo>#N`), the rows kept as `roadmap: row` tasks, the `Roadmap` project and the roadmap's labels (layout in
@@ -20,7 +21,19 @@ the waves, *open* the rest. A group is listed in the waves until a cut finds not
   - a group the cut leaves with nothing open leaves the waves;
   - `--promoted` names the release that reached production today: its label gets the date.
 A second cut for a version that already has its label changes nothing in Vikunja. --check (and
---dry-run for a cut) writes nothing. The generator needs only a read-only token; --cut writes.
+--dry-run for a cut) writes nothing. The generator only reads; --cut writes. Use the roadmap
+writer's token for both (`release: next` is on no task, and Vikunja shows a label only to its owner
+or to a reader of a task that carries it).
+
+A row's title is its task's `Roadmap title:` line when it has one, else the Forgejo title.
+
+--public writes the published copy (ADR-053 D11, *After the cut-over*):
+  - a row labelled `roadmap: private` is left out of the waves, and so is a planning item with it;
+    a group whose every row is private is left out;
+  - a row cites its public item, `Roadmap#N`, when its task text has `Public: Roadmap#N`; else its
+    own `#N`, which the published page links to Codeberg's TAPPaaS/TAPPaaS — right only for issues
+    that were on Codeberg, so with --codeberg-last N a main-repo row above N with no public item is
+    left out (a new private-tracker issue), with a warning. Released rows keep their `#N`.
 
 Exit 0 on success, 1 on an error, 2 on bad arguments.
 """
@@ -43,8 +56,9 @@ def say(m):
 class State:
     """Everything the roadmap needs, read from Vikunja."""
 
-    def __init__(self, vk, repo_project, roadmap_project):
+    def __init__(self, vk, repo_project, roadmap_project, public=False, codeberg_last=None):
         self.vk = vk
+        self.public, self.codeberg_last = public, codeberg_last
         projects = R.repo_projects(vk, repo_project)
         if "" not in projects:
             raise R.RoadmapError("no project {!r} in Vikunja".format(repo_project))
@@ -89,12 +103,34 @@ class State:
     def released(t):
         return any(REL_LABEL_RE.match(x) for x in R.task_label_titles(t))
 
+    def cite(self, t):
+        """(repo, number) the row cites: its own; for --public its public item, or None (left out)."""
+        k = self.key_of[t["id"]]
+        if not self.public:
+            return k
+        b = R.task_block(t.get("description"))
+        if b["public"]:
+            return b["public"]
+        if k[0] == "" and self.codeberg_last is not None and k[1] > self.codeberg_last:
+            self.warnings.append("{} has no public item and was never on Codeberg: left out "
+                                 "(roadmap-public-seed.py makes one)".format(R.key_ref(k)))
+            return None
+        return k
+
     def row(self, t):
         repo, n = self.key_of[t["id"]]
+        b = R.task_block(t.get("description"))
+        title = b["title"] or t["title"][len("{}#{} ".format(repo if R.ROW_LABEL in R.task_label_titles(t) else "", n)):]
+        if self.public:
+            repo, n = self.cite(t) or (repo, n)
         return {"num": n, "repo": repo, "fw": R.FW_LABEL in R.task_label_titles(t), "done": bool(t.get("done")),
-                "title": t["title"][len("{}#{} ".format(repo if R.ROW_LABEL in R.task_label_titles(t) else "", n)):],
+                "title": title,
                 "ease": R.label_value(t, "ease: ") or "–", "risk": R.label_value(t, "risk: ") or "–",
-                "note": R.task_note(t.get("description"))}
+                "note": b["note"]}
+
+    def shown(self, t):
+        """Whether a row in the waves is in this copy (--public leaves out private and uncitable rows)."""
+        return not self.public or (not R.is_private(t) and self.cite(t) is not None)
 
     def wave_tasks(self):
         """{group code: [tasks in the waves, by position]}."""
@@ -111,8 +147,8 @@ class State:
     def planning(self):
         out = {k: [] for k, *_ in R.PLANNING}
         for t in sorted(self.rtasks, key=lambda t: (float(t.get("position") or 0), t["id"])):
-            sec = R.label_value(t, "roadmap: ")
-            if sec not in out or self.released(t):
+            sec = R.roadmap_section(t)
+            if sec not in out or self.released(t) or (self.public and R.is_private(t)):
                 continue
             out[sec].append((R.columns_from_html(R.PLANNING_COLS[sec], t.get("description")),
                              bool(t.get("done")) and sec != "housekeeping"))
@@ -120,7 +156,7 @@ class State:
 
     def parked_task(self, key):
         for t in self.rtasks:
-            if R.label_value(t, "roadmap: ") == "parked":
+            if R.roadmap_section(t) == "parked":
                 vals = R.columns_from_html(R.PLANNING_COLS["parked"], t.get("description"))
                 if vals[0] == key:
                     return t, vals
@@ -136,6 +172,8 @@ class State:
                 if t is None:
                     self.warnings.append("a release names {} and no task has that number".format(R.key_ref(k)))
                     out.append(R.row_line([R.key_ref(k), "(no task)"]))
+                    continue
+                if self.public and self.cite(t) is None:
                     continue
                 r = self.row(t)
                 r["fw"] = bool(m.group(2))
@@ -161,7 +199,9 @@ class State:
             g = dict(self.groups.get(code) or {"code": code, "name": "(no group label)", "score": None, "intro": []})
             if code not in self.groups:
                 self.warnings.append("tasks name group {} and it has no label".format(code))
-            g["rows"] = [self.row(t) for t in wt.get(code, [])]
+            g["rows"] = [self.row(t) for t in wt.get(code, []) if self.shown(t)]
+            if self.public and wt.get(code) and not g["rows"]:
+                continue                                  # every row private: not published
             n = R.group_key(code)[0]
             if n not in waves:
                 w = self.waves.get(n)
@@ -219,7 +259,7 @@ def cut(st, version, date, promoted, write, report):
     taken = [t for ts in wt.values() for t in ts if t.get("done")]
     parked = []
     for t in st.rtasks:
-        if R.label_value(t, "roadmap: ") == "parked" and t.get("done") and not st.released(t):
+        if R.roadmap_section(t) == "parked" and t.get("done") and not st.released(t):
             parked.append((t, R.columns_from_html(R.PLANNING_COLS["parked"], t.get("description"))))
     whole = {c for c, ts in wt.items() if ts and all(t.get("done") for t in ts)}
     carried_groups = sorted({R.label_value(t, "group: ").split(" ", 1)[0] for t in taken}, key=R.group_key)
@@ -271,6 +311,10 @@ def main(argv=None):
     ap.add_argument("--cut", metavar="VERSION")
     ap.add_argument("--date")
     ap.add_argument("--promoted")
+    ap.add_argument("--public", action="store_true",
+                    help="the published copy: private rows left out, rows cite their public item")
+    ap.add_argument("--codeberg-last", type=int, metavar="N",
+                    help="with --public: the last issue number that was on Codeberg at the cut-over")
     ap.add_argument("--check", action="store_true", help="write nothing, say whether ROADMAP.md would change")
     ap.add_argument("--dry-run", action="store_true", help="the same as --check")
     a = ap.parse_args(argv)
@@ -281,11 +325,15 @@ def main(argv=None):
         ap.error("--cut needs --date YYYY-MM-DD")
     if a.cut and not re.match(r"^\d+\.\d+(\.\d+)?$", a.cut):
         ap.error("--cut takes a version such as 2.5")
+    if a.public and a.cut:
+        ap.error("--public writes the published copy; cut first, then generate it")
+    if a.codeberg_last is not None and not a.public:
+        ap.error("--codeberg-last goes with --public")
     check = a.check or a.dry_run
     report = []
     try:
         vk = R.Vikunja(a.url, token, writes=bool(a.cut) and not check)
-        st = State(vk, a.repo_project, a.roadmap_project)
+        st = State(vk, a.repo_project, a.roadmap_project, a.public, a.codeberg_last)
         if a.cut:
             cut(st, a.cut, a.date, a.promoted, not check, report)
             if not check:
@@ -298,7 +346,7 @@ def main(argv=None):
     except (OSError, R.RoadmapError, R.VikunjaError) as e:
         print("roadmap-generate: {}".format(e), file=sys.stderr)
         return 1
-    for r in report + st.warnings:
+    for r in report + list(dict.fromkeys(st.warnings)):
         say(r)
     if text == old:
         say("{} is unchanged".format(a.file))

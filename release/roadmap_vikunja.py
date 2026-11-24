@@ -27,6 +27,14 @@ Where each part of ROADMAP.md lives in Vikunja:
   planning items     tasks in the project `Roadmap`, label `roadmap: decision|gate|adr|housekeeping|
                      parked`; each column a `<p>Column: value</p>` paragraph; ordered by position.
   next release       the text of the label `release: next`.
+  the task's block   everything from `<p>Roadmap note: …</p>` on is the roadmap's and the relay keeps
+                     it (D10 rewrites only the text above). After the note, optional paragraphs
+                     `<p>Roadmap title: …</p>` (the row's title when it differs from Forgejo's; the
+                     generator prefers it) and `<p>Public: Roadmap#N</p>` (the row's item in the
+                     public list, which `--public` cites). With either, the note paragraph is written
+                     even when empty, so the block always starts at the relay's mark.
+  private rows       label `roadmap: private` on the task: `--public` leaves the row out of the waves
+                     and the public seed makes no public item for it.
   a release          label `release: 2.4 — staging …`; text: the summary paragraphs, then the section's
                      frame in a `<pre><code>` block where each row is `{{5:#N}}` (rendered from task N;
                      `{{5:Community#N}}` for another repo's, `{{5:FW #N}}` for a Future Work row).
@@ -58,10 +66,17 @@ ROWS_INTRO = "The rows below are what it carried, by the wave and group they cam
 NOTE_MARK = "<p>Roadmap note:"
 LEFT_MARK = "Left the waves"
 
+TITLE_MARK = "Roadmap title:"
+PUBLIC_MARK = "Public:"
+PUBLIC_RE = re.compile(r"^(" + REPO + r")#(\d+)$")
+
 FW_LABEL = "from: future work"
 NEXT_LABEL = "release: next"
 ROW_LABEL = "roadmap: row"
+PRIVATE_LABEL = "roadmap: private"
 MANAGED = ("ease: ", "risk: ", "group: ", "wave: ", "release: ", "roadmap: ", FW_LABEL)
+# Managed by prefix, but never taken off by the seed: set by the public seed's rule or by hand.
+KEPT = (PRIVATE_LABEL,)
 
 ISSUE_HEADER = ["| # | Issue | Ease | Risk | Note |", "|---|-------|:-:|:-:|------|"]
 FW_HEADER = ["| # | Issue | Note |", "|---|-------|------|"]
@@ -307,22 +322,54 @@ def note_html(note):
     return "<p>Roadmap note: {}</p>".format(esc(note)) if note else ""
 
 
-def task_note(desc):
+def task_block(desc):
+    """{note, title, public} from the roadmap's block of a task's text (the note paragraph and what
+    follows it); title and public are None when absent, public is (repo, number)."""
+    out = {"note": "", "title": None, "public": None}
     desc = desc or ""
     if NOTE_MARK not in desc:
+        return out
+    for i, p in enumerate(html_paras(desc[desc.index(NOTE_MARK):])):
+        text = "\n".join(p)
+        if i == 0 and text.startswith("Roadmap note:"):
+            out["note"] = text[len("Roadmap note:"):].strip()
+        elif text.startswith(TITLE_MARK):
+            out["title"] = text[len(TITLE_MARK):].strip() or None
+        elif text.startswith(PUBLIC_MARK):
+            m = PUBLIC_RE.match(text[len(PUBLIC_MARK):].strip())
+            if m:
+                out["public"] = (m.group(1), int(m.group(2)))
+    return out
+
+
+def block_html(b):
+    if not (b.get("note") or b.get("title") or b.get("public")):
         return ""
-    tail = desc[desc.index(NOTE_MARK):]
-    p = html_paras(tail)
-    if not p:
-        return ""
-    return "\n".join(p[0])[len("Roadmap note: "):].strip() if "\n".join(p[0]).startswith("Roadmap note:") else ""
+    s = "<p>Roadmap note:{}</p>".format(" " + esc(b["note"]) if b.get("note") else "")
+    if b.get("title"):
+        s += "<p>{} {}</p>".format(TITLE_MARK, esc(b["title"]))
+    if b.get("public"):
+        s += "<p>{} {}#{}</p>".format(PUBLIC_MARK, b["public"][0], b["public"][1])
+    return s
+
+
+def with_block(desc, **change):
+    """The task's text with its roadmap block changed (note=, title=, public=); the text above the
+    block (the mirror's) is kept."""
+    desc = desc or ""
+    b = task_block(desc)
+    b.update(change)
+    if NOTE_MARK in desc:
+        desc = desc[:desc.index(NOTE_MARK)]
+    return desc + block_html(b)
+
+
+def task_note(desc):
+    return task_block(desc)["note"]
 
 
 def with_note(desc, note):
-    desc = desc or ""
-    if NOTE_MARK in desc:
-        desc = desc[:desc.index(NOTE_MARK)]
-    return desc + note_html(note)
+    return with_block(desc, note=note)
 
 
 def columns_html(cols, values):
@@ -657,6 +704,26 @@ def model_for_render(parsed):
             "next": parsed["next"], "releases": parsed["releases"]}
 
 
+def planning_title(key, vals):
+    if key == "decision":
+        t = "{} {}".format(vals[0], vals[1])
+    elif key == "gate":
+        t = "Gate {}".format(vals[0])
+    elif key == "adr":
+        t = "ADR: {}".format(vals[0])
+    elif key == "housekeeping":
+        m = re.match(r"^\*\*(.+?)\*\*", vals[0])
+        t = (m.group(1) if m else vals[0].split("\n")[0]).rstrip(":")
+    else:
+        t = "{} {}".format(vals[0], vals[1])
+    t = re.sub(r"\s+", " ", t)
+    return t if len(t) <= 240 else t[:239] + "…"
+
+
+def planning_key(key, vals):
+    return planning_title(key, vals) if key == "housekeeping" else vals[0]
+
+
 # ── Vikunja ─────────────────────────────────────────────────────────────────────────────────
 class VikunjaError(Exception):
     pass
@@ -760,6 +827,17 @@ class Vikunja:
     def create_label(self, title, description=""):
         return self.call("PUT", "/labels", {"title": title, "description": description})
 
+    def delete_label(self, lid):
+        return self.call("DELETE", "/labels/{}".format(lid))
+
+    # sharing
+    def project_teams(self, pid):
+        return list(self.pages("/projects/{}/teams".format(pid)))
+
+    def share_project(self, pid, team_id, permission=1):
+        """Share with a team; permission 0 read, 1 read and write, 2 admin (Vikunja 2.8's field)."""
+        return self.call("PUT", "/projects/{}/teams".format(pid), {"team_id": team_id, "permission": permission})
+
     def update_label(self, label):
         return self.call("POST", "/labels/{}".format(label["id"]),
                          {"title": label["title"], "description": label.get("description") or "",
@@ -798,6 +876,19 @@ def repo_projects(vk, repo_project):
 
 def task_label_titles(t):
     return [l["title"] for l in t.get("labels") or []]
+
+
+def roadmap_section(t):
+    """The planning section (decision, gate …) or `row` of a Roadmap task; `roadmap: private` is
+    not a section."""
+    for x in task_label_titles(t):
+        if x.startswith("roadmap: ") and x != PRIVATE_LABEL:
+            return x[len("roadmap: "):]
+    return None
+
+
+def is_private(t):
+    return PRIVATE_LABEL in task_label_titles(t)
 
 
 def label_value(t, prefix):

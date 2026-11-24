@@ -12,7 +12,11 @@ It writes, from ROADMAP.md (see roadmap_vikunja.py for the layout in Vikunja):
     for an `FW #N` row), a `Roadmap note:` paragraph, and its position in the Table view;
   - labels for every wave, group and release with their texts, and `release: next`;
   - the project `Roadmap` with a task per decision, gate, ADR still to write, housekeeping item and
-    parked row.
+    parked row, shared (read and write) with the teams the main repo's project is shared with — the
+    relay's team (--no-share leaves sharing alone);
+  - a `Roadmap title:` paragraph on a task whose Forgejo title differs from the row's short title,
+    so the generated file keeps ROADMAP.md's titles. A `Public:` line and `roadmap: private` (the
+    public seed's) are kept.
 A row whose issue has no task (or whose repo has no project) is reported and the mirrored task is
 not created: in a wave the row is kept as a `roadmap: row` task in `Roadmap` (deleted again by the
 seed once the mirrored task exists); in a release section it stays in the release's frame as text. Running it again changes only what differs (idempotent), so it can run once
@@ -78,7 +82,7 @@ class Seeder:
                 lid = self.label(title)
                 self.write("label {!r} on {!r}".format(title, t["title"]), self.vk.add_label, t["id"], lid)
         for title, lid in have.items():
-            if title.startswith(R.MANAGED) and title not in want:
+            if title.startswith(R.MANAGED) and title not in want and title not in R.KEPT:
                 self.write("take label {!r} off {!r}".format(title, t["title"]), self.vk.remove_label, t["id"], lid)
 
     def set_position(self, t, view, pos):
@@ -115,26 +119,6 @@ def wave_and_group_labels(model):
     return waves, groups
 
 
-def planning_title(key, vals):
-    if key == "decision":
-        t = "{} {}".format(vals[0], vals[1])
-    elif key == "gate":
-        t = "Gate {}".format(vals[0])
-    elif key == "adr":
-        t = "ADR: {}".format(vals[0])
-    elif key == "housekeeping":
-        m = re.match(r"^\*\*(.+?)\*\*", vals[0])
-        t = (m.group(1) if m else vals[0].split("\n")[0]).rstrip(":")
-    else:
-        t = "{} {}".format(vals[0], vals[1])
-    t = re.sub(r"\s+", " ", t)
-    return t if len(t) <= 240 else t[:239] + "…"
-
-
-def planning_key(key, vals):
-    return planning_title(key, vals) if key == "housekeeping" else vals[0]
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--file", default="ROADMAP.md")
@@ -143,6 +127,8 @@ def main(argv=None):
     ap.add_argument("--repo-project", default="tappaas/TAPPaaS",
                     help="the main repo's project; `<Repo>#N` rows are in `<org>/<Repo>` beside it")
     ap.add_argument("--roadmap-project", default="Roadmap")
+    ap.add_argument("--no-share", action="store_true",
+                    help="do not share the Roadmap project with the main repo project's teams")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args(argv)
@@ -222,14 +208,17 @@ def seed(vk, model, a):
         owner[k] = where
         if row["fw"]:
             fw.append(R.row_ref(row))
-        want[k] = {"labels": row_labels(row, labels), "note": row["note"], "pos": pos}
+        # ROADMAP.md's short title is kept as `Roadmap title:` when Forgejo's differs (D11 item 8)
+        title = None
+        if t["title"] != "#{} {}".format(row["num"], row["title"]):
+            titles += 1
+            title = row["title"]
+            if a.verbose:
+                say("title differs for {}: {!r} / {!r}".format(R.key_ref(k), row["title"], t["title"]))
+        want[k] = {"labels": row_labels(row, labels), "note": row["note"], "title": title, "pos": pos}
         if bool(t.get("done")) != row["done"]:
             ticks.append("{} ({}): {} in ROADMAP.md, {} in Vikunja".format(
                 R.key_ref(k), where, "ticked" if row["done"] else "open", "done" if t.get("done") else "open"))
-        if t["title"] != "#{} {}".format(row["num"], row["title"]):
-            titles += 1
-            if a.verbose:
-                say("title differs for {}: {!r} / {!r}".format(R.key_ref(k), row["title"], t["title"]))
         return True
 
     pos = 0
@@ -267,9 +256,11 @@ def seed(vk, model, a):
     for k, w in want.items():
         t = by_key[k]
         s.set_task_labels(t, w["labels"])
-        if R.task_note(t.get("description")) != w["note"]:
-            nt = dict(t, description=R.with_note(t.get("description"), w["note"]))
-            s.write("note on {!r}".format(t["title"]), vk.update_task, nt)
+        b = R.task_block(t.get("description"))
+        if b["note"] != w["note"] or b["title"] != w["title"]:
+            nt = dict(t, description=R.with_block(t.get("description"), note=w["note"], title=w["title"]))
+            s.write("{} on {!r}".format("note" if b["title"] == w["title"] else "note and title", t["title"]),
+                    vk.update_task, nt)
         if w["pos"] is not None:
             s.set_position(t, view_of[t["id"]], w["pos"])
 
@@ -279,12 +270,21 @@ def seed(vk, model, a):
         rp = s.write("make project {!r}".format(a.roadmap_project), vk.create_project, a.roadmap_project,
                      "The roadmap's planning items (ADR-053 D11). ROADMAP.md is generated from Vikunja.")
     rview = vk.table_view(rp["id"]) if rp else None
+    # Roadmap is shared with the teams the main repo's project is shared with (the relay's team)
+    shared = []
+    if rp and not a.no_share:
+        have = {x.get("id") for x in (vk.project_teams(rp["id"]) if rp.get("id", 0) > 0 else [])}
+        for team in vk.project_teams(projects[""]["id"]):
+            if team.get("id") not in have:
+                s.write("share {!r} with team {!r}".format(a.roadmap_project, team.get("name")),
+                        vk.share_project, rp["id"], team["id"], 1)
+                shared.append(team.get("name") or str(team.get("id")))
     existing, kept_tasks = {}, {}
     for t in (vk.tasks(rp["id"], rview) if rp else []):
-        sec = R.label_value(t, "roadmap: ")
+        sec = R.roadmap_section(t)
         if sec in R.PLANNING_COLS:
             vals = R.columns_from_html(R.PLANNING_COLS[sec], t.get("description"))
-            existing.setdefault((sec, planning_key(sec, vals)), t)
+            existing.setdefault((sec, R.planning_key(sec, vals)), t)
         elif sec == "row" and R.task_ref(t["title"]):
             kept_tasks.setdefault(R.task_ref(t["title"]), t)
 
@@ -319,9 +319,9 @@ def seed(vk, model, a):
             if done:
                 vals[0] = vals[0][2:]
             desc = R.columns_html(cols, vals)
-            title = planning_title(key, vals)
+            title = R.planning_title(key, vals)
             rpos += 1000
-            t = existing.get((key, planning_key(key, vals)))
+            t = existing.get((key, R.planning_key(key, vals)))
             if t is None:
                 made += 1
                 t = s.write("make Roadmap task {!r}".format(title), vk.create_task, rp["id"] if rp else 0,
@@ -353,8 +353,10 @@ def seed(vk, model, a):
     for t in ticks:
         s.report.append("tick differs: " + t)
     if titles:
-        s.report.append("{} task title{} differ from ROADMAP.md; the generated file takes Forgejo's".format(
+        s.report.append("{} task title{} differ from ROADMAP.md; kept as `Roadmap title:`".format(
             titles, "" if titles == 1 else "s"))
+    if shared:
+        s.report.append("{!r} shared with {}".format(a.roadmap_project, ", ".join(shared)))
     return s
 
 
