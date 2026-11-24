@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.7 |
+| **Version** | 0.8 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-022e (a foundation module with `scope: environment`), ADR-035 (where a component that serves an environment runs) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.7 (2026-11-24): the Environment Console discovers the Stack managers on its VM from one directory that each manager module's install fills and its delete empties; no registry file (D7, Q2 settled). · v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Changelog** | v0.8 (2026-11-24): the credential handover: a module hook issues a dedicated, revocable credential per Stack manager (an admin API credential, and where the API is not enough a dedicated SSH user with scoped sudo, never root); module-manager hands it to `env-control` when the manager or a later module is installed, and revokes it when the manager is removed; a manager discovers the modules it holds a credential for (D2, D5, Q4 settled). · v0.7 (2026-11-24): the Environment Console discovers the Stack managers on its VM from one directory that each manager module's install fills and its delete empties; no registry file (D7, Q2 settled). · v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -90,7 +90,8 @@ today.
 Stack management is on in an Environment exactly where a Stack manager module is installed there.
 
 - **Installed, it discovers.** A Stack manager installed in an Environment finds the modules of
-  its Stack in that Environment and offers to manage them. Nothing has to be registered with it.
+  its Stack in that Environment, through the credentials the foundation hands it (D5), and offers
+  to manage them. Nothing has to be registered with it.
 - **Modules do not depend on it.** Every module works with or without its Stack manager. Installing
   vLLM or LiteLLM never requires the AI manager.
 - **Removed, nothing changes.** When a Stack manager is removed, its modules keep running with the
@@ -141,10 +142,9 @@ unless the module declares it, and only a foundation module may declare `scope: 
 
 A stack manager has two connections.
 
-- **Down: to its modules.** A stack manager talks to the modules it manages directly: their admin
-  API, or the module's root where the API is not enough. The credential is handed over by the
-  foundation when the module is installed in the Environment, and is scoped to that one module
-  instance. It lives on the control-plane VM, never on the mothership.
+- **Down: to its modules.** A stack manager talks to the modules it manages directly, with a
+  credential the module issued for it and the foundation handed over (below). It lives on the
+  control-plane VM.
 - **Up: back to the mothership.** A narrow callback, authenticated as the Environment and limited
   to it:
   - read the Environment's module declarations and their state (installed, version, health);
@@ -157,6 +157,28 @@ The firewall allows the control-plane VM to reach the mothership on the callback
 mothership reaches the control-plane VM over SSH for updates (D9), as it reaches every module.
 
 The shape of the callback (reads, events, the requests allowed) is open question 3.
+
+**The credential handover.**
+
+- **The module issues it.** A module that can be managed by a Stack manager says so in its
+  `<module>.json` and has a hook in its basic controller (ADR-027) that issues and revokes a
+  credential for one named Stack manager. The credential is dedicated to that manager and can be
+  revoked on its own:
+  - an **admin API credential** scoped to the application's internal configuration where the
+    application has one (LiteLLM: an admin key, not the master key);
+  - where the API is not enough, a **dedicated user on the module's VM** with an SSH key only
+    `env-control` holds and sudo limited to the commands the module declares. **Never root**, and
+    no shell beyond those commands.
+- **The foundation hands it over.** module-manager on the mothership runs the hook and copies the
+  credential to `env-control`, readable only by that manager:
+  - when a Stack manager module is installed, for every module of its Stack in the Environment;
+  - when a module of that Stack is installed later, for every Stack manager of it already there.
+- **Revoked with the manager.** Deleting a Stack manager module revokes its credential at every
+  module. Deleting a module removes the credential with it. Reinstalling either issues a new one.
+- **Not kept on the mothership.** The mothership issues and copies the credential, and keeps no
+  copy. If `env-control` is rebuilt, module-manager issues them again.
+- **What the manager discovers is what it holds.** A Stack manager manages exactly the modules it
+  has a credential for. A module that does not offer the hook is not managed.
 
 ### D6. The Environment's administrator, through the console only
 
@@ -237,6 +259,7 @@ virtual tokens. Not in this ADR.
 - No new foundation manager: module-manager installs and updates Stack managers as modules. It
   must be able to install an application module onto a VM in an Environment's zone, not only onto
   the mothership.
+- A module that wants a Stack manager adds a credential hook; one without it stays unmanaged.
 - The foundation gains two things it does not have: credentials handed to a component outside the
   mothership, and a callback that takes requests from an Environment.
 - Two consoles share one code base.
@@ -277,8 +300,10 @@ No code before the 2.6 boundary (2026-12-07).
    announcement. Left: the directory's path and the descriptor's exact fields.
 3. **The callback.** Which reads, which events, which requests; how the Environment authenticates;
    its version.
-4. **The credential handover.** The module's admin API token or an SSH user on the module; a
-   module hook that issues it; rotation; what happens on reinstall.
+4. ~~**The credential handover.**~~ Settled in v0.8 (D5): the module issues a dedicated credential
+   per Stack manager (API, or a dedicated SSH user with scoped sudo, never root); module-manager
+   hands it over and revokes it. Left: the hook's name and the `<module>.json` field, and whether
+   credentials rotate on a schedule.
 5. **State and backup.** Where the stack managers keep their own state and declarations (ADR-038),
    and how the foundation backs up the control-plane VM.
 6. **Sizing.** The control-plane VM's size per site size (ADR-044).
