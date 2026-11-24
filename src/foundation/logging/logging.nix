@@ -495,8 +495,9 @@ in
         ingestion_burst_size_mb = 16;
         # Allow a generous label cardinality budget for TAPPaaS labels (host/module/unit/zone)
         max_label_names_per_series = 30;
-        # Every login is a stream of its own (unit session-N.scope); a sweep's
-        # ssh calls passed the default 5000 and Loki refused new streams (429).
+        # Headroom over the default 5000: streams are host x unit x severity,
+        # and a refused stream (429) loses those lines. Transient units are
+        # collapsed in the journal relabel, so logins do not add streams.
         max_global_streams_per_user = 25000;
       };
 
@@ -618,6 +619,39 @@ in
 
       rule {
         source_labels = ["__journal__systemd_unit"]
+        target_label  = "unit"
+      }
+
+      // Transient units get a fresh name each time: every SSH login is
+      // session-N.scope, every systemd-run call run-uN.service, every
+      // per-connection sshd sshd@N-addr.service, every container libpod-ID.
+      // Each name would be a stream of its own and the count grows with
+      // logins until Loki refuses new streams. One unit value per kind.
+      rule {
+        source_labels = ["unit"]
+        regex         = "session-[0-9a-z]+\\.scope"
+        replacement   = "session.scope"
+        target_label  = "unit"
+      }
+
+      rule {
+        source_labels = ["unit"]
+        regex         = "run-(?:[ru][0-9a-f]+|p[0-9]+-i[0-9]+)\\.(scope|service)"
+        replacement   = "run.$1"
+        target_label  = "unit"
+      }
+
+      rule {
+        source_labels = ["unit"]
+        regex         = "sshd@.+\\.service"
+        replacement   = "sshd@.service"
+        target_label  = "unit"
+      }
+
+      rule {
+        source_labels = ["unit"]
+        regex         = "(libpod(?:-conmon)?)-[0-9a-f]+\\.scope"
+        replacement   = "$1.scope"
         target_label  = "unit"
       }
 

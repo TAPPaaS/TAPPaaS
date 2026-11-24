@@ -77,7 +77,7 @@ Every log line in Loki carries at least these labels:
 | `job` | `systemd-journal` \| `syslog` | how it was ingested |
 | `host` | `logging`, `tappaas-cicd`, `tappaas1`, `network`, … | source machine: a journal line's from its push credential, a syslog line's from the first label of its hostname — either way the instance's vmname |
 | `source` | `opnsense`, `proxmox` | only on `job=syslog`; identifies the syslog sender |
-| `unit` | `pveproxy.service`, `filterlog`, `sshd`, … | systemd unit or syslog program |
+| `unit` | `pveproxy.service`, `filterlog`, `sshd`, … | systemd unit or syslog program; transient units are one value per kind (`session.scope`, `run.service`, `sshd@.service`, `libpod.scope`) |
 | `severity` | `info`, `warn`, `err`, `crit`, … | syslog severity |
 | `facility` | `daemon`, `auth`, `kern`, … | syslog facility (only on `job=syslog`) |
 
