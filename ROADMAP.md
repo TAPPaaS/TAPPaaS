@@ -264,7 +264,7 @@ Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also buil
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
-| #415 | Self-hosted KVM Woodpecker runners | H | L | |
+| #415 | Self-hosted KVM Woodpecker runners | H | L | After 2.6: the template and firewall images build here, so an image tag no longer has to reach GitHub (ADR-048 D3 rule 7) |
 | #284 | forgejo: SQLite → PostgreSQL | M | M | Out of G3.3 2026-10-06 (operator): SQLite stays the default until load says otherwise |
 | #930 | devops: a generic artifact repository module (OCI, files, Nix, language packages) — Artifact Keeper or Zot | M | M | Spike 2026-11-17 (`spike/930/RESULTS.md`); `artifact-keeper` and `nix-cache` modules on main, `artifact-keeper-tappaas` live. Open: an `artifact-keeper:repo` service, the mothership on ncps |
 | #931 | Self-hosting TAPPaaS: develop and distribute from a TAPPaaS site, open-source and paid daily-patched channels side by side | M | M | The `tappaas` env on hrossen runs Forgejo, Woodpecker, Artifact Keeper (2026-11-18). Design: `docs/design/tappaas-org-hosting.md`. Docs: #937; push access #938; aliases and gate #939 |
