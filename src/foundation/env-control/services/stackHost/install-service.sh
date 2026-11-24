@@ -20,7 +20,7 @@ if ! id -u '${MGR_USER}' >/dev/null 2>&1; then
 else
     sudo usermod -a -G '${STACK_GROUP}' '${MGR_USER}'
 fi
-sudo install -d -m 0755 -o tappaas -g tappaas '${D}'
+sudo install -d -m 0755 -o tappaas -g users '${D}'
 sudo install -d -m 0700 -o '${MGR_USER}' -g '${MGR_USER}' '${D}/credentials'
 sudo install -d -m 2770 -o tappaas -g '${STACK_GROUP}' '/home/tappaas/config/${STACK}'" \
     || die "env-control:stackHost: could not make ${COMPONENT}'s user and directories on ${HOSTVM}"

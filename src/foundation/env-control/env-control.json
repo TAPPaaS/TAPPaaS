@@ -14,7 +14,8 @@
   "dependsOn": [
     "cluster:vm",
     "templates:nixos",
-    "backup:vm"
+    "backup:vm",
+    "network:rules"
   ],
   "integratesWith": [
     "logging:logs"
