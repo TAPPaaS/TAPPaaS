@@ -37,6 +37,11 @@ mv template.json myapp.json        # + template.nix -> myapp.nix, or delete it
 The copied scripts are stubs: each warns that it has not been implemented until you
 replace it. `services/myservice/` is a stubbed service — rename it if your module provides
 one, otherwise delete `services/` and the `provides` entry in `myapp.json`.
+A site update re-runs a service's `update-service.sh` for a consumer only when something it
+is applied from changed (both modules' configs, the site files, the code); otherwise it runs
+the service's `test-service.sh` instead, and re-applies only if that finds drift. So
+`test-service.sh` must check everything `update-service.sh` puts in place: a gap there is a
+plane nothing repairs until the weekly full re-apply.
 
 Edit `myapp.json` — at minimum a free `vmid`, sizing (`cores`, `memory`, `diskSize`)
 and the zone (`zone0`, typically `srv`), and set `stack` to what the module is for
