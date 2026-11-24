@@ -21,7 +21,13 @@ what. Those managers run here, apart from every other Environment.
   credentials its modules issued for it are readable by it alone.
 - **State.** Each Stack keeps its config and desired state under
   `~tappaas/config/<stack>/`. The VM is backed up as a whole.
-- **Updates** come with the nightly run, like every module.
+- **The Environment Console** runs on it, at `console.<environment domain>`
+  (`console-<environment>.<domain>` in the default Environment), behind the
+  identity gate, for the group `<environment>-admins` only. It offers the
+  verbs of the Stack managers installed here, each run as the manager's own
+  user, every change a job with its preview.
+- **Updates** come with the nightly run, like every module; each update also
+  brings the console's newest build from the mothership.
 
 Nothing to install by hand: install a Stack manager and the control plane comes
 with it.

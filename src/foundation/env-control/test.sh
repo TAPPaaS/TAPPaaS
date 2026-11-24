@@ -36,5 +36,13 @@ done
 [[ -z "${_others}" ]] && pass "every Stack manager on ${VMNAME} belongs to ${ENVIRONMENT:-its environment}" \
     || fail "Stack managers of another environment are placed on ${VMNAME}:${_others}"
 
+# The Environment Console (ADR-054 D7): running as env-console, when deployed.
+if [[ "$(remote "test -e /var/lib/tappaas/env-console/current && echo yes")" == "yes" ]]; then
+    [[ "$(remote "systemctl is-active tappaas-env-console")" == "active" ]] \
+        && pass "the Environment Console runs" || fail "the Environment Console is not running (journalctl -u tappaas-env-console)"
+    [[ "$(remote "systemctl show -p User --value tappaas-env-console")" == "env-console" ]] \
+        && pass "the Environment Console runs as env-console" || fail "the Environment Console does not run as env-console"
+fi
+
 echo "Results: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]

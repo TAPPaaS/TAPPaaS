@@ -153,7 +153,7 @@ debianhost-lib.sh,debianhost/lib/,module-manager; ssh-key-only.sh
 env-control.nix,env-control/,
 install.sh,env-control/,common-install-routines.sh; update.sh; stack-credentials.sh
 test.sh,env-control/,common-install-routines.sh
-update.sh,env-control/,common-install-routines.sh
+update.sh,env-control/,common-install-routines.sh; zones.json
 #
 # === env-control/services/stackHost ===
 _common.sh,env-control/services/stackHost/,common-install-routines.sh
@@ -951,13 +951,17 @@ cipanel.ts,tappaas-cicd/ui/src/,
 cmdb.ts,tappaas-cicd/ui/src/,health-manager; cmdb
 consolefile.ts,tappaas-cicd/ui/src/,
 conversations.ts,tappaas-cicd/ui/src/,
+envmain.ts,tappaas-cicd/ui/src/,
+envserver.ts,tappaas-cicd/ui/src/,
 fieldmanifest.ts,tappaas-cicd/ui/src/,network-manager; zones.json
 fields.ts,tappaas-cicd/ui/src/,
 fixtures.ts,tappaas-cicd/ui/src/,site-manager; health-manager; module-manager; backup-manager; network-manager; storage-manager; environment-manager; node-provisioner; identity-manager; rest-of-foundation.sh; ap-manager; cmdb-controller; cmdb
 gate.ts,tappaas-cicd/ui/src/,
 health.ts,tappaas-cicd/ui/src/,
 healthlive.ts,tappaas-cicd/ui/src/,
+httputil.ts,tappaas-cicd/ui/src/,
 icons.ts,tappaas-cicd/ui/src/,
+jobroutes.ts,tappaas-cicd/ui/src/,
 jobs.ts,tappaas-cicd/ui/src/,update-tappaas
 jumps.ts,tappaas-cicd/ui/src/,
 kindsections.ts,tappaas-cicd/ui/src/,health-manager; module-manager; backup-manager; storage-manager; network-manager; ap-manager
@@ -978,6 +982,7 @@ sections.ts,tappaas-cicd/ui/src/,
 security.ts,tappaas-cicd/ui/src/,
 server.ts,tappaas-cicd/ui/src/,ap-manager; module-manager
 setup.ts,tappaas-cicd/ui/src/,ap-manager; network-manager; health-manager; module-manager; site.json; zones.json
+stack.ts,tappaas-cicd/ui/src/,
 threats.ts,tappaas-cicd/ui/src/,
 #
 # === tappaas-cicd/ui/web ===

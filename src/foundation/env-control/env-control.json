@@ -1,8 +1,8 @@
 {
-  "description": "An Environment's control plane: the VM its Stack managers run on, as application modules, with their state under ~tappaas/config/<stack>/. One per Environment, installed with its first Stack manager and removed with the Environment.",
+  "description": "An Environment's control plane: the VM its Stack managers run on, as application modules, with their state under ~tappaas/config/<stack>/, and its Environment Console at console.<environment domain>. One per Environment, installed with its first Stack manager and removed with the Environment.",
   "displayName": "Environment control plane",
   "kind": "vm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "stack": "foundation",
   "scope": "environment",
   "releaseDate": "2026-11-24",
@@ -15,7 +15,9 @@
     "cluster:vm",
     "templates:nixos",
     "backup:vm",
-    "network:rules"
+    "network:rules",
+    "network:proxy",
+    "identity:accessControl"
   ],
   "integratesWith": [
     "logging:logs"
@@ -26,15 +28,36 @@
   "config": {
     "cluster:vm": {
       "cores": 1,
-      "coresSmallLarge": [1, 2],
+      "coresSmallLarge": [
+        1,
+        2
+      ],
       "memory": 2048,
-      "memorySmallLarge": [1024, 4096],
+      "memorySmallLarge": [
+        1024,
+        4096
+      ],
       "diskSize": "16G",
-      "diskSmallLarge": ["16G", "32G"],
+      "diskSmallLarge": [
+        "16G",
+        "32G"
+      ],
       "storage": "tanka1",
       "imageType": "clone",
       "image": "8080",
       "bridge0": "lan"
+    },
+    "network:proxy": {
+      "proxyName": "console",
+      "proxyPort": 9097,
+      "proxyAllowedZones": [
+        "internet"
+      ]
+    },
+    "identity:accessControl": {
+      "gateGroups": [
+        "{environment}-admins"
+      ]
     }
   }
 }

@@ -81,6 +81,14 @@ export const HELP: HelpSpec = {
         "stack directory and the verbs their --help --json declares, each run as the manager's own user,\n" +
         "every change a job with its preview. Nothing of the site.",
     },
+    {
+      usage: "gate-key <host>",
+      options: [],
+      details:
+        "On the mothership: print, as JSON, the identity gate's key for the console route <host>\n" +
+        "(console.<domain>), read from Authentik, for an Environment Console's --gate-key-file. It holds\n" +
+        "a secret: env-control's update pipes it to the console's own file and never writes it here.",
+    },
   ],
   common: [["--config-dir DIR", "Config root (default: $TAPPAAS_CONFIG, $CONFIG_DIR or /home/tappaas/config)."]],
   notes: [
@@ -443,6 +451,25 @@ export function run(argv: string[]): Promise<number> | number {
   }
   const gate = checkArgs(HELP, argv);
   if (gate !== undefined) return gate;
+  if (argv[0] === "gate-key") {
+    const host = (argv[1] ?? "").toLowerCase();
+    if (!/^console(-[a-z0-9-]+)?\.[a-z0-9.-]+$/.test(host)) return guarded(() => die("gate-key <host>: a console route, console.<domain> or console-<env>.<domain>"));
+    const creds = process.env.CONSOLE_AUTHENTIK_CREDENTIALS ?? join(process.env.HOME ?? "/home/tappaas", ".authentik-credentials.txt");
+    return authentikKeyFetch(creds)(host).then(
+      (k) => {
+        if (!k) {
+          console.error(`[Error] no proxy provider for https://${host} in Authentik`);
+          return 1;
+        }
+        process.stdout.write(`${JSON.stringify({ [host]: k })}\n`);
+        return 0;
+      },
+      (e: Error) => {
+        console.error(`[Error] ${e.message}`);
+        return 1;
+      },
+    );
+  }
   if (argv[0] === "environment") {
     try {
       return serveEnvironment(parseEnvironment(argv.slice(1)), VERSION).catch((e: Error) => {
