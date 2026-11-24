@@ -149,3 +149,16 @@ export function authentikKeyFetch(credentialFile: string): KeyFetch {
     return { clientId, secret, slug };
   };
 }
+
+// The key from a file, for a console that holds no Authentik credentials: an
+// Environment Console on its env-control (ADR-054 D7). The foundation writes
+// the file when it publishes the console's route, as it hands a Stack manager
+// its credentials: {"<host>": {"clientId": …, "secret": …, "slug": …}}.
+export function fileKeyFetch(file: string): KeyFetch {
+  return async (host: string): Promise<GateKey | null> => {
+    const doc = JSON.parse(readFileSync(file, "utf8")) as Record<string, Partial<GateKey>>;
+    const k = doc[host.toLowerCase()];
+    if (!k || !k.clientId || !k.secret || !k.slug) return null;
+    return { clientId: k.clientId, secret: k.secret, slug: k.slug };
+  };
+}

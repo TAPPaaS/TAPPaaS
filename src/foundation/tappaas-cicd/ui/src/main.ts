@@ -39,6 +39,7 @@ import { DieError, die, guarded, info, requireOperator, warn } from "../../lib/t
 import { defaultConfigDir } from "../../lib/ts/src/config-io";
 import { mgmtDomain, queryClusterNodes } from "../../lib/ts/src/cluster";
 import { recordSetupTest, setupCheckModules } from "./setup";
+import { parseEnvironment, serveEnvironment } from "./envmain";
 
 export const VERSION = "0.1.0";
 export const DEFAULT_PORT = 9097;
@@ -62,6 +63,23 @@ export const HELP: HelpSpec = {
         "--allow; the X-Authentik-* headers are believed only from the firewall. While the setup\n" +
         "token file exists, the mgmt and admin networks are accepted too, each request with the token;\n" +
         "the first installer through the gate deletes the file.",
+    },
+    {
+      usage: "environment --name <env> --group <group> --firewall <addr> [--listen <addr:port>] [--allow <addr>] [--stack-dir <dir>] [--state-dir <dir>] [--gate-key-file <file>]",
+      options: [
+        ["--name <env>", "The environment this console serves."],
+        ["--group <group>", "The Authentik group of the environment's administrators: the only people let in."],
+        ["--firewall <addr>", "The proxy (Caddy and the Authentik gate) whose sign-in headers are believed, comma-separated."],
+        ["--listen <addr:port>", "Where to listen, comma-separated (default 0.0.0.0:9097)."],
+        ["--allow <addr>", "Peers accepted besides the proxy, comma-separated (default: loopback, which reads only)."],
+        ["--stack-dir <dir>", "Where the Stack managers are (default /var/lib/tappaas/stack)."],
+        ["--state-dir <dir>", "Where Activity is kept (default /var/lib/tappaas/env-console)."],
+        ["--gate-key-file <file>", "The gate's key for the console's route, written by the foundation (default <state-dir>/gate-key.json)."],
+      ],
+      details:
+        "An Environment Console, on the environment's control plane: the Stack managers found in the\n" +
+        "stack directory and the verbs their --help --json declares, each run as the manager's own user,\n" +
+        "every change a job with its preview. Nothing of the site.",
     },
   ],
   common: [["--config-dir DIR", "Config root (default: $TAPPAAS_CONFIG, $CONFIG_DIR or /home/tappaas/config)."]],
@@ -425,6 +443,17 @@ export function run(argv: string[]): Promise<number> | number {
   }
   const gate = checkArgs(HELP, argv);
   if (gate !== undefined) return gate;
+  if (argv[0] === "environment") {
+    try {
+      return serveEnvironment(parseEnvironment(argv.slice(1)), VERSION).catch((e: Error) => {
+        if (!(e instanceof DieError)) console.error(`[Error] ${e.message}`);
+        return 1;
+      });
+    } catch (e) {
+      if (e instanceof DieError) return 1;
+      throw e;
+    }
+  }
   if (argv[0] !== "serve") {
     info(renderHelp(HELP));
     return guarded(() => die(`Unknown command: ${argv[0]}`));

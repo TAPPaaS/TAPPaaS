@@ -40,6 +40,7 @@ export interface AccessConfig {
   gate?: GateKeys; // the routes' provider keys (gate.ts); without it the firewall is refused
   now?: () => number; // seconds; tests set it
   fixtureActor?: string; // fixture mode (fixtures.ts) only: no gate, X-Console-Actor says who, and this by default
+  group?: string; // the Authentik group that may use this console (default CONSOLE_GROUP); an Environment Console's is its administrators' (ADR-054 D6)
 }
 
 export interface Me {
@@ -149,8 +150,9 @@ export function presentedToken(headers: Record<string, string | string[] | undef
 // tokens) follow the same rule: the token's groups, not its scopes, decide.
 export const CONSOLE_GROUP = "installer";
 
-export function roleOf(groups: string[]): Role | null {
-  return groups.some((g) => g.toLowerCase() === CONSOLE_GROUP) ? "installer" : null;
+export function roleOf(groups: string[], group: string = CONSOLE_GROUP): Role | null {
+  const want = group.toLowerCase();
+  return groups.some((g) => g.toLowerCase() === want) ? "installer" : null;
 }
 
 export function routeOf(host: string | undefined): "console" | "status" {
@@ -231,8 +233,15 @@ export function decide(
       if (hdrUser && hdrUser !== v.claims.user) return { ok: false, status: 401, reason: "X-Authentik-Username is not the token's user" };
       ({ user, groups, name, email } = v.claims);
     }
-    const role = roleOf(groups);
-    if (!role) return { ok: false, status: 403, reason: `${user} is not in the group ${CONSOLE_GROUP}: the console is for installers only` };
+    const group = cfg.group ?? CONSOLE_GROUP;
+    const role = roleOf(groups, group);
+    if (!role) {
+      return {
+        ok: false,
+        status: 403,
+        reason: group === CONSOLE_GROUP ? `${user} is not in the group ${CONSOLE_GROUP}: the console is for installers only` : `${user} is not in the group ${group}: this console is for its environment's administrators only`,
+      };
+    }
     return { ok: true, me: { user, name, email, groups, role, via: "gate", route } };
   }
 
