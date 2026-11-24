@@ -112,7 +112,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 4 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | – | 14 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | – | 15 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
@@ -284,7 +284,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · open: 14
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · open: 15
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
