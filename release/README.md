@@ -39,11 +39,17 @@ could not keep `stable ⊆ staging`.
 
 ## The roadmap from Vikunja
 
-**Until the self-hosting cut-over (2026-12-01/02)** production `ROADMAP.md` is written by hand
+**Until the self-hosting cut-over (2026-12-01/02, done before the 2.6 boundary on 2026-12-07)** production `ROADMAP.md` is written by hand
 on `main`, and the boundary runs `roadmap-cut.py`; the scripts below run against the test Vikunja
 on hrossen's `tappaas` environment. **From the cut-over** `ROADMAP.md` is sunset: the roadmap
 lives in Vikunja, is edited there (*Editing the roadmap*) and published from it (ADR-053 D11,
 *After the cut-over*).
+
+**The freeze**, in one commit at the cut-over: `ROADMAP.md` as it stands is copied to
+`release/ROADMAP.frozen.md` and `ROADMAP.md` becomes a pointer to the published page. The roadmap
+tests (`test-roadmap-cut.sh`, `test-roadmap-generate.sh`) read the frozen copy once `ROADMAP.md`
+has no waves, and fail if it is missing; it is also what the first generate is compared with and
+what `roadmap-cut.py` cuts if 2.6 has to fall back.
 
 | In ROADMAP.md | In Vikunja |
 |---|---|

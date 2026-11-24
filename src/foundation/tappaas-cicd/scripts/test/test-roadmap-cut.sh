@@ -148,10 +148,17 @@ ck "…stays in the wave, recounted"                       yes "$(grep -q '| Com
 ck "…and a done one moves into the release"              yes "$(grep -q '| ✅ Community#37 | done in Community' <<< "${rel}" && echo yes || echo no)"
 
 echo "── the real tree ──"
-if [[ -f "${ROOT}/ROADMAP.md" ]]; then
-    cp "${ROOT}/ROADMAP.md" "${T}/real"
+# Once the roadmap lives in Vikunja (ADR-053 D11) ROADMAP.md is a pointer with no waves; the
+# file frozen at the cut-over, release/ROADMAP.frozen.md, is then the one checked.
+REAL="${ROOT}/ROADMAP.md"
+if [[ -f "${REAL}" ]] && ! grep -q '^## Wave ' "${REAL}"; then
+    REAL="${ROOT}/release/ROADMAP.frozen.md"
+    [[ -f "${REAL}" ]] || ck "ROADMAP.md is a pointer, so release/ROADMAP.frozen.md is committed" "present" "missing"
+fi
+if [[ -f "${REAL}" ]]; then
+    cp "${REAL}" "${T}/real"
     python3 "${CUT}" --file "${T}/real" --normalize >/dev/null
-    ck "ROADMAP.md is in the current form (--normalize changes nothing)" "" "$(diff -q "${ROOT}/ROADMAP.md" "${T}/real")"
+    ck "$(basename "${REAL}") is in the current form (--normalize changes nothing)" "" "$(diff -q "${REAL}" "${T}/real")"
 fi
 
 echo
