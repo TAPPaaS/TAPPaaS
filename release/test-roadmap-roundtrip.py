@@ -17,7 +17,15 @@ would. Then:
   6. rows without a task are reported, the mirrored task not created; a wave's row is kept in the
      Roadmap project and the file comes back the same; a release's row stays text;
   7. rows of another repo (`Community#N`, project `tappaas/Community`): in a wave and in a release
-     section, the task missing, the project missing, and the mirror arriving after the seed.
+     section, the task missing, the project missing, and the mirror arriving after the seed;
+  8. titles: Forgejo titles that differ from the roadmap's are kept as `Roadmap title:` and the file
+     comes back the same; the relay's rewrite keeps the line;
+  9. the public list against a fake Forgejo (roadmap-public-seed.py): private rows marked by the
+     rule, one item per open publishable row, `Public: Roadmap#N` on the private task, idempotent,
+     a lost link found again by the item's marker; `--public` leaves private rows out and cites
+     `Roadmap#N`, released rows keep `#N`, `--codeberg-last`; the private file is unchanged;
+ 10. roadmap-edit.py: show, set (scores, note, group, place, title, private), item add/set/move/
+     close, next, --dry-run.
 Exit 0 when all pass.
 """
 
@@ -40,11 +48,13 @@ sys.path.insert(0, HERE)
 import roadmap_vikunja as R  # noqa: E402
 
 RW, RO = "rw-token", "ro-token"
+TEAM = {"id": 7, "name": "TAPPaaS developers"}         # the relay's team
 
 
 class FakeVikunja:
     def __init__(self):
         self.projects, self.views, self.tasks, self.labels, self.pos = {}, {}, {}, {}, {}
+        self.shares = {}                                   # project id -> [team with its permission]
         self.next = 1000
         self.writes = 0
         self.lock = threading.Lock()
@@ -118,6 +128,13 @@ def handler(fake):
             if p == "/api/v1/projects" and method == "PUT":
                 b = self.body()
                 return self.send(201, F.projects[F.project(b["title"], b.get("parent_project_id", 0))])
+            m = re.match(r"^/api/v1/projects/(\d+)/teams$", p)
+            if m and method == "GET":
+                return self.page(F.shares.get(int(m[1]), []), q)
+            if m and method == "PUT":
+                b = self.body()
+                F.shares.setdefault(int(m[1]), []).append(dict(TEAM, permission=b.get("permission", 0)))
+                return self.send(201, b)
             m = re.match(r"^/api/v1/projects/(\d+)/views$", p)
             if m:
                 return self.send(200, F.views[int(m[1])])
@@ -224,7 +241,7 @@ def mirror(fake, pid, repo, n, title, done):
     return t
 
 
-def start(text, skip=(), no_project=()):
+def start(text, skip=(), no_project=(), retitle=None):
     """A fake Vikunja with a project per repo the file names (as the relay makes them), but those in
     no_project, holding a task per issue but those in skip ((repo, N); a bare N is the main repo's)."""
     fake = FakeVikunja()
@@ -234,11 +251,13 @@ def start(text, skip=(), no_project=()):
     fake.project("tappaas/website", org)
     for repo in sorted({k[0] for k, _ in issues} - {""} - set(no_project)):
         pids[repo] = fake.project("tappaas/" + repo, org)
+    for pid in pids.values():                          # the relay shares its projects, read and write
+        fake.shares[pid] = [dict(TEAM, permission=1)]
     skip = {k if isinstance(k, tuple) else ("", k) for k in skip}
     random.Random(7).shuffle(issues)                  # the relay's order, not the roadmap's
     for (repo, n), (title, done) in issues:
         if (repo, n) not in skip and repo in pids:
-            mirror(fake, pids[repo], repo, n, title, done)
+            mirror(fake, pids[repo], repo, n, (retitle or {}).get((repo, n), title), done)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), handler(fake))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return fake, srv, "http://127.0.0.1:%d" % srv.server_port
@@ -343,6 +362,324 @@ def cut_against_roadmap_cut(name, url, gen, baseline, tmp):
     return cut, version
 
 
+FJ_TOKEN = "fj-write-issue"
+
+
+class FakeForgejo:
+    """The issue API of one repository (TAPPaaS/Roadmap): issues, labels; a write:issue token."""
+
+    def __init__(self):
+        self.issues, self.labels, self.writes, self.next_label = {}, {}, 0, 1
+        self.lock = threading.Lock()
+
+    def issue(self, n):
+        i = self.issues[n]
+        return dict(i, labels=[self.labels[x] for x in i["label_ids"]])
+
+
+def fj_handler(F):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, obj):
+            b = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(n) or b"{}")
+
+        def route(self, method):
+            u = urllib.parse.urlparse(self.path)
+            p, q = u.path, urllib.parse.parse_qs(u.query)
+            if self.headers.get("Authorization") != "token " + FJ_TOKEN:
+                return self.send(401, {"message": "bad token"})
+            base = "/api/v1/repos/TAPPaaS/Roadmap"
+            if not p.startswith(base):
+                return self.send(404, {"message": "not this repo"})
+            p = p[len(base):]
+            with F.lock:
+                if method != "GET":
+                    F.writes += 1
+                lim, page = int(q.get("limit", ["50"])[0]), int(q.get("page", ["1"])[0])
+                if p == "/issues" and method == "GET":
+                    items = [F.issue(n) for n in sorted(F.issues)]
+                    return self.send(200, items[(page - 1) * lim:page * lim])
+                if p == "/issues" and method == "POST":
+                    b = self.body()
+                    n = len(F.issues) + 1
+                    F.issues[n] = {"number": n, "title": b["title"], "body": b.get("body", ""),
+                                   "state": "closed" if b.get("closed") else "open", "label_ids": list(b.get("labels") or [])}
+                    return self.send(201, F.issue(n))
+                m = re.match(r"^/issues/(\d+)$", p)
+                if m and method == "PATCH":
+                    i = F.issues[int(m[1])]
+                    i.update({k: v for k, v in self.body().items() if k in ("title", "body", "state")})
+                    return self.send(201, F.issue(i["number"]))
+                m = re.match(r"^/issues/(\d+)/labels$", p)
+                if m and method == "PUT":
+                    F.issues[int(m[1])]["label_ids"] = list(self.body()["labels"])
+                    return self.send(200, F.issue(int(m[1]))["labels"])
+                if p == "/labels" and method == "GET":
+                    items = sorted(F.labels.values(), key=lambda l: l["id"])
+                    return self.send(200, items[(page - 1) * lim:page * lim])
+                if p == "/labels" and method == "POST":
+                    b = self.body()
+                    if any(l["name"] == b["name"] for l in F.labels.values()):
+                        return self.send(409, {"message": "label exists"})
+                    lid = F.next_label
+                    F.next_label += 1
+                    F.labels[lid] = {"id": lid, "name": b["name"], "color": b.get("color"), "description": b.get("description", "")}
+                    return self.send(201, F.labels[lid])
+                return self.send(599, {"unknown": method + " " + p})
+
+        def do_GET(self):
+            self.route("GET")
+
+        def do_POST(self):
+            self.route("POST")
+
+        def do_PATCH(self):
+            self.route("PATCH")
+
+        def do_PUT(self):
+            self.route("PUT")
+    return H
+
+
+def task_by_ref(fake, ref):
+    repo, n = (ref.split("#")[0], int(ref.split("#")[1]))
+    title = "tappaas/" + (repo or "TAPPaaS")
+    return next(t for t in tasks_in(fake, title) if t["title"].startswith("#{} ".format(n)))
+
+
+def titles_section(text, tmp):
+    """8. Forgejo titles that differ: kept as `Roadmap title:`, the file comes back the same."""
+    model = R.parse(text)
+    rows = [r for w in model["waves"] for g in w["groups"] for r in g["rows"]][:5]
+    rel = [R.parse_issue_row(l) for l in model["releases"][0]["body"] if R.ROW_RE.match(l)][:2]
+    retitle = {R.row_key(r): "Forgejo's longer title for " + R.row_ref(r) for r in rows + rel}
+    baseline = R.render(R.model_for_render(model))
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "titles", retitle=retitle)
+    try:
+        check("titles: the seed reports them", "{} task titles differ from ROADMAP.md; kept as `Roadmap title:`".format(
+            len(retitle)) in out, out)
+        lines = [t for t in fake.tasks.values() if "<p>Roadmap title:" in (t["description"] or "")]
+        check("titles: each one has a `Roadmap title:` line", len(lines) == len(retitle), str(len(lines)))
+        same("titles: the generated file keeps ROADMAP.md's titles", baseline, g)
+        t = task_by_ref(fake, R.key_ref(R.row_key(rows[0])))
+        t["description"] = "<p>rewritten by the mirror</p>" + t["description"][t["description"].index(R.NOTE_MARK):]
+        rc, out2 = run("roadmap-generate.py", url, RO, "--file", os.path.join(tmp, "titles.md"), "--check")
+        check("titles: the relay's rewrite keeps the title line", rc == 0 and "unchanged" in out2, out2)
+        w = fake.writes
+        rc, out3 = run("roadmap-seed.py", url, RW, "--file", src)
+        check("titles: a second seed changes nothing", rc == 0 and fake.writes == w, out3)
+        t2 = task_by_ref(fake, R.key_ref(R.row_key(rows[1])))
+        t2["title"] = "#{} {}".format(rows[1]["num"], rows[1]["title"])     # Forgejo renamed back
+        rc, out4 = run("roadmap-seed.py", url, RW, "--file", src)
+        check("titles: a title that agrees again loses its line",
+              rc == 0 and "<p>Roadmap title:" not in fake.tasks[t2["id"]]["description"], out4)
+    finally:
+        srv.shutdown()
+
+
+def public_section(text, tmp):
+    """9. The public list and --public."""
+    model = R.parse(text)
+    baseline = R.render(R.model_for_render(model))
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "public")
+    ff = FakeForgejo()
+    fsrv = ThreadingHTTPServer(("127.0.0.1", 0), fj_handler(ff))
+    threading.Thread(target=fsrv.serve_forever, daemon=True).start()
+    furl = "http://127.0.0.1:%d" % fsrv.server_port
+    ftok = os.path.join(tmp, "fj.token")
+    open(ftok, "w").write(FJ_TOKEN + "\n")
+    try:
+        wave_rows = [(g["code"], r) for w in model["waves"] for g in w["groups"] for r in g["rows"]]
+        # a security label on one open row outside G1.6, as Forgejo would mirror it
+        sec_code, sec_row = next((c, r) for c, r in wave_rows if c != "G1.6" and not r["done"] and not r["repo"])
+        lid = fake.nid()
+        fake.labels[lid] = {"id": lid, "title": "Security", "description": "", "hex_color": ""}
+        st = task_by_ref(fake, R.row_ref(sec_row))
+        st["labels"] = (st["labels"] or []) + [fake.labels[lid]]
+        private = {R.row_key(r) for c, r in wave_rows if c == "G1.6"} | {R.row_key(sec_row)}
+        want = [r for c, r in wave_rows if not r["done"] and R.row_key(r) not in private]
+
+        pub = lambda *x: run("roadmap-public-seed.py", url, RW, "--forgejo-url", furl,  # noqa: E731
+                             "--forgejo-token-file", ftok, *x)
+        w, fw = fake.writes, ff.writes
+        rc, o = pub("--dry-run")
+        check("public seed --dry-run succeeds and writes nothing on either side",
+              rc == 0 and fake.writes == w and ff.writes == fw, o)
+        rc, o = pub()
+        check("public seed succeeds", rc == 0, o)
+        print("     " + o.strip().replace("\n", "\n     "))
+        marked = {R.task_ref(t["title"]) for t in tasks_in(fake, "tappaas/TAPPaaS") if R.PRIVATE_LABEL in labels_of(t)}
+        check("the default rule marks G1.6 and the security-labelled row private ({} rows)".format(len(private)),
+              marked == {k for k in private if not k[0]}, repr(sorted(marked ^ private)))
+        check("one public item per open publishable row ({})".format(len(want)), len(ff.issues) == len(want),
+              "{} items".format(len(ff.issues)))
+        linked = {}
+        for r in want:
+            t = task_by_ref(fake, R.row_ref(r).replace("FW ", ""))
+            linked[R.row_key(r)] = R.task_block(t["description"])["public"]
+        nums = {v[1] for v in linked.values() if v}
+        check("each private task carries `Public: Roadmap#N` of its own item",
+              all(v and v[0] == "Roadmap" for v in linked.values()) and nums == set(ff.issues))
+        first = want[0]
+        i = ff.issue(linked[R.row_key(first)][1])
+        check("an item's title, text and labels come from the row",
+              i["title"] == first["title"] and "<!-- roadmap-key: {} -->".format(R.key_ref(R.row_key(first))) in i["body"]
+              and sorted(l["name"] for l in i["labels"]) == ["group: {}".format(wave_rows[0][0]),
+                                                              "wave: {}".format(R.group_key(wave_rows[0][0])[0])]
+              and (not first["note"] or first["note"] in i["body"]), json.dumps(i)[:400])
+        w, fw = fake.writes, ff.writes
+        rc, o = pub()
+        check("a second public seed changes nothing", rc == 0 and fake.writes == w and ff.writes == fw and "0 changes" in o, o)
+
+        # a run that stopped before linking: the item is found again by its marker
+        t = task_by_ref(fake, R.row_ref(first))
+        t["description"] = R.with_block(t["description"], public=None)
+        n_items = len(ff.issues)
+        rc, o = pub()
+        check("a lost `Public:` line is written again from the item's marker, no second item",
+              rc == 0 and len(ff.issues) == n_items and R.task_block(t["description"])["public"] == linked[R.row_key(first)], o)
+
+        # the private file is unchanged by all of it
+        gen = os.path.join(tmp, "public.private.md")
+        rc, o = run("roadmap-generate.py", url, RO, "--file", gen)
+        same("the private file is unchanged by the public seed", baseline, open(gen, encoding="utf-8").read())
+
+        # --public
+        pubf = os.path.join(tmp, "ROADMAP.public.md")
+        rc, o = run("roadmap-generate.py", url, RO, "--file", pubf, "--public")
+        check("generate --public succeeds", rc == 0, o)
+        pt = open(pubf, encoding="utf-8").read()
+        pm = R.parse(pt)
+        groups = [g["code"] for w in pm["waves"] for g in w["groups"]]
+        check("--public: the all-private group G1.6 is left out", "G1.6" not in groups and "G1.6" in
+              [g["code"] for w in model["waves"] for g in w["groups"]])
+        prow = [r for w in pm["waves"] for g in w["groups"] for r in g["rows"]]
+        check("--public: open rows cite Roadmap#N",
+              all(r["repo"] == "Roadmap" for r in prow if not r["done"]) and len([r for r in prow if not r["done"]]) == len(want))
+        check("--public: the security-labelled row is left out",
+              linked.get(R.row_key(sec_row)) is None and sec_row["title"] not in pt)
+        check("--public: a done row in a wave keeps its #N",
+              all(r["repo"] == "" for r in prow if r["done"]) and any(r["done"] for r in prow))
+        rel_rows = [l for l in pt.split("\n## Next release\n", 1)[1].split("\n") if R.ROW_RE.match(l)]
+        orig_rel = [l for l in baseline.split("\n## Next release\n", 1)[1].split("\n") if R.ROW_RE.match(l)]
+        check("--public: released rows keep their #N (the release sections as in the private file)",
+              rel_rows == orig_rel, "{} / {}".format(len(rel_rows), len(orig_rel)))
+
+        # a new private-tracker issue on the roadmap with no public item yet
+        pid = project_id(fake, "tappaas/TAPPaaS")
+        nt = fake.task(pid, "#2000 a new issue after the cut-over", "<p>body</p>", False)
+        glab = next(l for l in fake.labels.values() if l["title"].startswith("group: G7.1 "))
+        wlab = next(l for l in fake.labels.values() if l["title"].startswith("wave: 7 "))
+        nt["labels"] = [glab, wlab]
+        rc, o = run("roadmap-generate.py", url, RO, "--file", pubf, "--public", "--codeberg-last", "1999")
+        check("--public --codeberg-last: a new issue with no public item is left out, with a warning",
+              rc == 0 and "#2000 has no public item" in o and "a new issue after the cut-over" not in open(pubf).read(), o)
+        rc, o = pub()
+        n2000 = R.task_block(fake.tasks[nt["id"]]["description"])["public"]
+        rc2, o2 = run("roadmap-generate.py", url, RO, "--file", pubf, "--public", "--codeberg-last", "1999")
+        check("…and once the public seed made its item it is cited as Roadmap#N",
+              n2000 and "| Roadmap#{} | a new issue after the cut-over |".format(n2000[1]) in open(pubf).read(), o + o2)
+
+        # a changed title reaches the public item; a done row closes it
+        rc, o = run("roadmap-edit.py", url, RW, "set", "#2000", "--title", "the short public title")
+        fake.tasks[nt["id"]]["done"] = True
+        rc, o = pub("--codeberg-last", "1999")
+        i = ff.issue(n2000[1])
+        check("the public seed brings a changed title and the done state to the item",
+              i["title"] == "the short public title" and i["state"] == "closed", json.dumps(i)[:300] + o)
+        rc, o = pub("--private", "label:nothing-matches", "--private", "bogus")
+        check("--private with a bad rule is refused", rc != 0, o)
+    finally:
+        srv.shutdown()
+        fsrv.shutdown()
+
+
+def edit_section(text, tmp):
+    """10. roadmap-edit.py on a seeded fake."""
+    model = R.parse(text)
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "edit")
+    gen = os.path.join(tmp, "edit.md")
+    ed = lambda *x: run("roadmap-edit.py", url, RW, *x)  # noqa: E731
+    regen = lambda: (run("roadmap-generate.py", url, RO, "--file", gen), open(gen, encoding="utf-8").read())[1]  # noqa: E731
+    try:
+        g71 = next(g for w in model["waves"] for g in w["groups"] if g["code"] == "G7.1")
+        g81 = next(g for w in model["waves"] for g in w["groups"] if g["code"] == "G8.1")
+        r = next(r for r in g71["rows"] if not r["repo"] and not r["fw"])
+        ref = R.row_ref(r)
+        rc, o = ed("show", ref)
+        check("edit: show a row", rc == 0 and "group:     G7.1 " in o and "ease/risk: {} / {}".format(r["ease"], r["risk"]) in o, o)
+        w = fake.writes
+        rc, o = ed("set", ref, "--ease", "L", "--risk", "H", "--note", "a new note", "--dry-run")
+        check("edit: set --dry-run writes nothing", rc == 0 and fake.writes == w and "would" in o, o)
+        rc, o = ed("set", ref, "--ease", "L", "--risk", "H", "--note", "a new note")
+        f = regen()
+        check("edit: set scores and note show in the generated file",
+              rc == 0 and "| {} | {} | L | H | a new note |".format(ref, r["title"]) in f, o)
+        rc, o = ed("set", ref, "--group", "G8.1", "--top")
+        f = regen()
+        g8 = f.split("### G8.1 ", 1)[1].split("\n### ", 1)[0]
+        first = [l for l in g8.split("\n") if R.ROW_RE.match(l)][0]
+        check("edit: --group moves the row to another group, --top first in it",
+              rc == 0 and first.startswith("| {} |".format(ref)) and "| {} |".format(ref) not in f.split("### G7.1 ", 1)[1].split("\n### ", 1)[0], o + first)
+        other = g81["rows"][1]
+        rc, o = ed("set", ref, "--after", R.row_ref(other))
+        g8 = regen().split("### G8.1 ", 1)[1].split("\n### ", 1)[0]
+        refs = [R.cells(l)[0] for l in g8.split("\n") if R.ROW_RE.match(l)]
+        check("edit: --after places it after another row of its group",
+              rc == 0 and refs.index(ref) == refs.index(R.row_ref(other).replace("FW ", "FW ")) + 1, o + repr(refs))
+        rc, o = ed("set", ref, "--wave", "3")
+        check("edit: a wave that is not the group's is refused", rc == 1 and "a row's wave is its group's" in o, o)
+        rc, o = ed("set", ref, "--title", "a shorter title", "--private")
+        f = regen()
+        rc2, o2 = ed("show", ref)
+        check("edit: --title and --private", "| {} | a shorter title |".format(ref) in f and "private:   yes" in o2
+              and "title:     a shorter title" in o2, o + o2)
+        rc, o = ed("set", ref, "--no-title", "--not-private")
+        rc2, o2 = ed("show", ref)
+        check("edit: --no-title and --not-private undo them", "private:   no" in o2 and "title:     — (Forgejo's)" in o2, o2)
+        rc, o = ed("set", ref, "--group", "none")
+        check("edit: --group none takes it off the roadmap", "| {} |".format(ref) not in regen().split("\n## Next release\n")[0], o)
+
+        rc, o = ed("item", "add", "decision", "#D99", "Is this a test?", "nothing", "--top")
+        f = regen()
+        dec = f.split("### Decisions", 1)[1].split("\n### ", 1)[0]
+        drows = [l for l in dec.split("\n") if l.startswith("| ") and not l.startswith(("| #", "|--")) or l.startswith("| #D")]
+        check("edit: item add puts a decision at the top", rc == 0 and drows and drows[0].startswith("| #D99 | Is this a test? | nothing |"), o + dec[:300])
+        rc, o = ed("item", "add", "decision", "#D99", "again")
+        check("edit: item add refuses a key that exists", rc == 1, o)
+        rc, o = ed("item", "set", "#D99", "Waits on=the operator")
+        rc2, o2 = ed("item", "close", "#D99")
+        f = regen()
+        check("edit: item set and close", "| ✅ #D99 | Is this a test? | the operator |" in f, o + o2)
+        last = model["planning"]["decision"][-1][0].replace("✅ ", "")
+        rc, o = ed("item", "move", "#D99", "--after", last)
+        dec = regen().split("### Decisions", 1)[1].split("\n### ", 1)[0]
+        keys = [R.cells(l)[0].replace("✅ ", "") for l in dec.split("\n") if l.startswith("| ") and not l.startswith(("| # |", "|--"))]
+        check("edit: item move --after the last decision", rc == 0 and keys[-1] == "#D99", o + repr(keys))
+        rc, o = ed("item", "show", "#D99")
+        check("edit: item show", rc == 0 and "Waits on: the operator" in o, o)
+        rc, o = ed("next", "--text", "A test release: the CLI works.")
+        f = regen()
+        rc2, o2 = ed("next")
+        check("edit: next sets and prints the Next release text",
+              "<!-- next-release summary -->\nA test release: the CLI works.\n<!-- /next-release summary -->" in f
+              and o2.strip() == "A test release: the CLI works.", o + o2)
+        rc, o = ed("show", "#99999")
+        check("edit: an unknown row is an error", rc == 1 and "no task for #99999" in o, o)
+    finally:
+        srv.shutdown()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", default=os.path.join(HERE, "..", "ROADMAP.md"))
@@ -368,6 +705,9 @@ def main():
         writes = fake.writes
         rc, out = run("roadmap-seed.py", url, RW, "--file", src)
         check("a second seed changes nothing", rc == 0 and fake.writes == writes and "0 changes" in out, out)
+        check("the seed shares Roadmap with the relay's team, read and write",
+              fake.shares.get(project_id(fake, "Roadmap")) == [dict(TEAM, permission=1)],
+              repr(fake.shares.get(project_id(fake, "Roadmap"))))
         check("issue labels kept (bug)", sum(1 for t in fake.tasks.values()
                                              if "bug" in [l["title"] for l in t["labels"] or []]) > 10)
 
@@ -504,6 +844,10 @@ def main():
         same("Community rows, project missing: the file comes back the same (the release's row as text)", base2, g)
     finally:
         srv.shutdown()
+
+    titles_section(text, tmp)
+    public_section(text, tmp)
+    edit_section(text, tmp)
 
     class _Projects:
         def projects(self):
