@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — direction agreed with the operator; open questions below |
-| **Version** | 0.15 |
+| **Version** | 0.16 |
 | **Date** | 2026-11-23 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Stack managers and the Environment Console. Amends ADR-007f and ADR-009 (a Stack is installed, and brings its own management), ADR-022e (a foundation module with `scope: environment`), ADR-035 (where a component that serves an environment runs), ADR-040 (a CMDB per Environment) and ADR-034 (a second console, per environment). Takes up the questions ADR-038 parked for the manager/controller redesign. Delivery builds on ADR-033 (signing) and ADR-048 (the private forge, tokens). |
-| **Changelog** | v0.15 (2026-11-24): each Stack manager runs as its own user on `env-control`; its credentials are its alone (P2 as built). · v0.14 (2026-11-24): P2's credential handover as built on the same branch; the fields are `stackManager` and `stackCredential`, the hook `stack-credential.sh` (Q4 left over). · v0.13 (2026-11-24): P1 as built on branch `feat/adr054-p1-env-control` (below, Phases). · v0.12 (2026-11-24): a Stack may have its own cadence, and install and update follow its repository's rhythm (D9, Q8 settled); the first Stack manager is a small home stack manager, designed separately, and Erik's AI managers follow (D11, Q9 settled); sizing is parked until there is test data (Q6). · v0.11 (2026-11-24): in the default Environment, whose domain is the site's, the Environment Console is `console-<env>.<domain>` (D7). · v0.10 (2026-11-24): the Environment Console is `console.<environment's primary domain>`, through the site's Caddy and Authentik gate, open from the Environment's zones and from the internet with MFA required (D7, Q7 settled). · v0.9 (2026-11-24): a Stack manager's state has three parts: its own config and the desired state of its Stack's modules as JSON files under `~tappaas/config/<stack>/` on `env-control`, and the actual state in an Environment CMDB on `env-control` whose model the Stack's managers bring with them (D12, Q5 settled). · v0.8 (2026-11-24): the credential handover: a module hook issues a dedicated, revocable credential per Stack manager (an admin API credential, and where the API is not enough a dedicated SSH user with scoped sudo, never root); module-manager hands it to `env-control` when the manager or a later module is installed, and revokes it when the manager is removed; a manager discovers the modules it holds a credential for (D2, D5, Q4 settled). · v0.7 (2026-11-24): the Environment Console discovers the Stack managers on its VM from one directory that each manager module's install fills and its delete empties; no registry file (D7, Q2 settled). · v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
+| **Changelog** | v0.16 (2026-11-24): repositories named: free Stack managers in forge `TAPPaaS/<repo>`, paid ones in `TAPPaaSBiz/<repo>`, token only, never on Codeberg or GitHub (D2, D8). · v0.15 (2026-11-24): each Stack manager runs as its own user on `env-control`; its credentials are its alone (P2 as built). · v0.14 (2026-11-24): P2's credential handover as built on the same branch; the fields are `stackManager` and `stackCredential`, the hook `stack-credential.sh` (Q4 left over). · v0.13 (2026-11-24): P1 as built on branch `feat/adr054-p1-env-control` (below, Phases). · v0.12 (2026-11-24): a Stack may have its own cadence, and install and update follow its repository's rhythm (D9, Q8 settled); the first Stack manager is a small home stack manager, designed separately, and Erik's AI managers follow (D11, Q9 settled); sizing is parked until there is test data (Q6). · v0.11 (2026-11-24): in the default Environment, whose domain is the site's, the Environment Console is `console-<env>.<domain>` (D7). · v0.10 (2026-11-24): the Environment Console is `console.<environment's primary domain>`, through the site's Caddy and Authentik gate, open from the Environment's zones and from the internet with MFA required (D7, Q7 settled). · v0.9 (2026-11-24): a Stack manager's state has three parts: its own config and the desired state of its Stack's modules as JSON files under `~tappaas/config/<stack>/` on `env-control`, and the actual state in an Environment CMDB on `env-control` whose model the Stack's managers bring with them (D12, Q5 settled). · v0.8 (2026-11-24): the credential handover: a module hook issues a dedicated, revocable credential per Stack manager (an admin API credential, and where the API is not enough a dedicated SSH user with scoped sudo, never root); module-manager hands it to `env-control` when the manager or a later module is installed, and revokes it when the manager is removed; a manager discovers the modules it holds a credential for (D2, D5, Q4 settled). · v0.7 (2026-11-24): the Environment Console discovers the Stack managers on its VM from one directory that each manager module's install fills and its delete empties; no registry file (D7, Q2 settled). · v0.6 (2026-11-23): `env-control` stays when the last Stack manager module is removed, until the Environment is deleted (D3). · v0.5 (2026-11-23): **no switch**: Stack management is on where a Stack manager module is installed. It discovers the Environment's modules of its Stack and offers to manage them; modules work with or without it, and keep their configuration when it is removed. `env-control` comes with the first Stack manager module (D2, D3, Q10 settled). · v0.4 (2026-11-23): the control-plane VM is the foundation module **`env-control`**, instance `env-control-<env>`; a foundation module may have `scope: environment`, which amends ADR-022e (D3, Q1 settled). · v0.3 (2026-11-23): **a Stack's managers and controllers are application modules** (`kind: application`) installed on the control-plane VM by module-manager, released in a free or paid repository, updated by module-manager to the version the repository holds; the announcement is the module catalog of the registered repositories, and `stack-manager` is dropped (D2, D8, D9). · v0.2 (2026-11-23): the control-plane VM is a `module-manager add`, which `environment-manager` calls; it and the stack managers are optional, on by default where a subscription exists, not by default at `small`; a foundation `stack-manager` installs a Stack's components, and Stacks announce their components to it (D2, D3). · v0.1 (2026-11-23): first draft, from the operator's direction. |
 
 The managers and controllers TAPPaaS has today manage one functional area: the foundation, which
 is really application release and operations management. This ADR extends management to the other
@@ -76,7 +76,11 @@ console module already works this way on the mothership.
 - A Stack can have several such modules, and an Environment holds one or more per Stack it
   manages. A site that never installs the AI stack's manager modules has no AI manager anywhere.
 - **The announcement is the module catalog.** A Stack manager is released in a repository like
-  any module, free (the TAPPaaS release, a community repository) or paid (D8). The repositories
+  any module, free or paid (D8). A free one lives in a repository of the forge's `TAPPaaS`
+  organisation (`TAPPaaS/TAPPaaS`, `TAPPaaS/Community`, or a repository of its own), which reaches
+  Codeberg and GitHub as public copies; until the self-hosting cut-over the canonical copy of
+  `TAPPaaS/TAPPaaS` and `TAPPaaS/Community` is Codeberg's. A paid one lives in the `TAPPaaSBiz`
+  organisation (D8). The repositories
   the site has registered (`site.json` `repositories`) are what the site can install. No list in
   the foundation, and no separate announcement mechanism.
 - **No `stack-manager`.** module-manager already installs, updates and removes modules from
@@ -232,8 +236,9 @@ Its pages are designed with P4.
 ### D8. Delivered compiled, from a free or a paid repository
 
 - A Stack manager module is released in a repository like any module. A paid one is released in
-  a paid repository on the private forge, which the site registers with its token (ADR-048 D7).
-  What arrives is verified as every repository is (ADR-033).
+  a repository of the forge's `TAPPaaSBiz` organisation (`TAPPaaSBiz/<repo>`), which the site
+  registers with its per-site token (ADR-048 D7). `TAPPaaSBiz` is read with a token only and is
+  never copied to Codeberg or GitHub. What arrives is verified as every repository is (ADR-033).
 - A paid component is delivered as a **single binary built from its TypeScript**, without its
   source. Rust is a possible later step, for everything.
 - The binary is built before the release, not on the site, so the source never reaches the site.
@@ -315,7 +320,7 @@ A Stack manager keeps three kinds of state, all on `env-control`:
 - Two consoles share one code base, and two CMDBs share one cmdb-controller.
 - A Stack manager author writes against two contracts: the module's admin interface, and the
   callback. Both need versions, as `switch/1` has (ADR-035 D4).
-- A paid Stack manager is a module in a paid repository; the private forge serves it with the
+- A paid Stack manager is a module in a `TAPPaaSBiz` repository; the forge serves it with the
   site's token.
 
 ## Alternatives considered
@@ -337,7 +342,7 @@ No code before the 2.6 boundary (2026-12-07).
 | P2 | The callback (reads, events, requests) and the credential handover at module install |
 | P3 | The home stack manager as the first Stack manager module on `env-control`; then Erik's AI stack managers |
 | P4 | The Environment Console |
-| P5 | Paid Stack manager modules as compiled binaries in a paid repository on the private forge |
+| P5 | Paid Stack manager modules as compiled binaries in `TAPPaaSBiz` repositories on the forge |
 
 ### As built: P1 (branch `feat/adr054-p1-env-control`, not yet live)
 
