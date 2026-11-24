@@ -699,7 +699,17 @@ def topological_sort(apps: list[str]) -> list[str]:
         # be a self-loop whose in-degree never reaches 0, falsely flagging the
         # module (and its dependents) as a cycle. dependsOn is left untouched in
         # get_module_dependencies, so per-service invocation still sees it. (#514)
-        deps[app] = [p for p in providers if p in app_set and p != app]
+        # A provider is the instance in the module's own environment when there
+        # is one (<provider>-<env>: env-control-<env>, forgejo-<env>), as
+        # resolve_provider_module does at install; else the shared one.
+        env = ""
+        try:
+            with open(CONFIG_DIR / f"{app}.json") as f:
+                env = json.load(f).get("environment") or ""
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+        resolved = [f"{p}-{env}" if env and f"{p}-{env}" in app_set else p for p in providers]
+        deps[app] = [p for p in resolved if p in app_set and p != app]
 
     in_degree = {app: len(deps[app]) for app in apps}
     dependents = {app: [] for app in apps}
