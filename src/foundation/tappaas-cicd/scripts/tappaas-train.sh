@@ -1811,18 +1811,32 @@ cmd_boundary() {
     sat_ssh "${STAGING_HOST}" 'git -C ~/TAPPaaS pull --ff-only --quiet origin staging' >/dev/null 2>&1 \
         || warn "  could not fast-forward its checkout — it may be mid-update, or have local commits"
     info "  running its update (this is the soak beginning, and it takes a while)…"
-    if sat_ssh "${STAGING_HOST}" 'site-manager update' 2>&1 | tail -5; then
-        local rok
-        rok="$(sat_ssh "${STAGING_HOST}" 'jq -r ".ok // false" ~/config/last-update-result.json' 2>/dev/null)"
-        if [[ "${rok}" == "true" ]]; then
-            info "  ${GN}✓${CL} the staging site updated cleanly onto the new revision"
-        else
-            warn "  the staging site's update reported a failure."
-            warn "    That is staging doing its job. Record it, and production stays where it is:"
-            warn "      ${SCRIPT_NAME} fault <what went wrong>"
-        fi
+    local since rok rstate waited=0
+    since="$(sat_ssh "${STAGING_HOST}" 'date +%s' 2>/dev/null)"
+    if [[ ! "${since}" =~ ^[0-9]+$ ]]; then
+        warn "  could not reach ${STAGING_HOST} — verify by hand"
+        return 0
+    fi
+    # The follow can end before the run does (the rebuild there restarts ssh or
+    # systemd): wait for update-tappaas.service itself, then read its result.
+    sat_ssh "${STAGING_HOST}" 'site-manager update' 2>&1 | tail -5 || true
+    while :; do
+        rstate="$(sat_ssh "${STAGING_HOST}" 'systemctl show -p ActiveState --value update-tappaas.service' 2>/dev/null)"
+        [[ "${rstate}" =~ ^(active|activating|deactivating)$ ]] || [[ -z "${rstate}" && ${waited} -lt 600 ]] || break
+        (( waited >= 6 * 3600 )) && { warn "  its update is still running after 6h — verify by hand"; return 0; }
+        sleep 60; waited=$((waited + 60))
+    done
+    (( waited > 0 )) && info "  the run went on after the follow ended; it finished ${waited}s later"
+    # Only a result this run wrote counts: an older one is the last nightly's.
+    rok="$(sat_ssh "${STAGING_HOST}" "f=~/config/last-update-result.json; st=\$(jq -r '.start_time // empty' \$f); [ -n \"\$st\" ] && [ \$(date -d \"\$st\" +%s) -ge $((since - 60)) ] && jq -r '.ok // false' \$f || echo stale" 2>/dev/null)"
+    if [[ "${rok}" == "true" ]]; then
+        info "  ${GN}✓${CL} the staging site updated cleanly onto the new revision"
+    elif [[ "${rok}" == "false" ]]; then
+        warn "  the staging site's update reported a failure: ssh ${STAGING_HOST} 'jq . ~/config/last-update-result.json'"
+        warn "    That is staging doing its job. Record it, and production stays where it is:"
+        warn "      ${SCRIPT_NAME} fault <what went wrong>"
     else
-        warn "  could not run the update on ${STAGING_HOST} — verify by hand"
+        warn "  ${STAGING_HOST} holds no result from this run — verify by hand (journalctl -u update-tappaas.service there)"
     fi
     return 0
 }
