@@ -394,6 +394,7 @@ cat > "${TMP}/fakessh" <<'STUB'
 shift                      # the host
 case "$*" in
   *ActiveState*)            echo "inactive" ;;
+  *'date +%s'*)             echo "1790000000" ;;
   *'.channel'*)             echo "staging" ;;
   *'.ok'*)                  echo "true" ;;
   *'site-manager update'*)  echo "update ok" ;;
@@ -407,6 +408,18 @@ TAPPAAS_TRAIN_SSH="${TMP}/fakessh" FAKE_NOW=$(( 1790000000 + 20*86400 )) \
     || bad "phase 6 did not run: ${OUT}"
 [[ "${OUT}" == *"updated cleanly"* ]] && ok "…and reports the staging site's verdict" \
     || bad "no verdict from the staging site"
+
+echo "── phase 6 trusts only a result this run wrote ──"
+# The follow can drop mid-run; the result file then still holds the nightly's.
+make_train 3 2
+FAKE_NOW=1790000000 run init
+jq '.boundary.phasesDone = ["branch","prove","main"]' "${TMP}/cfg/release-train.json" > "${TMP}/x" && mv "${TMP}/x" "${TMP}/cfg/release-train.json"
+sed 's/\*\x27.ok\x27\*)                  echo "true"/*\x27.ok\x27*)                  echo "stale"/' "${TMP}/fakessh" > "${TMP}/stalessh"
+chmod +x "${TMP}/stalessh"
+TAPPAAS_TRAIN_SSH="${TMP}/stalessh" FAKE_NOW=$(( 1790000000 + 20*86400 )) \
+    run boundary --resume --staging-host staging.example
+[[ "${OUT}" == *"holds no result from this run"* && "${OUT}" != *"updated cleanly"* ]] \
+    && ok "an old result is not read as this run's verdict" || bad "a stale result was trusted: ${OUT}"
 
 echo "── without a host, phase 6 is skipped LOUDLY ──"
 # Silence here would mean a boundary that moved code and learned nothing.
