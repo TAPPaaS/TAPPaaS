@@ -294,10 +294,12 @@ pbs_declared_vmids() {
 # here every update (#627), which is why pbs_optin_vmids reads the status.
 pbs_ensure_declared() {
     local vmid rc=0
+    PBS_JOBS_CACHE="$(_pbs_ssh "pvesh get /cluster/backup --output-format json" 2>/dev/null || true)"
     while IFS= read -r vmid; do
         [[ -n "$vmid" ]] || continue
         pbs_ensure_vmid "$vmid" || rc=1
     done < <({ pbs_optin_vmids; pbs_always_vmids; } | sort -n -u)
+    PBS_JOBS_CACHE=""
     return "${rc}"
 }
 
@@ -305,24 +307,48 @@ pbs_ensure_declared() {
 # use it. Same reconcile, wider set.
 pbs_ensure_always() { pbs_ensure_declared; }
 
+# The cluster's backup jobs (pvesh get /cluster/backup). pbs_ensure_declared
+# reads them once and answers every lookup of its loop from PBS_JOBS_CACHE,
+# fetching again only after it changed a job: one VM after another, three
+# lookups each, was 75 fetches and a minute on a quiet 25-guest site. Outside
+# that loop every call asks the cluster, as before.
+PBS_JOBS_CACHE=""
+_pbs_jobs_json() {
+    if [[ -n "${PBS_JOBS_CACHE}" ]]; then
+        printf '%s\n' "${PBS_JOBS_CACHE}"
+    else
+        _pbs_ssh "pvesh get /cluster/backup --output-format json"
+    fi
+}
+# After a write: refresh the cache, when one is in use (call in the shell that
+# holds it, never in a $(...) subshell).
+_pbs_jobs_changed() {
+    [[ -n "${PBS_JOBS_CACHE}" ]] || return 0
+    PBS_JOBS_CACHE="$(_pbs_ssh "pvesh get /cluster/backup --output-format json" 2>/dev/null || true)"
+}
+
 # UUID of a managed job by marker comment (default: the daily bucket's marker,
 # which is the original one — ADR-012 D16). Empty if that job does not exist.
 pbs_managed_job_id() {
     local marker="${1:-$PBS_JOB_MARKER}"
-    _pbs_ssh "pvesh get /cluster/backup --output-format json" 2>/dev/null \
+    _pbs_jobs_json 2>/dev/null \
         | jq -r --arg m "$marker" '.[] | select((.comment // "")==$m) | .id' 2>/dev/null | head -1
 }
 
 # UUID of a legacy --all job on our storage that is NOT the managed one; empty if none.
 pbs_legacy_all_job_id() {
     local store; store="$(pbs_storage_name)"
-    _pbs_ssh "pvesh get /cluster/backup --output-format json" 2>/dev/null \
+    _pbs_jobs_json 2>/dev/null \
         | jq -r --arg s "$store" --arg m "$PBS_JOB_MARKER" \
             '.[] | select(.storage==$s and (.all==1) and ((.comment // "")!=$m)) | .id' 2>/dev/null | head -1
 }
 
 # Current --vmid CSV of job <id>.
 pbs_job_vmids() {
+    if [[ -n "${PBS_JOBS_CACHE}" ]]; then
+        jq -r --arg id "$1" '.[] | select(.id == $id) | .vmid // ""' <<<"${PBS_JOBS_CACHE}" 2>/dev/null | head -1
+        return 0
+    fi
     _pbs_ssh "pvesh get /cluster/backup/$1 --output-format json" 2>/dev/null | jq -r '.vmid // ""' 2>/dev/null
 }
 
@@ -342,7 +368,7 @@ pbs_job_vmids() {
 # decides what an unknown job list means.
 pbs_bucket_jobs_json() {
     local json
-    json="$(_pbs_ssh "pvesh get /cluster/backup --output-format json" 2>/dev/null || true)"
+    json="$(_pbs_jobs_json 2>/dev/null || true)"
     [[ -n "$json" ]] || { printf '[]\n'; return 0; }
     printf '%s' "$json" | jq -c --arg d "$PBS_JOB_MARKER" '
         [ {daily: $d, weekly: "\($d)-weekly", monthly: "\($d)-monthly"} | to_entries[] ] as $b
@@ -411,7 +437,7 @@ pbs_placement_verdict() {
 # The same, asked of the cluster. rc 1 (and []) when it did not answer.
 pbs_job_coverage_json() {
     local json
-    json="$(_pbs_ssh "pvesh get /cluster/backup --output-format json" 2>/dev/null)" && [[ -n "${json}" ]] \
+    json="$(_pbs_jobs_json 2>/dev/null)" && [[ -n "${json}" ]] \
         || { printf '[]\n'; return 1; }
     pbs_jobs_covering "${json}" "$1"
 }
@@ -455,6 +481,7 @@ pbs_migrate_all_job() {
     info "  Migrating legacy '--all' backup job → managed vmid list (${seed})"
     _pbs_ssh "pvesh set /cluster/backup/${legacy} --vmid '${seed}' --delete all --comment '${PBS_JOB_MARKER}'" >/dev/null \
         || { error "  Failed to migrate the --all backup job"; return 1; }
+    _pbs_jobs_changed
 }
 
 # Ensure <vmid> is in the backup job of <bucket> (default daily), creating that
@@ -475,6 +502,7 @@ pbs_ensure_vmid() {
         info "  Creating managed PBS backup job on '${store}' (vmid ${vmid}, ${bucket} '${cal}')"
         _pbs_ssh "pvesh create /cluster/backup --storage '${store}' --vmid '${vmid}' --mode snapshot --compress zstd --schedule '${cal}' --enabled 1 --mailnotification always --comment '${marker}'" >/dev/null \
             || { error "  Failed to create the ${bucket} backup job"; return 1; }
+        _pbs_jobs_changed
         return 0
     fi
 
@@ -492,6 +520,7 @@ pbs_ensure_vmid() {
     info "  Adding VMID ${vmid} to the ${bucket} backup job → ${newlist}"
     _pbs_ssh "pvesh set /cluster/backup/${id} --vmid '${newlist}'" >/dev/null \
         || { error "  Failed to add VMID ${vmid} to the ${bucket} backup job"; return 1; }
+    _pbs_jobs_changed
 }
 
 # Place <vmid> in exactly one bucket: add it to <bucket> and remove it from
@@ -527,9 +556,11 @@ pbs_remove_vmid() {
         info "  Removing VMID ${vmid} (last entry) → deleting the ${bucket} backup job"
         _pbs_ssh "pvesh delete /cluster/backup/${id}" >/dev/null \
             || { error "  Failed to delete the backup job"; return 1; }
+        _pbs_jobs_changed
     else
         info "  Removing VMID ${vmid} from the ${bucket} backup job → ${newlist}"
         _pbs_ssh "pvesh set /cluster/backup/${id} --vmid '${newlist}'" >/dev/null \
             || { error "  Failed to update the backup job"; return 1; }
+        _pbs_jobs_changed
     fi
 }

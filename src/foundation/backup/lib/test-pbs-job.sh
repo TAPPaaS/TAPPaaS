@@ -96,5 +96,38 @@ ck "placement: 13 is not 130"                      "missing"      "$(pbs_placeme
 ck "placement: unreadable job list → unknown"      "unknown"      "$(pbs_placement_verdict 'not json' 110 daily)"
 ck "placement: an object, not a list → unknown"    "unknown"      "$(pbs_placement_verdict '{}' 110 daily)"
 
+# ── pbs_ensure_declared reads the job list once, again only after a write ──
+GN=""; CL=""; BL=""; YW=""; : "${GN}${CL}${BL}${YW}"
+_FAKE="$(mktemp -d)"
+printf '%s' '[{"id":"backup-d","comment":"TAPPaaS-backup-vm-managed","vmid":"110,120","storage":"tappaas_backup","enabled":1}]' > "${_FAKE}/jobs"
+: > "${_FAKE}/calls"
+_pbs_ssh() {   # a cluster: lists jobs, sets a job's vmid list, counts each call
+    echo "$*" >> "${_FAKE}/calls"
+    case "$*" in
+        "pvesh get /cluster/backup --output-format json") cat "${_FAKE}/jobs" ;;
+        pvesh\ set\ /cluster/backup/*--vmid*)
+            local v; v="$(sed -E "s/.*--vmid '([^']*)'.*/\1/" <<<"$*")"
+            jq -c --arg v "$v" '.[0].vmid = $v' "${_FAKE}/jobs" > "${_FAKE}/jobs.new" && mv "${_FAKE}/jobs.new" "${_FAKE}/jobs" ;;
+        *) return 1 ;;
+    esac
+}
+pbs_storage_name() { echo tappaas_backup; }
+pbs_always_vmids() { :; }
+pbs_optin_vmids() { printf '110\n120\n'; }
+pbs_ensure_declared; rc=$?
+ck "declared: all in the job → succeeds" "0" "${rc}"
+ck "declared: the job list is read once" "1" "$(grep -c '^pvesh get /cluster/backup --output-format json$' "${_FAKE}/calls")"
+ck "declared: no per-job reads" "0" "$(grep -c '^pvesh get /cluster/backup/' "${_FAKE}/calls")"
+ck "declared: nothing written" "0" "$(grep -c '^pvesh set' "${_FAKE}/calls")"
+ck "declared: the cache is gone afterwards" "" "${PBS_JOBS_CACHE}"
+: > "${_FAKE}/calls"
+pbs_optin_vmids() { printf '110\n120\n130\n140\n'; }
+pbs_ensure_declared >/dev/null 2>&1; rc=$?
+ck "declared: missing VMs are added" "110,120,130,140" "$(jq -r '.[0].vmid' "${_FAKE}/jobs")"
+ck "declared: one read, one more after each of the 2 writes" "3" "$(grep -c '^pvesh get /cluster/backup --output-format json$' "${_FAKE}/calls")"
+ck "declared: the second add saw the first (no lost write)" "2" "$(grep -c '^pvesh set' "${_FAKE}/calls")"
+ck "outside the loop: no cache, asks the cluster" "backup-d" "$(pbs_managed_job_id)"
+rm -rf "${_FAKE}"
+
 echo "RESULT: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]
