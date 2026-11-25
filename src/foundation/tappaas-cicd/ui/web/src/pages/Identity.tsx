@@ -53,13 +53,23 @@ function show(v: unknown): string {
 
 // declared: the object's origin when a module or Authentik declares it; it is
 // changed where it is declared, so only Show.
-function Verbs({ kind, name, declared }: { kind: string; name: string; declared?: string | null }) {
+// onDeleted: a delete that went through (the pop-up closes itself then).
+function Verbs({ kind, name, declared, onDeleted }: { kind: string; name: string; declared?: string | null; onDeleted?: () => void }) {
   return (
     <span className="toolbar">
       <OperateButton label="Show" title={`${kind} ${name}`} steps={[{ title: `identity-manager ${kind} show ${name}`, bin: "identity-manager", verb: "<kind> show", words: [kind, "show"], fixed: [name] }]} />
       {declared ? null : <OperateButton label="Modify…" title={`Modify ${kind} ${name}`} steps={() => identitySteps(kind, "modify", name)} />}
       {kind === "user" && !declared ? <ResetPasswordButton user={name} small /> : null}
-      {declared ? null : <OperateButton label="Delete…" kind="danger" title={`Delete ${kind} ${name}`} steps={identitySteps(kind, "delete", name)} />}
+      {declared ? null : (
+        <OperateButton
+          label="Delete…"
+          kind="danger"
+          title={`Delete ${KIND[kind as IdKind]?.one ?? kind} ${name}`}
+          steps={() => identitySteps(kind, "delete", name)}
+          closeWhenDone
+          onClosed={(finished) => finished && onDeleted?.()}
+        />
+      )}
     </span>
   );
 }
@@ -88,7 +98,7 @@ function Detail({ n, close }: { n: IdNode; close: () => void }) {
         <>
           <KV rows={rows} />
           {origin ? <p className="muted small">Declared by {origin}, not by a file in config/identities: it is changed there, not here.</p> : null}
-          <Verbs kind={n.kind} name={n.name} declared={origin} />
+          <Verbs kind={n.kind} name={n.name} declared={origin} onDeleted={close} />
         </>
       )}
     </aside>
@@ -157,7 +167,7 @@ export function Identity() {
       </p>
       <div className="identity-view">
         <div className="identity-graph">
-          <Graph nodes={graph.nodes} edges={graph.edges} rankdir="TB" height={560} nodesep={26} ranksep={70} />
+          <Graph nodes={graph.nodes} edges={graph.edges} rankdir="TB" height={560} nodesep={26} ranksep={70} fitMinZoom={0.6} />
           <div className="legend">
             {ID_KINDS.map((k) => (
               <span key={k} className="zone">
@@ -165,28 +175,30 @@ export function Identity() {
                 {KIND[k].one}
               </span>
             ))}
-            <span className="muted">organization → owns its groups · group → its members · user/group → their roles · - - organization → its owner · click an object for its record</span>
+            <span className="muted">organization → owns its groups · group → its members · user/group → their roles · - - organization → its owner · click an object for its record · drag to see the rest, or zoom with the buttons</span>
           </div>
         </div>
         <div className="identity-side">
           {picked ? <Detail n={picked} close={() => setSel(null)} /> : null}
           {ID_KINDS.map((kind) => (
             <Section key={kind} title={KIND[kind].title} aside={<OperateButton label={`Add ${kind}…`} title={`Add a ${KIND[kind].one}`} steps={() => identitySteps(kind, "add")} />}>
-              <table className="table compact">
-                <tbody>
-                  {(d[kind] ?? []).map((n) => (
-                    <tr key={n} className={sel === `${kind}:${n}` ? "row-on" : ""}>
-                      <td className="mono">
-                        <button className="linkish" onClick={() => setSel(`${kind}:${n}`)}>{n}</button>
-                        {declared.has(`${kind}:${n}`) ? <> <span className="class-tag">{declared.get(`${kind}:${n}`)}</span></> : null}
-                      </td>
-                      <td>
-                        <Verbs kind={kind} name={n} declared={declared.get(`${kind}:${n}`) ?? null} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="id-list">
+                <table className="table compact">
+                  <tbody>
+                    {(d[kind] ?? []).map((n) => (
+                      <tr key={n} className={sel === `${kind}:${n}` ? "row-on" : ""}>
+                        <td className="mono">
+                          <button className="linkish" onClick={() => setSel(`${kind}:${n}`)}>{n}</button>
+                          {declared.has(`${kind}:${n}`) ? <> <span className="class-tag">{declared.get(`${kind}:${n}`)}</span></> : null}
+                        </td>
+                        <td>
+                          <Verbs kind={kind} name={n} declared={declared.get(`${kind}:${n}`) ?? null} onDeleted={() => setSel((s) => (s === `${kind}:${n}` ? null : s))} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Section>
           ))}
         </div>

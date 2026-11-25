@@ -8,7 +8,7 @@ import { join } from "path";
 import { composeFields } from "../../../lib/ts/src/compose-fields";
 import { FieldManifest, RefContext, backupDefs, buildManifest, environmentDefaults, environmentDefs, flattenSchema, moduleAddDefaults, moduleDefs, oneLine, renderDefault, zoneAddDefaults, zoneDefs } from "../../src/fieldmanifest";
 import { classSummary, fieldChanges, fieldGroups, placeholderOf, typedVars } from "../../web/src/fieldlogic";
-import { formParts } from "../../web/src/argv";
+import { actionLabel, formParts } from "../../web/src/argv";
 import { nameDescription } from "../../web/src/forms";
 import { ManifestVerb } from "../../web/src/types";
 import { check, done } from "./check";
@@ -241,5 +241,10 @@ check(field(mnt, "u")?.required !== true && field(mnt, "u")?.arg === "--u" && fi
 const mmod = buildManifest({ kind: "placement", name: "tappaas1", mode: "modify", defs: flattenSchema(rdefs.placement), record: { rack: "rack1", u: 10, height: 2, width: "full", face: "front" }, refs, vars: {} });
 check(field(mmod, "u")?.arg === "--set" && field(mmod, "rack")?.arg === "--set", "place modify: a move is --set rack and u");
 check(fieldChanges(mmod.fields, { u: "14" }).tokens.join(" ") === "--set u=14", "place modify: a move is one --set");
+
+// A destructive button names the verb's words, never its placeholders.
+check(actionLabel("<kind> delete", "alice") === "Delete alice", "actionLabel drops <kind>: Delete alice");
+check(actionLabel("node remove", "tappaas4") === "Node remove tappaas4", "actionLabel keeps a plain verb, capitalised");
+check(actionLabel("<kind> delete", "") === "Delete …", "actionLabel with no object yet");
 
 done("fieldmanifest");

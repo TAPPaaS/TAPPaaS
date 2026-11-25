@@ -158,19 +158,22 @@ export function layout(nodes: GNode[], edges: GEdge[], rankdir: "TB" | "LR", nod
 // Fitted again when the layout or the pane's size changes: `fitView` alone
 // fits once, at whatever size the pane had then (on a phone the page widens
 // after the first paint), so the picture depended on which came first.
+// fitMinZoom: a graph too big for its pane is not shrunk past this; it opens
+// centred at that zoom, and the rest is reached by dragging and the controls.
 const FIT = { padding: 0.08 };
-function Refit({ flow }: { flow: unknown }) {
+function Refit({ flow, fit }: { flow: unknown; fit: typeof FIT & { minZoom?: number } }) {
   const { fitView } = useReactFlow();
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
   useEffect(() => {
-    if (width > 0 && height > 0) void fitView(FIT);
-  }, [flow, width, height, fitView]);
+    if (width > 0 && height > 0) void fitView(fit);
+  }, [flow, width, height, fitView, fit]);
   return null;
 }
 
-export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30, ranksep = 60, grid }: { nodes: GNode[]; edges: GEdge[]; rankdir?: "TB" | "LR"; height?: number | string; nodesep?: number; ranksep?: number; grid?: TreeGrid }) {
+export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30, ranksep = 60, grid, fitMinZoom }: { nodes: GNode[]; edges: GEdge[]; rankdir?: "TB" | "LR"; height?: number | string; nodesep?: number; ranksep?: number; grid?: TreeGrid; fitMinZoom?: number }) {
   const flow = useMemo(() => layout(nodes, edges, rankdir, nodesep, ranksep, grid), [nodes, edges, rankdir, nodesep, ranksep, grid]);
+  const fit = useMemo(() => (fitMinZoom ? { ...FIT, minZoom: fitMinZoom } : FIT), [fitMinZoom]);
   return (
     <div className="graph" style={{ height }}>
       <ReactFlow
@@ -179,7 +182,7 @@ export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
-        fitViewOptions={FIT}
+        fitViewOptions={fit}
         minZoom={0.2}
         maxZoom={1.5}
         nodesDraggable={false}
@@ -191,7 +194,7 @@ export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30
       >
         <Background gap={24} color="var(--gray-200)" />
         <Controls showInteractive={false} />
-        <Refit flow={flow} />
+        <Refit flow={flow} fit={fit} />
       </ReactFlow>
     </div>
   );

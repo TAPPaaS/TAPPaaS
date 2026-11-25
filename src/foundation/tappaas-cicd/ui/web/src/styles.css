@@ -548,14 +548,22 @@ ol.setup { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-tem
 
 /* ── identity (Identity.tsx) ────────────────────────────────────────── */
 .identity-view { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 14px; align-items: start; }
-.identity-side { display: grid; gap: 10px; }
-.identity-side .section { margin: 0; }
+/* Neither the lists nor the graph widen the page: the side column holds its
+   width, a row's buttons wrap under each other, a long list scrolls inside
+   its own box, and the graph zooms to fit its pane. */
+.identity-view > * { min-width: 0; }
+.identity-side { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.identity-side .section { margin: 0; min-width: 0; }
+.id-list { max-height: 320px; overflow-y: auto; overflow-x: hidden; }
+.id-list .table { width: 100%; }
+.id-list td:first-child { overflow-wrap: break-word; }
+.id-list .toolbar { justify-content: flex-end; }
 .id-detail { width: auto; }
 .idcard-missing { border-style: dashed; background: var(--fail-bg); }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 .row-on td { background: var(--info-bg); }
 @media (max-width: var(--bp-lg)) { .identity-view { grid-template-columns: 1fr; } }
-.identity-side .toolbar { flex-wrap: nowrap; }
+.identity-side .toolbar { flex-wrap: wrap; }
 
 /* ── Add node (AddNode.tsx) ─────────────────────────────────────────── */
 .modal-wide { width: min(980px, 100%); }

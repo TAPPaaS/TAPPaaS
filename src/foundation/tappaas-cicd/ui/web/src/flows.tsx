@@ -5,7 +5,7 @@
 // and one Apply under it. ReadFlow: one Run, or the read at once.
 
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { confirmMatches, confirmObject, isDestructiveCall } from "./argv";
+import { actionLabel, confirmMatches, confirmObject, isDestructiveCall } from "./argv";
 import { Command, JobOutput, JobStatusLine } from "./jobs";
 import { useJobRun } from "./run";
 import { Step, StepForm, StepFormState, applyForm, useStepForm } from "./stepform";
@@ -119,7 +119,7 @@ export function ActFlow({ form, me, onDone, onApplied, line, command = true }: A
       {confirm.field}
       {run.error ? <p className="readstate readstate-fail">{step.failed ?? "It was not started"}: {run.error}</p> : null}
       <div className="actions">
-        <button className={`btn ${confirm.destructive ? "btn-danger" : "btn-primary"}`} disabled={!!hint || starting} onClick={() => void run.apply(argv, confirm.destructive ? confirm.typed : undefined)}>{starting ? "Starting…" : step.button ?? (confirm.destructive ? `${verb.verb} ${confirm.label || "…"}` : "Apply")}</button>
+        <button className={`btn ${confirm.destructive ? "btn-danger" : "btn-primary"}`} disabled={!!hint || starting} onClick={() => void run.apply(argv, confirm.destructive ? confirm.typed : undefined)}>{starting ? "Starting…" : step.button ?? (confirm.destructive ? actionLabel(verb.verb, confirm.label) : "Apply")}</button>
         {hint ? <span className="muted small">{hint}</span> : null}
       </div>
     </>
@@ -305,7 +305,7 @@ export function CheckFlow({ form, me, onDone, onApplied }: Pick<ActProps, "onDon
       confirm={confirm.field}
       typed={confirm.typed}
       confirmed={confirm.confirmed}
-      button={step.button ?? `${verb.verb} ${confirm.label || "…"}`}
+      button={step.button ?? actionLabel(verb.verb, confirm.label)}
       danger
       hint={confirm.hint}
       me={me}
@@ -369,7 +369,7 @@ export function PlanFlow({ form, me, onDone, onApplied }: Pick<ActProps, "onDone
           <div className="actions">
             {canApply ? (
               <>
-                <button className={`btn ${confirm.destructive ? "btn-danger" : "btn-primary"}`} disabled={!!hint || starting} onClick={() => void apply.applyPreview(pj!.id, confirm.destructive ? confirm.typed : undefined)}>{starting ? "Starting…" : step.button ?? (confirm.destructive ? `${verb.verb} ${confirm.label || "…"}` : "Apply")}</button>
+                <button className={`btn ${confirm.destructive ? "btn-danger" : "btn-primary"}`} disabled={!!hint || starting} onClick={() => void apply.applyPreview(pj!.id, confirm.destructive ? confirm.typed : undefined)}>{starting ? "Starting…" : step.button ?? (confirm.destructive ? actionLabel(verb.verb, confirm.label) : "Apply")}</button>
                 <button className="btn btn-small" onClick={doPreview}>Preview again</button>
               </>
             ) : (

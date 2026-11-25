@@ -61,16 +61,27 @@ export function StepView({ step, me, onDone, onApplied }: { step: Step; me: Me |
   );
 }
 
-export function Operate({ title, steps, onClose }: { title: string; steps: Step[]; onClose: () => void }) {
+// closeWhenDone: the pop-up closes itself once the last step has applied
+// clean (a delete: nothing is left to look at).
+export function Operate({ title, steps, onClose, closeWhenDone }: { title: string; steps: Step[]; onClose: (finished?: boolean) => void; closeWhenDone?: boolean }) {
   const me = useRead<Me>("me", 300_000).env?.data ?? null;
   const [reached, setReached] = useState(0);
   // A flow of several steps, part applied: closing leaves the rest undone, and
   // reopening starts at its first step (a flow keeps no session of its own).
   const left = reached > 0 && reached < steps.length ? `${steps[reached].title} is not applied yet; reopening starts again at the first step.` : null;
   return (
-    <Wizard title={title} wide={false} onClose={onClose} progress={left}>
+    <Wizard title={title} wide={false} onClose={() => onClose()} progress={left}>
       {steps.slice(0, reached + 1).map((s, i) => (
-        <StepView key={i} step={s} me={me} onDone={(ok) => ok && setReached((r) => Math.max(r, i + 1))} />
+        <StepView
+          key={i}
+          step={s}
+          me={me}
+          onDone={(ok) => {
+            if (!ok) return;
+            if (closeWhenDone && i === steps.length - 1) onClose(true);
+            else setReached((r) => Math.max(r, i + 1));
+          }}
+        />
       ))}
       {reached < steps.length - 1 ? <p className="muted small">Next: {steps[reached + 1].title} — once this step has been applied.</p> : null}
     </Wizard>
@@ -79,7 +90,7 @@ export function Operate({ title, steps, onClose }: { title: string; steps: Step[
 
 // A button that opens a flow. `opens` names the wizard it is for the
 // assistant (open_console): its request opens the flow, the first step filled in.
-export function OperateButton({ label, title, steps, kind, disabled, hint, opens }: { label: string; title?: string; steps: Step[] | (() => Step[]); kind?: "danger" | "primary"; disabled?: boolean; hint?: string; opens?: { wizard: string; arg?: string | null } }) {
+export function OperateButton({ label, title, steps, kind, disabled, hint, opens, closeWhenDone, onClosed }: { label: string; title?: string; steps: Step[] | (() => Step[]); kind?: "danger" | "primary"; disabled?: boolean; hint?: string; opens?: { wizard: string; arg?: string | null }; closeWhenDone?: boolean; onClosed?: (finished: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [prefill, setPrefill] = useState<Values | null>(null);
   const operator = canOperate(useMe());
@@ -97,7 +108,7 @@ export function OperateButton({ label, title, steps, kind, disabled, hint, opens
         {label}
       </button>
       {/* Closing it re-reads the page: a job may have changed what it shows (a Test job, a Setup step). */}
-      {open ? <Operate title={title ?? label} steps={shown} onClose={() => { setOpen(false); setPrefill(null); reloadAll(); }} /> : null}
+      {open ? <Operate title={title ?? label} steps={shown} closeWhenDone={closeWhenDone} onClose={(finished) => { setOpen(false); setPrefill(null); onClosed?.(!!finished); reloadAll(); }} /> : null}
     </>
   );
 }

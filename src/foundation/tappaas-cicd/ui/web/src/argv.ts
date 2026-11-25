@@ -138,6 +138,14 @@ export function confirmObject(step: ArgvStep, verb: ManifestVerb, values: Values
 
 // The typed confirmation's one rule, the server's too (src/jobs.ts createApply):
 // the object's name, or the object as the manifest shows it within its container.
+// A destructive call's button: the verb's own words, its placeholders
+// ("<kind>") left out, the first word capitalised ("Delete alice").
+export function actionLabel(verb: string, object: string): string {
+  const words = verb.split(/\s+/).filter((w) => w && !/^<.*>$/.test(w));
+  const head = words.join(" ");
+  return `${head.charAt(0).toUpperCase()}${head.slice(1)} ${object || "…"}`.trim();
+}
+
 export const confirmMatches = (typed: string, object: string, label: string): boolean => typed !== "" && (typed === object || typed === label);
 
 // A read verb's writeWhen option (test --deep) in argv: the call is a write with no dry run.
