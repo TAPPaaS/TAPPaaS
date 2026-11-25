@@ -424,14 +424,14 @@ def fj_handler(F):
                 if p == "/issues" and method == "POST":
                     b = self.body()
                     n = len(F.issues) + 1
-                    # As Forgejo: a title keeps at most 255 characters.
-                    F.issues[n] = {"number": n, "title": b["title"][:255], "body": b.get("body", ""),
+                    # As Forgejo: a title keeps at most 255 bytes.
+                    F.issues[n] = {"number": n, "title": b["title"].encode()[:255].decode(errors="ignore"), "body": b.get("body", ""),
                                    "state": "closed" if b.get("closed") else "open", "label_ids": list(b.get("labels") or [])}
                     return self.send(201, F.issue(n))
                 m = re.match(r"^/issues/(\d+)$", p)
                 if m and method == "PATCH":
                     i = F.issues[int(m[1])]
-                    i.update({k: (v[:255] if k == "title" else v) for k, v in self.body().items() if k in ("title", "body", "state")})
+                    i.update({k: (v.encode()[:255].decode(errors="ignore") if k == "title" else v) for k, v in self.body().items() if k in ("title", "body", "state")})
                     return self.send(201, F.issue(i["number"]))
                 m = re.match(r"^/issues/(\d+)/labels$", p)
                 if m and method == "PUT":
