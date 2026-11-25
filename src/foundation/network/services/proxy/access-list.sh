@@ -139,6 +139,34 @@ proxy_cidr_kind() {
     echo ""
 }
 
+# proxy_access_zones <module_json> <zones_file> — the zones (or networks) a
+# module's route lets in, one per line: its proxyAllowedZones, else the default
+# internal zones. Shared by the apply and test-service.sh, so the check asks for
+# exactly what the apply writes.
+proxy_access_zones() {
+    local module_json="$1" zones_file="$2"
+    local -a zones=()
+    # Normalize to flat form so this works whether module_json is flat or Pattern A (#207).
+    mapfile -t zones < <(normalize_module_config < "${module_json}" 2>/dev/null | jq -r '.proxyAllowedZones // [] | .[]' 2>/dev/null)
+    if [[ ${#zones[@]} -eq 0 && -f "${zones_file}" ]]; then
+        # mgmt and netbird are always included (both state=Manual, not Active):
+        # mgmt is the control plane; netbird is the WireGuard admin overlay whose
+        # peers terminate on OPNsense with their own 100.70.x.x source (issue #367)
+        # — without it tunnel peers are 403'd by Caddy. Plus every Active Service
+        # zone and the home/work client zones.
+        mapfile -t zones < <(jq -r '
+            to_entries[]
+            | select(
+                .key == "mgmt"
+                or .key == "netbird"
+                or (.value.state == "Active"
+                    and (.value.type == "Service" or .key == "home" or .key == "work"))
+              )
+            | .key' "${zones_file}" 2>/dev/null)
+    fi
+    [[ ${#zones[@]} -eq 0 ]] || printf '%s\n' "${zones[@]}"
+}
+
 # proxy_resolve_access_list <module> <module_json> <zones_file> <description>
 # Echoes the access-list name to attach (empty string when public). Returns
 # non-zero on a hard error (caller should die).
@@ -146,71 +174,36 @@ proxy_resolve_access_list() {
     local module="$1" module_json="$2" zones_file="$3" description="$4"
     local al_name="tappaas-${module}"
     local -a zones=()
-
-    # Normalize to flat form so this works whether module_json is flat or Pattern A (#207).
-    mapfile -t zones < <(normalize_module_config < "${module_json}" 2>/dev/null | jq -r '.proxyAllowedZones // [] | .[]' 2>/dev/null)
-
-    if [[ ${#zones[@]} -eq 0 ]]; then
-        if [[ -f "${zones_file}" ]]; then
-            # mgmt and netbird are always included (both state=Manual, not Active):
-            # mgmt is the control plane; netbird is the WireGuard admin overlay whose
-            # peers terminate on OPNsense with their own 100.70.x.x source (issue #367)
-            # — without it tunnel peers are 403'd by Caddy. Plus every Active Service
-            # zone and the home/work client zones.
-            mapfile -t zones < <(jq -r '
-                to_entries[]
-                | select(
-                    .key == "mgmt"
-                    or .key == "netbird"
-                    or (.value.state == "Active"
-                        and (.value.type == "Service" or .key == "home" or .key == "work"))
-                  )
-                | .key' "${zones_file}" 2>/dev/null)
-        fi
-        debug "  Access: ${BL}default internal zones${CL} (${zones[*]:-none})" >&2
-    else
-        debug "  Access: ${BL}${zones[*]}${CL}" >&2
-    fi
-
+    mapfile -t zones < <(proxy_access_zones "${module_json}" "${zones_file}")
+    debug "  Access: ${BL}${zones[*]:-none}${CL}" >&2
     proxy_zone_access_list "${module}" "${al_name}" "${zones_file}" "${description}" "${zones[@]}"
 }
 
-# proxy_zone_access_list <module> <list-name> <zones_file> <description> <zone|network>...
-# The access list for one route: `internet` → no restriction (the list is
-# deleted, '' echoed); otherwise every zone's network and every named network in
-# one remote_ip list called <list-name>, whose name is echoed. Returns non-zero on
-# a hard error (an unknown zone, a malformed network, an empty result).
-proxy_zone_access_list() {
-    local module="$1" al_name="$2" zones_file="$3" description="$4"
-    shift 4
+# proxy_access_cidrs <module> <zones_file> <zone|network>... — what a route's
+# access list holds: `internet` (no list), `none` (the shared deny-all list), or
+# the networks it allows, comma-separated: each zone's IPv4 network (mgmt brings
+# the admin VPN's), and every network named directly. caddy-manager adds each
+# zone's IPv6 network itself. Returns non-zero, saying why on stderr, on an
+# unknown zone, a malformed network, `none` combined with anything, or nothing.
+proxy_access_cidrs() {
+    local module="$1" zones_file="$2"
+    shift 2
     local -a zones=("$@")
-
-    # `none` (ADR-023 D3): no one, except through the route's path rules. One
-    # shared inverted list for every such route; never deleted per module.
     local z
+
+    # `none` (ADR-023 D3): no one, except through the route's path rules.
     for z in "${zones[@]}"; do
         [[ "${z}" == "none" ]] || continue
         if [[ ${#zones[@]} -ne 1 ]]; then
             error "proxyAllowedZones for '${module}': 'none' means no one — it cannot be combined with ${zones[*]}" >&2
             return 1
         fi
-        run_caddy add-accesslist tappaas-none --clients "0.0.0.0/0,::/0" --invert \
-            --matcher remote_ip --response-code 403 \
-            --message "${TAPPAAS_ACCESS_DENIED_MESSAGE:-This address only serves the paths it publishes.}" \
-            --description "TAPPaaS: no one (routes that publish only some paths)" \
-            --no-ssl-verify >/dev/null || { error "Failed to create the shared deny-all list tappaas-none" >&2; return 1; }
-        printf '%s' tappaas-none
+        printf 'none'
         return 0
     done
-
-    # Internet exposure → no restriction; drop any prior allow-list.
+    # Internet exposure → no restriction.
     for z in "${zones[@]}"; do
-        if [[ "${z}" == "internet" ]]; then
-            debug "  '${module}' is exposed to the ${BL}internet${CL} — no access restriction" >&2
-            caddy-manager delete-accesslist "${al_name}" --no-ssl-verify >/dev/null 2>&1 || true
-            printf ''
-            return 0
-        fi
+        [[ "${z}" == "internet" ]] && { printf 'internet'; return 0; }
     done
 
     # Resolve zone names → CIDRs from zones.json.
@@ -264,6 +257,79 @@ proxy_zone_access_list() {
     if [[ -z "${cidrs}" ]]; then
         error "proxyAllowedZones for '${module}' resolved to no networks — refusing to create an empty allow-list (it would block everything)" >&2
         return 1
+    fi
+    printf '%s' "${cidrs}"
+}
+
+# proxy_acl_verdict <caddy-list> <description> <list-name> <expected> — does the
+# route's handler (the one described exactly "<description>") carry the access
+# list the apply gives it? <expected> is proxy_access_cidrs' answer; <caddy-list>
+# is `caddy-manager list`. Prints one word:
+#   ok                the right list, attached, holding what it should
+#   no-handler        no handler with that description (Check 2 reports it)
+#   attached:<name>   a list is attached, but the route is open to the internet
+#   detached          no list attached, but the route is restricted
+#   wrong-list:<name> another list is attached than <list-name> (tappaas-none for `none`)
+#   missing-list      the attached list does not exist
+#   differs:<missing>|<extra>  the list lacks <missing>, or holds <extra> (IPv4,
+#                     or an IPv6 network named directly; caddy-manager adds the
+#                     zones' own IPv6 networks, so those are not counted)
+proxy_acl_verdict() {
+    local list="$1" desc="$2" al_name="$3" expected="$4"
+    local handler acl want line live
+    handler="$(grep -F -- "(${desc})" <<<"${list}" | grep -E '^[[:space:]]*->' | grep -vF -- "(${desc} " | head -1 || true)"
+    [[ -n "${handler}" ]] || { printf 'no-handler'; return 0; }
+    acl="$(sed -nE 's/.*\[acl:([^]]+)\].*/\1/p' <<<"${handler}")"
+    if [[ "${expected}" == internet ]]; then
+        if [[ -n "${acl}" ]]; then printf 'attached:%s' "${acl}"; else printf 'ok'; fi
+        return 0
+    fi
+    [[ -n "${acl}" ]] || { printf 'detached'; return 0; }
+    want="${al_name}"; [[ "${expected}" == none ]] && want=tappaas-none
+    [[ "${acl}" == "${want}" ]] || { printf 'wrong-list:%s' "${acl}"; return 0; }
+    line="$(awk -v n="${acl}" '$1 == n && $2 != "" {print; exit}' <<<"${list}")"
+    [[ -n "${line}" ]] || { printf 'missing-list'; return 0; }
+    [[ "${expected}" == none ]] && { printf 'ok'; return 0; }
+    live="$(sed -nE 's/.*remote_ip ([^[:space:]]+).*/\1/p' <<<"${line}")"
+    local missing="" extra="" c
+    for c in ${expected//,/ }; do
+        [[ ",${live}," == *",${c},"* ]] || missing="${missing:+${missing},}${c}"
+    done
+    for c in ${live//,/ }; do
+        [[ ",${expected}," == *",${c},"* ]] && continue
+        [[ "${c}" == *:* ]] && continue      # a zone's IPv6 network, added by caddy-manager
+        extra="${extra:+${extra},}${c}"
+    done
+    if [[ -n "${missing}${extra}" ]]; then printf 'differs:%s|%s' "${missing}" "${extra}"; else printf 'ok'; fi
+}
+
+# proxy_zone_access_list <module> <list-name> <zones_file> <description> <zone|network>...
+# The access list for one route: `internet` → no restriction (the list is
+# deleted, '' echoed); otherwise every zone's network and every named network in
+# one remote_ip list called <list-name>, whose name is echoed. Returns non-zero on
+# a hard error (an unknown zone, a malformed network, an empty result).
+proxy_zone_access_list() {
+    local module="$1" al_name="$2" zones_file="$3" description="$4"
+    shift 4
+    local cidrs
+    cidrs="$(proxy_access_cidrs "${module}" "${zones_file}" "$@")" || return 1
+
+    if [[ "${cidrs}" == none ]]; then
+        # One shared inverted list for every such route; never deleted per module.
+        run_caddy add-accesslist tappaas-none --clients "0.0.0.0/0,::/0" --invert \
+            --matcher remote_ip --response-code 403 \
+            --message "${TAPPAAS_ACCESS_DENIED_MESSAGE:-This address only serves the paths it publishes.}" \
+            --description "TAPPaaS: no one (routes that publish only some paths)" \
+            --no-ssl-verify >/dev/null || { error "Failed to create the shared deny-all list tappaas-none" >&2; return 1; }
+        printf '%s' tappaas-none
+        return 0
+    fi
+    if [[ "${cidrs}" == internet ]]; then
+        # Internet exposure → no restriction; drop any prior allow-list.
+        debug "  '${module}' is exposed to the ${BL}internet${CL} — no access restriction" >&2
+        caddy-manager delete-accesslist "${al_name}" --no-ssl-verify >/dev/null 2>&1 || true
+        printf ''
+        return 0
     fi
 
     debug "  Access list ${BL}${al_name}${CL}: allow only ${BL}${cidrs}${CL}" >&2

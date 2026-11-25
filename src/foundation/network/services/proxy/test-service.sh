@@ -371,6 +371,50 @@ else
     fi
 fi
 
+# ── Test 2c: The route's access list ────────────────────────────────
+#
+# What update-service.sh attaches to the handler: none for a route open to the
+# internet, the shared deny-all list for `none`, else tappaas-<module> holding
+# the networks of the zones it lets in. Computed with the apply's own helpers
+# (access-list.sh), so the two cannot disagree; caddy-manager adds the zones'
+# IPv6 networks itself, so only what the apply names is compared.
+info "  Check 2c: Access list"
+if [[ "${VHOST_EXPECTED}" -eq 1 ]]; then
+    # shellcheck source=access-list.sh disable=SC1091
+    . "$(dirname "${BASH_SOURCE[0]}")/access-list.sh"
+    if [[ -f "${CONFIG_DIR}/zones.effective.json" \
+          && ! "${CONFIG_DIR}/zones.json" -nt "${CONFIG_DIR}/zones.effective.json" ]]; then
+        _zones_file="${CONFIG_DIR}/zones.effective.json"
+    else
+        _zones_file="${CONFIG_DIR}/zones.json"
+    fi
+    mapfile -t _acl_zones < <(proxy_access_zones "${MODULE_JSON}" "${_zones_file}")
+    if ! _acl_expect="$(proxy_access_cidrs "${MODULE}" "${_zones_file}" "${_acl_zones[@]+"${_acl_zones[@]}"}" 2>/dev/null)"; then
+        fail "proxyAllowedZones (${_acl_zones[*]:-none}) do not resolve to an access list — update refuses it too"
+    else
+        _acl_v="$(proxy_acl_verdict "${caddy_list}" "TAPPaaS: ${MODULE}" "tappaas-${MODULE}" "${_acl_expect}")"
+        case "${_acl_v}" in
+            ok)
+                case "${_acl_expect}" in
+                    internet) pass "Open to the internet, no access list — as declared" ;;
+                    none)     pass "No one but the declared paths (tappaas-none attached)" ;;
+                    *)        pass "Access list tappaas-${MODULE} lets in ${_acl_expect}" ;;
+                esac ;;
+            no-handler)   info "    no handler to check (Check 2 says why)" ;;
+            attached:*)   fail "Access list ${_acl_v#attached:} is attached, but ${MODULE} is declared open to the internet" ;;
+            detached)     fail "No access list is attached, but ${MODULE} lets in only ${_acl_zones[*]} — it is open to everyone" ;;
+            wrong-list:*) fail "Access list ${_acl_v#wrong-list:} is attached; the apply attaches $([[ "${_acl_expect}" == none ]] && echo tappaas-none || echo "tappaas-${MODULE}")" ;;
+            missing-list) fail "The attached access list does not exist in Caddy" ;;
+            differs:*)    _d="${_acl_v#differs:}"; _miss="${_d%%|*}"; _extra="${_d#*|}"; _why=""
+                          [[ -n "${_miss}" ]] && _why+=" it lacks ${_miss};"
+                          [[ -n "${_extra}" ]] && _why+=" it also lets in ${_extra};"
+                          fail "Access list tappaas-${MODULE} differs from the declared zones:${_why%;}" ;;
+        esac
+    fi
+else
+    info "    no route — no access list expected"
+fi
+
 # ── Test 2b: Additional routes (proxyRoutes, #597) ──────────────────
 #
 # Each declared route must have BOTH a domain <name>.<domain> and a handler on
