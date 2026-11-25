@@ -70,7 +70,9 @@ GROWPCT="$(sset growPercent 50)"
 MINGB="$(sset minGrowGB 5)"
 CEILING="${TAPPAAS_AUTOGROW_POOL_CEILING:-$(sset poolCeiling 80)}"
 
-resolved="$(module-manager module resolve "${MODULE}" --json 2>/dev/null)" || skip "could not resolve the module"
+# cluster:vm's update-service resolves the module once and hands it over.
+resolved="${TAPPAAS_RESOLVED_JSON:-}"
+[[ -n "${resolved}" ]] || resolved="$(module-manager module resolve "${MODULE}" --json 2>/dev/null)" || skip "could not resolve the module"
 field() { jq -r --arg f "$1" '(.fields[$f].value) // empty | tostring' <<< "${resolved}"; }
 # The two policy fields straight from the config (either Pattern): nothing on
 # the cluster reports them, and their defaults are "on" and "no cap".

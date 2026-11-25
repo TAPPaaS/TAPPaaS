@@ -112,6 +112,11 @@ debug "${BOLD}cluster:vm update-service: reconciling ${BL}${MODULE}${CL}"
 [[ "${CHECK_MODE}" == "1" ]] && warn "  CHECK MODE — drift will be reported, not applied"
 CONVERGE_CHECK="${CHECK_MODE}"
 
+# The module's resolved fields, once: zone0 and rebootOk below and auto-grow's
+# settings all come from it. Each `module resolve` starts a manager process, and
+# three of them per guest were most of this service's own time on a quiet update.
+RESOLVED="$(module-manager module resolve "${MODULE}" --json 2>/dev/null || true)"
+
 # ── The drift record ─────────────────────────────────────────────────
 # Bare invocation asks the manager for one. That keeps every existing caller
 # (update-module.sh, reconcile --apply, an operator at a prompt) working exactly
@@ -124,7 +129,7 @@ CONVERGE_CHECK="${CHECK_MODE}"
 if [[ -z "${DRIFT_FILE}" ]]; then
     _ag=()
     [[ "${CHECK_MODE}" == "1" ]] && _ag=(--check)
-    "${SCRIPT_DIR}/auto-grow.sh" "${_ag[@]}" "${MODULE}" \
+    TAPPAAS_RESOLVED_JSON="${RESOLVED}" "${SCRIPT_DIR}/auto-grow.sh" "${_ag[@]}" "${MODULE}" \
         || warn "  auto-grow ${MODULE} failed — the update continues without it"
 fi
 
@@ -167,7 +172,7 @@ NODE="$(jq -r '(.actual.node) // ""'   "${DRIFT_FILE}")"
 VMSTATUS="$(jq -r '(.actual.status) // ""' "${DRIFT_FILE}")"
 VMNAME="$(jq -r '(.actual.name) // ""' "${DRIFT_FILE}")"
 [[ -n "${VMNAME}" ]] || VMNAME="${MODULE}"
-ZONE0="$(module-manager module resolve "${MODULE}" --json 2>/dev/null | jq -r '(.fields.zone0.value) // "mgmt"')"
+ZONE0="$(jq -r '(.fields.zone0.value) // "mgmt"' <<<"${RESOLVED:-null}" 2>/dev/null || echo mgmt)"
 NODE_FQDN="${NODE}.${MGMT}.internal"
 
 # ONE batched `qm set` for every in-place field — preserved deliberately: it is
@@ -358,8 +363,7 @@ converge_side_effect_dns() {
 # Unauthorized disruptive drift is DEFERRED by converge-lib: everything else
 # applies, a machine-parseable DEFERRED: line is printed, and the converge still
 # exits 0. Not applying a change is not a failure; pretending it applied would be.
-REBOOT_OK="$(module-manager module resolve "${MODULE}" --json 2>/dev/null \
-             | jq -r '(.fields.rebootOk.value) // "false"')"
+REBOOT_OK="$(jq -r '(.fields.rebootOk.value) // "false"' <<<"${RESOLVED:-null}" 2>/dev/null || echo false)"
 SCHEDULED_PASS="${TAPPAAS_SCHEDULED_PASS:-0}"
 
 ALLOW_DISRUPTION=0
