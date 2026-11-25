@@ -9,6 +9,8 @@
 #   1. Caddy domain entry exists for the module
 #   2. Caddy handler entry exists, on the declared proxyPort AND scheme
 #   3. HTTPS endpoint responds (curl from tappaas-cicd)
+#   2c/2d. the route's access list, and each proxyAccess path handle's
+#   6. the published name has its own inside DNS record (no wildcard)
 #   Deep mode:
 #   4. TLS certificate is valid and not expired
 #   5. Upstream is reachable from the firewall
@@ -23,7 +25,7 @@
 # Usage: test-service.sh <module-name>
 #
 # Env:
-#   TAPPAAS_TEST_DEEP=1        run the deep checks (4, 5, 6)
+#   TAPPAAS_TEST_DEEP=1        run the deep checks (4, 5)
 #   TAPPAAS_TEST_CADDY_LIST    file with a recorded `caddy-manager list` output
 #                              to use instead of querying the firewall (#580
 #                              regression fixtures; unset in production)
@@ -603,28 +605,31 @@ if [[ "${DEEP}" -eq 1 ]]; then
     else
         fail "Upstream unreachable from firewall (status: ${upstream_code:-timeout})"
     fi
+fi
 
-    # Test 6: the name has its own inside record, and no wildcard answers for it
-    #
-    # Inside DNS is one record per published name. A '*' record left from before
-    # answers every name below its domain with Caddy and hides the domain's MX,
-    # TXT and SOA records; the module's update replaces it with per-name records.
-    info "  Check 6: ${PROXY_DOMAIN} has its own inside DNS record"
-    ub_list="$(unbound-manager --no-ssl-verify list 2>/dev/null)" || ub_list=""
-    if [[ -z "${ub_list}" ]]; then
-        warn "    Could not list Unbound host overrides — skipping"
-    elif [[ -z "${PROXY_DOMAIN}" || "${UNPUBLISHED}" -eq 1 ]]; then
-        pass "Not published — no inside record expected"
+# ── Test 6: the name has its own inside record, and no wildcard answers for it
+#
+# Run on every check, not only deep: update-service.sh writes this record on
+# every apply, so a check that skips it could not stand in for that apply.
+#
+# Inside DNS is one record per published name. A '*' record left from before
+# answers every name below its domain with Caddy and hides the domain's MX,
+# TXT and SOA records; the module's update replaces it with per-name records.
+info "  Check 6: ${PROXY_DOMAIN} has its own inside DNS record"
+ub_list="$(unbound-manager --no-ssl-verify list 2>/dev/null)" || ub_list=""
+if [[ -z "${ub_list}" ]]; then
+    warn "    Could not list Unbound host overrides — skipping"
+elif [[ -z "${PROXY_DOMAIN}" || "${UNPUBLISHED}" -eq 1 ]]; then
+    pass "Not published — no inside record expected"
+else
+    covering="$(unbound_wildcard_covers "${PROXY_DOMAIN%%.*}" "${PROXY_DOMAIN#*.}" 2>/dev/null || true)"
+    if [[ -n "${covering}" ]]; then
+        fail "A wildcard record *.${covering} still answers inside — update the module to replace it with per-name records"
+    elif awk -v h="${PROXY_DOMAIN%%.*}" -v z="${PROXY_DOMAIN#*.}" \
+            'NR>1 && tolower($1)==tolower(h) && tolower($2)==tolower(z) && $3=="A" {f=1} END{exit !f}' <<<"${ub_list}"; then
+        pass "${PROXY_DOMAIN} has its own inside record"
     else
-        covering="$(unbound_wildcard_covers "${PROXY_DOMAIN%%.*}" "${PROXY_DOMAIN#*.}" 2>/dev/null || true)"
-        if [[ -n "${covering}" ]]; then
-            fail "A wildcard record *.${covering} still answers inside — update the module to replace it with per-name records"
-        elif awk -v h="${PROXY_DOMAIN%%.*}" -v z="${PROXY_DOMAIN#*.}" \
-                'NR>1 && tolower($1)==tolower(h) && tolower($2)==tolower(z) && $3=="A" {f=1} END{exit !f}' <<<"${ub_list}"; then
-            pass "${PROXY_DOMAIN} has its own inside record"
-        else
-            fail "${PROXY_DOMAIN} has no inside record — inside clients resolve it publicly (update the module)"
-        fi
+        fail "${PROXY_DOMAIN} has no inside record — inside clients resolve it publicly (update the module)"
     fi
 fi
 
