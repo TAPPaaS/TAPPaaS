@@ -285,6 +285,9 @@ class Seed:
             wave = self.waves.get(wn, {"n": wn, "name": "(no wave label)"})
             prefix = "{}#{} ".format(key[0] if R.ROW_LABEL in R.task_label_titles(t) else "", key[1])
             title = b["title"] or t["title"][len(prefix):]
+            # Forgejo keeps at most 255 characters of a title; a longer one would differ on every run.
+            if len(title) > 255:
+                title = title[:254].rstrip() + "…"
             row = {"note": b["note"], "ease": R.label_value(t, "ease: "), "risk": R.label_value(t, "risk: ")}
             body = public_text(ref, row, group, wave)
             names = [("Wave {}".format(wn), "Wave {} — {}".format(wn, wave["name"])),
