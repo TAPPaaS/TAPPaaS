@@ -844,5 +844,23 @@ else
     echo "  ⊘ #595 refresh classification unit test skipped (source or env python not found)"
 fi
 
+# ── 7) Unit: src/tests (python -m unittest) ──────────────────────────
+# The scheduler (modules side by side by dependsOn), the concurrency default,
+# per-module output and the cluster-node group with its quorum tripwire. They
+# read only this source tree, so the update's runtime-only tests skip them.
+if [[ "${TAPPAAS_TEST_RUNTIME_ONLY:-0}" == "1" ]]; then
+    echo "  ⊘ src/tests unit tests skipped (--runtime-only: live checks only)"
+elif [[ -d "$here/src/tests" && -x "$py" ]]; then
+    if _ut="$(cd "$here/src" && "$py" -m unittest discover -s tests 2>&1)"; then
+        passed=$((passed + 1))
+    else
+        printf '%s\n' "${_ut}" | tail -20
+        echo "  ✗ src/tests unit tests FAILED"
+        failed=$((failed + 1))
+    fi
+else
+    echo "  ⊘ src/tests unit tests skipped (source or env python not found)"
+fi
+
 echo "update-tappaas test: $passed passed, $failed failed"
 [[ "$failed" -eq 0 ]]
