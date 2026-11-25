@@ -787,35 +787,11 @@ fi
 # reported, not failed: update.sh Step 5 is what converges it, so failing here
 # would block the very update that fixes it (same rule as tappaas-cicd Test 5b).
 
-# Tests 4, 5 and 5d each ask every node over ssh. Ask all nodes at once, each
-# node's three questions in one go, into files; the tests below grade them in
-# their usual order. One node after another, four checks over, was most of this
-# test's own time.
-_node_ans="$(mktemp -d "${TMPDIR:-/tmp}/cluster-nodes.XXXXXX")"
-for _node in $(get_all_node_hostnames 2>/dev/null); do
-    (
-        _a="${_node_ans}/${_node}"
-        # shellcheck disable=SC2086
-        ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" "sshd -T" > "${_a}.sshd" 2>/dev/null || true
-        _r=0
-        # shellcheck disable=SC2086
-        ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" 'bash -s -- check' \
-            < "${SCRIPT_DIR}/setup-host-hardening.sh" > "${_a}.hh" 2>&1 || _r=$?
-        echo "${_r}" > "${_a}.hh.rc"
-        _r=0
-        # shellcheck disable=SC2086
-        ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" 'bash -s -- check' \
-            < "${SCRIPT_DIR}/setup-guest-hook.sh" > "${_a}.gh" 2>&1 || _r=$?
-        echo "${_r}" > "${_a}.gh.rc"
-    ) &
-done
-wait
-_node_rc() { [[ "$(cat "${_node_ans}/$1.$2.rc" 2>/dev/null)" == "0" ]]; }
-
 info "${BOLD}Test 4: node sshd is key-only${CL}"
 
 for _node in $(get_all_node_hostnames 2>/dev/null); do
-    _eff="$(cat "${_node_ans}/${_node}.sshd" 2>/dev/null)"
+    # shellcheck disable=SC2086
+    _eff="$(ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" "sshd -T" 2>/dev/null || true)"
     if [[ -z "${_eff}" ]]; then
         fail "${_node}: could not read sshd -T over a key login"
         continue
@@ -844,8 +820,9 @@ done
 info "${BOLD}Test 5: node microcode and audit trail${CL}"
 
 for _node in $(get_all_node_hostnames 2>/dev/null); do
-    _hh="$(cat "${_node_ans}/${_node}.hh" 2>/dev/null)"
-    if _node_rc "${_node}" hh; then
+    # shellcheck disable=SC2086
+    if _hh="$(ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" 'bash -s -- check' \
+            < "${SCRIPT_DIR}/setup-host-hardening.sh" 2>&1)"; then
         pass "${_node}: $(paste -sd';' <<<"${_hh}" | sed 's/;/ · /g')"
     elif [[ "${RUNTIME_ONLY}" == "1" ]]; then
         skip "${_node}: not in force yet ($(grep -E 'NOT|not' <<<"${_hh}" | paste -sd';' -)) — update.sh Step 5b converges it"
@@ -861,8 +838,9 @@ done
 info "${BOLD}Test 5d: guests wait for the firewall before they start${CL}"
 
 for _node in $(get_all_node_hostnames 2>/dev/null); do
-    _gh="$(cat "${_node_ans}/${_node}.gh" 2>/dev/null)"
-    if _node_rc "${_node}" gh; then
+    # shellcheck disable=SC2086
+    if _gh="$(ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" 'bash -s -- check' \
+            < "${SCRIPT_DIR}/setup-guest-hook.sh" 2>&1)"; then
         pass "${_node}: $(paste -sd';' <<<"${_gh}" | sed 's/;/ · /g')"
     elif [[ "${RUNTIME_ONLY}" == "1" ]]; then
         skip "${_node}: not in force yet ($(paste -sd';' <<<"${_gh}")) — update.sh Step 5d converges it"
@@ -870,8 +848,6 @@ for _node in $(get_all_node_hostnames 2>/dev/null); do
         fail "${_node}: $(paste -sd';' <<<"${_gh}") — run: module-manager module update cluster"
     fi
 done
-
-rm -f "${_node_ans}"/* && rmdir "${_node_ans}"
 
 # ── Test 6: Proxmox's own notification mails are off (#126) ─────────
 # Alerts come from the logging module; PVE's built-in default-matcher is
