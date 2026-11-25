@@ -12,6 +12,7 @@
     "maintainer",
     "status",
     "rebootOk",
+    "snapshotMode",
     "sshKeyOnly",
     "tier",
     "kind",
@@ -278,6 +279,21 @@
       "default": false,
       "example": true,
       "note": "Disruption is authorized iff '--allow-disruption' was passed (an operator, now: 'module-manager module update <m> --allow-disruption', or 'site-manager update --allow-disruption' for a run), OR rebootOk is true AND the scheduled run has automaticReboot. '--force' is a different lever: it proceeds past a refusal and never reboots. When a disruptive change is not authorized the converge applies everything else, prints a machine-parseable 'DEFERRED:' line and still exits 0; update-tappaas collects those into an end-of-sweep summary."
+    },
+    "snapshotMode": {
+      "description": "How the pre-update snapshot of this module's guest is taken. 'live' (default): of the running guest, its file systems frozen through the guest agent — no downtime, but a database inside comes back from a restore as after a power cut, with its lock and pid files still on disk. 'shutdown': the guest is shut down cleanly, snapshotted and started again, so a restore boots a cleanly stopped database — at the cost of the guest being down for its shutdown, the snapshot and its boot on every update.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "live",
+      "values": {
+        "live": "Snapshot of the running guest (file systems frozen); no downtime",
+        "shutdown": "Clean shutdown, snapshot, start; the guest is down for a minute or two on every update"
+      },
+      "example": "shutdown",
+      "note": "Read by snapshot-vm.sh when it takes a snapshot; a guest that is not running is snapshotted as it is. A shutdown that does not complete within its timeout takes no snapshot and leaves the guest running, so the update is deferred rather than taken without a way back."
     },
     "performance": {
       "description": "Performance monitoring for this instance (ADR-046): what it collects of its own performance and how often. Set as performance.level (off, basic, service) and performance.resolution (normal, fine); a key absent inherits its environment's, then the site's. Tracing is never set here: it is switched on for one object for a time (health-manager perf).",

@@ -1485,6 +1485,58 @@ fi
 rm -rf "${_sv_tmp}"
 
 # ---------------------------------------------------------------------------
+# Unit: snapshotMode shutdown — the guest is shut down cleanly (never `stop`),
+# snapshotted, and started again; a shutdown that does not complete takes no
+# snapshot and still asks for the guest to run. The node is a stub.
+# ---------------------------------------------------------------------------
+_sm_tmp="$(mktemp -d)"
+mkdir -p "${_sm_tmp}/bin" "${_sm_tmp}/config"
+cat > "${_sm_tmp}/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+    *"pvesh get /cluster/resources"*) echo '[{"vmid": 999, "type": "qemu", "node": "tappaas1"}]' ;;
+    *" snapshot 999 "*) echo "snapshot" >> "${SM_LOG}" ;;
+esac
+EOF
+cat > "${_sm_tmp}/havm" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+    "ha-manager status") echo "quorum OK" ;;
+    pvesh*) echo "[{\"vmid\": 999, \"type\": \"qemu\", \"status\": \"$(cat "${SM_STATE}")\"}]" ;;
+    "qm shutdown"*) echo "shutdown" >> "${SM_LOG}"; [[ -n "${SM_SHUT_FAIL:-}" ]] && exit 1; echo stopped > "${SM_STATE}" ;;
+    "qm stop"*) echo "stop" >> "${SM_LOG}"; echo stopped > "${SM_STATE}" ;;
+    "qm start"*) echo "start" >> "${SM_LOG}"; echo running > "${SM_STATE}" ;;
+esac
+EOF
+chmod +x "${_sm_tmp}/bin/ssh" "${_sm_tmp}/havm"
+_sm_run() { # _sm_run <snapshotMode> → rc and the node's log, one line
+    echo "{\"vmid\": 999, \"node\": \"tappaas1\", \"vmname\": \"snaptest\", \"snapshotMode\": \"$1\"}" > "${_sm_tmp}/config/snaptest.json"
+    echo running > "${_sm_tmp}/state"; : > "${_sm_tmp}/log"
+    SM_LOG="${_sm_tmp}/log" SM_STATE="${_sm_tmp}/state" TAPPAAS_HAVM_EXEC="${_sm_tmp}/havm" HAVM_POLL_INTERVAL=1 \
+        CONFIG_DIR="${_sm_tmp}/config" PATH="${_sm_tmp}/bin:${PATH}" bash "$SNAP" snaptest > "${_sm_tmp}/out" 2>&1
+    echo "rc=$? $(paste -sd' ' "${_sm_tmp}/log")"
+}
+_sm="$(_sm_run shutdown)"
+if [[ "${_sm}" == "rc=0 shutdown snapshot start" ]]; then
+    ok "snapshotMode shutdown: shut down cleanly, snapshotted, started again"
+else
+    bad "snapshotMode shutdown sequence: ${_sm} — $(tail -1 "${_sm_tmp}/out")"
+fi
+_sm="$(_sm_run live)"
+if [[ "${_sm}" == "rc=0 snapshot" ]]; then
+    ok "snapshotMode live: the running guest is snapshotted, nothing stopped"
+else
+    bad "snapshotMode live sequence: ${_sm}"
+fi
+_sm="$(SM_SHUT_FAIL=1 _sm_run shutdown)"
+if [[ "${_sm}" == rc=1\ shutdown* && "${_sm}" != *snapshot* && "${_sm}" != *stop* ]]; then
+    ok "a shutdown that does not complete takes no snapshot and never pulls the plug"
+else
+    bad "failed shutdown: ${_sm}"
+fi
+rm -rf "${_sm_tmp}"
+
+# ---------------------------------------------------------------------------
 # Unit: ADR-014 P7 / #419 — zone-reference resolution and the pre-flight gate.
 # Both helpers live in lib/common-install-routines.sh; extract and run them in
 # isolation with stubbed logging, exactly as resolve_default_zone is tested above.

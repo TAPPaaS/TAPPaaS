@@ -74,6 +74,11 @@
       "apply": "none",
       "changeNote": "The ADR-020 D8 disruption authorization. Nothing APPLIES it — the converge READS it to decide whether an unattended pass may reboot or offline-migrate this guest. Default false, so silence never authorizes downtime."
     },
+    "snapshotMode": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Nothing applies it: snapshot-vm.sh reads it each time it takes the pre-update snapshot, so a change counts from the next update."
+    },
     "sshPort": {
       "class": "in-place",
       "apply": "none",

@@ -10,7 +10,8 @@
 #   module-name   Name of the module (must have config in ~/config)
 #
 # Options:
-#   (none)          Create a new snapshot
+#   (none)          Create a new snapshot: of the running guest, or of a
+#                   cleanly shut down one when the module sets snapshotMode: shutdown
 #   --list          List all snapshots on the VM
 #   --cleanup <N>   Delete all tappaas-* snapshots except the newest N
 #                   (snapshots made by hand are never touched), then the disks
@@ -208,6 +209,22 @@ drop_moved_disks() {
     done < <(cat "${list}")
 }
 
+# Shut the guest down cleanly and confirm it stopped; rc 1 when it did not
+# within STOP_TIMEOUT (it is then left running). An HA resource goes through the
+# CRM, which shuts it down; anything else gets `qm/pct shutdown` — never `stop`,
+# which pulls the plug and leaves exactly the unclean disk this is for.
+clean_shutdown() {
+    local rid probe_rc=0
+    rid="$(havm_resource_id "${VM_TYPE}" "${VMID}")"
+    havm_ha_probe "${NODE_FQDN}" "${rid}" >/dev/null || probe_rc=$?
+    if [[ "${probe_rc}" -ne 1 ]]; then
+        havm_stop "${NODE_FQDN}" "${VMID}" "${VM_TYPE}" "${STOP_TIMEOUT}"
+        return
+    fi
+    havm_exec "${NODE_FQDN}" "${CMD} shutdown ${VMID} --timeout ${STOP_TIMEOUT}" >/dev/null 2>&1 || return 1
+    havm_wait_status "${NODE_FQDN}" "${VMID}" stopped 30
+}
+
 case "${ACTION}" in
 
     create)
@@ -221,9 +238,40 @@ case "${ACTION}" in
         fi
         SNAP_NAME="tappaas-$(date +'%Y%m%d-%H%M%S')"
         SNAP_DESC="TAPPaaS snapshot for ${MODULE}"
+
+        # snapshotMode shutdown: a snapshot of a running database restores as
+        # after a power cut, its lock and pid files still on disk. Taken of a
+        # cleanly shut down guest it restores as a clean stop — for the price of
+        # the guest being down while it shuts down, is snapshotted and boots.
+        SNAP_MODE="$(get_config_value 'snapshotMode' 'live')"
+        case "${SNAP_MODE}" in
+            live|shutdown) ;;
+            *) die "snapshotMode '${SNAP_MODE}' in ${MODULE_JSON}: use live or shutdown" ;;
+        esac
+        RESTART_AFTER=0
+        if [[ "${SNAP_MODE}" == "shutdown" && "$(havm_status "${NODE_FQDN}" "${VMID}")" == "running" ]]; then
+            # Every path after the shutdown starts the guest again, the failed
+            # ones included: a snapshot is never worth leaving it down.
+            restart_on_abort() {
+                warn "Snapshot of ${VMNAME} did not complete — starting VM ${VMID} again"
+                havm_start "${NODE_FQDN}" "${VMID}" "${VM_TYPE}" "${START_TIMEOUT}" >/dev/null 2>&1 \
+                    || warn "VM ${VMID} did not start — start it by hand: ${CMD} start ${VMID}"
+            }
+            trap restart_on_abort EXIT
+            info "  Shutting ${VMNAME} down for a clean snapshot (snapshotMode shutdown)..."
+            clean_shutdown || die "VM ${VMID} did not shut down cleanly within ${STOP_TIMEOUT}s — no snapshot taken"
+            RESTART_AFTER=1
+        fi
+
         info "  Creating snapshot: ${BL}${SNAP_NAME}${CL}"
         ssh -n root@"${NODE_FQDN}" "${CMD} snapshot ${VMID} '${SNAP_NAME}' --description '${SNAP_DESC}'" \
             || die "Failed to create snapshot"
+        if [[ "${RESTART_AFTER}" -eq 1 ]]; then
+            trap - EXIT
+            info "  Starting VM ${VMID} again..."
+            havm_start "${NODE_FQDN}" "${VMID}" "${VM_TYPE}" "${START_TIMEOUT}" \
+                || die "VM ${VMID} did not start after its snapshot '${SNAP_NAME}' was taken"
+        fi
         info "${GN}Snapshot '${SNAP_NAME}' created successfully${CL}"
         ;;
 
