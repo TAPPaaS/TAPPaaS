@@ -53,4 +53,10 @@ git config --global --get credential.https://forge.example.helper >/dev/null && 
 grep -q "codeberg.org/TAPPaaS/TAPPaaS --branch stable" "${TMP_LOG}" && ok "clear --switch returns to the public line" || bad "no switch back"
 out="$("${SUB}" show 2>&1)"; grep -q "No subscription" <<<"${out}" && ok "show without a subscription" || bad "show: ${out}"
 
+echo "tok-staging" | "${SUB}" set --user site-mf --host forge.example --repo TAPPaaS/TAPPaaS --branch staging --no-check --switch >/dev/null 2>&1
+grep -q "repository modify TAPPaaS --url https://forge.example/TAPPaaS/TAPPaaS --branch staging" "${TMP_LOG}" \
+    && ok "a staging site reads TAPPaaS/TAPPaaS staging with its token" || bad "staging switch: $(tail -1 "${TMP_LOG}")"
+out="$("${SUB}" show --offline 2>&1)"; grep -q "reads: https://forge.example/TAPPaaS/TAPPaaS (staging)" <<<"${out}" && ok "show names what it reads" || bad "show staging: ${out}"
+out="$(echo t | "${SUB}" set --repo 'bad repo' --no-check 2>&1)"; [[ $? != 0 ]] && ok "a malformed --repo is refused" || bad "bad repo accepted"
+
 echo; echo "${PASS} passed, ${FAIL} failed"; (( FAIL == 0 ))

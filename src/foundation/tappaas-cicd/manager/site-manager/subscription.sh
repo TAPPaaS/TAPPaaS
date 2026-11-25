@@ -11,9 +11,10 @@
 #
 # Usage: subscription.sh <command> [options]
 #
-#   set [--host <h>] [--user <account>] [--switch] [--no-check]
+#   set [--host <h>] [--repo <org/name>] [--user <account>] [--switch] [--no-check]
 #           read the token from the terminal (or stdin) and store it; with
-#           --switch, point the TAPPaaS repository at the subscriber line
+#           --switch, point the TAPPaaS repository at the subscriber line (or, for
+#           a staging site, --repo TAPPaaS/TAPPaaS with --branch staging)
 #   show [--offline]    the subscription: host, account, since when, whether the
 #                       forge accepts it (never the token)
 #   clear [--switch]    forget the token; with --switch, point TAPPaaS back at
@@ -42,13 +43,13 @@ usage() { sed -n '12,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 sub_field() { jq -r --arg k "$1" '.[$k] // empty' "${SUB_FILE}" 2>/dev/null; }
 helper_cmd() { printf '%s/subscription.sh credential' "${BIN_DIR}"; }
-sub_url() { printf 'https://%s/%s' "$1" "${SUB_REPO_PATH}"; }
+sub_url() { printf 'https://%s/%s' "$1" "${2:-$(sub_field repo)}"; }
 
 # Does the forge accept the stored token? 0 yes; 1 refused (what it said in
 # CHECK_WHY); 3 unreachable — a forge outage is not a lapsed subscription.
 check_access() {
-    local host="$1" out rc
-    out="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$(sub_url "${host}")" stable 2>&1)"; rc=$?
+    local host="$1" repo="${2:-$(sub_field repo)}" branch="${3:-$(sub_field branch)}" out rc
+    out="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$(sub_url "${host}" "${repo:-${SUB_REPO_PATH}}")" "${branch:-stable}" 2>&1)"; rc=$?
     CHECK_WHY=""
     (( rc == 0 )) && return 0
     case "${out}" in
@@ -61,11 +62,13 @@ check_access() {
 }
 
 cmd_set() {
-    local host="${DEFAULT_HOST}" user="" switch=0 check=1 token
+    local host="${DEFAULT_HOST}" user="" switch=0 check=1 token repo="" branch=""
     while (( $# )); do
         case "$1" in
             --host) host="${2:-}"; shift ;;
             --user) user="${2:-}"; shift ;;
+            --repo) repo="${2:-}"; shift ;;
+            --branch) branch="${2:-}"; shift ;;
             --switch) switch=1 ;;
             --no-check) check=0 ;;
             *) die "set: unknown option $1" 2 ;;
@@ -74,6 +77,11 @@ cmd_set() {
     done
     [[ "${host}" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "set: --host takes a host name"
     [[ -n "${user}" ]] || user="$(sub_field user)"
+    [[ -n "${repo}" ]] || repo="$(sub_field repo)"
+    [[ -n "${repo}" ]] || repo="${SUB_REPO_PATH}"
+    [[ "${repo}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "set: --repo takes <org>/<name>"
+    [[ -n "${branch}" ]] || branch="$(sub_field branch)"
+    [[ -n "${branch}" ]] || branch="stable"
     [[ -n "${user}" ]] || die "set: --user <the account the token was issued to> is needed the first time" 2
     if [[ -t 0 ]]; then
         read -r -s -p "Token for ${user}@${host}: " token; echo
@@ -86,26 +94,27 @@ cmd_set() {
     local tmp; tmp="$(mktemp "${SECRETS_DIR}/.subscription.XXXXXX")" || die "cannot write in ${SECRETS_DIR}"
     chmod 600 "${tmp}"
     jq -n --arg h "${host}" --arg u "${user}" --arg t "${token}" --arg d "$(date -u +%Y-%m-%d)" \
-        '{host: $h, user: $u, token: $t, since: $d}' > "${tmp}" && mv -f "${tmp}" "${SUB_FILE}" \
+        --arg r "${repo}" --arg b "${branch}" \
+        '{host: $h, user: $u, token: $t, since: $d, repo: $r, branch: $b}' > "${tmp}" && mv -f "${tmp}" "${SUB_FILE}" \
         || { rm -f "${tmp}"; die "could not store the token"; }
     # The helper answers only for this host; every other remote is untouched.
     git config --global --replace-all "credential.https://${host}.helper" "$(helper_cmd)" \
         || die "could not register the credential helper in git"
     info "Subscription stored for ${user}@${host} (token in ${SUB_FILE}, readable by this account only)"
     if (( check )); then
-        local rc=0; check_access "${host}" || rc=$?
+        local rc=0; check_access "${host}" "${repo}" "${branch}" || rc=$?
         case "${rc}" in
-            0) info "  the forge accepts it: $(sub_url "${host}") is readable" ;;
+            0) info "  the forge accepts it: $(sub_url "${host}" "${repo}") is readable" ;;
             1) error "  ${CHECK_WHY} — check the token with whoever issued it"; return 1 ;;
             *) warn "  ${CHECK_WHY}; the token is stored, and the next update tries again" ;;
         esac
     fi
     if (( switch )); then
-        "${SITE_MANAGER}" repository modify TAPPaaS --url "$(sub_url "${host}")" --branch stable \
-            || die "could not point the TAPPaaS repository at the subscriber line"
-        info "  TAPPaaS now follows the subscriber line: $(sub_url "${host}") (stable)"
+        "${SITE_MANAGER}" repository modify TAPPaaS --url "$(sub_url "${host}" "${repo}")" --branch "${branch}" \
+            || die "could not point the TAPPaaS repository at $(sub_url "${host}" "${repo}")"
+        info "  TAPPaaS now follows $(sub_url "${host}" "${repo}") (${branch})"
     else
-        info "  to follow the subscriber line: ${SITE_MANAGER} repository modify TAPPaaS --url $(sub_url "${host}") --branch stable"
+        info "  to follow it: ${SITE_MANAGER} repository modify TAPPaaS --url $(sub_url "${host}" "${repo}") --branch ${branch}"
     fi
 }
 
@@ -116,7 +125,7 @@ cmd_show() {
     host="$(sub_field host)"; user="$(sub_field user)"; since="$(sub_field since)"; token="$(sub_field token)"
     helper="$(git config --global --get "credential.https://${host}.helper" 2>/dev/null || true)"
     info "Subscription: ${user}@${host}, since ${since}, token …${token: -4}"
-    info "  subscriber line: $(sub_url "${host}")"
+    info "  reads: $(sub_url "${host}" "$(sub_field repo)") ($(sub_field branch))"
     [[ "${helper}" == "$(helper_cmd)" ]] && info "  git credential helper: registered" \
         || warn "  git credential helper: not registered — run set again"
     (( offline )) && return 0
