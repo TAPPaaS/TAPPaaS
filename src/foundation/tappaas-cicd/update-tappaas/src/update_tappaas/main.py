@@ -472,6 +472,21 @@ def module_scope(cfg: dict) -> str:
         return "environment"
     return "site" if cfg.get("tier") == "foundation" else "environment"
 
+def is_pvehost_node(name: str) -> bool:
+    """A cluster node instance (module pvehost)."""
+    return os.path.basename(str(_module_config(name).get("moduleSource") or "").rstrip("/")) == "pvehost"
+
+
+def split_foundation(order: list[str], nodes: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """The foundation order as (before, nodes, after): the cluster nodes form one
+    contiguous group right after `cluster` (foundation_order puts them there),
+    and only that group may run side by side. No group → (order, [], [])."""
+    idx = [i for i, m in enumerate(order) if m in nodes]
+    if len(idx) < 2 or idx != list(range(idx[0], idx[-1] + 1)):
+        return list(order), [], []
+    return order[:idx[0]], order[idx[0]:idx[-1] + 1], order[idx[-1] + 1:]
+
+
 def foundation_machines(modules: list[str]) -> list[str]:
     """The discovered modules that are foundation machines, in sweep order.
 
@@ -481,8 +496,7 @@ def foundation_machines(modules: list[str]) -> list[str]:
     Its module says foundation; the sweep runs it right after `cluster`. Cluster
     nodes (pvehost) go first, then other machines (a debianhost may carry the
     PBS, so it must precede `backup`), each group by name."""
-    def is_pvehost(name: str) -> bool:
-        return os.path.basename(str(_module_config(name).get("moduleSource") or "").rstrip("/")) == "pvehost"
+    is_pvehost = is_pvehost_node
     machines = [
         m for m in modules
         if _module_config(m).get("kind") == "machine" and module_scope(_module_config(m)) == "site"
@@ -1887,7 +1901,21 @@ def main():
     # ("TAPPaaS Module Update: <module>") immediately repeats it.
     log.info("Phase 1: Updating foundation modules")
     log_skipped(skipped_foundation)
-    not_attempted = run_update_phase(installed_foundation, "foundation", failed_modules, dep)
+    # The cluster nodes side by side (each converges only its own host's NFS
+    # shares; the cluster module patches their OS), everything else one by one.
+    # If node updates ever patch the OS, this must go back to one at a time: a
+    # restart of corosync on most nodes at once loses the cluster's quorum
+    # (test_foundation_nodes.py guards it).
+    _before, _nodes, _after = split_foundation(
+        installed_foundation, [m for m in installed_foundation if is_pvehost_node(m)])
+    _conc = update_concurrency(config)
+    if _nodes and _conc > 1:
+        not_attempted = run_update_phase(_before, "foundation", failed_modules, dep)
+        not_attempted += run_update_phase(_nodes, "node", failed_modules, dep,
+                                          concurrency=min(_conc, len(_nodes)))
+        not_attempted += run_update_phase(_after, "foundation", failed_modules, dep)
+    else:
+        not_attempted = run_update_phase(installed_foundation, "foundation", failed_modules, dep)
 
     # Phase 2: App modules in dependency order
     log.info("Phase 2: Updating app modules")
