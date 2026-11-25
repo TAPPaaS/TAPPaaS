@@ -77,6 +77,9 @@ touch "${T}/cmdb-down"
 eq "$(service_routes_json | jq length)" 3 "the CMDB down: the cached routes"
 rm "${T}/cmdb-down"
 eq "$(service_routes_wanted | jq -r '[.[].host] | join(",")')" "cloud.hrossen.dk" "only nextcloud's route is at service"
+echo '{"vmname":"nextcloud","environment":"rossen","performance":{"level":"service"},"suspended":true}' > "${CONFIG_DIR}/nextcloud.json"
+eq "$(service_routes_wanted | jq -r '[.[].host] | join(",")')" "" "a suspended module's route is not probed"
+echo '{"vmname":"nextcloud","environment":"rossen","performance":{"level":"service"}}' > "${CONFIG_DIR}/nextcloud.json"
 
 # ── a module's declaration ───────────────────────────────────────────
 eq "$(perf_keep_regex 'authentik_*_total' 'pg_up' 'bad name' 'a{1}')" 'authentik_.*_total|pg_up' "globs to a regex, anything else dropped"

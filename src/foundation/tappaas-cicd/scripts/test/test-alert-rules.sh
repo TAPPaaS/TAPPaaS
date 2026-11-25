@@ -30,6 +30,9 @@ EOF
 cat > "${TMP}/config/oldsite.json" <<EOF
 {"vmname": "oldsite", "moduleSource": "${TMP}/community/hosting", "status": "archived"}
 EOF
+cat > "${TMP}/config/napsite.json" <<EOF
+{"vmname": "napsite", "moduleSource": "${TMP}/community/hosting", "integratesWith": ["logging:logs"], "suspended": true}
+EOF
 cat > "${TMP}/config/tappaas1.json" <<EOF
 {"moduleSource": "${TMP}/repo/src/foundation/pvehost", "integratesWith": ["logging:logs"]}
 EOF
@@ -126,7 +129,7 @@ try: ar.rule_uid("a-very-long-community-module-name", {**ok, "name": "and-a-long
 except ValueError: ck(True, "")
 
 # ── config/: whose instances, which hosts ──
-ck(ar.scope_hosts(cfg, "hosting") == ["site1", "site2"], f"a module's hosts: its instances, archived left out ({ar.scope_hosts(cfg, 'hosting')})")
+ck(ar.scope_hosts(cfg, "hosting") == ["site1", "site2"], f"a module's hosts: its instances, archived and suspended left out ({ar.scope_hosts(cfg, 'hosting')})")
 ck(ar.scope_hosts(cfg, "pvehost") == ["tappaas1"], "an instance without vmname is named by its config")
 ck(ar.scope_hosts(cfg, "*all*") == ["firewall", "network", "site1", "tappaas1"], f"'all' is every instance that declares logging:logs ({ar.scope_hosts(cfg, '*all*')})")
 ck(ar.scope_hosts(cfg, "network") == ["firewall", "network"], f"network also reads OPNsense's legacy hostname ({ar.scope_hosts(cfg, 'network')})")

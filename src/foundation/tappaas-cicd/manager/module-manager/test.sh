@@ -1557,13 +1557,19 @@ case "$2" in
     *start*) echo "$2" >> "${RS_LOG}"; echo "CT 6302 already running" >&2; exit 1 ;;
 esac
 EOF
-chmod +x "${_rs_tmp}/bin/ssh" "${_rs_tmp}/havm"
+printf 'import os, sys\nopen(os.environ["RS_LOG"], "a").write("alerts %%s %%s\\n" %% (sys.argv[1], sys.argv[2]))\n' > "${_rs_tmp}/alerts"
+# shellcheck disable=SC2016  # expanded by the stub, not here
+printf '#!/usr/bin/env bash\necho "metrics $*" >> "${RS_LOG}"\n' > "${_rs_tmp}/metrics"
+chmod +x "${_rs_tmp}/bin/ssh" "${_rs_tmp}/havm" "${_rs_tmp}/metrics"
+echo '{"vmname": "logging"}' > "${_rs_tmp}/config/logging.json"
+echo '{"vmname": "tappaas-cicd"}' > "${_rs_tmp}/config/tappaas-cicd.json"
 # The config writer regroups by the composed field schema.
 bash "${HERE}/../../scripts/compose-fields.sh" "$(cd "${HERE}/../../.." && pwd)" > "${_rs_tmp}/config/module-fields.json" 2>/dev/null
 echo '{"vmid": 6302, "vmname": "zillow", "dependsOn": ["cluster:lxc"], "suspended": true, "suspendedNoUpdate": true}' \
     > "${_rs_tmp}/config/zillow.json"
 : > "${_rs_tmp}/log"
 RS_LOG="${_rs_tmp}/log" TAPPAAS_HAVM_EXEC="${_rs_tmp}/havm" HAVM_POLL_INTERVAL=1 CONFIG_DIR="${_rs_tmp}/config" \
+    TAPPAAS_ALERT_RULES="${_rs_tmp}/alerts" TAPPAAS_METRICS_TARGET="${_rs_tmp}/metrics" \
     PATH="${_rs_tmp}/bin:${PATH}" bash "${HERE}/suspend-module.sh" zillow --resume > "${_rs_tmp}/out" 2>&1
 _rs_rc=$?
 if [[ "${_rs_rc}" -eq 0 && "$(jq -r '[.suspended, .suspendedNoUpdate] | map(tostring) | join(" ")' "${_rs_tmp}/config/zillow.json")" == "null null" ]]; then
@@ -1571,8 +1577,8 @@ if [[ "${_rs_rc}" -eq 0 && "$(jq -r '[.suspended, .suspendedNoUpdate] | map(tost
 else
     bad "resume of a running guest: rc ${_rs_rc}, $(tail -1 "${_rs_tmp}/out")"
 fi
-if [[ "$(paste -sd' ' "${_rs_tmp}/log")" == "pct set 6302 --onboot 1" ]]; then
-    ok "…sets onboot and starts nothing"
+if [[ "$(paste -sd' ' "${_rs_tmp}/log")" == "pct set 6302 --onboot 1 alerts apply zillow metrics guest tappaas-cicd apply" ]]; then
+    ok "…sets onboot, starts nothing, and applies the alert rules and route probes again"
 else
     bad "resume of a running guest ran: $(paste -sd' ' "${_rs_tmp}/log")"
 fi

@@ -96,6 +96,14 @@ export function isManaged(m: ConfigModule): boolean {
   return !UNMANAGED_STATUSES.has(m.status.trim().toLowerCase());
 }
 
+// Managed and not suspended: what a check that probes the guest itself (a CVE
+// scan, a route probe) looks at. A suspended guest is stopped on purpose, so
+// probing it only reports that it is stopped; the module check reports the
+// suspension itself, which is why isManaged keeps it.
+export function isWatched(m: ConfigModule): boolean {
+  return isManaged(m) && !m.suspended;
+}
+
 // Resolve the git source JSON for an instance via its `location` field — the
 // Released column in the three-way diff. The source is the MODULE's JSON,
 // <location>/<module>.json with the module named by the directory (ADR-026

@@ -109,11 +109,15 @@ service_routes_json() {
     echo '[]'
 }
 
+# The published routes the controller probes: their module at service, and
+# not suspended — a suspended guest is stopped on purpose, and its probe would
+# only measure that (suspend and resume re-apply the controller's pipeline).
 service_routes_wanted() {
     local all m keep='[]'
     all="$(service_routes_json)"
     while IFS= read -r m; do
         [[ -n "${m}" ]] || continue
+        jq -e '.suspended == true' "$(_sm_cfg "${m}")" >/dev/null 2>&1 && continue
         _sm_at_service "${m}" && keep="$(jq -c --arg m "${m}" '. + [$m]' <<<"${keep}")"
     done < <(jq -r '[.[].module] | unique[]' <<<"${all}")
     jq -c --argjson keep "${keep}" '[.[] | select(.module as $m | $keep | index($m))]' <<<"${all}"

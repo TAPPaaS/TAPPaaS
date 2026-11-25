@@ -32,7 +32,7 @@ import { hostname, tmpdir } from "os";
 import { join } from "path";
 import { RemoteResult, mgmtDomain, operatorHome, sshIdentity } from "../../../lib/ts/src/cluster";
 import { moduleOfLocation, moduleSourceOf } from "../../../lib/ts/src/instance";
-import { isManaged, loadConfigModules, readModuleJson, siteNodeHostnames } from "./config";
+import { isWatched, loadConfigModules, readModuleJson, siteNodeHostnames } from "./config";
 import { guestTarget } from "./checks";
 import { CheckResult, CheckRow, CheckStatus, CheckSubject, ClusterClient } from "./types";
 import { mkdirGuarded, renameGuarded, rmGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
@@ -1387,7 +1387,7 @@ export interface ScanResult {
 export function planTargets(configDir: string, defaultNode: string, client: ClusterClient, io: SecurityIO): Planned[] {
   const out: Planned[] = [];
   const self = io.hostname();
-  for (const m of loadConfigModules(configDir, defaultNode).filter(isManaged)) {
+  for (const m of loadConfigModules(configDir, defaultNode).filter(isWatched)) {
     const raw = readModuleJson(join(configDir, `${m.module}.json`)) ?? {};
     const vmname = typeof raw.vmname === "string" && raw.vmname ? raw.vmname : m.module;
     const provides = Array.isArray(raw.provides) ? (raw.provides as unknown[]) : [];

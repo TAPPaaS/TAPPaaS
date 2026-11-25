@@ -15,7 +15,10 @@
 #   - an HA guest through the CRM (ha-vm-lib), which then keeps it stopped —
 #     a failover or a node reboot does not bring it back;
 #   - any other guest with `onboot` cleared, so a node reboot does not start it.
-# Resume reverses both (onboot 1, as TAPPaaS creates every guest).
+# Resume reverses both (onboot 1, as TAPPaaS creates every guest). A guest that
+# already runs (started by hand) is not started again; the marks are cleared.
+# Both apply the alert rules and the controller's route probes again: a
+# suspended guest is in neither, so it raises no HostSilent and is not probed.
 #
 # Usage: suspend-module.sh <module> [--resume | --no-update]
 #
@@ -80,6 +83,26 @@ FQDN="${NODE}.mgmt.internal"
 RID="$(havm_resource_id "${TYPE}" "${VMID}")"
 HA=0; havm_is_ha_managed "${FQDN}" "${RID}" && HA=1
 
+# What watches the guest follows the mark: a suspended guest leaves the alert
+# rules' host lists (a stopped guest is silent by design) and the controller's
+# probes of its published routes; a resumed one rejoins them. Both are applied
+# again here. Best effort: the suspend or resume itself is done, and the next
+# update of logging or the controller applies them anyway.
+refresh_watchers() {
+    local cfgdir="${CONFIG_DIR:-/home/tappaas/config}" ar src mt
+    [[ -f "${cfgdir}/logging.json" ]] || return 0
+    ar="${TAPPAAS_ALERT_RULES:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../scripts/tappaas-alert-rules.py}"
+    src="$(jq -r '(.moduleSource // .location // "") | if type == "string" then (sub("/+$"; "") | split("/") | last) // "" else "" end' "${CFG}" 2>/dev/null)"
+    if [[ -f "${ar}" ]] && ! python3 -I "${ar}" apply "${src:-${MODULE}}" --config-dir "${cfgdir}" >/dev/null 2>&1; then
+        warn "  the alert rules were not applied again — they follow at the next update of logging (or: tappaas-alert-rules.py apply ${src:-${MODULE}})"
+    fi
+    mt="${TAPPAAS_METRICS_TARGET:-${TAPPAAS_BIN:-/home/tappaas/bin}/tappaas-metrics-target.sh}"
+    if [[ -x "${mt}" && -f "${cfgdir}/tappaas-cicd.json" ]] && ! "${mt}" guest tappaas-cicd apply >/dev/null 2>&1; then
+        warn "  the controller's route probes were not applied again — they follow at its next update (or: tappaas-metrics-target.sh guest tappaas-cicd apply)"
+    fi
+    return 0
+}
+
 if [[ "${RESUME}" == "0" ]]; then
     info "${BOLD}Suspending ${MODULE}${CL} (${TYPE} ${VMID} on ${NODE})"
     [[ "${SUSPENDED}" == "true" ]] && info "  already marked suspended — making sure the guest is stopped"
@@ -91,6 +114,7 @@ if [[ "${RESUME}" == "0" ]]; then
         || die "${VMID} did not stop — '${MODULE}' is not suspended"
     if [[ "${NO_UPDATE}" == 1 ]]; then _mark='.suspended = true | .suspendedNoUpdate = true'; else _mark='.suspended = true | del(.suspendedNoUpdate)'; fi
     jq_module_write "${MODULE}" "${_mark}" || die "stopped, but could not mark '${MODULE}' suspended in its config"
+    refresh_watchers
     info "  ${GN}✓${CL} ${MODULE} suspended: stopped$([[ "${HA}" == 1 ]] && echo ", held stopped by HA" || echo ", onboot off"); config, backups and its route are kept"
     [[ "${NO_UPDATE}" == 1 ]] && info "  kept out of the nightly update's patch pass (--no-update)"
     info "  Resume with: module-manager resume ${MODULE}"
@@ -102,5 +126,6 @@ else
     havm_start "${FQDN}" "${VMID}" "${TYPE}" "${START_TIMEOUT:-180}" \
         || die "${VMID} did not start — '${MODULE}' stays marked suspended"
     jq_module_write "${MODULE}" 'del(.suspended) | del(.suspendedNoUpdate)' || die "started, but could not clear the suspended mark of '${MODULE}'"
+    refresh_watchers
     info "  ${GN}✓${CL} ${MODULE} resumed"
 fi

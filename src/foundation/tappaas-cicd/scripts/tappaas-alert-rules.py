@@ -488,6 +488,8 @@ def scope_hosts(config_dir, what, without=()):
     for inst, cfg in _configs(config_dir):
         if inst in without:
             continue  # an instance being deleted: out of every selector at once (D4)
+        if cfg.get("suspended") is True:
+            continue  # stopped on purpose: silent is what it is; suspend and resume re-apply
         if what == "*all*":
             # Every instance that declares logging:logs, and the logging VM
             # itself, which ships to itself and declares nothing.
