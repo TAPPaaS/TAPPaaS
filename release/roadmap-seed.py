@@ -180,7 +180,7 @@ def seed(vk, model, a):
 
     # every issue row: the first row of an issue owns its task; later rows stay text. A row in a
     # wave with no task is kept as a `roadmap: row` task in the Roadmap project (`kept`).
-    want, owner, missing, ticks, titles, fw, kept = {}, {}, [], [], 0, [], {}
+    want, owner, missing, ticks, titles, fw, kept, stale = {}, {}, [], [], 0, [], {}, []
 
     def row_labels(row, labels):
         labels = list(labels)
@@ -231,6 +231,20 @@ def seed(vk, model, a):
 
     for rel in model["releases"]:
         rel_label = "release: " + rel["title"][len("Release "):]
+        # A release's heading changes when it reaches production (its date): the label of the
+        # same version is renamed, not made twice; the tasks carrying it keep it.
+        same = rel_label.split(" — ", 1)[0] + " — "
+        older = [x for x in s.labels if x.startswith(same) and x != rel_label]
+        if rel_label not in s.labels and len(older) == 1:
+            lab = dict(s.labels.pop(older[0]), title=rel_label)
+            s.write("rename label {!r} to {!r}".format(older[0], rel_label), vk.update_label, lab)
+            s.labels[rel_label] = lab
+            for t in by_key.values():
+                for l in t["labels"]:
+                    if l["id"] == lab["id"]:
+                        l["title"] = rel_label
+        elif older:
+            stale.append("{} (beside {!r})".format(", ".join(repr(x) for x in older), rel_label))
         summary, frame = R.split_release_body(rel["body"])
         out, g_code, w_n = [], None, None
         for l in frame or []:
@@ -361,6 +375,9 @@ def seed(vk, model, a):
     if titles:
         s.report.append("{} task title{} differ from ROADMAP.md; kept as `Roadmap title:`".format(
             titles, "" if titles == 1 else "s"))
+    for x in stale:
+        s.report.append("a second label for one release, left as it is (the generator uses the one with "
+                        "tasks; delete the other in Vikunja): " + x)
     if shared:
         s.report.append("{!r} shared with {}".format(a.roadmap_project, ", ".join(shared)))
     return s

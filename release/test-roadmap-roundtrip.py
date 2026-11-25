@@ -496,6 +496,39 @@ def titles_section(text, tmp):
         srv.shutdown()
 
 
+def release_rename_section(text, tmp):
+    """A release reaching production renames its heading: the seed renames its label (found live
+    on hrossen, 2026-11-25); a stale second label for one release is left out with a warning."""
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "rename")
+    try:
+        head = next(l for l in text.split("\n") if R.RELEASE_RE.match(l) and l.endswith("production at the next boundary"))
+        new = head.replace("production at the next boundary", "production 2026-12-08")
+        text2 = text.replace(head, new)
+        base2 = R.render(R.model_for_render(R.parse(text2)))
+        open(src, "w", encoding="utf-8").write(text2)
+        before = len(fake.labels)
+        rc, o = run("roadmap-seed.py", url, RW, "--file", src)
+        title = "release: " + new[len("## Release "):]
+        check("rename: a release's new heading renames its label, no second one",
+              rc == 0 and len(fake.labels) == before
+              and any(l["title"] == title for l in fake.labels.values()), o[-600:])
+        gen = os.path.join(tmp, "rename.md")
+        rc, o = run("roadmap-generate.py", url, RO, "--file", gen)
+        same("rename: the file comes back with the new heading", base2, open(gen, encoding="utf-8").read())
+        w = fake.writes
+        rc, o = run("roadmap-seed.py", url, RW, "--file", src)
+        check("rename: a second seed changes nothing", rc == 0 and fake.writes == w, o[-300:])
+        # a stale label for the same release, with a frame, on no task (an old seed's)
+        lab = next(l for l in fake.labels.values() if l["title"] == title)
+        lid = fake.nid()
+        fake.labels[lid] = dict(lab, id=lid, title=head[len("## "):].replace("Release ", "release: ", 1))
+        rc, o = run("roadmap-generate.py", url, RO, "--file", gen)
+        check("rename: a stale second label is left out, with a warning", rc == 0 and "left out" in o, o[-400:])
+        same("rename: …and the file is the same", base2, open(gen, encoding="utf-8").read())
+    finally:
+        srv.shutdown()
+
+
 def public_section(text, tmp):
     """9. The public list and --public."""
     model = R.parse(text)
@@ -874,6 +907,7 @@ def main():
         srv.shutdown()
 
     titles_section(text, tmp)
+    release_rename_section(text, tmp)
     public_section(text, tmp)
     edit_section(text, tmp)
 

@@ -96,6 +96,19 @@ class State:
             m = REL_LABEL_RE.match(title)
             if m:
                 self.releases[title] = lab
+        # Two labels for one release (a heading renamed by hand, an old seed): the one that
+        # carries tasks wins, then the newest; the other is left out with a warning.
+        by_version = {}
+        for title, lab in self.releases.items():
+            by_version.setdefault(REL_LABEL_RE.match(title).group(1), []).append(title)
+        for version, titles in by_version.items():
+            if len(titles) > 1:
+                carried = lambda x: sum(1 for t in self.tasks if x in R.task_label_titles(t))  # noqa: E731
+                keep = max(titles, key=lambda x: (carried(x), self.releases[x]["id"]))
+                for x in titles:
+                    if x != keep:
+                        del self.releases[x]
+                        self.warnings.append("label {!r} left out: {!r} is release {}'s".format(x, keep, version))
         nl = self.labels.get(R.NEXT_LABEL)
         self.next_summary = R.paras_to_lines(R.html_paras(nl.get("description"))) if nl else []
 
