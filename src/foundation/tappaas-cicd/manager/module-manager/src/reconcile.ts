@@ -389,12 +389,15 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
     where.set(dep, { providerModule, providerDir });
 
     // #943: unchanged since its last apply → verified after Step 3 instead.
-    // Never for the OS templates (templates:nixos has its own build skip and
-    // its switch is what the module's update.sh repairs after), never when the
-    // operator authorized disruption (a change deferred earlier must apply
-    // now), and only where a verifier exists to catch drift.
+    // Only for a service that opts in with a `reapply-when-changed` file: its
+    // test-service.sh checks everything its update applies, and the update does
+    // nothing that depends on time rather than config (a disk that grows, an
+    // address looked up again, a rotated secret fetched). Never for the OS
+    // templates, never when the operator authorized disruption (a change
+    // deferred earlier must apply now).
+    const svcDir = join(providerDir, "services", serviceName);
     if (!force && opts.skipUnchanged && !opts.allowDisruption && providerName !== "templates" &&
-        existsSync(join(providerDir, "services", serviceName, "test-service.sh"))) {
+        existsSync(join(svcDir, "reapply-when-changed")) && existsSync(join(svcDir, "test-service.sh"))) {
       const h = hashFor(dep);
       if (h !== null && unchanged(records[dep], h, Date.now())) {
         debug(`  ${dep}: unchanged since its last apply (${records[dep].at}) — verified after the module's re-apply`);

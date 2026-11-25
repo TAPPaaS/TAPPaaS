@@ -291,6 +291,11 @@ process.env.TAPPAAS_RECONCILE_STATE_DIR = STATE;
       `#!/usr/bin/env bash\nprintf '%s|%s|%s\\n' "sp:${svc}:apply" "$*" "$PWD" >> "${LOG}"\n${extra}exit 0\n`);
     chmodSync(join(sp, "services", svc, "update-service.sh"), 0o755);
   }
+  writeFileSync(join(sp, "services", "web", "reapply-when-changed"), "verified in full\n");
+  // nov has a verifier but does not opt in: always re-applied.
+  writeFileSync(join(sp, "services", "nov", "test-service.sh"),
+    `#!/usr/bin/env bash\nprintf '%s|%s\\n' "sp:nov:verify" "$*" >> "${LOG}"\nexit 0\n`);
+  chmodSync(join(sp, "services", "nov", "test-service.sh"), 0o755);
   writeFileSync(join(sp, "services", "web", "test-service.sh"),
     `#!/usr/bin/env bash\nprintf '%s|%s\\n' "sp:web:verify" "$*" >> "${LOG}"\n[[ -e "${DRIFT}" ]] && exit 1\nexit 0\n`);
   chmodSync(join(sp, "services", "web", "test-service.sh"), 0o755);
@@ -339,7 +344,7 @@ process.env.TAPPAAS_RECONCILE_STATE_DIR = STATE;
   check(!applied(r.c, "web"), "#943: an unchanged coordinate with a verifier is not re-applied");
   check(r.c.some((l) => l.startsWith("sp:web:verify|app-s")), "#943: …but it is verified");
   check(r.c.some((l) => l.startsWith("templates:nixos:update-service.sh|")), "#943: templates:nixos always runs");
-  check(applied(r.c, "nov"), "#943: a coordinate without a verifier is always re-applied");
+  check(applied(r.c, "nov"), "#943: a service that does not opt in (reapply-when-changed) is always re-applied");
   check(readRec()["sp:web"].at === rec1["sp:web"].at, "#943: a skipped coordinate keeps its record's age");
 
   r = run({ ...OPTS });

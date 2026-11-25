@@ -1,0 +1,3 @@
+A site update re-runs this service's update for a consumer only when something it is applied from changed; otherwise test-service.sh runs in its place, and drift re-applies it.
+Opt in only when test-service.sh checks everything update-service.sh applies, and the update does nothing that depends on time instead of config.
+Here: the update only re-creates a missing virtual key, and test-service.sh checks the key, its file and the models it resolves.

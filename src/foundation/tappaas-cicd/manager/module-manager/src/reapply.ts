@@ -13,6 +13,10 @@
 //   - the code: the git trees of the provider's directory, the consumer's
 //     directory and tappaas-cicd. A tree with local changes is never skipped.
 //
+// Only a service that opts in (a `reapply-when-changed` file beside its
+// test-service.sh) is ever skipped: most providers' verifiers do not yet check
+// everything their apply writes, and some applies do time-based work.
+//
 // The record (one file per module, coordinate → hash) is written only after a
 // reconcile that succeeded, and is at most a week old before a full re-apply
 // is due again. A skipped coordinate is still VERIFIED by the provider's own
