@@ -4,8 +4,8 @@ The app phase of a sweep used to update one module after another, so a site
 with 25 apps waited for each one's snapshot, apply, readiness and tests in turn,
 although most of them have nothing to do with each other. Here a module starts
 as soon as every module it depends on has finished, with at most `concurrency`
-updates in flight. With concurrency 1 the order is exactly the serial one
-(topological, ties by name), so the default changes nothing.
+updates in flight (site.json updateConcurrency, 4 unless a site sets it). With
+concurrency 1 the order is exactly the serial one (topological, ties by name).
 
 What the caller supplies, so this stays testable without a site:
   run(module)   -> bool   one module's update (True = it succeeded)
