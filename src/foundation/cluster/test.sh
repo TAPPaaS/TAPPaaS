@@ -113,6 +113,15 @@ fi
 # The HA drift test (#193) needs a replication target — i.e. ≥2 cluster nodes.
 NODE_COUNT="$(get_all_node_hostnames 2>/dev/null | wc -w | tr -d ' ')"
 
+# --runtime-only (the update's pre- and post-update tests, #595): only what says
+# something about the live cluster. The checks that read only this source tree
+# (scripts present, library unit tests, source-order assertions) say the same
+# before and after every module update; they run in the module's own test.
+RUNTIME_ONLY="${TAPPAAS_TEST_RUNTIME_ONLY:-0}"
+if [[ "${RUNTIME_ONLY}" == "1" ]]; then
+    info "${BOLD}Tests 1–2c: source checks${CL} — skipped (--runtime-only: live checks only)"
+else
+
 # ── Test 1: VM lifecycle + reconciler scripts present ───────────────
 
 info "${BOLD}Test 1: Cluster scripts present${CL}"
@@ -400,6 +409,8 @@ else
     fail "lib/test-kernel-prune.sh not found or not executable"
 fi
 
+fi  # Tests 1–2c (source)
+
 # ── Test 3: drift --check against an installed VM (read-only) ───────
 
 info "${BOLD}Test 3: Drift reconciler --check (read-only)${CL}"
@@ -441,6 +452,7 @@ else
     fi
 fi
 
+if [[ "${RUNTIME_ONLY}" != "1" ]]; then  # Tests 3a0–3a2 read only the source
 # ── Test 3a2: both create paths agree on the vmtag default (ADR-020 D9) ──
 #
 # An undeclared field is compared against its module-fields.json default, which
@@ -483,6 +495,8 @@ else
     pass "both create paths default vmtag to the schema's '${_schema_tag}'"
 fi
 
+fi  # Tests 3a0–3a2 (source)
+
 # ── Test 3a3: no module can drift unfixably on bios (ADR-020 D9) ──
 #
 # bios is `recreate`: config and reality can never be reconciled in place, so a
@@ -503,6 +517,7 @@ elif [[ "${node_reachable}" -eq 0 ]]; then
     skip "bios gate (no reachable node)"
 else
     _bios_bad=""
+    _bios_mods=()
     for _cfg in "${CONFIG_DIR}"/*.json; do
         [[ -f "${_cfg}" ]] || continue
         _mod="$(basename "${_cfg}" .json)"
@@ -510,10 +525,22 @@ else
                and (((.dependsOn // []) | index("cluster:vm")) != null)' "${_cfg}" >/dev/null 2>&1 || continue
         # Declared is always safe — the operator has stated the firmware.
         jq -e '(.bios // .config."cluster:vm".bios) != null' "${_cfg}" >/dev/null 2>&1 && continue
-        _live="$("${SCRIPT_DIR}/services/vm/report-service.sh" "${_mod}" 2>/dev/null | jq -r '.bios // empty')"
+        _bios_mods+=("${_mod}")
+    done
+    # One report per guest, six at a time: each is an ssh round trip to its node,
+    # and one after another they were most of this test's time on a large site.
+    _bios_out="$(mktemp -d "${TMPDIR:-/tmp}/cluster-bios.XXXXXX")"
+    if [[ ${#_bios_mods[@]} -gt 0 ]]; then
+        printf '%s\n' "${_bios_mods[@]}" | xargs -P 6 -I{} sh -c \
+            '"$1" "$2" 2>/dev/null | jq -r ".bios // empty" > "$3/$2"' _ \
+            "${SCRIPT_DIR}/services/vm/report-service.sh" {} "${_bios_out}"
+    fi
+    for _mod in "${_bios_mods[@]+"${_bios_mods[@]}"}"; do
+        _live="$(cat "${_bios_out}/${_mod}" 2>/dev/null)"
         [[ -z "${_live}" ]] && continue          # unreachable guest: not this test's verdict
         [[ "${_live}" == "${_bios_default}" ]] || _bios_bad+=" ${_mod}(${_live})"
     done
+    rm -f "${_bios_out}"/* && rmdir "${_bios_out}"
     if [[ -z "${_bios_bad}" ]]; then
         pass "every undeclared guest runs the schema default bios (${_bios_default})"
     else
@@ -762,7 +789,6 @@ fi
 
 info "${BOLD}Test 4: node sshd is key-only${CL}"
 
-RUNTIME_ONLY="${TAPPAAS_TEST_RUNTIME_ONLY:-0}"
 for _node in $(get_all_node_hostnames 2>/dev/null); do
     # shellcheck disable=SC2086
     _eff="$(ssh ${SSH_OPTS} "root@${_node}.${MGMT}.internal" "sshd -T" 2>/dev/null || true)"
@@ -1631,6 +1657,7 @@ else
     skip "storage drift test (use TAPPAAS_TEST_DEEP=1 to run)"
 fi
 
+if [[ "${RUNTIME_ONLY}" != "1" ]]; then  # source only
 # ── Test: the node step's flags reach it ────────────────────────────
 # site-manager node add runs the top-level install.sh, which refuses what it
 # does not know: a flag only cluster/install.sh takes stops the join.
@@ -1641,6 +1668,8 @@ for flag in --wan-port --no-wan --lan-port --lan-mode --lan-primary; do
         fail "${flag} is not taken by both install.sh and cluster/install.sh"
     fi
 done
+
+fi  # node step flags (source)
 
 # ── Test: cloud-init orphan sweep (#146) ────────────────────────────
 #
