@@ -263,9 +263,18 @@ gitGraph LR:
   commit id: "day 28: cut 2.7" tag: "v2.7"
 ```
 
-At a boundary the two production lines move differently. Subscriber production takes patched
-staging as it is. Public production takes the release as it was cut 14 days earlier, plus the
-patches whose embargo has ended; the patches still under embargo follow one by one.
+**What a boundary moves**, shown for day 14. Three things move at once, and the two production
+lines move differently: subscriber production takes patched staging as it is; public production
+takes the release as it was cut 14 days earlier, plus the patches whose embargo has ended. The
+patches still under embargo follow one by one. The lines of the release that left production
+(2.4) are retired.
+
+```mermaid
+flowchart LR
+  M["main on day 14<br/>F3, F4, F5 and P1, P2"] -->|"cut, tag v2.6"| S26["staging runs 2.6<br/>patch count starts at 0"]
+  S25["staging before: 2.5<br/>as cut, plus P1 and P2"] -->|"as it is, tag v2.5.0+s2"| SP["subscriber production<br/>runs 2.5 with P1 and P2"]
+  C25["2.5 as cut on day 0<br/>no patches in it"] -->|"tag v2.5"| PP["public production runs 2.5<br/>P1 on day 19, P2 on day 23"]
+```
 
 Reading one patch, P1: written on day 3, on staging the same day (`v2.5.0+s1`), on subscriber
 production on day 5 after two days there (`v2.4.0+s1`), and public on day 19, 14 days later
