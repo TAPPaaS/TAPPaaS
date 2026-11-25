@@ -153,6 +153,8 @@ def handler(fake):
                     return self.send(404, {})
                 if method == "DELETE":
                     del F.tasks[t["id"]]
+                    for k in [k for k in F.pos if k[1] == t["id"]]:   # its positions go with it
+                        del F.pos[k]
                     return self.send(200, {})
                 if method == "POST":
                     b = self.body()
@@ -525,6 +527,38 @@ def release_rename_section(text, tmp):
         rc, o = run("roadmap-generate.py", url, RO, "--file", gen)
         check("rename: a stale second label is left out, with a warning", rc == 0 and "left out" in o, o[-400:])
         same("rename: …and the file is the same", base2, open(gen, encoding="utf-8").read())
+    finally:
+        srv.shutdown()
+
+
+def left_the_file_section(text, tmp):
+    """A rerun after rows and items left the file brings Vikunja level (found live on hrossen,
+    2026-11-25: a parked item cut into a release by hand stayed in the open Parked list)."""
+    fake, srv, url, src, out, g = seed_and_generate(text, tmp, "left")
+    try:
+        lines = text.split("\n")
+        parked = next(i for i, l in enumerate(lines) if l.startswith("## Parked"))
+        prow = next(i for i in range(parked, len(lines)) if lines[i].startswith("| ") and not
+                    lines[i].startswith(("| # ", "|--")))
+        wave = next(i for i, l in enumerate(lines) if R.WAVE_RE.match(l))
+        wrow = next(i for i in range(wave, len(lines)) if R.ROW_RE.match(lines[i]) and not lines[i].startswith("| ✅")
+                    and not lines[i].split("|")[1].strip().startswith(("FW", "Community")))
+        gone_row = R.parse_issue_row(lines[wrow])
+        text3 = "\n".join(l for i, l in enumerate(lines) if i not in (prow, wrow))
+        base3 = R.render(R.model_for_render(R.parse(text3)))
+        open(src, "w", encoding="utf-8").write(text3)
+        rc, o = run("roadmap-seed.py", url, RW, "--file", src)
+        check("left: a rerun deletes the planning item and unlabels the row that left the file",
+              rc == 0 and "1 planning item no longer in ROADMAP.md, deleted" in o
+              and "lost the roadmap's labels: #{}".format(gone_row["num"]) in o, "rc={} {}".format(rc, o[:1500]))
+        check("left: the rows that move up never land on a taken position (no renumbering)",
+              fake.recalcs == 0, "{} recalculations".format(fake.recalcs))
+        gen = os.path.join(tmp, "left.md")
+        rc, o = run("roadmap-generate.py", url, RO, "--file", gen)
+        same("left: the file comes back without them", base3, open(gen, encoding="utf-8").read())
+        w = fake.writes
+        rc, o = run("roadmap-seed.py", url, RW, "--file", src, "--verbose")
+        check("left: a second seed changes nothing", rc == 0 and fake.writes == w, o[-600:])
     finally:
         srv.shutdown()
 
@@ -908,6 +942,7 @@ def main():
 
     titles_section(text, tmp)
     release_rename_section(text, tmp)
+    left_the_file_section(text, tmp)
     public_section(text, tmp)
     edit_section(text, tmp)
 

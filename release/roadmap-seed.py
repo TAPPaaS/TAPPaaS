@@ -18,6 +18,8 @@ It writes, from ROADMAP.md (see roadmap_vikunja.py for the layout in Vikunja):
   - a `Roadmap title:` paragraph on a task whose Forgejo title differs from the row's short title,
     so the generated file keeps ROADMAP.md's titles. A `Public:` line and `roadmap: private` (the
     public seed's) are kept.
+A row that left the file takes the roadmap's labels off its task, and a planning item that left
+it is deleted (unless a release carries it), so a rerun brings Vikunja level with the file.
 A row whose issue has no task (or whose repo has no project) is reported and the mirrored task is
 not created: in a wave the row is kept as a `roadmap: row` task in `Roadmap` (deleted again by the
 seed once the mirrored task exists); in a release section it stays in the release's frame as text. Running it again changes only what differs (idempotent), so it can run once
@@ -45,6 +47,7 @@ class Seeder:
         self.vk, self.dry, self.verbose = vk, dry, verbose
         self.changes = 0
         self.report = []
+        self.moves, self.occ = {}, {}
         self.next_fake = -1
 
     def write(self, what, fn, *a):
@@ -86,9 +89,31 @@ class Seeder:
             if title.startswith(R.MANAGED) and title not in want and title not in R.KEPT:
                 self.write("take label {!r} off {!r}".format(title, t["title"]), self.vk.remove_label, t["id"], lid)
 
+    def occupy(self, view, tasks):
+        """Remember where every task of a view is, so moves never land on a taken position."""
+        self.occ.setdefault(view, {}).update({t["id"]: float(t.get("position") or 0) for t in tasks})
+
     def set_position(self, t, view, pos):
-        if float(t.get("position") or 0) != float(pos):
-            self.write("position {} for {!r}".format(pos, t["title"]), self.vk.set_position, t["id"], view, pos)
+        """Queue a move; flush_positions() makes them, a view at a time."""
+        self.moves.setdefault(view, []).append((t, float(pos)))
+
+    def flush_positions(self):
+        """Vikunja renumbers a whole view when a task is put on a position another holds, so a
+        block shifting in place (a row added or gone) would land on its own neighbours: when any
+        target is taken, the moving tasks go to a temporary place first, then to their own."""
+        for view, moves in self.moves.items():
+            need = [(t, p) for t, p in moves if float(t.get("position") or 0) != p]
+            if not need:
+                continue
+            occ = self.occ.get(view, {})
+            clash = any(abs(q - p) < 1 for t, p in need for tid, q in occ.items() if tid != t["id"])
+            if clash:
+                for t, _ in need:
+                    self.write("move {!r} aside".format(t["title"]), self.vk.set_position, t["id"], view,
+                               R.TEMP_BASE + t["id"])
+            for t, p in need:
+                self.write("position {} for {!r}".format(p, t["title"]), self.vk.set_position, t["id"], view, p)
+        self.moves = {}
 
 
 def wave_and_group_labels(model):
@@ -164,7 +189,9 @@ def seed(vk, model, a):
             no_project.append("{}/{}".format(org, repo))
             continue
         view = vk.table_view(proj["id"])
-        for t in vk.tasks(proj["id"], view):
+        ptasks = vk.tasks(proj["id"], view)
+        s.occupy(view, ptasks)
+        for t in ptasks:
             n = R.task_number(t["title"])
             if n is not None and (repo, n) not in by_key:
                 by_key[(repo, n)] = t
@@ -268,6 +295,17 @@ def seed(vk, model, a):
             out.append(l)
         s.label(rel_label, R.release_desc(summary, out if frame else None))
 
+    # a task no row names any more (its row left the file) loses the roadmap's labels
+    unlisted = []
+    for k, t in by_key.items():
+        if k not in want and any(l["title"].startswith(R.MANAGED) and l["title"] not in R.KEPT
+                                 for l in t["labels"]):
+            s.set_task_labels(t, [])
+            unlisted.append(R.key_ref(k))
+        # out of the way first: the rows that stay take the positions it held
+        if k not in want and float(t.get("position") or 0) < R.PARK_BASE \
+                and any(l["title"].startswith(R.MANAGED) for l in t["labels"]):
+            s.set_position(t, view_of[t["id"]], R.PARK_BASE + t["id"])
     for k, w in want.items():
         t = by_key[k]
         s.set_task_labels(t, w["labels"])
@@ -300,7 +338,9 @@ def seed(vk, model, a):
                         vk.share_project, rp["id"], team["id"], 1)
                 shared.append(team.get("name") or str(team.get("id")))
     existing, kept_tasks = {}, {}
-    for t in (vk.tasks(rp["id"], rview) if rp else []):
+    rtasks = vk.tasks(rp["id"], rview) if rp else []
+    s.occupy(rview, rtasks)
+    for t in rtasks:
         sec = R.roadmap_section(t)
         if sec in R.PLANNING_COLS:
             vals = R.columns_from_html(R.PLANNING_COLS[sec], t.get("description"))
@@ -308,7 +348,26 @@ def seed(vk, model, a):
         elif sec == "row" and R.task_ref(t["title"]):
             kept_tasks.setdefault(R.task_ref(t["title"]), t)
 
-    # rows kept in the Roadmap project; one whose mirrored task now exists is deleted
+    # What leaves the Roadmap project goes before anything is placed (a position freed while its
+    # holder still exists makes Vikunja renumber the whole view): kept rows whose mirrored task
+    # exists now or whose row left the file, and planning items no longer in the file, unless a
+    # release carries them ({{parked:…}}).
+    def bare(v):
+        v = list(v)
+        return [v[0][2:] if v[0].startswith("✅ ") else v[0]] + v[1:]
+    listed = {(key, R.planning_key(key, bare(v))) for key, *_ in R.PLANNING for v in model["planning"][key]}
+    retired = [t for k, t in kept_tasks.items() if k in by_key]
+    for t in retired:
+        s.write("delete the kept row {!r}: its mirrored task exists now".format(t["title"]), vk.delete_task, t["id"])
+        s.occ.get(rview, {}).pop(t["id"], None)
+    gone = [t for k, t in kept_tasks.items() if k not in by_key and k not in kept]
+    gone += [t for k, t in existing.items()
+             if k not in listed and not any(re.match(r"^release: \d", x) for x in R.task_label_titles(t))]
+    for t in gone:
+        s.write("delete Roadmap task {!r}: no longer in ROADMAP.md".format(t["title"]), vk.delete_task, t["id"])
+        s.occ.get(rview, {}).pop(t["id"], None)
+
+    # rows kept in the Roadmap project
     s.label(R.ROW_LABEL)
     for k, kr in kept.items():
         row = kr["row"]
@@ -326,10 +385,6 @@ def seed(vk, model, a):
             s.write("update the kept row {}".format(R.row_ref(row)), vk.update_task, t)
         s.set_task_labels(t, kr["labels"])
         s.set_position(t, rview, kr["pos"])
-    retired = [t for k, t in kept_tasks.items() if k in by_key]
-    for t in retired:
-        s.write("delete the kept row {!r}: its mirrored task exists now".format(t["title"]), vk.delete_task, t["id"])
-
     rpos, made = 0, 0
     for key, _, _, cols in R.PLANNING:
         s.label("roadmap: " + key)
@@ -355,6 +410,12 @@ def seed(vk, model, a):
             s.set_task_labels(t, ["roadmap: " + key])
             s.set_position(t, rview, R.PLANNING_BASE + rpos)
 
+    if gone:
+        s.report.append("{} planning item{} no longer in ROADMAP.md, deleted: {}".format(
+            len(gone), "" if len(gone) == 1 else "s", ", ".join(t["title"] for t in gone)))
+    if unlisted:
+        s.report.append("{} task{} no row names any more lost the roadmap's labels: {}".format(
+            len(unlisted), "" if len(unlisted) == 1 else "s", ", ".join(unlisted)))
     s.report.append("{} issue rows on {} tasks; {} Roadmap tasks ({} new)".format(
         len(want), len(want), rpos // 1000, made))
     if fw:
@@ -380,6 +441,7 @@ def seed(vk, model, a):
                         "tasks; delete the other in Vikunja): " + x)
     if shared:
         s.report.append("{!r} shared with {}".format(a.roadmap_project, ", ".join(shared)))
+    s.flush_positions()
     return s
 
 

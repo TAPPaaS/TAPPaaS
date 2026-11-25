@@ -74,6 +74,10 @@ PUBLIC_RE = re.compile(r"^(" + REPO + r")#(\d+)$")
 # positions follow the waves (1000, 2000 …); planning positions start here so the two never
 # collide (Vikunja recalculates every position in a view when two are too close).
 PLANNING_BASE = 1e9
+# A task that left the roadmap is moved here (plus its id), out of the way of the rows' positions.
+PARK_BASE = 2e9
+# Where a task waits while a block of positions shifts (plus its id).
+TEMP_BASE = 3e9
 
 FW_LABEL = "from: future work"
 NEXT_LABEL = "release: next"
