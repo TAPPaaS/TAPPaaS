@@ -378,6 +378,21 @@ stay operator steps.
 9. **Backup — operator.** Vikunja becomes the roadmap's only copy: its daily dump and the VM's PBS
    backup, with one restore tried, before the freeze.
 
+**Live on hrossen (2026-11-25, `tappaas` environment).** vikunja 0.4.0 updated in place, `test.sh`
+30/30: `roadmap-writer` made, in *TAPPaaS developers*, 71 roadmap labels taken over, its token on
+the mothership. The seed rerun with the writer's token, then a second run with nothing to do; the
+generated file differs from `ROADMAP.md` only in six ticks the stale test pull explains (the fresh
+migration at the cut-over removes them). `roadmap-edit.py` changed and placed a row and added a
+planning item; a seed rerun put them back. `tappaas-train roadmap-source check` rehearsed 2.6: 9
+rows move, G2.2 leaves the waves, 2.5 reaches production. The public seed waits for the forge's
+`tappaas/Roadmap`, its user and token. Learnt and fixed the same day: Vikunja renumbers a whole
+Table view when a task is placed on a taken position, so the seed keeps planning items (1e9 on)
+apart from kept rows, parks tasks that left the roadmap (2e9 on) and moves a shifting block aside
+first; a rerun deletes planning items and unlabels rows that left the file; a release's heading
+renamed at production renames its label; the relay shares the organisation's project, so the seed
+looks up the parent for the team; `--promoted 2.5.1` (an urgent fix, no section of its own) dates
+release 2.5, in `roadmap-cut.py` too.
+
 **Deadline (operator, 2026-11-24): converted before the 2.6 boundary (2026-12-07).** Much else
 waits on the move to the site's own forge, so the cut-over (#935) is planned for 2026-12-01/02 and
 must be done by 2026-12-05, leaving a day to rehearse: 2.6 is then the first boundary on the own
