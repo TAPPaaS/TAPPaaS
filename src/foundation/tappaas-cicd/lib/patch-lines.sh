@@ -93,7 +93,14 @@ pl_scope() {
     type="${subject%%:*}"
     trailer="$(pl_trailer "${c}" Patch)"
     case "${type}" in
-        'build(pin)')  PL_KIND="security" ;;
+        'build(pin)')
+            # A pin move is routine unless its author marks what it fixes.
+            PL_KIND="pin"
+            if [[ -n "${trailer}" ]]; then
+                [[ " ${PL_PATCH_VALUES} " == *" ${trailer} "* ]] \
+                    || { PL_WHY="Patch: '${trailer}' is not one of ${PL_PATCH_VALUES// /, }"; return 1; }
+                PL_KIND="${trailer}"
+            fi ;;
         'chore(vex)')  PL_KIND="decision" ;;
         fix|fix\(*\))
             [[ -n "${trailer}" ]] || { PL_WHY="a fix without a Patch: trailer waits for the release"; return 2; }
@@ -256,6 +263,27 @@ pl_released_at() {
     printf '%s\n' "${t}"
 }
 
+# pl_subscribed_at <id> — epoch seconds from which subscribers of a PRODUCTION
+# line had patch <id>: the embargo's start (D3 rule 2). A subscriber tag counts
+# from the later of its own date and the day its release became production (the
+# tag production/X.Y); a release that never was production does not count. The
+# earliest over every line, so a patch that reached production on the release
+# before a boundary keeps that date on the release after it. Empty: not yet.
+pl_subscribed_at() {
+    local short t d x p best=""
+    short="$(pl_short "$1")"
+    while read -r t d; do
+        [[ "${t}" =~ ^v([0-9]+\.[0-9]+)\.[0-9]+\+s[0-9]+$ ]] || continue
+        x="${BASH_REMATCH[1]}"
+        [[ " $(_pl cat-file tag "refs/tags/${t}" | sed -n 's/^embargoed: *//p' | head -1) " == *" ${short} "* ]] || continue
+        p="$(_pl for-each-ref --format='%(taggerdate:unix)' "refs/tags/production/${x}")"
+        [[ -n "${p}" ]] || continue
+        (( d < p )) && d="${p}"
+        [[ -z "${best}" ]] || (( d < best )) && best="${d}"
+    done < <(_pl for-each-ref --format='%(refname:strip=2) %(taggerdate:unix)' 'refs/tags/v*')
+    printf '%s\n' "${best}"
+}
+
 # pl_ripe <base> <rel> <sub> <now> — the embargoed patches whose 14 days are
 # over, oldest first, stopping at the first that is not: a patch leaves the
 # embargo in the order it entered (D3 rule 2). `<sub commit> <id>` per line.
@@ -263,7 +291,7 @@ pl_ripe() {
     local base="$1" rel="$2" sub="$3" now="$4" c id at
     while read -r c id; do
         [[ -n "${c}" ]] || continue
-        at="$(pl_released_at "${c}")"
+        at="$(pl_subscribed_at "${id}")"
         [[ -n "${at}" ]] || break
         (( now - at >= PL_EMBARGO_DAYS * 86400 )) || break
         printf '%s %s\n' "${c}" "${id}"

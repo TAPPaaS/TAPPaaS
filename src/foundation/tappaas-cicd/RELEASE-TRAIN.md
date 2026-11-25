@@ -787,6 +787,10 @@ tappaas-train port                   # every patch whose 14 days are over goes t
 tappaas-train line                   # each line: tips, tags, what is under embargo, the check
 ```
 
+**Urgent now, the rest weekly.** `sign-day` marks each waiting tag urgent (it carries a
+`security`, `data` or `service` fix: sign today) or routine (`operation` fixes, unmarked pin
+moves, decisions: the weekly sitting). Unsigned patches wait on their line.
+
 `sign-day` signs a subscriber tag only when gate 1 passed on its tree and, for the production
 line, every embargoed patch has run two days on staging without a `patch-fault`. A staging-line
 tag moves `staging`; a production public tag moves `stable`.
@@ -817,7 +821,7 @@ tappaas-train line close 2.4                                 # once both tips ar
 |---|---|---|
 | `patch-day.yml` | a push to `main` | `patch-day` |
 | `embargo-port.yml` | the cron `embargo-port`, daily, set on the forge's Woodpecker | `port`, `embargo-check` |
-| `publish.yml` | the cron `publish`, every 15 minutes on the forge's Woodpecker (reads only the forge unless something is due) | `forge-publish.sh publish`: Codeberg gets public `stable` and its release tags, `TAPPaaSBiz/production` the newest subscriber tag of the release in production |
+| `publish.yml` | the cron `publish`, every 15 minutes on the forge's Woodpecker (reads only the forge unless something is due) | `forge-publish.sh publish`: Codeberg gets public `stable` and its release tags, `TAPPaaSBiz/production` the newest subscriber tag of the release in production that has had its days on staging, and patched staging as its `staging` branch |
 | `design.yml` | a push to `main` touching `docs/ADR/` | `forge-publish.sh design`: Codeberg's `design` branch, the ADRs only |
 | `docs-trigger-forge.yml` | a push touching the synced docs | the docs site's build |
 

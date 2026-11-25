@@ -1303,6 +1303,7 @@ promote_lines_production() {
     [[ "${DRY_RUN}" == "1" ]] && { info "    (dry run: not pushed)"; return 0; }
     g push -q --force-with-lease="stable:${old}" origin "${rel}:refs/heads/stable" || { error "could not move stable"; return 1; }
     g fetch --quiet origin stable
+    production_mark "${tx}"
 }
 
 # Staging sits on its release's sub; the new cut comes from main, which does not

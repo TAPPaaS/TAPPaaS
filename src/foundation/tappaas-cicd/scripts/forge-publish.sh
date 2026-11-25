@@ -11,7 +11,8 @@
 #   publish   public: Codeberg's stable := the forge's stable, when that tip is a
 #             public release; plus every public release tag reachable from it.
 #             subscribers: TAPPaaSBiz/production's stable := the newest
-#             subscriber tag of the release in production; plus its tags.
+#             subscriber tag of the release in production that has had its
+#             days on staging; its staging := the forge's patched staging.
 #   design    Codeberg's design branch := docs/ADR/ of main, on a history of its
 #             own that can hold nothing else.
 #
@@ -60,16 +61,16 @@ remote_tags() { g ls-remote --tags --refs "$1" 2>/dev/null | sed 's#.*refs/tags/
 # on stable: a line change at a boundary is not a fast-forward, and the lease
 # keeps a run from overwriting a move it did not see.
 push_set() {
-    local remote="$1" commit="$2"; shift 2
+    local remote="$1" branch="$2" commit="$3"; shift 3
     local have t; local -a refs=()
-    have="$(remote_ref "${remote}" refs/heads/stable)"
+    have="$(remote_ref "${remote}" "refs/heads/${branch}")"
     local have_tags; have_tags=" $(remote_tags "${remote}" | tr '\n' ' ') "
     for t in "$@"; do [[ "${have_tags}" == *" ${t} "* ]] || refs+=("refs/tags/${t}:refs/tags/${t}"); done
-    [[ "${have}" == "${commit}" ]] || refs+=("${commit}:refs/heads/stable")
+    [[ "${have}" == "${commit}" ]] || refs+=("${commit}:refs/heads/${branch}")
     if (( ${#refs[@]} == 0 )); then info "  nothing new for ${remote##*/}"; return 0; fi
     info "  ${#refs[@]} ref(s) for ${remote}: ${refs[*]##*:}"
     [[ "${DRY_RUN}" == "1" ]] && { info "  dry run: not pushed"; return 0; }
-    g push --quiet --atomic --force-with-lease="refs/heads/stable:${have}" "${remote}" "${refs[@]}" \
+    g push --quiet --atomic --force-with-lease="refs/heads/${branch}:${have}" "${remote}" "${refs[@]}" \
         || { error "  push to ${remote} failed"; return 1; }
 }
 
@@ -100,7 +101,7 @@ publish_public() {
     done < <(g tag --merged "${tip}")
     if [[ "$(marker public)" == "${tip}" ]]; then info "public: ${t} is published already"; return 0; fi
     info "public: Codeberg stable → ${t} ($(pl_short "${tip}")), ${#tags[@]} release tag(s)"
-    push_set "${PUBLIC_REMOTE}" "${tip}" "${tags[@]}" && mark public "${tip}"
+    push_set "${PUBLIC_REMOTE}" stable "${tip}" "${tags[@]}" && mark public "${tip}"
 }
 
 publish_subscriber() {
@@ -110,18 +111,45 @@ publish_subscriber() {
     x="$(g describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+s*' --exclude '*-rc' refs/remotes/origin/stable 2>/dev/null)"
     x="$(cut -d. -f1-2 <<<"${x#v}")"
     [[ -n "${x}" ]] || { error "cannot tell the release in production"; return 1; }
-    top="$(g tag --list "v${x}.*+s*" | grep -E "${SUB_RE}" | sort -V | tail -1)"
-    [[ -n "${top}" ]] || { info "subscribers: no subscriber tag for ${x} yet — nothing to publish"; return 0; }
+    # The newest subscriber tag that has had its days on staging: one signed
+    # since the release became production (sign-day held it to that), or one
+    # from its time on staging that is old enough. A patch that reached staging
+    # the day before a boundary does not ride the boundary into production.
+    local t d p now; now="$(date -u +%s)"; top=""
+    p="$(g for-each-ref --format='%(taggerdate:unix)' "refs/tags/production/${x}")"
+    while read -r t d; do
+        [[ "${t}" =~ ${SUB_RE} ]] || continue
+        if [[ -n "${p}" ]] && (( d >= p )); then top="${t}"
+        elif (( now - d >= ${TAPPAAS_GATE2_DAYS:-2} * 86400 )); then top="${t}"; fi
+    done < <(g for-each-ref --sort=version:refname --format='%(refname:strip=2) %(taggerdate:unix)' "refs/tags/v${x}.*")
+    [[ -n "${top}" ]] || { info "subscribers: no subscriber tag for ${x} is due yet — nothing to publish"; return 0; }
     c="$(g rev-parse "refs/tags/${top}^{commit}")"
     while IFS= read -r t; do
-        # Subscriber tags of the release in production only: a staging line's
-        # tags stay on the forge, even where they name the same commit.
         { [[ "${t}" =~ ${SUB_RE} && "${t}" == "v${x}."* ]] || [[ "${t}" =~ ${PUBLIC_RE} ]]; } || continue
         [[ "$(g cat-file -t "refs/tags/${t}")" == tag ]] && tags+=("${t}")
     done < <(g tag --merged "${c}")
     if [[ "$(marker subscriber)" == "${c}" ]]; then info "subscribers: ${top} is published already"; return 0; fi
     info "subscribers: production stable → ${top} ($(pl_short "${c}")), ${#tags[@]} release tag(s)"
-    push_set "${SUBSCRIBER_REMOTE}" "${c}" "${tags[@]}" && mark subscriber "${c}"
+    push_set "${SUBSCRIBER_REMOTE}" stable "${c}" "${tags[@]}" && mark subscriber "${c}"
+}
+
+# Patched staging is a paid branch too: the subscriber repository's `staging`
+# is the forge's staging, when that tip is a signed release of its own (the cut
+# vX.Y, or a subscriber tag of the release on staging). Never to Codeberg.
+publish_staging() {
+    local tip t x; local -a tags=()
+    [[ -n "${SUBSCRIBER_REMOTE:-}" ]] || return 0
+    tip="$(g rev-parse -q --verify refs/remotes/origin/staging)" || { info "staging: the forge has none"; return 0; }
+    t="$(g tag --points-at "${tip}" | grep -E "${PUBLIC_RE}|${SUB_RE}" | sort -V | tail -1)"
+    [[ -n "${t}" ]] || { info "staging: its tip $(pl_short "${tip}") is not a signed release yet — nothing to publish"; return 0; }
+    if [[ "$(marker subscriber-staging)" == "${tip}" ]]; then info "staging: ${t} is published already"; return 0; fi
+    x="$(cut -d. -f1-2 <<<"${t#v}")"
+    while IFS= read -r c; do
+        { [[ "${c}" =~ ${SUB_RE} && "${c}" == "v${x}."* ]] || [[ "${c}" =~ ${PUBLIC_RE} ]]; } || continue
+        [[ "$(g cat-file -t "refs/tags/${c}")" == tag ]] && tags+=("${c}")
+    done < <(g tag --merged "${tip}")
+    info "staging: subscriber staging → ${t} ($(pl_short "${tip}")), ${#tags[@]} release tag(s)"
+    push_set "${SUBSCRIBER_REMOTE}" staging "${tip}" "${tags[@]}" && mark subscriber-staging "${tip}"
 }
 
 cmd_publish() {
@@ -129,6 +157,7 @@ cmd_publish() {
     local rc=0
     publish_public || rc=1
     publish_subscriber || rc=1
+    publish_staging || rc=1
     return "${rc}"
 }
 

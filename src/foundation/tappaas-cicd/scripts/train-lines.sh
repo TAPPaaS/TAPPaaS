@@ -104,7 +104,17 @@ line_open() {
     g push -q --atomic origin "${a}:refs/heads/rel/${x}" "${marker}:refs/heads/sub/${x}" \
         || { error "could not publish rel/${x} and sub/${x}"; return 1; }
     lines_fetch
+    [[ "$(line_role "${x}")" == production ]] && production_mark "${x}"
     info "  ${GN}✓${CL} rel/${x} → $(pl_short "${a}"), sub/${x} → $(pl_short "${marker}")"
+}
+
+# The day a release became production, kept as the tag production/X.Y: the
+# embargo of a patch counts from it when the patch was there before (D3).
+production_mark() {
+    local x="$1"
+    _pl rev-parse -q --verify "refs/tags/production/${x}" >/dev/null && return 0
+    g tag -a "production/${x}" -m "${x} is production" "$(pl_rev "$(pl_ref rel "${x}")")" \
+        && g push -q origin "refs/tags/production/${x}" || warn "  could not record production/${x} on the forge"
 }
 
 line_close() {
@@ -133,8 +143,8 @@ line_list() {
         info "  sub/${x} $(pl_short "${LN_SUB}") $(sub_tag_at "${LN_SUB}")"
         while read -r c id; do
             [[ -n "${c}" ]] || continue
-            at="$(pl_released_at "${c}")"
-            if [[ -z "${at}" ]]; then left="not yet released to subscribers"
+            at="$(pl_subscribed_at "${id}")"
+            if [[ -z "${at}" ]]; then left="not yet on subscriber production"
             else left="released $(day_utc "${at}"), public from $(day_utc $(( at + PL_EMBARGO_DAYS * 86400 )))"; fi
             info "    embargoed $(pl_short "${id}") $(g log -1 --format=%s "${c}") — ${left}"
         done < <(pl_embargoed "${LN_BASE}" "${LN_REL}" "${LN_SUB}")
@@ -520,6 +530,15 @@ sign_screen() {
     info "  scope, provenance and trees: ${GN}✓${CL}   gate 1: $(gate1_passed "${commit}" && echo passed || echo 'not needed (every patch already released)')"
     [[ -n "${emb}" ]] && info "  under embargo: ${emb}"
     [[ -n "${move}" ]] && info "  then ${move} follows it"
+    # Urgent: sign today. Routine: it can wait for the weekly sitting.
+    local urgent=0
+    while read -r c id; do
+        [[ -n "${c}" ]] || continue
+        pl_scope "${id}" >/dev/null 2>&1 || true
+        [[ "${PL_KIND}" == security || "${PL_KIND}" == data || "${PL_KIND}" == service ]] && urgent=1
+    done < <(pl_patch_commits "${LN_BASE}" "${commit}")
+    if (( urgent )); then info "  ${BOLD}urgent${CL}: carries a security, data or service fix — sign today"
+    else info "  routine: can wait for the weekly sitting"; fi
     SD_TAGS+=("${tag}"); SD_COMMITS+=("${commit}"); SD_MOVES+=("${move}")
     SD_MSGS+=("$(printf 'TAPPaaS %s — %s\n\n%s' "${tag#v}" "${what}" "$(pl_tag_fields "${LN_X}" "${LN_BASE}" "${pub% }" "${emb% }")")")
 }

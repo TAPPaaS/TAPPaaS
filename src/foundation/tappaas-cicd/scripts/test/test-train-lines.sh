@@ -90,6 +90,7 @@ echo "== patch-day onto both lines (D4)"
 out="$(train patch-day)"
 grep -q "2.4: 3 patch" <<<"${out}" && grep -q "2.5: 3 patch" <<<"${out}" && ok "three patches for each line" || bad "patch-day: ${out}"
 grep -q "refused" <<<"${out}" && ok "marked-but-refused commits are reported" || bad "no refusal reported"
+grep -q "\[pin\] build(pin)" <<<"${out}" && ok "a pin move without a trailer is routine" || bad "pin kind: ${out}"
 n="$(git -C "${O}" rev-list --count --no-merges rel/2.4..sub/2.4)"; [[ "${n}" == 4 ]] && ok "sub/2.4 = marker + 3" || bad "sub/2.4 has ${n} commits past rel"
 git -C "${O}" log --format=%B sub/2.4 | grep -q "cherry picked from commit ${F_DATA}" && ok "provenance recorded with -x" || bad "no -x trailer"
 out="$(train patch-day)"; grep -q "no new patch" <<<"${out}" && ok "a second patch-day takes nothing twice" || bad "second patch-day: ${out}"
@@ -111,6 +112,10 @@ git -C "${O}" rev-parse -q --verify 'refs/tags/v2.5.0+s3' >/dev/null && ok "stag
 [[ "$(git -C "${O}" rev-parse staging)" == "$(git -C "${O}" rev-parse sub/2.5)" ]] && ok "staging follows sub/2.5" || bad "staging did not follow"
 grep -q "has not run on staging" <<<"${out}" && ok "production waits for gate 2" || bad "gate 2 not applied: ${out}"
 git -C "${O}" cat-file tag 'v2.5.0+s3' | grep -q '^embargoed: ' && ok "the tag lists its embargoed patches" || bad "no embargoed: field"
+grep -q "urgent" <<<"${out}" && ok "a tag with a data fix is shown as urgent" || bad "no urgency shown: ${out}"
+out="$(at_day 20 port 2.5)"; grep -q "no patch has finished" <<<"${out}" \
+    && ok "a staging tag does not start the embargo" || bad "embargo ran from the staging tag: ${out}"
+git -C "${O}" rev-parse -q --verify refs/tags/production/2.4 >/dev/null && ok "the production release is marked with its day" || bad "no production/2.4"
 out="$(at_day 3 sign-day --yes)"
 git -C "${O}" rev-parse -q --verify 'refs/tags/v2.4.0+s3' >/dev/null && ok "after two days on staging: v2.4.0+s3" || bad "no v2.4.0+s3: ${out}"
 v="$(cd "${S}" && git fetch -q --tags origin && git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+s*' origin/sub/2.4)"
@@ -118,6 +123,8 @@ v="$(cd "${S}" && git fetch -q --tags origin && git describe --tags --abbrev=0 -
 
 echo "== port after 14 days (D3 rule 2)"
 out="$(at_day 10 port 2.4)"; grep -q "no patch has finished" <<<"${out}" && ok "nothing ripe on day 10" || bad "day 10 port: ${out}"
+out="$(at_day 18 port 2.5 --dry-run)"; grep -q "3 patch(es) leave the embargo" <<<"${out}" \
+    && ok "the staging line's embargo counts from subscriber production" || bad "2.5 port by the production clock: ${out}"
 out="$(at_day 18 port 2.4)"; [[ $? == 0 ]] && grep -q "3 patch(es) leave the embargo" <<<"${out}" && ok "three ripe on day 18" || bad "day 18 port: ${out}"
 n="$(git -C "${O}" rev-list --count rel/2.4 ^v2.4)"; [[ "${n}" == 3 ]] && ok "rel/2.4 took 3" || bad "rel/2.4 took ${n}"
 [[ "$(git -C "${O}" rev-parse 'rel/2.4^{tree}')" == "$(git -C "${O}" rev-parse 'sub/2.4^{tree}')" ]] && ok "trees equal, nothing embargoed" || bad "trees differ after the port"

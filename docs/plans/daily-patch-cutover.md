@@ -49,7 +49,7 @@ Everything below is the operator's, or needs the operator's yes.
    | Site | Command |
    |---|---|
    | hrossen (unstable) | `site-manager repository modify TAPPaaS --url https://forgejo.tappaas.org/TAPPaaS/TAPPaaS --branch main`, with a token for the site's own read access (`site-manager subscription set --repo TAPPaaS/TAPPaaS --branch main`) |
-   | makerfloss (staging) | an account `site-makerfloss` in the `TAPPaaS` org's read team, its token: `site-manager subscription set --user site-makerfloss --repo TAPPaaS/TAPPaaS --branch staging --switch` |
+   | makerfloss (staging) | an account `site-makerfloss` in `TAPPaaSBiz/subscribers`, like any subscriber that runs staging: `site-manager subscription set --user site-makerfloss --branch staging --switch` |
    | lab2 (test subscriber) | an account `site-lab2` in `TAPPaaSBiz/subscribers`: `site-manager subscription set --user site-lab2 --switch` |
 
 ## The first real patch

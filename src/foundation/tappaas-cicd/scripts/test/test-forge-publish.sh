@@ -47,13 +47,19 @@ line-base: $(git -C "${F}" rev-parse 'v2.4^{commit}')
 ring: release
 patches: 
 embargoed: ${FIX:0:12}" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
-git -C "${S}" tag -a 'v2.5.0+s1' -m "staging line" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.5.0+s1'
 out="$(pub publish)"
 [[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "production stable = v2.4.0+s1" || bad "production: ${out}"
 git -C "${PR}" rev-parse -q --verify 'refs/tags/v2.4.0+s1' >/dev/null && ok "the subscriber tag is in production" || bad "no +s1 in production"
-git -C "${PR}" rev-parse -q --verify 'refs/tags/v2.5.0+s1' >/dev/null && bad "a staging-line tag reached production" || ok "staging-line tags stay on the forge"
+[[ "$(git -C "${PR}" rev-parse staging 2>/dev/null)" == "$(git -C "${F}" rev-parse staging)" ]] && ok "paid staging: the subscriber repository's staging = the forge's" || bad "no staging in production: ${out}"
+git -C "${CB}" rev-parse -q --verify refs/heads/staging >/dev/null && bad "staging reached Codeberg" || ok "staging never reaches Codeberg"
 git -C "${CB}" rev-parse -q --verify 'refs/tags/v2.4.0+s1' >/dev/null && bad "a subscriber tag reached Codeberg" || ok "subscriber tags never reach Codeberg"
 git -C "${PR}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main reached production" || ok "production holds no development branch"
+
+echo "== a tag from the release's days on staging waits out its soak"
+git -C "${S}" tag -d production/2.4 published/subscriber >/dev/null 2>&1; git -C "${S}" push -q origin :refs/tags/production/2.4 :refs/tags/published/subscriber
+git -C "${PR}" update-ref -d refs/heads/stable
+out="$(pub publish)"; grep -q "is due yet" <<<"${out}" && ok "a fresh staging-era tag is held back from production" || bad "soak at the boundary: ${out}"
+out="$(TAPPAAS_GATE2_DAYS=0 pub publish)"; [[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "…and published once it has had its days" || bad "soaked tag not published: ${out}"
 
 echo "== nothing embargoed leaves (D3 rule 7)"
 git -C "${S}" tag -a v2.4.9 -m "bad" -m "line: 2.4" origin/main; git -C "${S}" push -q origin refs/tags/v2.4.9
