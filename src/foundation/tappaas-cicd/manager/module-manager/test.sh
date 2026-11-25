@@ -1537,6 +1537,48 @@ fi
 rm -rf "${_sm_tmp}"
 
 # ---------------------------------------------------------------------------
+# Unit: resume of a module whose guest is already running (started by hand):
+# the marks are cleared and onboot set, nothing is started. The node is a stub.
+# ---------------------------------------------------------------------------
+_rs_tmp="$(mktemp -d)"
+mkdir -p "${_rs_tmp}/bin" "${_rs_tmp}/config"
+cat > "${_rs_tmp}/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+    *"pvesh get /cluster/resources"*) echo '[{"vmid": 6302, "type": "lxc", "node": "tappaas1"}]' ;;
+    *"set 6302 --onboot"*) echo "${*: -1}" >> "${RS_LOG}" ;;
+esac
+EOF
+cat > "${_rs_tmp}/havm" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+    "ha-manager status") echo "quorum OK" ;;
+    pvesh*) echo '[{"vmid": 6302, "type": "lxc", "status": "running"}]' ;;
+    *start*) echo "$2" >> "${RS_LOG}"; echo "CT 6302 already running" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "${_rs_tmp}/bin/ssh" "${_rs_tmp}/havm"
+# The config writer regroups by the composed field schema.
+bash "${HERE}/../../scripts/compose-fields.sh" "$(cd "${HERE}/../../.." && pwd)" > "${_rs_tmp}/config/module-fields.json" 2>/dev/null
+echo '{"vmid": 6302, "vmname": "zillow", "dependsOn": ["cluster:lxc"], "suspended": true, "suspendedNoUpdate": true}' \
+    > "${_rs_tmp}/config/zillow.json"
+: > "${_rs_tmp}/log"
+RS_LOG="${_rs_tmp}/log" TAPPAAS_HAVM_EXEC="${_rs_tmp}/havm" HAVM_POLL_INTERVAL=1 CONFIG_DIR="${_rs_tmp}/config" \
+    PATH="${_rs_tmp}/bin:${PATH}" bash "${HERE}/suspend-module.sh" zillow --resume > "${_rs_tmp}/out" 2>&1
+_rs_rc=$?
+if [[ "${_rs_rc}" -eq 0 && "$(jq -r '[.suspended, .suspendedNoUpdate] | map(tostring) | join(" ")' "${_rs_tmp}/config/zillow.json")" == "null null" ]]; then
+    ok "resume of a guest that already runs clears the suspended marks"
+else
+    bad "resume of a running guest: rc ${_rs_rc}, $(tail -1 "${_rs_tmp}/out")"
+fi
+if [[ "$(paste -sd' ' "${_rs_tmp}/log")" == "pct set 6302 --onboot 1" ]]; then
+    ok "…sets onboot and starts nothing"
+else
+    bad "resume of a running guest ran: $(paste -sd' ' "${_rs_tmp}/log")"
+fi
+rm -rf "${_rs_tmp}"
+
+# ---------------------------------------------------------------------------
 # Unit: ADR-014 P7 / #419 — zone-reference resolution and the pre-flight gate.
 # Both helpers live in lib/common-install-routines.sh; extract and run them in
 # isolation with stubbed logging, exactly as resolve_default_zone is tested above.

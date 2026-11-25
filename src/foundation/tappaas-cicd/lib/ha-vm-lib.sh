@@ -317,10 +317,18 @@ havm_start() {
     rid=$(havm_resource_id "${vm_type}" "${vmid}")
     cmd="qm"; [[ "${vm_type}" == "lxc" ]] && cmd="pct"
 
-    probe_rc=0; havm_ha_probe "${node_fqdn}" "${rid}" >/dev/null || probe_rc=$?
+    local ha_state="" running=0
+    [[ "$(havm_status "${node_fqdn}" "${vmid}")" == "running" ]] && running=1
+    probe_rc=0; ha_state=$(havm_ha_probe "${node_fqdn}" "${rid}") || probe_rc=$?
     if [[ "${probe_rc}" -eq 2 ]]; then
         error "Could not determine whether ${rid} is HA-managed (ha-manager status failed on ${node_fqdn}) — refusing to guess"
         return 1
+    fi
+    # Already running (started from the Proxmox UI, say): nothing to start. An
+    # HA resource must also be wanted started, or the CRM stops it again.
+    if [[ "${running}" -eq 1 && ( "${probe_rc}" -eq 1 || "${ha_state}" == "started" ) ]]; then
+        info "  ${rid} is already running"
+        return 0
     fi
 
     if [[ "${probe_rc}" -eq 0 ]]; then

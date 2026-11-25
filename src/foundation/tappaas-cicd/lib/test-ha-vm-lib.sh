@@ -196,6 +196,18 @@ printf '999' > "${HAVM_TEST_DIR}/move_left"
 if havm_start "$N" 130 qemu 3; then no "havm_start must fail while the CRM keeps moving the resource"; else ok; fi
 check "…without requesting a start" "$(state ha_state)" "migrate"
 
+# ── Already running is a no-op success (a guest started by hand) ─────
+setup "" "" running
+printf '%s' "qm start" > "${HAVM_TEST_DIR}/fail_cmd"
+if havm_start "$N" 130 qemu 3; then ok; else no "havm_start on a running non-HA VM should succeed without qm start"; fi
+setup "vm:130" started running
+printf '%s' "ha-manager set" > "${HAVM_TEST_DIR}/fail_cmd"
+if havm_start "$N" 130 qemu 3; then ok; else no "havm_start on a running HA VM wanted started should do nothing"; fi
+# Running, but HA wants it stopped: it must be asked for 'started', or the CRM stops it.
+setup "vm:130" stopped running
+if havm_start "$N" 130 qemu 10; then ok; else no "havm_start should ask HA for started on a running VM HA wants stopped"; fi
+check "…and HA wants it started" "$(state ha_state)" "started"
+
 # ── Already stopped is a no-op success ───────────────────────────────
 setup "vm:130" stopped stopped
 if havm_stop "$N" 130 qemu 3; then ok; else no "havm_stop on an already-stopped VM should succeed"; fi
