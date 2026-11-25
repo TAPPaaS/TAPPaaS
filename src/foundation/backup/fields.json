@@ -19,6 +19,10 @@
           "type": "boolean",
           "default": true
         },
+        "reason": {
+          "description": "Why backup is off for this module, beside enabled: false (a guest rebuilt from config, a test site that stays stopped). With a reason the health check reports the module as not backed up on purpose, as information; without one, a disabled backup is a failure. Set with backup-manager modify <module> --enabled false --reason <text>; cleared when backup is enabled again.",
+          "type": "string"
+        },
         "retention": {
           "description": "Module-specific retention period (e.g. 1y). Overrides the environment/site retention in the cascade. Empty/absent inherits.",
           "type": "string"

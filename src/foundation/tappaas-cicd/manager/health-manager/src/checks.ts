@@ -139,10 +139,9 @@ export function checkDiskThreshold(
 // FAIL on a healthy cluster and the failure carried no information. Backup is
 // OPT-IN (ADR-012 §3.1); only a module that asked and did not get it is a
 // finding.
-const BACKUP_MANAGER_BIN = process.env.BACKUP_MANAGER_BIN ?? "backup-manager";
-
 export function checkBackupStatus(configDir: string): CheckResult {
-  const r = spawnGuarded(BACKUP_MANAGER_BIN, ["list", "--config-dir", configDir, "--json"], {
+  const bin = process.env.BACKUP_MANAGER_BIN ?? "backup-manager";
+  const r = spawnGuarded(bin, ["list", "--config-dir", configDir, "--json"], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -170,12 +169,19 @@ export function checkBackupStatus(configDir: string): CheckResult {
     };
   }
   const disabled: string[] = [];
+  const onPurpose: string[] = [];
   const uncovered: string[] = [];
   const findings: CheckRow[] = [];
   for (const e of arr) {
     const o = e as Record<string, unknown>;
     const mod = typeof o.module === "string" ? o.module : "?";
-    if (o.enabled === false) {
+    const reason = typeof o.reason === "string" ? o.reason.trim() : "";
+    // Off with a reason is a decision (a guest rebuilt from config): told, not
+    // failed. Off without one is still a failure.
+    if (o.enabled === false && reason !== "") {
+      onPurpose.push(mod);
+      findings.push({ status: "pass", text: `not backed up on purpose: ${reason}`, subject: { kind: "module", name: mod } });
+    } else if (o.enabled === false) {
       disabled.push(mod);
       findings.push({ status: "fail", text: "backup disabled", subject: { kind: "module", name: mod } });
     }
@@ -186,11 +192,18 @@ export function checkBackupStatus(configDir: string): CheckResult {
       findings.push({ status: "fail", text: "opted in, not in the PBS job", subject: { kind: "module", name: mod } });
     }
   }
+  const offNote = onPurpose.length ? `; off on purpose: ${onPurpose.join(", ")}` : "";
   if (disabled.length === 0 && uncovered.length === 0) {
-    return { name: "backup-status", status: "pass", detail: `${arr.length} module(s) covered` };
+    return {
+      name: "backup-status",
+      status: "pass",
+      detail: `${arr.length - onPurpose.length} module(s) covered${offNote}`,
+      ...(findings.length ? { findings } : {}),
+    };
   }
   const parts: string[] = [];
   if (disabled.length) parts.push(`disabled: ${disabled.join(", ")}`);
+  if (onPurpose.length) parts.push(`off on purpose: ${onPurpose.join(", ")}`);
   if (uncovered.length) parts.push(`not in PBS job: ${uncovered.join(", ")}`);
   return { name: "backup-status", status: "fail", detail: parts.join("; "), findings };
 }

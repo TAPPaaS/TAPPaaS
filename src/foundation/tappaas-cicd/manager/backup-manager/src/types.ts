@@ -29,6 +29,8 @@ export interface EnvironmentBackup {
 
 export interface ModuleBackup {
   enabled?: boolean;
+  // Why enabled is false, when it is on purpose (health reports it as information).
+  reason?: string;
   retention?: string;
   exclude?: string[];
 }
@@ -53,6 +55,8 @@ export interface BackupPolicy {
   target: string | null;
   offsite: string | null;
   exclude: string[];
+  // Why backup is off, when the module says so; null while it is enabled.
+  reason: string | null;
 }
 
 // Where a membership answer came from — `list`/`show` say so rather than

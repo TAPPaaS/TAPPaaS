@@ -140,6 +140,7 @@ export function resolvePolicy(
     target: asString(site.target),
     offsite: asString(site.offsite),
     exclude: asStringArray(mod.exclude),
+    reason: enabled ? null : asString(mod.reason),
   };
 }
 

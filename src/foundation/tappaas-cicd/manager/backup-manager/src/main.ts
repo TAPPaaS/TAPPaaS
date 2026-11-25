@@ -96,10 +96,11 @@ export const HELP: HelpSpec = {
       options: [["--environment ENV", "resolve: override the module's recorded .environment."]],
     },
     {
-      usage: "modify <module> [--enabled true|false] [--retention SPEC] [--exclude a,b]", effect: { noPreview: "changes the module's backup policy in its config and the PBS job" },
+      usage: "modify <module> [--enabled true|false] [--reason TEXT] [--retention SPEC] [--exclude a,b]", effect: { noPreview: "changes the module's backup policy in its config and the PBS job" },
       name: "modify",
       options: [
         ["--enabled B", "modify: set module backup.enabled (true|false)."],
+        ["--reason TEXT", "modify: why backup is off (with --enabled false); health then reports it as information, not a failure."],
         ["--retention SPEC", "modify: set module backup.retention (e.g. 90d, 1y)."],
         ["--exclude a,b", "modify: set module backup.exclude (comma-separated)."],
       ],
@@ -264,6 +265,8 @@ export const HELP: HelpSpec = {
   resolve     One module's fully resolved policy as JSON, including which schedule
               it lands on. Use it to answer "why is this module backed up like that?"
   modify      Change a module's own backup policy (enabled / retention / exclude).
+              Backup off on purpose: --enabled false --reason "<why>" — health
+              then reports it as information instead of a failure.
               Site and environment defaults are edited with site-manager and
               environment-manager; this is the per-module layer.
   add         Opt a module into VM backup, and delete opts it back out. A module
@@ -335,6 +338,7 @@ interface Opts {
   disabledOnly: boolean;
   // modify flags (undefined = not given, so the field is left unchanged).
   enabled?: boolean;
+  reason?: string;
   retention?: string;
   exclude?: string[];
   // peer flags
@@ -393,6 +397,7 @@ function parseOpts(args: string[]): Opts {
   let environment: string | null = null;
   let disabledOnly = false;
   let enabled: boolean | undefined;
+  let reason: string | undefined;
   let retention: string | undefined;
   let exclude: string[] | undefined;
   const rest: string[] = [];
@@ -428,6 +433,11 @@ function parseOpts(args: string[]): Opts {
       if (v !== "true" && v !== "false") die("--enabled requires 'true' or 'false'");
       enabled = v === "true";
       i++;
+    } else if (a === "--reason") {
+      const v = args[i + 1];
+      if (v === undefined) die("--reason requires a text (in quotes)");
+      reason = v;
+      i++;
     } else if (a === "--retention") {
       const v = args[i + 1];
       if (!v) die("--retention requires a value (e.g. 90d)");
@@ -461,7 +471,7 @@ function parseOpts(args: string[]): Opts {
   }
   return {
     discover,
-    configDir, json, apply, environment, disabledOnly, enabled, retention, exclude,
+    configDir, json, apply, environment, disabledOnly, enabled, reason, retention, exclude,
     host: peerFlags["--host"],
     store: peerFlags["--store"],
     namespace: peerFlags["--namespace"],
@@ -1204,11 +1214,12 @@ function cmdRestore(opts: Opts, client: Client): number {
 function cmdModify(opts: Opts): void {
   const module = opts.rest[0];
   if (!module) die("modify: <module> required");
-  if (opts.enabled === undefined && opts.retention === undefined && opts.exclude === undefined) {
-    die("modify: at least one of --enabled / --retention / --exclude is required");
+  if (opts.enabled === undefined && opts.reason === undefined && opts.retention === undefined && opts.exclude === undefined) {
+    die("modify: at least one of --enabled / --reason / --retention / --exclude is required");
   }
   const changes: ModifyOpts = {
     enabled: opts.enabled,
+    reason: opts.reason,
     retention: opts.retention,
     exclude: opts.exclude,
   };

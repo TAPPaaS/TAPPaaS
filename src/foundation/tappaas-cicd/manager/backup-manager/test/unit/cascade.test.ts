@@ -291,6 +291,23 @@ check(!retentionValid("7") && !retentionValid("7x") && !retentionValid(""), "inv
   eq(reread2.backup.retention, "30d", "second modify updates only retention");
   eq(reread2.backup.enabled, false, "second modify preserves enabled");
 
+  // A reason says why backup is off: written beside enabled false, resolved,
+  // refused for a backup that is on, and gone when backup comes back on.
+  modifyBackup(tmp, "demo", { reason: "rebuilt from config" });
+  eq(JSON.parse(readFileSync(join(tmp, "demo.json"), "utf8")).backup.reason, "rebuilt from config", "modify writes the reason beside enabled false");
+  eq(resolvePolicy(tmp, "demo").reason, "rebuilt from config", "resolve passes the reason on");
+  modifyBackup(tmp, "demo", { enabled: true });
+  eq(JSON.parse(readFileSync(join(tmp, "demo.json"), "utf8")).backup.reason, undefined, "enabling backup drops the reason");
+  eq(resolvePolicy(tmp, "demo").reason, null, "an enabled backup resolves no reason");
+  let refused = false;
+  try {
+    modifyBackup(tmp, "demo", { reason: "x" });
+  } catch {
+    refused = true;
+  }
+  check(refused, "a reason for a backup that is on is refused");
+  modifyBackup(tmp, "demo", { enabled: false });
+
   // add: wire into the PBS job (dependsOn backup:vm), idempotent.
   check(addToBackupJob(tmp, "demo"), "add wires dependsOn backup:vm (changed=true)");
   check(!addToBackupJob(tmp, "demo"), "add is idempotent (changed=false second time)");

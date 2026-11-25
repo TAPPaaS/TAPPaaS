@@ -70,9 +70,12 @@ backup-manager show <module> [--json] [--config-dir DIR]
 backup-manager resolve <module> [--environment <env>] [--config-dir DIR]
         Cascade-resolve + print one module's policy (JSON).
 
-backup-manager modify <module> [--enabled true|false] [--retention SPEC] [--exclude a,b]
-        Write the module's .backup {enabled,retention,exclude} onto
+backup-manager modify <module> [--enabled true|false] [--reason TEXT] [--retention SPEC] [--exclude a,b]
+        Write the module's .backup {enabled,reason,retention,exclude} onto
         config/<module>.json (ATOMIC). Only the flags given are changed.
+        --reason says why backup is off (with --enabled false): the health
+        check then reports the module as not backed up on purpose, as
+        information. Enabling backup again drops the reason.
 
 backup-manager add <module> | delete <module>
         Wire / un-wire the module into the shared PBS job (adds/removes

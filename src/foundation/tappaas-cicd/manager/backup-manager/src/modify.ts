@@ -24,6 +24,7 @@ import { moduleBackupLayer } from "./config";
 
 export interface ModifyOpts {
   enabled?: boolean;
+  reason?: string;
   retention?: string;
   exclude?: string[];
 }
@@ -72,6 +73,14 @@ export function modifyBackup(
   if (opts.enabled !== undefined) backup.enabled = opts.enabled;
   if (opts.retention !== undefined) backup.retention = opts.retention;
   if (opts.exclude !== undefined) backup.exclude = opts.exclude;
+  // A reason says why backup is off; it goes when backup comes back on.
+  if (opts.reason !== undefined) {
+    if (backup.enabled !== false) throw new Error("--reason is for a backup that is off: pass --enabled false with it");
+    if (opts.reason.trim() === "") delete backup.reason;
+    else backup.reason = opts.reason.trim();
+  } else if (backup.enabled !== false) {
+    delete backup.reason;
+  }
   obj.backup = backup;
   const cfg = asObject(obj.config);
   for (const [coord, block] of Object.entries(cfg)) {
