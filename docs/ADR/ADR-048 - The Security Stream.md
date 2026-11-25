@@ -190,6 +190,91 @@ patch that passed gate 1 the day before (D8): one more signature per line on a p
 signature stays a person's
 statement about one commit, as ADR-033 has it; no automation key can sign a release.
 
+### Four weeks, drawn
+
+Two boundaries (day 0 and day 14) and three patches. Every commit starts on `main`. **F** is a
+feature, **P** a patch (a marked fix, a pin move or a decision). A dot copied to another lane is
+a cherry-pick; a merge is a boundary moving a lane to the next release. Tags carry the day they
+are signed.
+
+| Lane | Branch on the forge | Who runs it |
+|---|---|---|
+| Forge-main | `main` | hrossen (unstable) |
+| Forge-staging | `rel/X.Y` of the release on staging: the release as cut. It becomes the public line at the next boundary | nobody yet |
+| Subscription-Staging | `sub/X.Y` of the release on staging, which the `staging` branch follows: patched staging | the staging sites (makerfloss); no subscriber |
+| Subscription-Production | `sub/X.Y` of the release in production, published to `TAPPaaSBiz/production` | subscribed sites |
+| Public-production | `rel/X.Y` of the release in production: `stable`, published to Codeberg | everyone else |
+
+```mermaid
+---
+config:
+  gitGraph:
+    mainBranchName: "Forge-main"
+    showCommitLabel: true
+---
+gitGraph LR:
+  commit id: "cut 2.4" tag: "v2.4"
+  branch Public-production order: 4
+  commit id: "public runs 2.4"
+  checkout Forge-main
+  branch Subscription-Production order: 3
+  commit id: "subscribers run 2.4"
+  checkout Forge-main
+  commit id: "F1"
+  commit id: "F2"
+  commit id: "day 0: cut 2.5" tag: "v2.5"
+  branch Forge-staging order: 1
+  commit id: "d0 staging = 2.5 as cut"
+  checkout Forge-main
+  branch Subscription-Staging order: 2
+  commit id: "d0 patched staging opens"
+  checkout Forge-main
+  commit id: "d2 F3"
+  commit id: "d3 P1" type: HIGHLIGHT
+  checkout Subscription-Staging
+  cherry-pick id: "d3 P1" tag: "d3 v2.5.0+s1"
+  checkout Subscription-Production
+  cherry-pick id: "d3 P1" tag: "d5 v2.4.0+s1"
+  checkout Forge-main
+  commit id: "d6 F4"
+  commit id: "d8 P2" type: HIGHLIGHT
+  checkout Subscription-Staging
+  cherry-pick id: "d8 P2" tag: "d8 v2.5.0+s2"
+  checkout Subscription-Production
+  cherry-pick id: "d8 P2" tag: "d10 v2.4.0+s2"
+  checkout Forge-main
+  commit id: "d12 F5"
+  commit id: "day 14: cut 2.6" tag: "v2.6"
+  checkout Public-production
+  merge Forge-staging id: "d14 public gets 2.5" tag: "v2.5"
+  checkout Subscription-Production
+  merge Subscription-Staging id: "d14 subscribers get 2.5" tag: "v2.5.0+s2"
+  checkout Forge-staging
+  merge Forge-main id: "d14 staging gets 2.6" tag: "v2.6"
+  checkout Subscription-Staging
+  merge Forge-main id: "d14 patched staging = 2.6"
+  checkout Forge-main
+  commit id: "d16 P3" type: HIGHLIGHT
+  checkout Subscription-Staging
+  cherry-pick id: "d16 P3" tag: "d16 v2.6.0+s1"
+  checkout Subscription-Production
+  cherry-pick id: "d16 P3" tag: "d18 v2.5.0+s3"
+  checkout Public-production
+  cherry-pick id: "d3 P1" tag: "d19 v2.5.1"
+  checkout Forge-main
+  commit id: "d21 F6"
+  checkout Public-production
+  cherry-pick id: "d8 P2" tag: "d24 v2.5.2"
+  checkout Forge-main
+  commit id: "day 28: cut 2.7" tag: "v2.7"
+```
+
+Reading one patch, P1: written on day 3, on patched staging the same day (`v2.5.0+s1`), on
+subscriber production on day 5 after two days there (`v2.4.0+s1`), and public on day 19, 14 days
+later (`v2.5.1`). A feature takes the other road: F3, written on day 2, is cut into 2.6 on day 14
+and reaches both production lines together on day 28. A patch written before a cut is in that
+release from the start (P1 and P2 are in 2.6), so it is never applied twice.
+
 ### D5. The decision feed
 
 ADR-047's component records, delivered as data the day they are made.
