@@ -19,7 +19,8 @@ the waves, *open* the rest. A group is listed in the waves until a cut finds not
   - the label's text is the summary (`release: next`'s text, which is emptied, or a count if it was
     empty) and the section's frame, with the wave and group headings as they are today;
   - a group the cut leaves with nothing open leaves the waves;
-  - `--promoted` names the release that reached production today: its label gets the date.
+  - `--promoted` names the release that reached production today: its label gets the date (an
+    urgent fix's version with no label of its own, 2.5.1, dates the release it fixes, 2.5).
 A second cut for a version that already has its label changes nothing in Vikunja. --check (and
 --dry-run for a cut) writes nothing. The generator only reads; --cut writes. Use the roadmap
 writer's token for both (`release: next` is on no task, and Vikunja shows a label only to its owner
@@ -263,7 +264,17 @@ class State:
         return frame
 
 
+def promoted_release(releases, promoted):
+    """The release label that gets the production date: `promoted`'s, or for an urgent fix with
+    no label of its own (2.5.1) the release it fixes (2.5), as roadmap-cut.py does."""
+    if not promoted or any(t.startswith("release: {} — ".format(promoted)) for t in releases):
+        return promoted
+    m = re.match(r"^(\d+\.\d+)\.\d+$", promoted)
+    return m.group(1) if m else promoted
+
+
 def cut(st, version, date, promoted, write, report):
+    promoted = promoted_release(st.releases, promoted)
     vk = st.vk
     if any(t.startswith("release: {} — ".format(version)) for t in st.releases):
         report.append("release {} already has its label: nothing to cut".format(version))

@@ -111,6 +111,13 @@ cp "${F}" "${T}/once"
 python3 "${CUT}" --file "${F}" --version 2.1 --date 2026-10-09 --promoted 2.0 >/dev/null
 ck "a second run for the same version changes nothing"   "" "$(diff -q "${T}/once" "${F}")"
 
+echo "── an urgent fix reached production ──"
+# Staging carries v2.0.1 (tappaas-train patch), which has no section of its own: the boundary's
+# --promoted 2.0.1 dates the release it fixes, 2.0.
+cp "${T}/orig" "${F}"
+python3 "${CUT}" --file "${F}" --version 2.1 --date 2026-10-09 --promoted 2.0.1 >/dev/null
+ck "--promoted 2.0.1 dates Release 2.0"                  yes "$(has "${F}" '## Release 2.0 — staging 2026-09-01 · production 2026-10-09')"
+
 echo "── the summary written ahead ──"
 cp "${T}/orig" "${F}"
 python3 - "${F}" <<'PY'

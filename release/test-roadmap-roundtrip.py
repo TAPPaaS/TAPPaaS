@@ -344,7 +344,8 @@ CUT_DATE = "2026-12-08"
 def cut_against_roadmap_cut(name, url, gen, baseline, tmp):
     """--cut in Vikunja writes what roadmap-cut.py writes on the same file; returns the cut file."""
     version, promoted = next_cut(baseline)
-    extra = ["--promoted", promoted] if promoted else []
+    # promoted as an urgent fix's version (staging carries vX.Y.1): both tools date release X.Y
+    extra = ["--promoted", promoted + ".1"] if promoted else []
     rc, out = run("roadmap-generate.py", url, RW, "--file", gen, "--cut", version, "--date", CUT_DATE, *extra)
     check("{}: --cut {} succeeds".format(name, version), rc == 0, out)
     print("     " + out.strip().replace("\n", "\n     "))

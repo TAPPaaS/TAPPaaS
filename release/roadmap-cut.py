@@ -15,7 +15,8 @@ A cut does, in ROADMAP.md:
     a group with nothing open leaves the waves, and so does a wave with no group left;
   - `## Next release` — the summary kept current while work lands — becomes the release's
     summary, and is left empty for the next one;
-  - the release that just reached production (`--promoted`) gets its production date;
+  - the release that just reached production (`--promoted`) gets its production date (an
+    urgent fix's version with no section of its own, 2.5.1, dates the release it fixes, 2.5);
   - *At a glance* is recomputed.
 A second run for a version that already has its section changes nothing (a resumed boundary).
 
@@ -221,7 +222,17 @@ def latest_release(sections):
     return None
 
 
+def promoted_release(text, promoted):
+    """The release whose section gets the production date: `promoted`, or for an urgent fix with
+    no section of its own (2.5.1, cut by `tappaas-train patch`) the release it fixes (2.5)."""
+    if not promoted or re.search(r"^## Release {} — ".format(re.escape(promoted)), text, re.M):
+        return promoted
+    m = re.match(r"^(\d+\.\d+)\.\d+$", promoted)
+    return m.group(1) if m else promoted
+
+
 def run(text, version=None, date=None, promoted=None, normalize=False):
+    promoted = promoted_release(text, promoted)
     lines = text.rstrip("\n").split("\n")
     sections = split_sections(lines)
     if version and any(h and h.startswith("## Release {} — ".format(version)) for h, _ in sections):
