@@ -29,7 +29,8 @@ or to a reader of a task that carries it).
 A row's title is its task's `Roadmap title:` line when it has one, else the Forgejo title.
 
 --public writes the published copy (ADR-053 D11, *After the cut-over*):
-  - a row labelled `roadmap: private` is left out of the waves, and so is a planning item with it;
+  - a row labelled `roadmap: private` is left out of the waves, and so is a planning item with it
+    or whose first column names a private row; a private row's number elsewhere in the open plan reads `(private)`;
     a group whose every row is private is left out;
   - a row cites its public item, `Roadmap#N`, when its task text has `Public: Roadmap#N`; else its
     own `#N`, which the published page links to Codeberg's TAPPaaS/TAPPaaS — right only for issues
@@ -46,6 +47,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roadmap_vikunja as R  # noqa: E402
+
+# An issue number as rows and texts write it: `#N` or `<Repo>#N`, not inside a word or a URL.
+PRIVATE_REF_RE = re.compile(r"(?<![\w/#])(?:[A-Z][A-Za-z0-9_-]*)?#\d+(?!\w)")
 
 REL_LABEL_RE = re.compile(r"^release: (\d+(?:\.\d+)*) — ")
 
@@ -158,14 +162,32 @@ class State:
             v.sort(key=lambda t: (float(t.get("position") or 0), t["id"]))
         return out
 
+    def private_numbers(self):
+        """The issue numbers (`#N`, `Community#N`) of open-plan rows marked `roadmap: private`.
+        A released row keeps its number: it was public on Codeberg when it shipped."""
+        return {R.key_ref(k) for k, t in self.by_key.items() if R.is_private(t) and not self.released(t)}
+
+    def mask_private(self, text):
+        """--public: a private row's number named in any other text reads `(private)`."""
+        refs = self.private_numbers()
+        if not refs:
+            return text
+        # Only the open plan: the release sections are history, public on Codeberg when they shipped.
+        head, sep, tail = text.partition("\n## Next release\n")
+        return PRIVATE_REF_RE.sub(lambda m: "(private)" if m.group(0) in refs else m.group(0), head) + sep + tail
+
     def planning(self):
         out = {k: [] for k, *_ in R.PLANNING}
+        refs = self.private_numbers() if self.public else set()
         for t in sorted(self.rtasks, key=lambda t: (float(t.get("position") or 0), t["id"])):
             sec = R.roadmap_section(t)
             if sec not in out or self.released(t) or (self.public and R.is_private(t)):
                 continue
-            out[sec].append((R.columns_from_html(R.PLANNING_COLS[sec], t.get("description")),
-                             bool(t.get("done")) and sec != "housekeeping"))
+            vals = R.columns_from_html(R.PLANNING_COLS[sec], t.get("description"))
+            # --public: a planning item about a private row (its first column names it) is left out.
+            if refs and any(m.group(0) in refs for m in PRIVATE_REF_RE.finditer(vals[0] if vals else "")):
+                continue
+            out[sec].append((vals, bool(t.get("done")) and sec != "housekeeping"))
         return out
 
     def parked_task(self, key):
@@ -363,6 +385,8 @@ def main(argv=None):
             if not check:
                 st = State(vk, a.repo_project, a.roadmap_project)
         text = R.render(st.model())
+        if a.public:
+            text = st.mask_private(text)
         try:
             old = open(a.file, encoding="utf-8").read()
         except FileNotFoundError:

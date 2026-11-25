@@ -665,6 +665,12 @@ def public_section(text, tmp):
               linked.get(R.row_key(sec_row)) is None and sec_row["title"] not in pt)
         check("--public: a done row in a wave keeps its #N",
               all(r["repo"] == "" for r in prow if r["done"]) and any(r["done"] for r in prow))
+        plan_part = pt.split("\n## Next release\n", 1)[0]
+        priv_refs = {R.key_ref(k) for k in private if not k[0]}
+        named = [x for x in re.findall(r"(?<![\w/#])#\d+(?!\w)", plan_part) if x in priv_refs]
+        check("--public: no private row's number is named above the releases", not named, repr(named))
+        check("--public: a private number in other text reads (private)",
+              "(private)" in plan_part or not any(x in baseline.split("\n## Next release\n", 1)[0] for x in priv_refs))
         rel_rows = [l for l in pt.split("\n## Next release\n", 1)[1].split("\n") if R.ROW_RE.match(l)]
         orig_rel = [l for l in baseline.split("\n## Next release\n", 1)[1].split("\n") if R.ROW_RE.match(l)]
         check("--public: released rows keep their #N (the release sections as in the private file)",
