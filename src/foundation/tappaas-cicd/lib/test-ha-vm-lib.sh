@@ -67,6 +67,12 @@ if [[ -n "$target" ]]; then
     fi
 fi
 
+# A move in progress (HA state migrate) ends after move_left calls.
+if [[ "$(rd ha_state)" == migrate ]]; then
+    m="$(rd move_left 0)"
+    if [[ "$m" -le 0 ]]; then echo started > "$D/ha_state"; else echo $((m - 1)) > "$D/move_left"; fi
+fi
+
 case "$cmd" in
     "ha-manager status")
         hs="$(rd ha_state)"
@@ -174,6 +180,21 @@ check "probe rc distinguishes 'cannot tell'" \
 setup "" "" running
 check "probe rc distinguishes 'not HA-managed'" \
     "$(havm_ha_probe "$N" vm:130 >/dev/null; echo $?)" "1"
+
+# ── A resource the CRM is moving: waited out, never queued behind ────
+setup "vm:130" migrate running
+printf '3' > "${HAVM_TEST_DIR}/move_left"
+if havm_stop "$N" 130 qemu 30; then ok; else no "havm_stop should wait out a move that ends"; fi
+check "…and then stop the VM" "$(state vm_status)" "stopped"
+setup "vm:130" migrate running
+printf '999' > "${HAVM_TEST_DIR}/move_left"
+if havm_stop "$N" 130 qemu 3; then no "havm_stop must fail while the CRM keeps moving the resource"; else ok; fi
+check "…without requesting a stop" "$(state ha_state)" "migrate"
+check "…so the abort path has nothing to hand back" "${HAVM_LAST_STOP_WAS_HA}" "0"
+setup "vm:130" migrate running
+printf '999' > "${HAVM_TEST_DIR}/move_left"
+if havm_start "$N" 130 qemu 3; then no "havm_start must fail while the CRM keeps moving the resource"; else ok; fi
+check "…without requesting a start" "$(state ha_state)" "migrate"
 
 # ── Already stopped is a no-op success ───────────────────────────────
 setup "vm:130" stopped stopped

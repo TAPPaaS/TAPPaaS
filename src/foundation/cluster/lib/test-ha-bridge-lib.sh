@@ -60,5 +60,17 @@ check "nobody has the storage: none" "$(habr_first_capable tappaas1 lan)" ""
 unset HABR_STORAGE
 check "without HABR_STORAGE: bridges only, as before" "$(habr_first_capable tappaas1 lan)" "tappaas2"
 
+ZL='tanka1
+tanka1/vm-110-disk-0
+tanka1/vm-110-disk-0@__replicate_110-0_1700000000__
+tanka1/vm-110-disk-0@__migration__
+tanka1/vm-110-cloudinit
+tanka1/vm-1100-cloudinit
+tanka1/vm-111-disk-0@__migration__'
+check "leftovers: the guest's migration snapshot and cloud-init volume, nothing else" \
+      "$(habr_move_leftovers 110 <<< "${ZL}" | paste -sd' ' -)" "tanka1/vm-110-disk-0@__migration__ tanka1/vm-110-cloudinit"
+check "leftovers: a replicated disk alone is none" "$(habr_move_leftovers 112 <<< "tanka1/vm-112-disk-0")" ""
+check "leftovers: a vmid that is not one reads nothing" "$(habr_move_leftovers 'x' <<< "${ZL}")" ""
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

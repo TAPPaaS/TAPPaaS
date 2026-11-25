@@ -19,6 +19,9 @@
 #                                   on both nodes; a one-disk node has only
 #                                   local-zfs, ADR-037 D1) — or ""
 #   habr_has_storage <node> <storage>  rc 0 when the node has it active
+#   habr_move_leftovers <vmid> < zfs-list   what an earlier move left of the guest
+#                                   on a node: its @__migration__ snapshots and a
+#                                   cloud-init volume (never replicated, so stale)
 #
 # HABR_NODE_BRIDGES_CMD / HABR_NODE_STORAGE_CMD (tests) replace the probes:
 # `cmd <node>` prints names.
@@ -77,4 +80,16 @@ habr_first_capable() {
         printf '%s' "${n}"; return 0
     done
     return 0
+}
+
+# A move to a node that still holds a dataset of the guest's own name fails in
+# its first phase — the cloud-init volume is sent whole and cannot be renamed, a
+# leftover @__migration__ snapshot is refused — and the CRM retries it every
+# few seconds. Pure: `zfs list -H -t all -o name` of the node in, those names out.
+habr_move_leftovers() {
+    local vmid="$1"
+    [[ "${vmid}" =~ ^[0-9]+$ ]] || return 0
+    awk -v id="${vmid}" '
+        $1 ~ ("/vm-" id "-[^/@]*@__migration__$") { print; next }
+        $1 ~ ("/vm-" id "-cloudinit$") { print }'
 }

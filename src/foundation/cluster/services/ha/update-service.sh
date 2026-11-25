@@ -25,6 +25,10 @@
 #   replication job missing                   -> create job
 #   placement drift (VM not on primary)       -> ha-manager crm-command migrate
 #       (the HA-aware equivalent of the node move that cluster:vm defers here)
+#       a move that is not live-safe (without --allow-disruption), or that
+#       leftovers of an earlier move on the primary would fail, is deferred:
+#       until the guest is on its primary, failback is off and the rule does
+#       not prefer the primary, so the CRM does not make that move either
 #
 # Skipped gracefully:
 #   single-node cluster / no distinct HANode  -> nothing to do
@@ -300,6 +304,59 @@ readonly DESIRED_STRICT=1
 # Proxmox may store the nodes list in any order; compare as a sorted set.
 normalize_nodes() { tr ', ' '\n' <<< "$1" | sed '/^$/d' | sort | paste -sd',' -; }
 
+# ── Placement, decided before anything is applied ────────────────────
+#
+# The resource, its failback and its rule all depend on whether the guest may
+# move to its primary now. Failback on, or a rule that prefers the primary, is
+# the CRM moving the guest by itself — live, whatever this script decided. So a
+# move that is deferred, or that is to be a stop/start (relocate), is decided
+# first, and until the guest is on its primary the CRM gets failback off and a
+# rule that does not prefer the primary (none at all while the guest runs
+# outside the pair: a strict rule would move it).
+NEED_MOVE=0
+if [[ "${actual_node}" != "${DESIRED_PRIMARY}" ]]; then
+    if ssh "${SSH_OPTS[@]}" "root@${DESIRED_PRIMARY}.${MGMT}.internal" "true" &>/dev/null; then
+        NEED_MOVE=1
+    else
+        warn "  placement drift (${actual_node}→${DESIRED_PRIMARY}) — primary offline, not migrating"
+    fi
+fi
+MOVE_CMD="migrate"
+PLACEMENT_DEFERRED=0
+DEFER_REASON=""
+LEFTOVERS=""
+if [[ ${NEED_MOVE} -eq 1 ]]; then
+    # What an earlier move left on the primary makes this one fail, and the CRM
+    # retry it every few seconds. Found here, reported, never deleted silently.
+    LEFTOVERS="$(ssh "${SSH_OPTS[@]}" "root@${DESIRED_PRIMARY}.${MGMT}.internal" \
+        "zfs list -H -t all -o name 2>/dev/null" 2>/dev/null | habr_move_leftovers "${VMID}")" || LEFTOVERS=""
+    if [[ -n "${LEFTOVERS}" ]]; then
+        PLACEMENT_DEFERRED=1; DEFER_REASON=leftovers
+    elif [[ "${vm_status}" == "running" ]] \
+         && ! proxmox-controller live-ok "${VMNAME}" "${DESIRED_PRIMARY}" >/dev/null 2>&1; then
+        # A live move only when it is live-safe (#827): the CRM's migrate does
+        # not ask. Otherwise a relocate when a disruption is authorized.
+        if [[ "${ALLOW_DISRUPTION}" == "1" ]]; then
+            MOVE_CMD="relocate"
+        else
+            PLACEMENT_DEFERRED=1; DEFER_REASON=unsafe
+        fi
+    fi
+fi
+HOLD_MOVE=0
+[[ ${PLACEMENT_DEFERRED} -eq 1 || "${MOVE_CMD}" == "relocate" ]] && HOLD_MOVE=1
+APPLY_FAILBACK="${DESIRED_FAILBACK}"
+APPLY_NODES="${DESIRED_NODES}"
+APPLY_RULE=1
+if [[ ${HOLD_MOVE} -eq 1 ]]; then
+    APPLY_FAILBACK=0
+    if [[ "${actual_node}" == "${HANODE}" ]]; then
+        APPLY_NODES="${DESIRED_PRIMARY}:1,${HANODE}:1"
+    else
+        APPLY_RULE=0
+    fi
+fi
+
 # ── Drift accumulation ───────────────────────────────────────────────
 
 declare -a CHANGES=()
@@ -322,9 +379,14 @@ elif [[ "${live_ha_state}" != "started" ]]; then
     DO_SET_STATE=1
 fi
 
-# 1b. failback: off for haCpu host — the CRM's failback is a live migration
-if [[ -n "${live_ha_state}" && "${live_failback}" != "${DESIRED_FAILBACK}" ]]; then
-    CHANGES+=("ha-failback: ${live_failback}→${DESIRED_FAILBACK} (haCpu ${HACPU})")
+# 1b. failback: off for haCpu host — the CRM's failback is a live migration —
+# and off while the guest waits for a move it must not make live.
+if [[ -n "${live_ha_state}" && "${live_failback}" != "${APPLY_FAILBACK}" ]]; then
+    if [[ "${APPLY_FAILBACK}" != "${DESIRED_FAILBACK}" ]]; then
+        CHANGES+=("ha-failback: ${live_failback}→${APPLY_FAILBACK} (until the guest is on ${DESIRED_PRIMARY})")
+    else
+        CHANGES+=("ha-failback: ${live_failback}→${DESIRED_FAILBACK} (haCpu ${HACPU})")
+    fi
     DO_SET_FAILBACK=1
 fi
 
@@ -334,13 +396,21 @@ if [[ "${DESIRED_CPU}" != "${DECLARED_CPU}" ]]; then
     DO_SET_CPU=1
 fi
 
-# 2. node-affinity rule (covers primary-moved and HANode-moved in config)
-if [[ -z "${live_rule_nodes}" ]]; then
-    CHANGES+=("ha-rule '${HA_RULE_NAME}': missing→${DESIRED_NODES}")
+# 2. node-affinity rule (covers primary-moved and HANode-moved in config).
+# While the guest waits for its move, a rule as wanted later is left alone too:
+# with failback off it does not move the guest.
+[[ -n "${live_rule_nodes}" ]] && RULE_EXISTS=1
+if [[ ${APPLY_RULE} -eq 0 ]]; then
+    debug "  the HA rule waits for the move to ${DESIRED_PRIMARY}: ${actual_node} is outside the pair"
+elif [[ -z "${live_rule_nodes}" ]]; then
+    CHANGES+=("ha-rule '${HA_RULE_NAME}': missing→${APPLY_NODES}")
     DO_SET_RULE=1
 else
-    RULE_EXISTS=1
-    if [[ "$(normalize_nodes "${live_rule_nodes}")" != "$(normalize_nodes "${DESIRED_NODES}")" ]]; then
+    if [[ "$(normalize_nodes "${live_rule_nodes}")" != "$(normalize_nodes "${APPLY_NODES}")" \
+          && "$(normalize_nodes "${live_rule_nodes}")" != "$(normalize_nodes "${DESIRED_NODES}")" ]]; then
+        CHANGES+=("ha-rule nodes: ${live_rule_nodes}→${APPLY_NODES}")
+        DO_SET_RULE=1
+    elif [[ ${HOLD_MOVE} -eq 0 && "$(normalize_nodes "${live_rule_nodes}")" != "$(normalize_nodes "${DESIRED_NODES}")" ]]; then
         CHANGES+=("ha-rule nodes: ${live_rule_nodes}→${DESIRED_NODES}")
         DO_SET_RULE=1
     fi
@@ -362,14 +432,10 @@ elif [[ "${live_repl_sched}" != "${REPL_SCHEDULE}" ]]; then
     DO_REPL_UPDATE=1
 fi
 
-# 4. placement drift (VM running off its desired primary)
-if [[ "${actual_node}" != "${DESIRED_PRIMARY}" ]]; then
-    if ssh "${SSH_OPTS[@]}" "root@${DESIRED_PRIMARY}.${MGMT}.internal" "true" &>/dev/null; then
-        CHANGES+=("placement: ${actual_node}→${DESIRED_PRIMARY} (ha-manager migrate)")
-        DO_MIGRATE=1
-    else
-        warn "  placement drift (${actual_node}→${DESIRED_PRIMARY}) — primary offline, not migrating"
-    fi
+# 4. placement drift (VM running off its desired primary; decided above)
+if [[ ${NEED_MOVE} -eq 1 ]]; then
+    CHANGES+=("placement: ${actual_node}→${DESIRED_PRIMARY} (ha-manager ${MOVE_CMD})")
+    DO_MIGRATE=1
 fi
 
 # ── Report ───────────────────────────────────────────────────────────
@@ -414,7 +480,7 @@ fi
 if [[ ${DO_ADD_RESOURCE} -eq 1 ]]; then
     debug "  Adding VM ${VMID} to HA resources (state=started)..."
     ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" \
-        "ha-manager add vm:${VMID} --state started --failback ${DESIRED_FAILBACK}" >/dev/null || die "ha-manager add failed"
+        "ha-manager add vm:${VMID} --state started --failback ${APPLY_FAILBACK}" >/dev/null || die "ha-manager add failed"
 fi
 
 if [[ ${DO_SET_STATE} -eq 1 ]]; then
@@ -424,40 +490,40 @@ if [[ ${DO_SET_STATE} -eq 1 ]]; then
 fi
 
 if [[ ${DO_SET_FAILBACK} -eq 1 ]]; then
-    debug "  Setting HA resource vm:${VMID} failback=${DESIRED_FAILBACK}..."
+    debug "  Setting HA resource vm:${VMID} failback=${APPLY_FAILBACK}..."
     ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" \
-        "ha-manager set vm:${VMID} --failback ${DESIRED_FAILBACK}" >/dev/null || die "ha-manager set --failback failed"
+        "ha-manager set vm:${VMID} --failback ${APPLY_FAILBACK}" >/dev/null || die "ha-manager set --failback failed"
 fi
 
-if [[ ${DO_SET_RULE} -eq 1 ]]; then
+# The node-affinity rule: add or set, with the nodes given.
+write_rule() {
     if [[ ${RULE_EXISTS} -eq 1 ]]; then
-        debug "  Updating node-affinity rule ${HA_RULE_NAME} → ${DESIRED_NODES}..."
+        debug "  Updating node-affinity rule ${HA_RULE_NAME} → $1..."
         ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" \
-            "ha-manager rules set node-affinity ${HA_RULE_NAME} --nodes ${DESIRED_NODES} --strict ${DESIRED_STRICT} --resources vm:${VMID}" \
+            "ha-manager rules set node-affinity ${HA_RULE_NAME} --nodes $1 --strict ${DESIRED_STRICT} --resources vm:${VMID}" \
             >/dev/null || die "ha-manager rules set failed"
     else
-        debug "  Creating node-affinity rule ${HA_RULE_NAME} → ${DESIRED_NODES}..."
+        debug "  Creating node-affinity rule ${HA_RULE_NAME} → $1..."
         ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" \
-            "ha-manager rules add node-affinity ${HA_RULE_NAME} --nodes ${DESIRED_NODES} --strict ${DESIRED_STRICT} --resources vm:${VMID}" \
+            "ha-manager rules add node-affinity ${HA_RULE_NAME} --nodes $1 --strict ${DESIRED_STRICT} --resources vm:${VMID}" \
             >/dev/null || die "ha-manager rules add failed"
+        RULE_EXISTS=1
     fi
-fi
+}
+[[ ${DO_SET_RULE} -eq 1 ]] && write_rule "${APPLY_NODES}"
 
-# A live move only when it is live-safe (#827): the CRM's migrate does not ask.
-# Otherwise a relocate — stop, move, start — when a disruption is authorized,
-# and a DEFERRED: line when it is not.
-MOVE_CMD="migrate"
-PLACEMENT_DEFERRED=0
-if [[ ${DO_MIGRATE} -eq 1 && "${vm_status}" == "running" ]]; then
-    if ! proxmox-controller live-ok "${VMNAME}" "${DESIRED_PRIMARY}" >/dev/null 2>&1; then
-        if [[ "${ALLOW_DISRUPTION}" == "1" ]]; then
-            MOVE_CMD="relocate"
-        else
-            warn "DEFERRED: ${MODULE} placement ${actual_node}→${DESIRED_PRIMARY} is not live-safe — a stop/start move needs --allow-disruption"
-            DO_MIGRATE=0
-            PLACEMENT_DEFERRED=1
-        fi
+if [[ ${PLACEMENT_DEFERRED} -eq 1 ]]; then
+    DO_MIGRATE=0
+    if [[ "${DEFER_REASON}" == "leftovers" ]]; then
+        warn "DEFERRED: ${MODULE} placement ${actual_node}→${DESIRED_PRIMARY} — ${DESIRED_PRIMARY} still holds what an earlier move left of VM ${VMID}:"
+        while IFS= read -r _l; do warn "    ${_l}"; done <<< "${LEFTOVERS}"
+        warn "  A move there fails on them, and the CRM would retry it every few seconds. Free them on ${DESIRED_PRIMARY}, then update again:"
+        warn "    cloudinit-orphans.sh --execute ${DESIRED_PRIMARY}    (a stale cloud-init volume)"
+        warn "    zfs destroy <dataset>@__migration__    (a leftover migration snapshot)"
+    else
+        warn "DEFERRED: ${MODULE} placement ${actual_node}→${DESIRED_PRIMARY} is not live-safe — a stop/start move needs --allow-disruption"
     fi
+    info "  ${MODULE} stays on ${actual_node} until then: HA failback is off, so the CRM does not move it either"
 fi
 
 if [[ ${DO_MIGRATE} -eq 1 ]]; then
@@ -488,6 +554,16 @@ if [[ ${DO_MIGRATE} -eq 1 ]]; then
     actual_node="${DESIRED_PRIMARY}"
     NODE_FQDN="${actual_node}.${MGMT}.internal"
     debug "  ${GN}✓${CL} VM ${VMID} is on ${BL}${DESIRED_PRIMARY}${CL}"
+
+    # Placed: the failback and rule held back for the stop/start move now.
+    if [[ ${HOLD_MOVE} -eq 1 ]]; then
+        if [[ "${APPLY_FAILBACK}" != "${DESIRED_FAILBACK}" ]]; then
+            ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" \
+                "ha-manager set vm:${VMID} --failback ${DESIRED_FAILBACK}" >/dev/null \
+                || die "ha-manager set --failback failed"
+        fi
+        [[ "${APPLY_RULE}" -eq 0 || "${APPLY_NODES}" != "${DESIRED_NODES}" ]] && write_rule "${DESIRED_NODES}"
+    fi
 fi
 
 # Replication, from wherever the guest actually sits now. When placement drift

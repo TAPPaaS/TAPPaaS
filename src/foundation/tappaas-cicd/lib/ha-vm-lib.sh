@@ -224,6 +224,29 @@ havm_wait_ha_state() {
     done
 }
 
+# A resource the CRM is moving (HA state migrate or relocate) takes no new
+# request until the move ends: a stop or start asked for now is queued behind
+# a move that may be failing and retrying. Wait for it to end, bounded; rc 1,
+# with the state named, when it does not.
+# Args: <node_fqdn> <resource_id> <timeout_s>
+havm_wait_not_moving() {
+    local node_fqdn="$1" rid="$2" timeout="$3" waited=0 iv state
+    iv=$(havm_poll_interval)
+    state=$(havm_ha_state "${node_fqdn}" "${rid}")
+    case "${state}" in migrate|relocate) ;; *) return 0 ;; esac
+    info "  ${rid} is in HA state '${state}' — waiting for the CRM to finish moving it..."
+    while true; do
+        sleep "${iv}"
+        waited=$((waited + iv))
+        state=$(havm_ha_state "${node_fqdn}" "${rid}")
+        case "${state}" in migrate|relocate) ;; *) return 0 ;; esac
+        if [[ "${waited}" -ge "${timeout}" ]]; then
+            error "${rid} is still in HA state '${state}' after ${timeout}s — the CRM keeps moving it (a failing migration is retried: see the task log on its node); no stop or start requested"
+            return 1
+        fi
+    done
+}
+
 # Stop a VM/CT and confirm it stopped. HA resources go through the CRM; everything
 # else through qm/pct, whose exit status is checked — a stop that failed must not
 # be followed by a rollback over a still-running disk.
@@ -250,6 +273,7 @@ havm_stop() {
     fi
 
     if [[ "${probe_rc}" -eq 0 ]]; then
+        havm_wait_not_moving "${node_fqdn}" "${rid}" "${timeout}" || return 1
         # Set BEFORE the request: if the wait below times out, the CRM has still
         # been told to stop, and the caller's abort path must hand it back.
         # shellcheck disable=SC2034  # read by callers of this lib
@@ -300,6 +324,7 @@ havm_start() {
     fi
 
     if [[ "${probe_rc}" -eq 0 ]]; then
+        havm_wait_not_moving "${node_fqdn}" "${rid}" "${timeout}" || return 1
         info "  ${rid} is HA-managed — requesting start via the CRM..."
         if ! havm_exec "${node_fqdn}" "ha-manager set ${rid} --state started"; then
             error "ha-manager set ${rid} --state started failed"
