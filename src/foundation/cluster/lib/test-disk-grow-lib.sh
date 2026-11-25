@@ -32,5 +32,18 @@ check "exactly at the ceiling is allowed"  "$(room $((100*K)) $((70*K)) $((30*K)
 check "free space, not the ceiling, binds" "$(room $((100*K)) $((10*K)) $((5*K))  10 80)" "20/1"
 check "an empty report has no room"        "$(room 0 0 0 10 80)" "100/1"
 
+# Home Assistant OS: / is a read-only squashfs; the data partition is the disk.
+HAOS='[{"name":"sda8","mountpoint":"/","type":"squashfs","used-bytes":200000000,"total-bytes":200000000,"disk":[{"bus-type":"scsi"}]},
+       {"name":"sda1","mountpoint":"/mnt/boot","type":"vfat","used-bytes":10,"total-bytes":100,"disk":[{"bus-type":"scsi"}]},
+       {"name":"sda8","mountpoint":"/mnt/data","type":"ext4","used-bytes":25769803776,"total-bytes":30064771072,"disk":[{"bus-type":"scsi"}]},
+       {"name":"sr0","mountpoint":"/media/ci","type":"iso9660","used-bytes":1,"total-bytes":1,"disk":[{"bus-type":"sata"}]}]'
+check "guest agent: the data partition, not the read-only /" "$(dg_fsinfo_used <<< "${HAOS}")" 86
+check "guest agent: a file system on another bus is passed over for the SCSI disk" \
+      "$(dg_fsinfo_used <<< '[{"type":"ext4","used-bytes":90,"total-bytes":100,"disk":[{"bus-type":"virtio"}]},{"type":"ext4","used-bytes":10,"total-bytes":50,"disk":[{"bus-type":"scsi"}]}]')" 20
+check "guest agent: no disk info — the largest writable one" \
+      "$(dg_fsinfo_used <<< '[{"type":"xfs","used-bytes":1,"total-bytes":3}]')" 34
+check "guest agent: nothing usable reads nothing" "$(dg_fsinfo_used <<< '[{"type":"squashfs","used-bytes":1,"total-bytes":1}]')" ""
+check "guest agent: not JSON reads nothing" "$(dg_fsinfo_used <<< 'error')" ""
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

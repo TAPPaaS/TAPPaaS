@@ -7,7 +7,8 @@
 # a container's rootfs (cluster:lxc runs it too, #901):
 #
 #   1. measure  — how full the guest's / is (df; a container through
-#                 `pct exec` on its node), and the disk's real size
+#                 `pct exec` on its node; a VM without SSH through its guest
+#                 agent), and the disk's real size
 #   2. decide   — at or over the threshold: +growPercent, at least minGrowGB,
 #                 capped at the module's diskSizeMax
 #   3. room     — the disk's pool on the guest's node, and on its HA replica
@@ -37,6 +38,9 @@ readonly SCRIPT_DIR
 readonly CONFIG_DIR="/home/tappaas/config"
 readonly MGMT="mgmt"
 readonly RESIZE_LOG="/home/tappaas/logs/disk-resize.log"
+# A guest whose disk use cannot be read is said once, then at debug until it
+# can be: one marker per module here.
+readonly UNREAD_DIR="${AUTOGROW_STATE_DIR:-/home/tappaas/logs/auto-grow-unread}"
 
 # shellcheck source=/home/tappaas/bin/common-install-routines.sh disable=SC1091
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh"
@@ -103,8 +107,10 @@ done
 # A container's ostype names its distribution; a VM's must be Linux (l26).
 [[ "${gtype}" == lxc || -z "${ostype}" || "${ostype}" == l26 ]] || skip "not a Linux guest (ostype ${ostype})"
 
-# The disk: a VM's scsi0, a container's rootfs. Its use: df over SSH in a VM,
+# The disk: a VM's scsi0, a container's rootfs. Its use: df over SSH in a VM —
+# or, for a VM without SSH (an appliance), its guest agent's file systems — and
 # through `pct exec` on the node for a container (which needs no SSH of its own).
+FSN="/"
 DF="df -P / | awk 'NR==2 {sub(\"%\",\"\",\$5); print \$5}'"
 if [[ "${gtype}" == lxc ]]; then
     # shellcheck disable=SC2029
@@ -119,6 +125,13 @@ else
     [[ -n "${disk}" ]] || skip "no scsi0 disk on VM ${VMID}"
     used="$(ssh -n "${SSH_OPTS[@]}" "tappaas@${VMNAME}.${ZONE0}.internal" "${DF}" 2>/dev/null)" || used=""
     where="ssh ${VMNAME}.${ZONE0}.internal"
+    if ! [[ "${used}" =~ ^[0-9]+$ ]]; then
+        # shellcheck disable=SC2029
+        used="$(ssh -n "${SSH_OPTS[@]}" "root@${node}.${MGMT}.internal" "qm guest cmd ${VMID} get-fsinfo" 2>/dev/null \
+            | dg_fsinfo_used)" || used=""
+        where="${where}, nor its guest agent"
+        FSN="its largest writable file system"
+    fi
 fi
 storage="${disk%%:*}"
 size="$(sed -n 's/.*size=\([0-9]*[KMGT]\).*/\1/p' <<< "${disk}")"
@@ -126,16 +139,21 @@ size="$(sed -n 's/.*size=\([0-9]*[KMGT]\).*/\1/p' <<< "${disk}")"
 CURGB="$(dg_size_gb "${size}")"
 
 if ! [[ "${used}" =~ ^[0-9]+$ ]]; then
-    warn "  auto-grow ${MODULE}: cannot read disk use in the guest (${where}) — not checked"
+    if [[ -e "${UNREAD_DIR}/${MODULE}" ]]; then
+        skip "cannot read disk use in the guest (${where}) — not checked"
+    fi
+    warn "  auto-grow ${MODULE}: cannot read disk use in the guest (${where}) — not checked (said once; later updates say it at debug until it can be read)"
+    [[ "${CHECK}" == "1" ]] || { mkdir -p "${UNREAD_DIR}" 2>/dev/null && : > "${UNREAD_DIR}/${MODULE}"; } || true
     exit 0
 fi
+[[ "${CHECK}" == "1" ]] || rm -f "${UNREAD_DIR}/${MODULE}" 2>/dev/null || true
 
 # ── decide ───────────────────────────────────────────────────────────
 rc=0
 NEWGB="$(dg_decide "${used}" "${CURGB}" "${THRESHOLD}" "${GROWPCT}" "${MINGB}" "${MAXGB}")" || rc=$?
 case ${rc} in
-    1) skip "/ ${used}% < ${THRESHOLD}% (${CURGB}G)" ;;
-    2) warn "DEFERRED: ${MODULE} disk / is ${used}% full and already at diskSizeMax (${CURGB}G) — free space in the guest or raise diskSizeMax"
+    1) skip "${FSN} ${used}% < ${THRESHOLD}% (${CURGB}G)" ;;
+    2) warn "DEFERRED: ${MODULE} disk ${FSN} is ${used}% full and already at diskSizeMax (${CURGB}G) — free space in the guest or raise diskSizeMax"
        exit 0 ;;
 esac
 INC=$(( NEWGB - CURGB ))
@@ -148,18 +166,18 @@ for n in "${nodes[@]}"; do
     line="$(ssh -n "${SSH_OPTS[@]}" "root@${n}.${MGMT}.internal" "pvesm status --storage ${storage}" 2>/dev/null | awk 'NR==2')"
     read -r _ _ _ total pused avail _ <<< "${line}"
     if ! [[ "${total:-}" =~ ^[0-9]+$ && "${pused:-}" =~ ^[0-9]+$ && "${avail:-}" =~ ^[0-9]+$ ]]; then
-        warn "DEFERRED: ${MODULE} disk / is ${used}% full — cannot read pool ${storage} on ${n}, not growing"
+        warn "DEFERRED: ${MODULE} disk ${FSN} is ${used}% full — cannot read pool ${storage} on ${n}, not growing"
         exit 0
     fi
     after=0
     after="$(dg_pool_room "${total}" "${pused}" "${avail}" "${INC}" "${CEILING}")" || {
-        warn "DEFERRED: ${MODULE} disk / is ${used}% full — pool ${storage} on ${n} has no room for +${INC}G (would be ${after}% used, ceiling ${CEILING}%)"
+        warn "DEFERRED: ${MODULE} disk ${FSN} is ${used}% full — pool ${storage} on ${n} has no room for +${INC}G (would be ${after}% used, ceiling ${CEILING}%)"
         exit 0
     }
 done
 
 # ── act ──────────────────────────────────────────────────────────────
-msg="diskSize ${CURGB}G→${NEWGB}G: / is ${used}% full (threshold ${THRESHOLD}%), pool ${storage} has room"
+msg="diskSize ${CURGB}G→${NEWGB}G: ${FSN} is ${used}% full (threshold ${THRESHOLD}%), pool ${storage} has room"
 if [[ "${CHECK}" == "1" ]]; then
     info "  auto-grow ${MODULE}: would grow — ${msg}"
     exit 0

@@ -51,3 +51,19 @@ dg_pool_room() {
     echo "${after}"
     (( inc_kib <= avail && after <= ceiling ))
 }
+
+# How full a guest's disk is, from the QEMU guest agent's get-fsinfo (JSON on
+# stdin), for a guest without SSH: the percentage used (rounded up, as df does)
+# of the largest writable file system on its SCSI disk. Read-only and
+# pseudo file systems are not it — Home Assistant OS mounts / read-only and
+# keeps everything on its data partition. Nothing when none qualifies.
+dg_fsinfo_used() {
+    jq -r '
+        [ .[]? | select((.["total-bytes"] // 0) > 0 and .["used-bytes"] != null)
+               | select(.type as $t | ["squashfs", "erofs", "iso9660", "udf", "vfat",
+                                       "tmpfs", "devtmpfs", "overlay", "proc", "sysfs"] | index($t) | not) ]
+        | (map(select(any(.disk[]?; .["bus-type"] == "scsi")))) as $scsi
+        | (if ($scsi | length) > 0 then $scsi else . end)
+        | max_by(.["total-bytes"]) // empty
+        | (.["used-bytes"] * 100 / .["total-bytes"]) | ceil' 2>/dev/null
+}
