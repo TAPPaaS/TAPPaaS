@@ -303,14 +303,67 @@ main() {
         done <<< "${dep_lines}"
     fi
 
+    # ── Steps 3+4 at once (runtime-only, not deep) ───────────────────
+    # The update's pre- and post-update tests only read: each dependency's
+    # test-service.sh and the module's own test.sh ask the live system and change
+    # nothing. Run them side by side, each into its own file, and report them
+    # below in the usual order with the usual verdicts. A deep run (which builds
+    # and tears down test guests) stays one after another.
+    local par_dir="" _pi=0
+    local -A par_pid=()
+    if [[ "${OPT_RUNTIME_ONLY}" -eq 1 && "${OPT_DEEP}" -ne 1 && "${TAPPAAS_TEST_SERIAL:-0}" != 1 ]]; then
+        par_dir="$(mktemp -d "${TMPDIR:-/tmp}/test-module.XXXXXX")"
+        # shellcheck disable=SC2064  # par_dir is fixed from here on
+        trap "rm -rf -- '${par_dir}'" EXIT
+        if [[ -n "${dep_lines}" ]]; then
+            while read -r dep origin; do
+                [[ -n "${dep}" ]] || continue
+                _pi=$((_pi + 1))
+                local _pp _pd _pt
+                _pp="$(resolve_provider_module "${dep%%:*}" "${environment}")"
+                _pd="$(get_module_dir "${_pp}" 2>/dev/null)" || continue
+                [[ "$(jq -r '.suspended // false' "${CONFIG_DIR}/${_pp}.json" 2>/dev/null)" == true ]] && continue
+                ensure_scripts_executable "${_pd}"
+                _pt="${_pd}/services/${dep##*:}/test-service.sh"
+                [[ -x "${_pt}" ]] || continue
+                # `|| _r=$?`: the subshell inherits set -e, and a check that
+                # fails must still leave its exit code (2 = fatal) behind.
+                ( _r=0; "${_pt}" "${module}" > "${par_dir}/dep.${_pi}.out" 2>&1 || _r=$?
+                  echo "${_r}" > "${par_dir}/dep.${_pi}.rc" ) &
+                par_pid["dep.${_pi}"]=$!
+            done <<< "${dep_lines}"
+        fi
+        local _md
+        if _md=$(get_module_dir "${module}" 2>/dev/null); then
+            ensure_scripts_executable "${_md}"
+            if [[ -x "${_md}/test.sh" ]]; then
+                ( _r=0; cd "${_md}" && ./test.sh "${module}" > "${par_dir}/module.out" 2>&1 || _r=$?
+                  echo "${_r}" > "${par_dir}/module.rc" ) &
+                par_pid["module"]=$!
+            fi
+        fi
+    fi
+    # par_result <key> <out-var> <rc-var> — wait for a check started above and
+    # hand back what it printed and its exit code; rc 1 when it was not started.
+    par_result() {
+        local _k="$1" _p="${par_pid[$1]:-}"
+        [[ -n "${_p}" ]] || return 1
+        wait "${_p}" 2>/dev/null || true
+        printf -v "$2" '%s' "$(cat "${par_dir}/${_k}.out" 2>/dev/null)"
+        printf -v "$3" '%s' "$(cat "${par_dir}/${_k}.rc" 2>/dev/null || echo 1)"
+        return 0
+    }
+
     # ── Step 3: Call dependency test-service.sh scripts ──────────────
     info "${BOLD}Test Step 3: Run dependency service tests${CL}"
+    _pi=0
 
     if [[ -z "${dep_lines}" ]]; then
         debug "  No dependency services to test"
     else
         while read -r dep origin; do
             [[ -n "${dep}" ]] || continue
+            _pi=$((_pi + 1))
             local provider_module
             provider_module="$(resolve_provider_module "${dep%%:*}" "${environment}")"
             local service_name="${dep##*:}"
@@ -338,7 +391,9 @@ main() {
             debug "  Running ${BL}${dep}${CL} test-service.sh for '${module}'..."
             # Capture the service-test output: [Debug] when green, surfaced on failure.
             local _svc_out _svc_rc _sl
-            _svc_out="$("${svc_test}" "${module}" 2>&1)" && _svc_rc=0 || _svc_rc=$?
+            if ! par_result "dep.${_pi}" _svc_out _svc_rc; then
+                _svc_out="$("${svc_test}" "${module}" 2>&1)" && _svc_rc=0 || _svc_rc=$?
+            fi
             if [[ ${_svc_rc} -eq 0 ]]; then
                 if [[ -n "${_svc_out}" ]]; then
                     while IFS= read -r _sl; do debug "  ${_sl}"; done <<<"${_svc_out}"
@@ -380,7 +435,9 @@ main() {
             # failed are printed, with where the log is — a test of a hundred
             # checks printed whole, twice per update, buried the two that failed.
             local _test_out _test_rc _tl
-            _test_out="$(./test.sh "${module}" 2>&1)" && _test_rc=0 || _test_rc=$?
+            if ! par_result module _test_out _test_rc; then
+                _test_out="$(./test.sh "${module}" 2>&1)" && _test_rc=0 || _test_rc=$?
+            fi
             if [[ ${_test_rc} -eq 0 ]]; then
                 if [[ -n "${_test_out}" ]]; then
                     while IFS= read -r _tl; do debug "  ${_tl}"; done <<<"${_test_out}"
