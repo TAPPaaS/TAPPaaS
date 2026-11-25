@@ -1,0 +1,4 @@
+A site update re-runs this service's update for a consumer only when something it is applied from changed; otherwise test-service.sh runs in its place, and drift re-applies it.
+Opt in only when test-service.sh checks everything update-service.sh applies, and the update does nothing that depends on time instead of config.
+Here: the test checks the domain, stale routes, aliases, the handler's port and scheme, proxyRoutes, the access list, each proxyAccess path handle, the bound certificate and the inside DNS record; whether the name is published is looked up live by both.
+Not checked: proxyUpstreamHttp1 and proxyPreserveHost on the handler. A change to either in the module's config re-applies (the config is hashed); only a hand edit in OPNsense waits for the weekly full re-apply. Accepted 2026-11-25.
