@@ -43,6 +43,20 @@ export const REAPPLY_SITE_FILES = [
   "positions.json",
 ];
 
+// site.json fields that steer the update itself — when it runs, how many
+// modules at once, which channel and code it takes (the code is hashed as git
+// trees) — and never reach what a provider applies. Changing one must not make
+// every module re-apply every dependency.
+export const SITE_FIELDS_IGNORED = [
+  "updateConcurrency",
+  "updateSchedule",
+  "channel",
+  "repositories",
+  "requireSigned",
+  "snapshotRetention",
+  "version",
+];
+
 // Fields that change on every update without changing what is applied.
 const VOLATILE_FIELDS = ["updateTime"];
 
@@ -77,9 +91,9 @@ export function configForHash(cfg: Record<string, unknown> | null): string {
   return canonical(copy);
 }
 
-// A file's content for the hash: canonical JSON when it parses, else the raw
-// text; "-" when absent.
-export function fileForHash(path: string): string {
+// A file's content for the hash: canonical JSON when it parses (top-level
+// `ignore` fields left out), else the raw text; "-" when absent.
+export function fileForHash(path: string, ignore: string[] = []): string {
   let text: string;
   try {
     text = readFileSync(path, "utf8");
@@ -87,7 +101,13 @@ export function fileForHash(path: string): string {
     return "-";
   }
   try {
-    return canonical(JSON.parse(text));
+    const v: unknown = JSON.parse(text);
+    if (ignore.length > 0 && v && typeof v === "object" && !Array.isArray(v)) {
+      const copy: Record<string, unknown> = { ...(v as Record<string, unknown>) };
+      for (const f of ignore) delete copy[f];
+      return canonical(copy);
+    }
+    return canonical(v);
   } catch {
     return text;
   }

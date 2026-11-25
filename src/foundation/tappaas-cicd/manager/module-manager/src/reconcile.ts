@@ -62,6 +62,7 @@ import {
 import {
   REAPPLY_SITE_FILES,
   ReapplyRecords,
+  SITE_FIELDS_IGNORED,
   cicdDirFor,
   coordinateHash,
   fileForHash,
@@ -343,7 +344,8 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
       dep,
       consumer: read(moduleJson),
       provider: read(join(configDir, `${w.providerModule}.json`)),
-      site: REAPPLY_SITE_FILES.map((f) => fileForHash(join(configDir, f))),
+      site: REAPPLY_SITE_FILES.map((f) =>
+        fileForHash(join(configDir, f), f === "site.json" ? SITE_FIELDS_IGNORED : [])),
       trees,
     });
   };

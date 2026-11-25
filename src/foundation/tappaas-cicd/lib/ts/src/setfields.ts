@@ -26,7 +26,7 @@ const ENVIRONMENT: ShortcutTable = {
 export const MODIFY_SHORTCUTS = {
   site: {
     displayName: "--displayName", owner: "--owner", email: "--email", supportEmail: "--supportEmail", channel: "--channel",
-    automaticReboot: "--automaticReboot", size: "--size", ipv6: "--ipv6", requireSigned: "--requireSigned", snapshotRetention: "--snapshotRetention",
+    automaticReboot: "--automaticReboot", updateConcurrency: "--updateConcurrency", size: "--size", ipv6: "--ipv6", requireSigned: "--requireSigned", snapshotRetention: "--snapshotRetention",
     "backup.target": "--backupTarget", "backup.offsite": "--backupOffsite", "backup.defaultSchedule": "--backupDefaultSchedule",
     "backup.defaultRetention": "--backupDefaultRetention", primaryLocation: "--primaryLocation", locale: "--locale", keyboard: "--keyboard",
     "branding.logo": "--brandingLogo", "branding.logoDark": "--brandingLogoDark", "network.isp": "--networkIsp", "network.publicIp": "--networkPublicIp",

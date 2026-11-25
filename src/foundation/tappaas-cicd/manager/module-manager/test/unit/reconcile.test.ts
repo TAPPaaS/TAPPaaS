@@ -370,6 +370,15 @@ process.env.TAPPAAS_RECONCILE_STATE_DIR = STATE;
   writeFileSync(join(CONFIG, "zones.json"), JSON.stringify({ srv: { vlan: 210 } }));
   r = run();
   check(applied(r.c, "web"), "#943: a site file change re-applies");
+  writeFileSync(join(CONFIG, "site.json"), JSON.stringify({ network: { isp: "a" }, updateConcurrency: 2 }));
+  r = run();
+  check(applied(r.c, "web"), "#943: site.json appearing re-applies");
+  writeFileSync(join(CONFIG, "site.json"), JSON.stringify({ network: { isp: "a" }, updateConcurrency: 1, updateSchedule: { hour: 3 } }));
+  r = run();
+  check(!applied(r.c, "web"), "#943: a site.json field that only steers the update is no change");
+  writeFileSync(join(CONFIG, "site.json"), JSON.stringify({ network: { isp: "b" }, updateConcurrency: 1, updateSchedule: { hour: 3 } }));
+  r = run();
+  check(applied(r.c, "web"), "#943: any other site.json field re-applies");
 
   writeFileSync(join(sp, "services", "web", "notes.txt"), "dirty\n");
   r = run();
