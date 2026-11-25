@@ -415,6 +415,51 @@ else
     info "    no route — no access list expected"
 fi
 
+# ── Test 2d: Path rules (proxyAccess) ───────────────────────────────
+#
+# Each declared path is its own handle, "TAPPaaS: <module> <path>", carrying
+# the list of its rule's zones (tappaas-<module>:<zones>, or none when the rule
+# lets the internet in); a path handle no longer declared is one update prunes.
+info "  Check 2d: Path rules (proxyAccess)"
+_rules="$(normalize_module_config < "${MODULE_JSON}" | jq -c '.proxyAccess // []' 2>/dev/null || echo '[]')"
+if [[ "${VHOST_EXPECTED}" -ne 1 ]]; then
+    info "    no route — no path rules expected"
+elif [[ "$(jq 'length' <<<"${_rules}" 2>/dev/null || echo 0)" -eq 0 ]]; then
+    info "    none declared"
+fi
+_declared_paths=" "
+if [[ "${VHOST_EXPECTED}" -eq 1 ]]; then
+    _n="$(jq 'length' <<<"${_rules}" 2>/dev/null || echo 0)"
+    for (( _i = 0; _i < _n; _i++ )); do
+        mapfile -t _rz < <(jq -r --argjson i "${_i}" '.[$i].zones | map(tostring) | sort | .[]' <<<"${_rules}")
+        mapfile -t _rp < <(jq -r --argjson i "${_i}" '.[$i].paths[]' <<<"${_rules}")
+        _lname="tappaas-${MODULE}:$(IFS=+; echo "${_rz[*]}")"
+        if ! _rexp="$(proxy_access_cidrs "${MODULE}" "${_zones_file}" "${_rz[@]}" 2>/dev/null)"; then
+            fail "A proxyAccess rule's zones (${_rz[*]}) do not resolve — update refuses it too"
+            continue
+        fi
+        for _p in "${_rp[@]}"; do
+            _declared_paths+="${_p} "
+            _pv="$(proxy_acl_verdict "${caddy_list}" "TAPPaaS: ${MODULE} ${_p}" "${_lname}" "${_rexp}")"
+            case "${_pv}" in
+                ok)         pass "Path ${_p} lets in ${_rz[*]}" ;;
+                no-handler) fail "Path ${_p} is declared but has no handle in Caddy (update creates it)" ;;
+                differs:*)  fail "Path ${_p}: its access list ${_lname} differs from the rule's zones (${_pv#differs:})" ;;
+                *)          fail "Path ${_p}: ${_pv} (expected list ${_lname}, from zones ${_rz[*]})" ;;
+            esac
+        done
+    done
+    _own_prefix="(TAPPaaS: ${MODULE} /"
+    _left="$(grep -F -- "${_own_prefix}" <<<"${caddy_list}" | grep -E '^[[:space:]]*->' \
+        | sed -E "s#.*\(TAPPaaS: $(re_quote "${MODULE}") (/[^)]*)\).*#\1#" \
+        | while read -r _x; do [[ "${_declared_paths}" == *" ${_x} "* ]] || printf '%s ' "${_x}"; done)" || _left=""
+    if [[ -n "${_left}" ]]; then
+        fail "Caddy still has path handles ${_left}for ${MODULE} that are no longer declared (update prunes them)"
+    elif [[ "${_n}" -gt 0 ]]; then
+        pass "No path handle left that is no longer declared"
+    fi
+fi
+
 # ── Test 2b: Additional routes (proxyRoutes, #597) ──────────────────
 #
 # Each declared route must have BOTH a domain <name>.<domain> and a handler on

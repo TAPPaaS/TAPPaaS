@@ -47,6 +47,10 @@ ck "attached list missing from Caddy"                "$(v gone 10.0.0.0/24)" "mi
 ck "none → tappaas-none attached → ok"               "$(v shut none)" "ok"
 ck "none but its own list attached → wrong-list"     "$(v nomad none)" "wrong-list:tappaas-nomad"
 ck "no handler with that description"                "$(v absent internet)" "no-handler"
+pv() { proxy_acl_verdict "${LIST}" "TAPPaaS: jelly $1" "tappaas-jelly:$2" "$3"; }
+ck "a path handle with its rule's list → ok"         "$(pv '/metrics*' home 10.3.10.0/24)" "ok"
+ck "a path rule's zones changed"                     "$(pv '/metrics*' home+mgmt 10.0.0.0/24,10.3.10.0/24)" "wrong-list:tappaas-jelly:home"
+ck "a declared path with no handle"                  "$(pv '/admin*' home 10.3.10.0/24)" "no-handler"
 
 # The expected side comes from the apply's own helpers.
 cat > "${W}/zones.json" <<'EOF'
