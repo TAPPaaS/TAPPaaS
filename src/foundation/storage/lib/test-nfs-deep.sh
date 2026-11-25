@@ -315,7 +315,10 @@ if [[ -n "${NODE2}" ]]; then
     step "10 move — the share goes to ${NODE2}; the consumer's config does not change"
     POOL2="$(pool_on "${NODE2}")"
     before="$(md5sum "${CFG}/${FIX}.json" | cut -d' ' -f1)"
-    guest "sudo systemctl stop nfs-deep-writer; sudo umount -l /srv/deep/a /srv/deep/b; true"
+    # Take the mounts down through systemd, writer first: a lazy umount of an
+    # automount path can drop the autofs trigger with it and leave the unit out
+    # of step with the mount table ("already a mount point, refusing start").
+    guest "sudo systemctl stop nfs-deep-writer srv-deep-a.automount srv-deep-b.automount srv-deep-a.mount srv-deep-b.mount; true"
     node_ssh "${NODE}" "zfs snapshot ${DS}@move && zfs send ${DS}@move" \
         | node_ssh_in "${NODE2}" "zfs list ${POOL2}/${NFS_PARENT} >/dev/null 2>&1 || zfs create -o sharenfs=off ${POOL2}/${NFS_PARENT};
             zfs recv -x sharenfs -o mountpoint=/tappaas-nfs/${SHARE} $(dataset_on "${NODE2}" "${POOL2}") && zfs destroy $(dataset_on "${NODE2}" "${POOL2}")@move" \
@@ -338,7 +341,7 @@ if [[ -n "${NODE2}" ]]; then
     else
         fail "the firewall follows the alias to ${NODE2} within 10 minutes"
     fi
-    guest "sudo systemctl reset-failed 'srv-deep-*' 2>/dev/null; sudo systemctl start nfs-deep-writer; timeout 60 ls /srv/deep/a >/dev/null"
+    guest "sudo systemctl reset-failed 'srv-deep-*' 2>/dev/null; sudo systemctl start srv-deep-a.automount srv-deep-b.automount; sudo systemctl start nfs-deep-writer; timeout 60 ls /srv/deep/a >/dev/null"
     if guest 'findmnt -n --mountpoint /srv/deep/a && test -f /srv/deep/a/seed-20' >/dev/null 2>&1; then
         pass "the consumer mounts the moved share, its data intact"
     else
@@ -346,6 +349,7 @@ if [[ -n "${NODE2}" ]]; then
         {
             echo "guest resolves: $(guest "getent hosts $(nfs_share_alias "${SHARE}")" 2>&1)"
             echo "guest mount units:"; guest "systemctl list-units --all --no-legend 'srv-deep-a*'; journalctl -n 15 --no-pager -u srv-deep-a.mount -u srv-deep-a.automount" 2>&1 | sed 's/^/    /'
+            echo "guest mount table:"; guest "findmnt -R /srv/deep" 2>&1 | sed 's/^/    /'
             echo "guest manual mount:"; guest "sudo timeout 40 mount -t nfs -o vers=4.2 $(nfs_share_alias "${SHARE}"):/tappaas-nfs/${SHARE}/a /mnt 2>&1; sudo umount /mnt 2>/dev/null" 2>&1 | sed 's/^/    /'
             echo "${NODE2} exports:"; node_ssh "${NODE2}" "exportfs -s; zfs get -H -o value mountpoint,sharenfs $(dataset_on "${NODE2}" "${POOL2}"); systemctl is-active nfs-server" 2>&1 | sed 's/^/    /'
             echo "firewall alias table:"; ssh -o BatchMode=yes -i /home/tappaas/.ssh/tappaas-fw root@firewall.mgmt.internal "pfctl -t nfs_share_${SHARE} -T show" 2>&1 | sed 's/^/    /'
