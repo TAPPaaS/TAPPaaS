@@ -17,6 +17,7 @@
 #                                                 a known-exploited fix, on both branches at once
 #   gate run <X.Y> [--rel]                        gate 1: build every NixOS system of a line's tip
 #   gate pass <X.Y> [--rel]                       record that gate 1 passed on that tip
+#   gate auto                                     gate 1 on every tip that waits for it (the timer)
 #   patch-fault <commit> <what>                   a fault against a patch: holds its subscriber tag
 #   sign-day [--yes]                              sign every tag that waits, after one confirmation
 
@@ -313,6 +314,7 @@ patch_expedite() {
 # the forge, gate1/<commit>, so the signer's machine reads it from git.
 cmd_gate() {
     local verb="${1:-}" x="${2:-}" which=sub commit w rc=0
+    [[ "${verb}" == auto ]] && { gate_auto; return; }
     [[ "${3:-}" == "--rel" ]] && which=rel
     lines_fetch
     line_read "${x}" || die "usage: ${SCRIPT_NAME} gate run|pass <X.Y> [--rel]"
@@ -330,6 +332,27 @@ cmd_gate() {
         pass) gate_record "${commit}" ;;
         *) die "usage: ${SCRIPT_NAME} gate run|pass <X.Y> [--rel]" ;;
     esac
+}
+
+# Gate 1 on every line tip that waits for it: a sub tip whose tree no gate has
+# built, and a rel tip that carries a patch subscribers have not had yet (an
+# expedited fix). Run by the staging site's timer; quiet when nothing waits.
+gate_auto() {
+    local x rc=0 c id fresh
+    lines_fetch
+    for x in $(pl_lines); do
+        line_read "${x}" || continue
+        if [[ "${LN_SUB}" != "$(pl_marker_rev "${LN_SUB}")" ]] && ! gate1_passed "${LN_SUB}"; then
+            NO_FETCH=1 cmd_gate run "${x}" || rc=1
+        fi
+        fresh=0
+        while read -r c id; do
+            [[ -n "${c}" ]] || continue
+            id_released "${id}" || fresh=1
+        done < <(pl_patch_commits "${LN_BASE}" "${LN_REL}")
+        if (( fresh )) && ! gate1_passed "${LN_REL}"; then NO_FETCH=1 cmd_gate run "${x}" --rel || rc=1; fi
+    done
+    return "${rc}"
 }
 
 # Every module's system, evaluated with the baseline and then built.

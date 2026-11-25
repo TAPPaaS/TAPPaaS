@@ -76,7 +76,7 @@
 #   tappaas-train patch-day --expedite <commit> --why "security: …"
 #                                          a known-exploited fix on rel and sub at once, for everyone
 #   tappaas-train port [<X.Y>…]            end the embargo of every patch whose 14 days are over
-#   tappaas-train gate run|pass <X.Y> [--rel]   gate 1: build every NixOS system of the tip; record it
+#   tappaas-train gate run|pass <X.Y> [--rel] | gate auto   gate 1: build every NixOS system of a tip; record it
 #   tappaas-train patch-fault <commit> <what>   hold a patch's subscriber tag
 #   tappaas-train sign-day [--yes]         sign every tag that waits, one screen each, one confirmation
 #

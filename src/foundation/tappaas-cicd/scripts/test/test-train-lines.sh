@@ -101,7 +101,11 @@ echo "== publishable (D3 rule 7)"
 
 echo "== sign-day: the gates"
 out="$(train sign-day --yes)"; grep -q "waits for gate 1" <<<"${out}" && ok "no subscriber tag before gate 1" || bad "sign-day before gate 1: ${out}"
-train gate pass 2.4 >/dev/null; train gate pass 2.5 >/dev/null
+out="$(TAPPAAS_GATE1_CMD=true train gate auto)"
+git -C "${O}" rev-parse -q --verify "refs/tags/gate1/$(git -C "${O}" rev-parse sub/2.4 | cut -c1-12)" >/dev/null \
+    && git -C "${O}" rev-parse -q --verify "refs/tags/gate1/$(git -C "${O}" rev-parse sub/2.5 | cut -c1-12)" >/dev/null \
+    && ok "gate auto runs gate 1 on both tips that wait" || bad "gate auto: ${out}"
+out="$(TAPPAAS_GATE1_CMD=false train gate auto)"; [[ $? == 0 ]] && ! grep -q "Gate 1:" <<<"${out}" && ok "gate auto is quiet when nothing waits" || bad "gate auto rerun: ${out}"
 out="$(train sign-day --yes)"
 git -C "${O}" rev-parse -q --verify 'refs/tags/v2.5.0+s3' >/dev/null && ok "staging line signed: v2.5.0+s3" || bad "no v2.5.0+s3: ${out}"
 [[ "$(git -C "${O}" rev-parse staging)" == "$(git -C "${O}" rev-parse sub/2.5)" ]] && ok "staging follows sub/2.5" || bad "staging did not follow"

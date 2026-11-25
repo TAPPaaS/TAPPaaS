@@ -985,6 +985,41 @@ in
     };
   };
 
+  # Gate 1 of the daily patch lines: every line tip that waits is built (every
+  # NixOS module's system) and the pass recorded on the forge as a tag. Only
+  # where the release train runs; quiet when no line waits. Reaches the forge
+  # and the Nix caches, never Codeberg.
+  systemd.timers.tappaas-patch-gate = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 06:30,14:30:00";
+      RandomizedDelaySec = "15min";
+      Persistent = true;
+      Unit = "tappaas-patch-gate.service";
+    };
+  };
+  systemd.services.tappaas-patch-gate = {
+    description = "TAPPaaS patch lines: gate 1 on every tip that waits";
+    unitConfig.ConditionPathExists = "/home/tappaas/config/release-train.json";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "tappaas";
+      ExecStart = "/home/tappaas/TAPPaaS/src/foundation/tappaas-cicd/scripts/tappaas-train.sh gate auto";
+      Environment = [
+        ("PATH=/home/tappaas/bin:/run/wrappers/bin:/home/tappaas/.nix-profile/bin"
+          + ":/etc/profiles/per-user/tappaas/bin:/nix/var/nix/profiles/default/bin"
+          + ":/run/current-system/sw/bin")
+      ];
+      ProtectSystem = "strict";
+      # The scratch worktree lives under the checkout's .git; the gate tag is
+      # written there before it is pushed.
+      ReadWritePaths = [ "/home/tappaas/config" "/home/tappaas/.cache" "/home/tappaas/TAPPaaS/.git" ];
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+      TimeoutStartSec = "3h";
+    };
+  };
+
   # #860: read the switches after every sweep (OnSuccess/OnFailure of
   # update-tappaas above), never by a timer of its own. `switch-manager
   # interrogate --no-park` reads every controller and auto switch — it never
