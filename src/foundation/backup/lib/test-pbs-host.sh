@@ -77,6 +77,23 @@ ck "a cluster node (no instance config): nothing to do"      "absent rc=0" "$([[
 PATH_RC=3 pbs_host_path_ensure sat1 >/dev/null; rc=$?
 ck "a failed open is passed on"                              "3" "${rc}"
 
+# The site's CAs on the PBS host: a machine by its address, as root; nothing
+# without a bundle; never fatal.
+pbs_host_addr() { [[ "$1" == pbsbox ]] && echo 10.0.0.40 || echo "$1.$2.internal"; }
+cat > "${TMP}/site-locale.sh" <<SH
+site_ca_file() { [[ -s "${TMP}/ca.pem" ]] && echo "${TMP}/ca.pem"; return 0; }
+apply_site_ca_debian() { echo "\$1 \$2" >> "${TMP}/ca-applied"; return 1; }
+SH
+export SITE_LOCALE_LIB="${TMP}/site-locale.sh"
+pbs_host_trust_site_ca pbsbox mgmt; rc=$?
+ck "no site CA bundle: nothing applied, rc 0"       "absent rc=0" "$([[ -e "${TMP}/ca-applied" ]] && echo present || echo absent) rc=${rc}"
+echo pem > "${TMP}/ca.pem"
+pbs_host_trust_site_ca pbsbox mgmt; rc=$?
+ck "a machine: the CAs go to its address as root, rc 0 even unchanged" "10.0.0.40 root rc=0" "$(cat "${TMP}/ca-applied") rc=${rc}"
+: > "${TMP}/ca-applied"
+pbs_host_trust_site_ca "" mgmt
+ck "no Host: nothing applied"                       "" "$(cat "${TMP}/ca-applied")"
+
 echo ""
 echo "pbs-host: ${PASS} passed, ${FAIL} failed"
 [[ "${FAIL}" -eq 0 ]]

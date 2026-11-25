@@ -29,6 +29,22 @@ fi
 if [[ "${n}" =~ ^[0-9]+$ && "${n}" -gt 0 ]]; then
     info "    ${GN}✓${CL} ${HOST}'s numbers are in the store (${n} series in 5 min, each with its identity)"; exit 0
 fi
+# No series: an untrusted certificate is the likely cause, and the sender only
+# says "could not connect" — ask the sender how it sees the store's certificate.
+case "${KIND}" in
+    node) SENDER="$(_ms_first_node 2>/dev/null)" && SENDER="${SENDER}.mgmt.internal" || SENDER="" ;;
+    pbs)  SENDER="$(_ms_pbs_host 2>/dev/null)" || SENDER="" ;;
+esac
+if [[ -n "${SENDER}" ]]; then
+    V="$(metrics_tls_verify "${SENDER}")"
+    if [[ -n "${V}" && "${V}" != 0 ]]; then
+        case "${KIND}" in
+            node) error "    ✗ ${SENDER} does not trust the metrics store's certificate (TLS verify result ${V}) — the site CA is missing from its trust store; module-manager update cluster installs it" ;;
+            pbs)  error "    ✗ the PBS host ${SENDER} does not trust the metrics store's certificate (TLS verify result ${V}) — the site CA is missing from its trust store; module-manager update ${CONSUMER} installs it" ;;
+        esac
+        exit 1
+    fi
+fi
 case "${KIND}" in
     node) error "    ✗ no series from host=${HOST} with an identity in 5 min — is the metric server set? (tappaas-metrics-target.sh pve status)" ;;
     pbs)  error "    ✗ no series from host=${HOST} with an identity in 5 min — is PBS's metric server set? (tappaas-metrics-target.sh pbs status)" ;;

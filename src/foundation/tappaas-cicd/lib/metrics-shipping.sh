@@ -547,13 +547,45 @@ remove_metrics_pve() {
 
 # ── PBS: its InfluxDB HTTP metric server ──────────────────────────────
 
-# PBS's API through its own CLI, on the host it runs on (the instance's node).
+# PBS's API through its own CLI, on the host it runs on: the instance's node, a
+# cluster node by its name or a machine by its recorded address (it may have no
+# DNS name). rc 2 for an external PBS: it is managed outside TAPPaaS, so its
+# metric server and its trust store are its owner's.
 _ms_pbs_host() {
-    local pbs n
+    local pbs cfg n addr
     pbs="$(_ms_pbs_instance)" || return 1
-    n="$(jq -r '.node // empty' "$(_ls_config_dir)/${pbs}.json" 2>/dev/null)"
+    cfg="$(_ls_config_dir)/${pbs}.json"
+    [[ "$(jq -r '.placementState // empty' "${cfg}" 2>/dev/null)" == external ]] && return 2
+    n="$(jq -r '.node // empty' "${cfg}" 2>/dev/null)"
     _ms_name_ok "${n}" || return 1
-    echo "${n}.mgmt.internal"
+    addr="$(jq -r 'if (.kind // "") == "machine" then (.address // "") else "" end' "$(_ls_config_dir)/${n}.json" 2>/dev/null || true)"
+    [[ "${addr}" =~ ^[A-Za-z0-9.:-]+$ ]] || addr=""
+    echo "${addr:-${n}.mgmt.internal}"
+}
+
+# metrics_tls_verify <host> — how <host> (over root ssh) sees the metrics
+# store's certificate: curl's ssl_verify_result, 0 when it is trusted. Nothing
+# when the question could not be asked.
+metrics_tls_verify() {
+    local r
+    # shellcheck disable=SC2086
+    r="$(${METRICS_NODE_SSH} -n "root@$1" \
+        "curl -s -o /dev/null --max-time 10 -w '%{ssl_verify_result}' '$(metrics_push_url)/' 2>/dev/null; true" 2>/dev/null)" || return 0
+    [[ "${r}" =~ ^[0-9]+$ ]] && echo "${r}"
+    return 0
+}
+
+# The site's CAs on the PBS host before PBS is told to push over TLS. The
+# backup module installs them too; this covers a site whose backup update has
+# not run since logging went to TLS.
+_ms_pbs_trust() {
+    local lib="${SITE_LOCALE_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/site-locale.sh}"
+    if ! declare -F apply_site_ca_debian >/dev/null; then
+        # shellcheck source=site-locale.sh disable=SC1091
+        [[ -f "${lib}" ]] && . "${lib}"
+    fi
+    declare -F apply_site_ca_debian >/dev/null || return 0
+    apply_site_ca_debian "$1" root >&2 || true
 }
 
 metrics_pbs_state() {
@@ -580,8 +612,11 @@ metrics_pbs_state() {
 apply_metrics_pbs() {
     local host pbs pw
     metrics_wanted || { remove_metrics_pbs; return; }
-    host="$(_ms_pbs_host)" || { echo "no PBS instance on this site" >&2; return 0; }
+    host="$(_ms_pbs_host)" || {
+        [[ $? -eq 2 ]] && { echo "the PBS is managed outside TAPPaaS — its metric server and trust store are left to its owner"; return 0; }
+        echo "no PBS instance on this site" >&2; return 0; }
     pbs="$(_ms_pbs_instance)"; pw="$(log_shipping_password "${pbs}")" || return 1
+    _ms_pbs_trust "${host}"
     # shellcheck disable=SC2086
     ${METRICS_NODE_SSH} "root@${host}" "
         set -e
@@ -592,8 +627,16 @@ apply_metrics_pbs() {
         else
             proxmox-backup-debug api create /config/metrics/influxdb-http --name ${METRICS_TARGET_ID} --url '$(metrics_push_url)' \
                 --token \"\$tok\" --enable true --verify-tls true --comment 'TAPPaaS metrics store' >/dev/null
-        fi" <<<"${pbs}:${pw}" || return 1
+        fi" <<<"${pbs}:${pw}" || { _ms_tls_said "${host}" PBS; return 1; }
     echo "PBS pushes metrics to ${LOG_SHIPPING_HOST}:${METRICS_PUSH_PORT} (InfluxDB line protocol)"
+}
+
+# After a failed set: say so when the cause is an untrusted certificate, which
+# PBS reports only as "could not connect".
+_ms_tls_said() {
+    local v; v="$(metrics_tls_verify "$1")"
+    [[ -n "${v}" && "${v}" != 0 ]] || return 0
+    echo "$2 on $1 does not trust the metrics store's certificate (TLS verify result ${v}): the site CA is not in its trust store" >&2
 }
 
 remove_metrics_pbs() {

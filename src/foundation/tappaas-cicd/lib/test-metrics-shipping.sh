@@ -156,6 +156,45 @@ eq "${h}" "pvecluster:$(cat "${LOG_SHIPPING_CRED_DIR}/pvecluster")" "the cluster
 eq "$(_ms_influx_map)" "\"Token backup:$(cat "${LOG_SHIPPING_CRED_DIR}/backup")\" \"backup\";" "the PBS token maps to its instance"
 
 
+# ── the PBS target: where it runs, its trust, an untrusted CA named ──
+echo '{}' > "${CONFIG_DIR}/site.json"
+echo '{"moduleSource":"foundation/backup","kind":"application","placementState":"node","node":"tappaas2"}' > "${CONFIG_DIR}/backup.json"
+eq "$(_ms_pbs_host)" tappaas2.mgmt.internal "a PBS on a node: by its mgmt name"
+echo '{"moduleSource":"foundation/backup","kind":"application","placementState":"node","node":"pbsbox"}' > "${CONFIG_DIR}/backup.json"
+echo '{"kind":"machine","address":"10.0.0.40"}' > "${CONFIG_DIR}/pbsbox.json"
+eq "$(_ms_pbs_host)" 10.0.0.40 "a PBS on a machine: by its recorded address"
+echo '{"kind":"machine","address":"10.0.0.40; rm -rf /"}' > "${CONFIG_DIR}/pbsbox.json"
+eq "$(_ms_pbs_host)" pbsbox.mgmt.internal "an address that is not one is not used"
+echo '{"kind":"machine","address":"10.0.0.40"}' > "${CONFIG_DIR}/pbsbox.json"
+PBS_SET_RC=0 VERIFY=19
+apply_site_ca_debian() { echo "$1 $2" > "${T}/trusted"; return 1; }
+fake_pbs() { # the PBS host: the api set/create, or the TLS probe
+    local cmd="${*: -1}"
+    [[ "${cmd}" == *ssl_verify_result* ]] && { printf '%s' "${VERIFY}"; return 0; }
+    cat >/dev/null; return "${PBS_SET_RC}"
+}
+METRICS_NODE_SSH=fake_pbs
+out="$(apply_metrics_pbs 2>&1)"; rc=$?
+eq "${rc}" 0 "PBS set: rc 0"
+eq "$(cat "${T}/trusted")" "10.0.0.40 root" "the site's CAs go on the PBS host first, as root"
+PBS_SET_RC=1
+out="$(apply_metrics_pbs 2>&1)"; rc=$?
+eq "${rc}" 1 "PBS refuses the server: rc 1"
+if [[ "${out}" == *"does not trust the metrics store's certificate (TLS verify result 19)"* ]]; then ok; else no "an untrusted CA is named (got '${out}')"; fi
+VERIFY=0
+out="$(apply_metrics_pbs 2>&1)"
+if [[ "${out}" != *"does not trust"* ]]; then ok; else no "a trusted CA is not blamed for another failure"; fi
+eq "$(metrics_tls_verify 10.0.0.40)" 0 "the probe passes curl's verify result on"
+PBS_SET_RC=0; rm -f "${T}/trusted"
+echo '{"moduleSource":"foundation/backup","kind":"application","placementState":"external","node":"pbsbox"}' > "${CONFIG_DIR}/backup.json"
+out="$(apply_metrics_pbs 2>&1)"; rc=$?
+eq "${rc}:$(cat "${T}/trusted" 2>/dev/null)" "0:" "an external PBS: nothing is touched on it"
+if [[ "${out}" == *"managed outside TAPPaaS"* ]]; then ok; else no "an external PBS is said to be its owner's (got '${out}')"; fi
+eq "$(metrics_pbs_state)" absent "an external PBS: its target reads absent"
+rm -f "${CONFIG_DIR}/backup.json" "${CONFIG_DIR}/pbsbox.json"
+unset -f apply_site_ca_debian
+METRICS_NODE_SSH=false
+
 # ── the cascade (P2) ─────────────────────────────────────────────────
 mkdir -p "${CONFIG_DIR}/environments"
 echo '{"size":"medium"}' > "${CONFIG_DIR}/site.json"

@@ -1,7 +1,7 @@
 File,Location,Direct Dependencies
 # ==========================================================================================
 # TAPPaaS Foundation Layer - Direct Dependencies
-# Generated: 2026-11-24 by src/foundation/generate-dependencies.py — do not edit by hand
+# Generated: 2026-11-25 by src/foundation/generate-dependencies.py — do not edit by hand
 # ==========================================================================================
 # One row per non-test code file (.sh, extensionless bash, .py, .ts/.tsx, .nix); a module's own
 # test.sh is kept. Direct dependencies, semicolon-separated: bash files sourced, TAPPaaS
@@ -24,7 +24,7 @@ pbs-dns.sh,backup/lib/,dns-manager
 pbs-encryption.sh,backup/lib/,backup-manager
 pbs-external.sh,backup/lib/,
 pbs-fs.sh,backup/lib/,backup-manager
-pbs-host.sh,backup/lib/,adopt-module.sh; module-manager
+pbs-host.sh,backup/lib/,adopt-module.sh; module-manager; site-locale.sh
 pbs-immutable.sh,backup/lib/,
 pbs-job.sh,backup/lib/,module-manager
 pbs-namespace.sh,backup/lib/,

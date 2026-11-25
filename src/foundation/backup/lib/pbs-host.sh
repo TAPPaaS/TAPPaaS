@@ -57,6 +57,25 @@ pbs_host_ensure_patched() {
     return "${rc}"
 }
 
+# pbs_host_trust_site_ca <host> <zone> — the site's CAs in the PBS Host's trust
+# store, so PBS can reach what the site CA signs (the logging VM's metrics
+# store). The cluster module gives them to every node; a machine gets them only
+# here. Idempotent (site-locale.sh keeps a checksum on the Host) and never
+# fatal: backups do not depend on it. An external PBS is not ours: no caller.
+pbs_host_trust_site_ca() {
+    local host="$1" zone="${2:-mgmt}" lib
+    lib="${SITE_LOCALE_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/site-locale.sh}"
+    [[ -n "${host}" ]] || return 0
+    if ! declare -F apply_site_ca_debian >/dev/null; then
+        # shellcheck source=../../tappaas-cicd/lib/site-locale.sh disable=SC1091
+        [[ -f "${lib}" ]] && . "${lib}"
+    fi
+    declare -F apply_site_ca_debian >/dev/null || { debug "  site-locale.sh not found — the PBS host's trust store is not checked"; return 0; }
+    [[ -n "$(site_ca_file)" ]] || { debug "  the site has no CA bundle yet — nothing to trust on ${host}"; return 0; }
+    apply_site_ca_debian "$(pbs_host_addr "${host}" "${zone}")" root || true
+    return 0
+}
+
 # ── A PBS on a machine: reaching it, and installing it (ADR-012 §1.3) ──
 
 # pbs_host_path_ensure <host> — let the nodes reach the PBS on <host>. A Host's

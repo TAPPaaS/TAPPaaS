@@ -183,6 +183,7 @@ case "${MODE}" in
       pbs_dns_ensure "${INSTANCE}" "${ZONE}" "${NODE}" \
         || warn "Could not point $(pbs_dns_name "${INSTANCE}" "${ZONE}") at ${NODE} (see above)"
       pbs_host_ensure_patched "${NODE}" "${ZONE}" || true
+      pbs_host_trust_site_ca "${NODE}" "${ZONE}"
       pbs_client_reconcile "${ZONE}" "${IMAGE_LOCATION}" \
         || warn "One or more nodes could not be reconciled for proxmox-backup-client (see above)"
       info "${GN}TAPPaaS backup placement recorded.${CL}"
@@ -318,6 +319,7 @@ fi
 # (ADR-010 §8.4.3). A no-op for a node or a LAN machine.
 pbs_host_path_ensure "${NODE}" || die "The nodes cannot be given a path to the PBS on ${NODE} (see above)"
 [[ "${MACHINE_HOST}" -eq 1 ]] && { pbs_host_ensure_patched "${NODE}" "${ZONE}" || true; }
+pbs_host_trust_site_ca "${NODE}" "${ZONE}"
 
 # Step 0: the PBS's name, as an alias of the Host it runs on (#612)
 info "Pointing ${PBS_HOSTNAME} at ${NODE}.${ZONE}.internal in OPNsense..."

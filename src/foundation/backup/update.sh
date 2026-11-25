@@ -192,6 +192,10 @@ pbs_dns_ensure "${INSTANCE}" "${ZONE}" "$(pbs_state_node "$(pbs_placement_state)
 # node, the Host's own debianhost instance for a machine (adopted if needed).
 pbs_host_ensure_patched "$(pbs_state_node "$(pbs_placement_state)" || true)" "${ZONE}" || true
 
+# ── local PBS: its Host trusts the site's CAs — PBS pushes its numbers to the
+# metrics store over TLS. A node has them from the cluster module already.
+pbs_host_trust_site_ca "$(pbs_state_node "$(pbs_placement_state)" || true)" "${ZONE}"
+
 # ── local PBS: heal client coverage (P3), then keep the job consistent ──
 pbs_client_reconcile "${ZONE}" "${IMAGE_LOCATION}" \
     || warn "One or more nodes could not be reconciled for proxmox-backup-client (see above)"

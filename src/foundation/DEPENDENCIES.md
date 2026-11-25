@@ -1,12 +1,12 @@
 # TAPPaaS Foundation Layer - Dependency Documentation
 
-Generated: 2026-11-24 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
+Generated: 2026-11-25 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
 
 What a foundation program is, and what each code file under `src/foundation/` depends on: the bash files it sources, the TAPPaaS programs its code names, and the site config files it reads. Read from the code, so a program called through a variable is missed and a name that only appears in a message counts; the generator's docstring has the exact rules.
 
 ## Summary
 
-174 programs, 931 code files read (444 bash, 383 typescript, 76 python, 28 nix), 1650 direct dependencies.
+174 programs, 931 code files read (444 bash, 383 typescript, 76 python, 28 nix), 1651 direct dependencies.
 
 | Area | Bash | Python | TypeScript | Nix | Files |
 |------|-----:|-------:|-----------:|----:|------:|
