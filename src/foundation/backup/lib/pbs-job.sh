@@ -381,6 +381,33 @@ pbs_jobs_covering() {
              managed: $managed, comment: $c} ]' <<<"$1" 2>/dev/null || printf '[]\n'
 }
 
+# Pure: is <vmid> placed the way pbs_place_vmid leaves it — in the managed job
+# of <bucket> and in no other bucket's? From <jobs-json> (pvesh get
+# /cluster/backup). Prints one word:
+#   ok           in <bucket>'s job only
+#   foreign      not in it, but a job TAPPaaS did not create names it (the apply
+#                leaves such a VM alone, _pbs_foreign_guard)
+#   missing      in no managed job of <bucket>, and no foreign job names it
+#   also:<b,..>  in <bucket>'s job (or not) and ALSO in these other buckets'
+#   unknown      the job list could not be read
+pbs_placement_verdict() {
+    local jobs="$1" vmid="$2" bucket="$3"
+    jq -r --arg v "$vmid" --arg b "$bucket" --arg m "${PBS_JOB_MARKER}" '
+        if type != "array" then "unknown" else
+        [ .[]? | select(type == "object") | (.comment // "") as $c
+          | (if $c == $m then "daily" elif $c == ($m + "-weekly") then "weekly"
+             elif $c == ($m + "-monthly") then "monthly" else null end) as $bk
+          | ((.vmid // "") | tostring | split(",") | map(select(length > 0))) as $ids
+          | select(($ids | index($v)) != null)
+          | {bucket: $bk, enabled: (((.enabled // 1) | tostring) != "0")} ] as $hits
+        | ([ $hits[] | select(.bucket != null and .bucket != $b) | .bucket ] | unique) as $other
+        | if ($other | length) > 0 then "also:" + ($other | join(","))
+          elif any($hits[]; .bucket == $b) then "ok"
+          elif any($hits[]; .bucket == null and .enabled) then "foreign"
+          else "missing" end
+        end' <<<"$jobs" 2>/dev/null || printf 'unknown\n'
+}
+
 # The same, asked of the cluster. rc 1 (and []) when it did not answer.
 pbs_job_coverage_json() {
     local json

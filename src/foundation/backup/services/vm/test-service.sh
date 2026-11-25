@@ -8,6 +8,8 @@
 # Tests:
 #   1. PBS storage is configured and available on the VM's node (error if not)
 #   2. At least one backup exists for the VM (warning if not)
+#   3. The VM is in the backup job its schedule picks, and in no other (what
+#      update-service.sh puts in place)
 #   Deep mode:
 #   3. Most recent backup is less than 48 hours old
 #   4. Backup job exists covering this VM
@@ -29,6 +31,8 @@ readonly SCRIPT_DIR
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh"
 # shellcheck source=../../lib/pbs-placement.sh disable=SC1091
 . "${SCRIPT_DIR}/../../lib/pbs-placement.sh"
+# shellcheck source=../../lib/pbs-job.sh disable=SC1091
+. "${SCRIPT_DIR}/../../lib/pbs-job.sh"
 
 MODULE="${1:-}"
 if [[ -z "${MODULE}" ]]; then
@@ -133,6 +137,28 @@ elif [[ "${storage_state}" == "unknown" ]]; then
     skip "Could not list backups for VMID ${VMID} — the storage did not answer"
 else
     skip "No backups found for VMID ${VMID} — has the first backup run yet?"
+fi
+
+# ── Test 3: In the backup job its schedule picks, and only that one ───
+#
+# What update-service.sh converges (pbs_place_vmid). Checked on every run, so
+# a skipped re-apply still notices a VM that fell out of its job or sits in
+# two after a schedule change.
+
+info "  Check 3: VMID ${VMID} in its schedule's backup job"
+if ! BUCKET="$(pbs_module_bucket "${MODULE}" 2>/dev/null)"; then
+    fail "Backup schedule for ${MODULE} is not one update-service.sh can place (daily | weekly | monthly | HH:MM)"
+else
+    cluster_jobs=$(ssh -o ConnectTimeout=10 -o BatchMode=yes -o LogLevel=ERROR \
+        "root@${QUERY_FQDN}" "pvesh get /cluster/backup --output-format json" 2>/dev/null) || cluster_jobs=""
+    case "$(pbs_placement_verdict "${cluster_jobs:-null}" "${VMID}" "${BUCKET}")" in
+        ok)      pass "VMID ${VMID} is in the ${BUCKET} backup job only" ;;
+        foreign) pass "VMID ${VMID} is backed up by a job TAPPaaS did not create (left as it is)" ;;
+        missing) fail "VMID ${VMID} is not in the ${BUCKET} backup job" ;;
+        also:*)  _v="$(pbs_placement_verdict "${cluster_jobs}" "${VMID}" "${BUCKET}")"
+                 fail "VMID ${VMID} is also in the ${_v#also:} backup job(s); its schedule puts it in ${BUCKET} only" ;;
+        *)       skip "Could not read the cluster's backup jobs" ;;
+    esac
 fi
 
 # ── Deep mode tests ──────────────────────────────────────────────────

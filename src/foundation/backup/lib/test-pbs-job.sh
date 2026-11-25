@@ -84,5 +84,17 @@ _pbs_ssh() { return 255; }                 # the cluster is silent
 _pbs_foreign_guard 500 >/dev/null 2>&1 && ck "guard: cluster silent → proceed, never skip on a guess" 0 0 \
                                         || ck "guard: cluster silent → proceed, never skip on a guess" 0 1
 
+# ── backup:vm verify: placement as pbs_place_vmid leaves it ──────────
+ck "placement: in its bucket only → ok"            "ok"           "$(pbs_placement_verdict "${JOBS}" 110 daily)"
+ck "placement: in the weekly job, expected weekly" "ok"           "$(pbs_placement_verdict "${JOBS}" 340 weekly)"
+ck "placement: schedule moved, still in the old"   "also:weekly"  "$(pbs_placement_verdict "${JOBS}" 340 daily)"
+ck "placement: in no job, nothing names it"        "missing"      "$(pbs_placement_verdict "${JOBS}" 999 daily)"
+ck "placement: --all/pool coverage is not placement" "missing"    "$(pbs_placement_verdict "${JOBS}" 600 daily)"
+ck "placement: a foreign job names it → left alone" "foreign"     "$(pbs_placement_verdict "${JOBS}" 500 daily)"
+ck "placement: a disabled foreign job does not count" "missing"   "$(pbs_placement_verdict "${JOBS}" 700 daily)"
+ck "placement: 13 is not 130"                      "missing"      "$(pbs_placement_verdict "${JOBS}" 13 daily)"
+ck "placement: unreadable job list → unknown"      "unknown"      "$(pbs_placement_verdict 'not json' 110 daily)"
+ck "placement: an object, not a list → unknown"    "unknown"      "$(pbs_placement_verdict '{}' 110 daily)"
+
 echo "RESULT: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]

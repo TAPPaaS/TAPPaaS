@@ -1,0 +1,3 @@
+A site update re-runs this service's update for a consumer only when something it is applied from changed; otherwise test-service.sh runs in its place, and drift re-applies it.
+Opt in only when test-service.sh checks everything update-service.sh applies, and the update does nothing that depends on time instead of config.
+Here: the update places the VMID in its schedule's bucket job and removes it from the others; test-service.sh Check 3 verifies exactly that, with the bucket resolved fresh.
