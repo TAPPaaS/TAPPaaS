@@ -79,6 +79,22 @@ hold_cluster_alerts() {
 # Step 1: Run apt update && apt dist-upgrade on all Proxmox nodes
 debug "Step 1: Updating Proxmox node packages"
 _apt_ok=()
+# `apt update` only refreshes the package lists — no service restarts — so it
+# runs on every node at once; the upgrades below stay one node at a time (a
+# corosync or pve-cluster restart on most nodes at once loses quorum).
+_apt_lists="$(mktemp -d "${TMPDIR:-/tmp}/cluster-apt.XXXXXX")"
+while read -r node; do
+    [[ -n "${node}" ]] || continue
+    ( _r=0
+      ssh -n -o StrictHostKeyChecking=no root@"${node}.${MGMTVLAN}.internal" "apt update" \
+          > "${_apt_lists}/${node}.log" 2>&1 || _r=$?
+      echo "${_r}" > "${_apt_lists}/${node}.rc" ) &
+done <<< "$NODES"
+wait
+_apt_update_ok() {   # <node> — its `apt update` above succeeded; --debug shows its output
+    [[ "${OPT_DEBUG:-0}" -eq 1 ]] && cat "${_apt_lists}/$1.log" 2>/dev/null
+    [[ "$(cat "${_apt_lists}/$1.rc" 2>/dev/null)" == "0" ]]
+}
 while read -r node; do
     NODE_FQDN="$node.$MGMTVLAN.internal"
     # apt's own output shows with --debug only; the outcome is one ✓ line per node.
@@ -87,21 +103,17 @@ while read -r node; do
     # so plain upgrade held the kernel back on every run (#591). dist-upgrade
     # matches install.sh and is the command Proxmox documents.
     debug "Running apt update & dist-upgrade on $node..."
+    if ! _apt_update_ok "$node"; then
+        warn "apt update failed on $node"
+        continue
+    fi
     if [[ "${OPT_DEBUG:-0}" -eq 1 ]]; then
-        if ! ssh -n -o StrictHostKeyChecking=no root@"$NODE_FQDN" "apt update"; then
-            warn "apt update failed on $node"
-            continue
-        fi
         hold_cluster_alerts "$node" "$NODE_FQDN"
         if ! ssh -n -o StrictHostKeyChecking=no root@"$NODE_FQDN" "apt dist-upgrade --assume-yes"; then
             warn "apt dist-upgrade failed on $node"
             continue
         fi
     else
-        if ! ssh -n -o StrictHostKeyChecking=no root@"$NODE_FQDN" "apt update" 2>&1 | while IFS= read -r _; do :; done; then
-            warn "apt update failed on $node"
-            continue
-        fi
         hold_cluster_alerts "$node" "$NODE_FQDN"
         if ! ssh -n -o StrictHostKeyChecking=no root@"$NODE_FQDN" "apt dist-upgrade --assume-yes" 2>&1 | while IFS= read -r _; do :; done; then
             warn "apt dist-upgrade failed on $node"
@@ -152,6 +164,7 @@ while read -r node; do
     fi
 
 done <<< "$NODES"
+rm -f "${_apt_lists}"/* && rmdir "${_apt_lists}"
 if [[ ${#_apt_ok[@]} -gt 0 ]]; then
     info "  ${GN}✓${CL} packages up to date (apt dist-upgrade) on ${#_apt_ok[@]} node(s): ${_apt_ok[*]}"
 fi
