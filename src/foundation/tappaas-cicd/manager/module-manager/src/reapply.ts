@@ -92,7 +92,10 @@ export function configForHash(cfg: Record<string, unknown> | null): string {
 }
 
 // A file's content for the hash: canonical JSON when it parses (top-level
-// `ignore` fields left out), else the raw text; "-" when absent.
+// `ignore` fields and the volatile ones left out), else the raw text; "-" when
+// absent. network.json and backup.json are site files AND the network and
+// backup modules' own configs: their updateTime changes on every update, and
+// hashing it made every coordinate look changed on every sweep.
 export function fileForHash(path: string, ignore: string[] = []): string {
   let text: string;
   try {
@@ -102,9 +105,9 @@ export function fileForHash(path: string, ignore: string[] = []): string {
   }
   try {
     const v: unknown = JSON.parse(text);
-    if (ignore.length > 0 && v && typeof v === "object" && !Array.isArray(v)) {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
       const copy: Record<string, unknown> = { ...(v as Record<string, unknown>) };
-      for (const f of ignore) delete copy[f];
+      for (const f of [...VOLATILE_FIELDS, ...ignore]) delete copy[f];
       return canonical(copy);
     }
     return canonical(v);

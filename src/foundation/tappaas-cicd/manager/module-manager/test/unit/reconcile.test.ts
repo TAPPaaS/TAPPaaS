@@ -379,6 +379,12 @@ process.env.TAPPAAS_RECONCILE_STATE_DIR = STATE;
   writeFileSync(join(CONFIG, "site.json"), JSON.stringify({ network: { isp: "b" }, updateConcurrency: 1, updateSchedule: { hour: 3 } }));
   r = run();
   check(applied(r.c, "web"), "#943: any other site.json field re-applies");
+  writeFileSync(join(CONFIG, "network.json"), JSON.stringify({ location: "x", updateTime: "20261125-14:28:40" }));
+  r = run();
+  check(applied(r.c, "web"), "#943: network.json appearing re-applies");
+  writeFileSync(join(CONFIG, "network.json"), JSON.stringify({ location: "x", updateTime: "20261125-15:01:02" }));
+  r = run();
+  check(!applied(r.c, "web"), "#943: network.json's updateTime (the network module's own update) is no change");
 
   writeFileSync(join(sp, "services", "web", "notes.txt"), "dirty\n");
   r = run();
