@@ -123,10 +123,34 @@ async function main(): Promise<void> {
   check(c.status === 403 && /ectest-admins/.test(c.json().error ?? ""), "the site's installer group is not let in: only the environment's administrators");
   c = await call("GET", "/api/v1/environment", { host: "console.ectest.example", "x-authentik-username": "erik", "x-authentik-groups": "ectest-admins" }, "10.2.98.5");
   check(c.status === 403, "sign-in headers from anywhere but the proxy are not believed");
+  c = await call("GET", "/api/v1/me", admin);
+  check(c.status === 200 && (JSON.parse(c.body) as { console?: string }).console === "environment", "GET /me says this is an Environment Console (the web app asks it first)");
   c = await call("GET", "/api/v1/health", admin);
   check(c.status === 404, "nothing of the site is served: no /health");
   c = await call("GET", "/", admin);
   check(c.status === 200 && c.body.includes("hm") && c.body.includes("Could not be read"), "the page lists the Stack managers and what could not be read");
+
+  // ── the web app, when it is built ───────────────────────────────────
+  const web = join(dir, "web");
+  mkdirSync(join(web, "assets"), { recursive: true });
+  writeFileSync(join(web, "index.html"), "<!doctype html><div id=root></div>");
+  writeFileSync(join(web, "assets", "app-1.js"), "x");
+  const webSrv = new EnvConsoleServer({ environment: "ectest", access, version: "test", log: () => undefined, webDir: web }, jobs);
+  webSrv.scan = s;
+  const wcall = async (url: string) => {
+    let out = "";
+    let status = 200;
+    const res = { statusCode: 200, headersSent: false, setHeader: () => undefined, write: () => true, on: () => undefined, end(d?: unknown) { out = String(d ?? ""); status = res.statusCode; } };
+    const req = { method: "GET", url, headers: admin, socket: { remoteAddress: "10.2.97.1", destroy: () => undefined }, on: () => undefined };
+    await webSrv.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    return { status, out };
+  };
+  let w = await wcall("/activity");
+  check(w.status === 200 && w.out.includes("id=root"), "with a built front end, a page route serves the web app");
+  w = await wcall("/assets/app-1.js");
+  check(w.status === 200 && w.out === "x", "…and its assets");
+  w = await wcall("/assets/../../etc/passwd");
+  check(w.status !== 200 || !w.out.includes("root:"), "…and nothing outside it");
 
   // ── every change is a job, through the shared jobs API ──────────────
   c = await call("POST", "/api/v1/jobs", admin, "10.2.97.1", { argv: ["module-manager", "update", "x"], preview: true });

@@ -519,6 +519,10 @@ ol.setup { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-tem
 .stack-modules li { padding: var(--sp-4) 0; border-bottom: 1px solid var(--line); }
 .stack-module { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--sp-8); align-items: baseline; font-size: 13px; }
 .stack-module small { grid-column: 2; overflow-wrap: anywhere; }
+/* An Environment Console's Stack manager verbs: name, what it does, what it touches, its button; wraps on a phone. */
+.stack-verb { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); align-items: baseline; }
+.stack-verb-name { min-width: 9rem; }
+.stack-verb-text { flex: 1 1 16rem; overflow-wrap: anywhere; }
 .ff-checks { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); align-items: center; }
 .ff-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
 .ff-row .ff-check input { width: auto; margin: 0; }

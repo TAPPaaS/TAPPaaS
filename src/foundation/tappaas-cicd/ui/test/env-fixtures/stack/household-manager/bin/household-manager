@@ -1,0 +1,14 @@
+#!/bin/sh
+# Fixture Stack manager for env-fixture-server.sh: answers like a real one.
+case "$*" in
+  *--help*) cat <<'JSON'
+{"manifest":1,"name":"household-manager","version":"0.1.0","tagline":"the household media in the home stack (fixture)","common":[],"verbs":[{"verb":"status","keys":[["status"]],"usage":"status","note":"What each managed app holds now: libraries, people and their limits.","details":null,"positionals":[],"options":[],"open":false,"effect":"read","preview":{"kind":"read"},"destructive":false,"destructiveWhen":[],"readWhen":[],"writeWhen":[],"disruptions":[]},{"verb":"profile set","keys":[["profile","set"]],"usage":"profile set <person> --profile <profile> [--apply]","note":"Give a person a profile: their limits in Jellyfin and Immich.","details":null,"positionals":[{"name":"person","optional":false,"repeatable":false}],"options":[{"flag":"--profile","takesValue":true,"arg":"<profile>","choices":null,"repeatable":false,"description":"adult, child or guest."},{"flag":"--apply","takesValue":false,"arg":null,"choices":null,"repeatable":false,"description":"Apply (default: preview)."}],"open":false,"effect":"write","preview":{"kind":"apply-flag","flag":"--apply"},"destructive":false,"destructiveWhen":[],"readWhen":[],"writeWhen":[],"disruptions":[]},{"verb":"library remove","keys":[["library","remove"]],"usage":"library remove <library> [--apply]","note":"Remove a Jellyfin library; its media files stay on the share.","details":null,"positionals":[{"name":"library","optional":false,"repeatable":false}],"options":[{"flag":"--apply","takesValue":false,"arg":null,"choices":null,"repeatable":false,"description":"Apply (default: preview)."}],"open":false,"effect":"write","preview":{"kind":"apply-flag","flag":"--apply"},"destructive":true,"destructiveWhen":[],"readWhen":[],"writeWhen":[],"disruptions":[]}]}
+JSON
+  ;;
+  status) printf '%s\n' "jellyfin: 3 libraries (Films, Series, Music), 4 people" "immich: 4 people, quotas: anna 200 GiB, ben 50 GiB" ;;
+  "profile set "*" --apply") echo "anna now has the profile $5 in Jellyfin and Immich" ;;
+  "profile set "*) echo "would give $3 the profile $5: parental rating 12, no streaming from outside"; exit 2 ;;
+  "library remove "*" --apply") echo "removed the library $3 (its files stay on the share)" ;;
+  "library remove "*) echo "would remove the library $3 (its files stay on the share)"; exit 2 ;;
+  *) echo "usage: household-manager status | profile set <person> --profile <p> | library remove <library>" >&2; exit 1 ;;
+esac

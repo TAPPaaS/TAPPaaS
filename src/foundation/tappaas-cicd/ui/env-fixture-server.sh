@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# env-fixture-server.sh — an Environment Console (ADR-054 D7) on this machine,
+# for looking at its pages without an env-control: two fixture Stack managers
+# in a stack directory of their own, their verbs run directly (no sudo), the
+# sign-in X-Console-Actor (default: admin). Development only.
+#
+#   env-fixture-server.sh [--port 9098]
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORT=9098
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --port) PORT="$2"; shift 2 ;;
+        *) echo "usage: env-fixture-server.sh [--port 9098]" >&2; exit 2 ;;
+    esac
+done
+[[ -x /opt/homebrew/bin/node ]] && PATH="${PATH}:/opt/homebrew/bin"
+MAIN="${HERE}/dist/ui/src/main.js"
+if [[ ! -f "${MAIN}" ]] || [[ -n "$(find "${HERE}/src" "${HERE}/../lib/ts/src" -name '*.ts' -newer "${MAIN}" -print -quit)" ]]; then
+    echo "building ui/src ..."
+    tsc -p "${HERE}/tsconfig.json"
+fi
+STATE="/tmp/tappaas-env-console-fixtures-${PORT}"
+rm -rf -- "${STATE}"
+mkdir -p "${STATE}/stack"
+cp -R "${HERE}/test/env-fixtures/stack/." "${STATE}/stack/"
+chmod +x "${STATE}"/stack/*/bin/*
+export CONSOLE_RUNNER=fixtures CONSOLE_STATE_DIR="${STATE}"
+echo "http://127.0.0.1:${PORT}/  (Environment Console fixtures, stack ${STATE}/stack)"
+exec node "${MAIN}" environment --name demo --group demo-admins --firewall 127.0.0.2 \
+    --listen "127.0.0.1:${PORT}" --stack-dir "${STATE}/stack" --state-dir "${STATE}" --gate-key-file "${STATE}/none.json"

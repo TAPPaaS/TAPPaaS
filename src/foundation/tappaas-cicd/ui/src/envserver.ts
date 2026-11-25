@@ -20,13 +20,16 @@ import { Jobs } from "./jobs";
 import { jobsApi } from "./jobroutes";
 import { Manifests } from "./manifest";
 import { StackScan } from "./stack";
-import { securityHeaders, sendJson } from "./httputil";
+import { securityHeaders, sendJson, serveStatic } from "./httputil";
+import { existsSync } from "fs";
+import { join } from "path";
 
 export interface EnvServerConfig {
   environment: string; // the Environment's name
   access: AccessConfig; // group: the Environment administrators' group
   version: string;
   log: (line: string) => void;
+  webDir?: string | null; // the built front end (the site console's, which knows it is in an Environment Console); absent: the plain page
 }
 
 // An Environment Console has no setup of its own: the gate is proven before it
@@ -83,6 +86,8 @@ export class EnvConsoleServer {
         return;
       }
       if (path.startsWith("/api/")) return await this.api(req.method ?? "GET", path, url, d.me, res, req);
+      const web = this.cfg.webDir;
+      if (web && existsSync(join(web, "index.html"))) return serveStatic(web, path, res);
       return this.page(res);
     } catch (e) {
       this.cfg.log(`${req.method} ${path}: ${(e as Error).message}`);
@@ -98,16 +103,16 @@ export class EnvConsoleServer {
     if (method !== "GET") return sendJson(res, 405, { error: `${method} /api/v1/${head ?? ""}: reads are GET; a change is a job (POST /api/v1/jobs)` });
     switch (head) {
       case "me":
-        return sendJson(res, 200, { data: me });
+        return sendJson(res, 200, { data: me, console: "environment" });
       case "environment":
-        return sendJson(res, 200, { data: this.environmentDoc() });
+        return sendJson(res, 200, { data: this.environmentDoc(), at: this.scan?.scannedAt ?? null });
       case "manifests": {
         const ms = this.manifests;
         if (!ms) return sendJson(res, 503, { error: "the verb manifests are still loading" });
-        return sendJson(res, 200, { data: { loadedAt: ms.loadedAt, errors: ms.errors, manifests: [...ms.byBin.values()] } });
+        return sendJson(res, 200, { data: { loadedAt: ms.loadedAt, errors: ms.errors, manifests: [...ms.byBin.values()] }, at: ms.loadedAt });
       }
       case "activity":
-        return sendJson(res, 200, { data: { jobs: this.jobs?.list() ?? [] } });
+        return sendJson(res, 200, { data: { jobs: this.jobs?.list() ?? [] }, at: new Date().toISOString() });
       default:
         return sendJson(res, 404, { error: `no /api/v1/${head ?? ""} in an Environment Console` });
     }

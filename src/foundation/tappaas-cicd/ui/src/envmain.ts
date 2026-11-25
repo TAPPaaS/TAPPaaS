@@ -8,7 +8,7 @@ import { EnvConsoleServer } from "./envserver";
 import { GateKeys, fileKeyFetch } from "./gate";
 import { Jobs } from "./jobs";
 import { loadManifests } from "./manifest";
-import { runAsync, streamAsync } from "./run";
+import { Runner, Streamer, runAsync, streamAsync } from "./run";
 import { STACK_DIR, scanStack, stackRunner, stackStreamer } from "./stack";
 import { die, info, warn } from "../../lib/ts/src/cli";
 import { watchFile } from "fs";
@@ -72,8 +72,12 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
   const log = (l: string): void => console.log(`[env-console] ${l}`);
   let server: EnvConsoleServer | null = null;
   const components = () => server?.scan?.components ?? [];
-  const run = stackRunner(components, runAsync);
-  const stream = stackStreamer(components, streamAsync);
+  // Fixture mode (env-fixture-server.sh, development only): the components'
+  // bins run as this user, without sudo, and X-Console-Actor says who is signed in.
+  const fixtures = process.env.CONSOLE_RUNNER === "fixtures";
+  const binOf = (name: string): string => components().find((c) => c.component === name)?.bin ?? name;
+  const run: Runner = fixtures ? (b, a, t) => runAsync(binOf(b), a, t) : stackRunner(components, runAsync);
+  const stream: Streamer = fixtures ? (b, a, on, t, ctl) => streamAsync(binOf(b), a, on, t, ctl) : stackStreamer(components, streamAsync);
   const access: AccessConfig = {
     firewall: o.firewall,
     allow: o.allow,
@@ -83,9 +87,13 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
     trustLocalHeaders: false,
     group: o.group,
     gate: new GateKeys(fileKeyFetch(o.gateKeyFile), log),
+    fixtureActor: fixtures ? (process.env.CONSOLE_FIXTURE_ACTOR ?? "admin") : undefined,
   };
   const jobs = new Jobs({ stateDir: o.stateDir, configDir: o.stateDir, manifests: () => server?.manifests ?? null, stream, run, log, group: o.group });
-  server = new EnvConsoleServer({ environment: o.environment, access, version, log }, jobs);
+  // The front end packaged with the console; it asks GET /environment and,
+  // answered, shows the Environment Console's pages.
+  const webDir = process.env.CONSOLE_WEB_DIR ?? join(__dirname, "..", "..", "..", "web", "dist");
+  server = new EnvConsoleServer({ environment: o.environment, access, version, log, webDir }, jobs);
   const srv = server;
   // The stack directory is the registry: scanned at start and whenever a
   // manager's install or delete changes it; the manifests follow.

@@ -814,6 +814,36 @@ The first installer through the gate deletes the file and runs `install-access.s
 those networks then get a page saying where the console is. `install-access.sh reopen` makes a
 new token, from a shell on the mothership.
 
+## The Environment Console (`console environment`)
+
+The same console, run on an environment's control plane (`env-control`) for that
+environment's administrators (the Authentik group `<environment>-admins`). The web app
+asks `GET /api/v1/environment` when it loads; only an Environment Console answers it, and
+then the app shows two pages instead of the site's:
+
+- **Stack managers** — each Stack manager installed in the environment (its Stack, version
+  and repository) and every verb its `--help --json` declares, each a flow of the shared
+  operate components: a read runs at once, a change previews first and applies on one
+  button, a removal needs the name typed. What could not be read (a descriptor without its
+  executable) is listed under it.
+- **Activity** — the jobs run in this environment.
+
+The server (`src/envserver.ts`) serves only what is on its own VM: the managers found in
+`/var/lib/tappaas/stack/<component>/descriptor.json` (`src/stack.ts`), their manifests,
+the jobs. Each verb runs as the manager's own user (`sudo -n -u <component> -- <bin> …`);
+the console itself runs as `env-console`. Nothing of the site is served. It is deployed by
+env-control's update ([`../../env-control/`](../../env-control/)).
+
+On this machine, without an env-control:
+
+```bash
+src/foundation/tappaas-cicd/ui/env-fixture-server.sh --port 9098
+```
+
+serves it from `test/env-fixtures` (a household manager that answers like a real one, and
+one with no executable), its verbs run directly and the sign-in is `X-Console-Actor`
+(default `admin`). Set `CONSOLE_WEB_DIR` to a local `vite build --outDir` to see the pages.
+
 ## Running it
 
 ```bash
