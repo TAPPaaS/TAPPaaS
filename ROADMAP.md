@@ -125,7 +125,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
-| 3 | G3.6 Update speed | M | M | – | – | 2 |
+| 3 | G3.6 Update speed | M | M | – | 1 | 1 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 2 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
@@ -457,14 +457,14 @@ A first install that is easier to get through: a first node that can be run agai
 |---|-------|:-:|:-:|------|
 | #941 | Install plan: say which modules need the operator, and what; restructure INSTALL.md | M | L | Opened 2026-11-19: every module shows "INSTALL.md has steps for you" (template heading); `afterInstall` in module JSON, new INSTALL.md layout |
 
-### G3.6 Update speed — Ease M · Risk M · open: 2
+### G3.6 Update speed — Ease M · Risk M · done for 2.6: 1 · open: 1
 
 A site update that spends its time on what changed: NixOS builds only when a guest's inputs changed, through a site cache, and restarts only on change, with modules settling in the background while the next ones start.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
-| #942 | update: NixOS builds only when needed, through a local cache and published systems | M | M | Opened 2026-11-20, planned for 2.6 (after the 2.5 boundary). Quiet sweep 2026-10-08: NixOS steps ~10–11 of 25.6 min, all guests current. Rebuild on need, mothership on ncps, systems in Attic |
-| #943 | update: restart and wait only on change, and settle modules in the background by dependency | H | M | Opened 2026-11-20, planned for 2.6 (after the 2.5 boundary). Restart-and-wait ~9 of 25.6 min (euro-office 26 s, litellm 21 s). Restart on change; settle in the background, scheduled by `dependsOn` |
+| #942 | update: NixOS builds only when needed, through a local cache and published systems | M | M | Opened 2026-11-20, planned for 2.6. **Part done 2026-11-25:** a guest's system is built only when what goes into it changed (inputs hash, `--rebuild-os` forces; `e00fc2f30`, `8a370e4c9`) and it reboots only for a new kernel or initrd (`a2552eed1`): on hrossen 24 builds skipped per quiet sweep, the NixOS window 2:12 → 0:08, no reboot on a quiet sweep. **Open:** the mothership on a local cache (ncps), building the guests that need it in parallel at the start of an update, systems published in Attic within the site; cross-site publishing proposed for #931. Not yet measured: an update that moves the nixpkgs pin (every guest builds) |
+| ✅ #943 | update: restart and wait only on change, and settle modules in the background by dependency | H | M | **Done 2026-11-25** (`0615ae779`, `33eae59cc`, `e2b468ac7`, `db578d715`, `b11c3dde7`, `3787a6c5e`, `89a51b20b`): one-shot units and containers restart only on change; a dependency whose inputs did not change is verified, not re-applied (services opt in with `reapply-when-changed`: network:proxy, network:rules, backup:vm, litellm:models); app modules update four at a time by `dependsOn` (`updateConcurrency`, 1–8), the cluster nodes side by side, per-provider locks on shared writers; faster update tests (runtime-only cluster checks, dependency checks beside test.sh) and backup's job list read once. Quiet update on hrossen (37 modules): **54:00 → 13:42** (foundation 6:58, apps 5:50), memory within bounds at 4. Options for the rest: `docs/plans/update-tests-and-foundation.md` |
 
 ---
 
