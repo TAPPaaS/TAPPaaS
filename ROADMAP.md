@@ -112,7 +112,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 4 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | – | 17 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 2 | 15 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
 | 6 | G6.3 Data model | M | M | 9 | – | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
@@ -120,13 +120,13 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 1 | 8 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 6 | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
-| 3 | G3.3 App module fixes | L | L | 15 | – | 10 |
+| 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | – | 2 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 1 | 8 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 2 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
 
@@ -284,7 +284,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · open: 17
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 2 · open: 15
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -305,8 +305,8 @@ The links a site stands on: node uplinks bonded under `lan`, switch ports and tr
 | #962 | update-tappaas: switch firmware upgrades are not gated or declared | H | H | **Opened 2026-11-22** (@ErikDaniel007, from an incident on his site: the UniFi controller's own auto-upgrade rebooted both switches, both nodes lost quorum and reset, two VMs stayed down 4.5 days). Proposal: optional `firmware` policy and per-controller `autoUpgrade` (default false) in the switch schema, a `firmware` controller capability, and a disruptive firmware step in the sweep, one device at a time, deferred unless HA is drained or every lan uplink is redundant. Related: #914, #590, #40, Community#36. hrossen: auto-upgrade already off |
 | #963 | switch-manager: STP settings are not declared or drift-checked | M | M | **Opened 2026-11-22** (@ErikDaniel007): no STP field anywhere; on his site the controller said `stp`, the switches ran `rstp`, equal default priorities. Proposal: optional `stp {version, root, edgeDetection}` per fabric, read and drift-checked; health warns on mixed versions or equal priorities with no root. health-manager already reads STP priority for MikroTik MLAG peers (`mlag.ts`). hrossen: consistent `rstp` |
 | Community#36 | unifi-os: install leaves controller auto-upgrade on and unmanaged | L | L | **Opened 2026-11-23** (@ErikDaniel007): `install.sh` never sets `mgmt.auto_upgrade` (it was true on his install); the plugin cannot read settings or firmware (capabilities `vlans, lag, park, ap`). Fix: set it false at install and test it; then `settings`/`firmware` capabilities for #962/#963 |
-| #982 | health: a module that is not backed up on purpose is reported critical | L | L | **Opened 2026-11-25** (@AndreasJe): `enabled: false` is always critical; a sticky ack would also hide real backup failures. Fix: `backup-manager modify --enabled false --reason …`, and with a reason the finding is information |
-| #983 | health: a suspended module still counts in HostSilent, probes, DNS targets and CVE scans | M | L | **Opened 2026-11-25** (@AndreasJe): HostSilent, the proxy-route probe and the CVE scan do not read `suspended`; `dns-no-target` comes from the firewall's DNS entries and is not caused by suspension. Fix: one watched-module filter in health-manager, the alert rules and the route list; suspend and resume re-render the alert rules |
+| ✅ #982 | health: a module that is not backed up on purpose is reported critical | L | L | **Closed 2026-11-25** (`9c1cd096a`): `backup-manager modify --enabled false --reason …`; with a reason health passes it as "not backed up on purpose". Proven on hrossen with deconz-test |
+| ✅ #983 | health: a suspended module still counts in HostSilent, probes, DNS targets and CVE scans | M | L | **Closed 2026-11-25** (`e534029ba`): suspended modules leave HostSilent, the route probes and the CVE scan; suspend/resume re-apply the alert rules. Alert rules proven on hrossen against a config copy; dns-no-target is not caused by suspension |
 
 ### G6.2 User interface & physical view — Ease H · Risk L · released: 8 · open: 2
 
@@ -394,7 +394,7 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 1 · open: 8
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 6 · open: 3
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -403,11 +403,11 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
-| #976 | live-ok: approves an Intel to AMD live move that crashes a Linux guest | M | H | **Opened 2026-11-24** (@ErikDaniel007): `live-ok` and the `cpu-inventory` matrix compare CPU features only, never vendor or physical address bits. QEMU tells every guest it has 40 address bits and OVMF puts the 64-bit PCI window at 768 GiB (0xC0_0000_0000), which a 39-bit Intel Atom cannot address (hrossen: AMD, 48 bits, same window). Fix: record address bits, set `phys-bits` to the cluster minimum, live-safe only for same vendor and enough bits; `haCpu: common` on mixed vendors stops and starts |
-| #977 | snapshot-vm: restored snapshot of a running DB VM keeps a stale lock | M | M | **Opened 2026-11-24** (@ErikDaniel007): the pre-update snapshot freezes the file system through the agent but does not stop PostgreSQL; nothing on restore handles locks. PostgreSQL normally ignores a stale pid file unless the PID is reused, so it is power-loss behaviour. Fix: a clean-snapshot option for database modules (stop the DB or the guest first); confirm the PID reuse from his logs |
-| #978 | cluster:ha: adds failback 1 before it defers an unsafe move | L | H | **Opened 2026-11-24** (@ErikDaniel007): `ha-manager add … --failback 1` runs before the not-live-safe deferral, so the HA manager moves the guest live anyway. Also: stopping through HA does not handle a resource in `migrate`, and a leftover `@__migration__` snapshot is never cleaned up. Fix: decide the deferral first; failback 0 until the move is done |
-| #979 | auto-grow: a VM without SSH, such as HAOS, is never checked | L | L | **Opened 2026-11-24** (@ErikDaniel007): disk use is read only over ssh, and the warning repeats every update. Fix: guest-agent `get-fsinfo` through the node (on HAOS the data partition, not `/`), warn once |
-| #981 | module-manager resume fails when the guest is already running | L | L | **Opened 2026-11-24** (@AndreasJe): the shared start helper does not check for a running guest (stop does), and the suspended marks are cleared only after a start; under HA it already works. Fix: return early when running |
+| ✅ #976 | live-ok: approves an Intel to AMD live move that crashes a Linux guest | M | H | **Closed 2026-11-25** (`261dccb21`): nodes' address bits are recorded; live-ok and the matrix refuse a move across vendors or to fewer address bits; phys-bits is set to the cluster minimum only below 40; haCpu common on mixed vendors stops and starts. hrossen (all AMD, 48 bits): inventory gains only the new fields, no cpu line changes, live-ok answers as before |
+| ✅ #977 | snapshot-vm: restored snapshot of a running DB VM keeps a stale lock | M | M | **Closed 2026-11-25** (`6647a1f4b`): opt-in `snapshotMode: shutdown` takes the pre-update snapshot of a cleanly stopped guest; set on no module yet; not live-tested |
+| ✅ #978 | cluster:ha: adds failback 1 before it defers an unsafe move | L | H | **Closed 2026-11-25** (`1437096f0`): placement is decided before the HA add; failback 0 and no primary-preferring rule while a move is deferred; leftover migration snapshots reported, not deleted; HA stop/start wait out a move. Not live-tested (no safe deferred move on hrossen) |
+| ✅ #979 | auto-grow: a VM without SSH, such as HAOS, is never checked | L | L | **Closed 2026-11-25** (`2e972f5e1`): auto-grow falls back to the guest agent and the largest writable file system; warns once. Not live-tested (no VM without SSH on hrossen) |
+| ✅ #981 | module-manager resume fails when the guest is already running | L | L | **Closed 2026-11-25** (`2791c5e49`): starting a guest that already runs succeeds, so resume clears the marks; `86553b7e6` also accepts it when the cluster view lags a start made a moment ago (found in the live test). Proven on hrossen with deconz-test |
 | ✅ #972 | A guest that opts out of backup stays in the shared PBS job | L | M | **Closed 2026-11-24** (`ef7992e98`): `backup-manager reconcile` takes a disabled, opted-out or archived module out of the managed job (new `pbs-controller remove-from-job`), its backups kept; a vmid no module owns is reported, not removed; the backup module's update no longer re-adds a disabled guest. Proven on hrossen with deconz-test (out, 4 snapshots kept, back in) |
 
 ### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 17 · open: 1
@@ -418,7 +418,7 @@ Every app wired to the identity provider the same way: OIDC for Nextcloud and fo
 |---|-------|:-:|:-:|------|
 | #968 | A dmz module with an LDAP outpost can read the whole Authentik directory | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): his module runs its own LDAP outpost (verbs on his fork); its lookup account lists every account and group, and the outpost token reaches the same by API. Options: a foundation LDAP outpost next to Authentik over LDAPS, or push the group's members and bind per user. Group-scoped search in Authentik is to verify. **Needs a decision** |
 
-### G3.3 App module fixes — Ease L · Risk L · released: 15 · open: 10
+### G3.3 App module fixes — Ease L · Risk L · released: 15 · done for 2.6: 1 · open: 9
 
 The known rough edges of the app modules, fixed and tested so they stay fixed: Nextcloud Talk end to end, Home Assistant (maintainer-owned fixes, locale from the site, OIDC staging), Nextcloud and euro-office, litellm consumers, windows-server, forgejo, in-guest backups and container stop timeouts.
 
@@ -433,7 +433,7 @@ The known rough edges of the app modules, fixed and tested so they stay fixed: N
 | #715 | Nextcloud-hub revisited: Talk never worked end to end; races, retries and tests hid real failures | H | M | Talk stack and Nextcloud 35 on `main` (`c998ca5f`). Open: how @AndreasJe's branch lands, one `/etc/secrets` mode, rotating early OIDC secrets — until an off-network Talk call works |
 | #411 | windows-server: `deploy-instances.sh` missing | L | L | **Verified open 2026-09-26** (low-risk sweep): the script does not exist; writing it is the work |
 | #754 | In-guest backup timers: drop for PBS or say why they stay | L | L | **2026-10-14:** identity, coturn, euro-office, vaultwarden dropped (three had produced empty archives every night). **litellm and openwebui assigned to @ErikDaniel007** — openwebui's `restore.sh` reads `/var/backup` |
-| #980 | deconz: update cannot attach the USB stick from the controller VM | L | L | **Opened 2026-11-24** (@ErikDaniel007): the update runs `qm` only where it exists locally, never on the controller VM. Fix: `qm set` on the VM's actual node over ssh, as hass does; takes effect at the next VM start. `cluster:vm` has no `usb` field yet |
+| ✅ #980 | deconz: update cannot attach the USB stick from the controller VM | L | L | **Closed 2026-11-25** (`1f5e1fa3e`): the ConBee is attached through the VM's own node; quiet when already attached. Proven on hrossen with deconz-test |
 
 ### G3.4 AI stack maturity — Ease M · Risk M · released: 5 · open: 7
 
@@ -472,7 +472,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 1 · open: 8
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 2 · open: 7
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -485,7 +485,7 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #926 | CrowdSec community blocklist as an opt-in per site | L | L | **Opened 2026-11-09.** Off by default: enrolling sends each local ban (attacker IP, scenario, time) to CrowdSec SAS, and shared reputation can block CGNAT and VPN users. #925 covers known-bad networks without sharing |
 | #967 | Do IDS and bans cover traffic arriving through a mail-relay satellite tunnel? | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** Suricata watches the WAN only (tunnel not inspected); CrowdSec's pf bans apply on every interface, the tunnel included; nothing bans on mail logins yet — next: module-supplied CrowdSec acquisitions (Postfix/Dovecot from Loki), like module alert rules |
 | #973 | network:nat: two modules can forward the same WAN port without a warning | L | M | **Opened 2026-11-24** (from the #964 discussion): forwards are matched by module description only, so a second module on the same port and interface is added silently and never matches; also a natRule on 80/443 would take the WAN traffic from Caddy. Fix: refuse a held port at install/update naming its owner, refuse 80/443 on the WAN, and flag it in `module-manager validate`. Needed before a second mail server |
-| #975 | backup: an external PBS does not trust the site CA, so metrics fail | L | L | **Opened 2026-11-24** (@ErikDaniel007): only cluster nodes get the site CA (cluster update); a PBS on a separate machine does not, yet its metric server pushes to logging with TLS verification on. The check then says "no series" instead of naming the untrusted CA. Fix: site CA onto the PBS host before the metric server is set; the check names a TLS failure |
+| ✅ #975 | backup: an external PBS does not trust the site CA, so metrics fail | L | L | **Closed 2026-11-25** (`f5ab0c987`): a PBS TAPPaaS manages gets the site CA before its metric server is set; an external PBS is skipped with a message; the checks name an untrusted certificate. hrossen (PBS on a node): backup update and its logging:metrics check pass; a PBS on a separate machine not tested |
 | ✅ #971 | Site CA never reaches a container without SSH, so its journal client cannot push | L | L | **Closed 2026-11-24** (`ad28a7c61`): the site CAs go onto a container through its node before the journal client; proven on hrossen (vllm-amd trusts Loki's certificate) |
 
 ### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 2 · open: 2
@@ -527,7 +527,7 @@ someone deciding whether to upgrade. The release-train boundary turns it into th
 summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
-Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups.
+Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups. Live moves now check CPU vendor and address width; a guest started outside the platform can be resumed; a module can mark its backup as off on purpose; suspended modules no longer raise host-silent alerts or failed probes.
 <!-- /next-release summary -->
 
 ## Release 2.5 — staging 2026-11-24 · production at the next boundary
