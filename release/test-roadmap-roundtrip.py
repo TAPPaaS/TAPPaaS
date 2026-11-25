@@ -54,6 +54,7 @@ TEAM = {"id": 7, "name": "TAPPaaS developers"}         # the relay's team
 class FakeVikunja:
     def __init__(self):
         self.projects, self.views, self.tasks, self.labels, self.pos = {}, {}, {}, {}, {}
+        self.recalcs = 0                                   # position recalculations (clashes)
         self.shares = {}                                   # project id -> [team with its permission]
         self.next = 1000
         self.writes = 0
@@ -162,7 +163,16 @@ def handler(fake):
             m = re.match(r"^/api/v1/tasks/(\d+)/position$", p)
             if m:
                 b = self.body()
-                F.pos[(b["project_view_id"], int(m[1]))] = float(b["position"])
+                vid, tid, want = b["project_view_id"], int(m[1]), float(b["position"])
+                # Vikunja recalculates every position in the view when two are too close
+                # (found live on hrossen, 2026-11-25): a seed must never place two tasks so.
+                clash = [k for k, v in F.pos.items() if k[0] == vid and k[1] != tid and abs(v - want) < 1]
+                F.pos[(vid, tid)] = want
+                if clash:
+                    F.recalcs += 1
+                    keys = sorted((k for k in F.pos if k[0] == vid), key=lambda k: (F.pos[k], k[1]))
+                    for i, k in enumerate(keys):
+                        F.pos[k] = (i + 1) * 65536.0
                 return self.send(200, b)
             m = re.match(r"^/api/v1/tasks/(\d+)/labels$", p)
             if m and method == "PUT":
@@ -251,8 +261,7 @@ def start(text, skip=(), no_project=(), retitle=None):
     fake.project("tappaas/website", org)
     for repo in sorted({k[0] for k, _ in issues} - {""} - set(no_project)):
         pids[repo] = fake.project("tappaas/" + repo, org)
-    for pid in pids.values():                          # the relay shares its projects, read and write
-        fake.shares[pid] = [dict(TEAM, permission=1)]
+    fake.shares[org] = [dict(TEAM, permission=1)]      # the relay shares the organisation's project
     skip = {k if isinstance(k, tuple) else ("", k) for k in skip}
     random.Random(7).shuffle(issues)                  # the relay's order, not the roadmap's
     for (repo, n), (title, done) in issues:
@@ -722,6 +731,8 @@ def main():
         writes = fake.writes
         rc, out = run("roadmap-seed.py", url, RW, "--file", src)
         check("a second seed changes nothing", rc == 0 and fake.writes == writes and "0 changes" in out, out)
+        check("the seed places no two tasks of a view at the same position", fake.recalcs == 0,
+              "{} recalculations".format(fake.recalcs))
         check("the seed shares Roadmap with the relay's team, read and write",
               fake.shares.get(project_id(fake, "Roadmap")) == [dict(TEAM, permission=1)],
               repr(fake.shares.get(project_id(fake, "Roadmap"))))

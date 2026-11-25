@@ -12,8 +12,9 @@ It writes, from ROADMAP.md (see roadmap_vikunja.py for the layout in Vikunja):
     for an `FW #N` row), a `Roadmap note:` paragraph, and its position in the Table view;
   - labels for every wave, group and release with their texts, and `release: next`;
   - the project `Roadmap` with a task per decision, gate, ADR still to write, housekeeping item and
-    parked row, shared (read and write) with the teams the main repo's project is shared with — the
-    relay's team (--no-share leaves sharing alone);
+    parked row, shared (read and write) with the teams the main repo's project is shared with, or its
+    parent's (the relay shares the organisation's project) — the relay's team (--no-share leaves
+    sharing alone);
   - a `Roadmap title:` paragraph on a task whose Forgejo title differs from the row's short title,
     so the generated file keeps ROADMAP.md's titles. A `Public:` line and `roadmap: private` (the
     public seed's) are kept.
@@ -274,7 +275,12 @@ def seed(vk, model, a):
     shared = []
     if rp and not a.no_share:
         have = {x.get("id") for x in (vk.project_teams(rp["id"]) if rp.get("id", 0) > 0 else [])}
-        for team in vk.project_teams(projects[""]["id"]):
+        # the relay shares the organisation's parent project, so look up the parents too
+        by_id, src, teams = {p["id"]: p for p in vk.projects()}, projects[""], []
+        while src and not teams:
+            teams = vk.project_teams(src["id"])
+            src = by_id.get(src.get("parent_project_id") or 0)
+        for team in teams:
             if team.get("id") not in have:
                 s.write("share {!r} with team {!r}".format(a.roadmap_project, team.get("name")),
                         vk.share_project, rp["id"], team["id"], 1)
@@ -333,7 +339,7 @@ def seed(vk, model, a):
                 t = dict(t, title=title, description=desc, done=done)
                 s.write("update Roadmap task {!r}".format(title), vk.update_task, t)
             s.set_task_labels(t, ["roadmap: " + key])
-            s.set_position(t, rview, rpos)
+            s.set_position(t, rview, R.PLANNING_BASE + rpos)
 
     s.report.append("{} issue rows on {} tasks; {} Roadmap tasks ({} new)".format(
         len(want), len(want), rpos // 1000, made))

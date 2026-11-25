@@ -70,6 +70,11 @@ TITLE_MARK = "Roadmap title:"
 PUBLIC_MARK = "Public:"
 PUBLIC_RE = re.compile(r"^(" + REPO + r")#(\d+)$")
 
+# Planning items sit in the Roadmap project's Table view beside the rows kept there, whose
+# positions follow the waves (1000, 2000 …); planning positions start here so the two never
+# collide (Vikunja recalculates every position in a view when two are too close).
+PLANNING_BASE = 1e9
+
 FW_LABEL = "from: future work"
 NEXT_LABEL = "release: next"
 ROW_LABEL = "roadmap: row"
