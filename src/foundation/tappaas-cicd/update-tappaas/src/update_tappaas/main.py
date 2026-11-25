@@ -812,11 +812,13 @@ def update_module(module_name: str, prefix: bool = False) -> bool:
                 with _OUT_LOCK:
                     sys.stdout.write(f"[{module_name}] {line}" if prefix else line)
                     sys.stdout.flush()
-                for prefix, sink in ((_DEFERRED_PREFIX, DEFERRED_CHANGES),
+                # `marker`, not `prefix`: reusing the name overwrote the flag
+                # above and prefixed every line of a serial sweep.
+                for marker, sink in ((_DEFERRED_PREFIX, DEFERRED_CHANGES),
                                      (_TEST_WARN_PREFIX, TEST_WARNINGS)):
-                    idx = line.find(prefix)
+                    idx = line.find(marker)
                     if idx != -1:
-                        sink.append(line[idx + len(prefix):].strip())
+                        sink.append(line[idx + len(marker):].strip())
         return proc.returncode == 0
     except (subprocess.SubprocessError, FileNotFoundError) as e:
         log.error("Error running 'module-manager module modify %s': %s", module_name, e)
