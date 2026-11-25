@@ -263,7 +263,21 @@ rn_ha_cpu_mode() {
         "${CONFIG_DIR:-/home/tappaas/config}/$1.json" 2>/dev/null || echo common
 }
 
-# Running haCpu-host HA guests on <node> and where each goes: "<sid> <name> <target>".
+# Does guest <name> move from <a> to <b> by stop and start? haCpu host always;
+# any guest when the two nodes' CPUs are of different vendors: a Linux guest
+# patches itself for the vendor it booted on, so no move between them is live.
+# Vendors the CPU inventory does not record are not judged.
+rn_moves_cold() {
+    [[ "$(rn_ha_cpu_mode "$1")" == host ]] && return 0
+    local inv="${RN_CPU_INVENTORY:-${CONFIG_DIR:-/home/tappaas/config}/cluster-cpu.json}"
+    [[ -s "${inv}" ]] || return 1
+    jq -e --arg a "$2" --arg b "$3" '
+        [ .nodes[]? | select(.node == $a or .node == $b) | .vendor // "" | select(. != "") ]
+        | length == 2 and (unique | length) == 2' "${inv}" >/dev/null 2>&1
+}
+
+# Running HA guests on <node> that go to their target by stop and start (haCpu
+# host, or a target of another vendor), and where: "<sid> <name> <target>".
 rn_host_guests() {
     local node="$1" res rules online sid vmid name status t
     res="$(rn_node_ssh "$node" "pvesh get /cluster/resources --output-format json" 2>/dev/null)" || return 1
@@ -275,9 +289,9 @@ rn_host_guests() {
         vmid="${sid#vm:}"
         read -r name status < <(jq -r --argjson v "${vmid}" \
             '.[] | select(.type == "qemu" and .vmid == $v) | "\(.name) \(.status)"' <<< "${res}") || true
-        [[ "${status:-}" == "running" && "$(rn_ha_cpu_mode "${name}")" == "host" ]] || continue
+        [[ "${status:-}" == "running" ]] || continue
         t="$(rn_drain_targets "$node" "$sid" "$rules" "$online" | head -1)"
-        [[ -n "${t}" ]] && echo "${sid} ${name} ${t}"
+        if [[ -n "${t}" ]] && rn_moves_cold "${name}" "${node}" "${t}"; then echo "${sid} ${name} ${t}"; fi
     done
 }
 
@@ -417,8 +431,11 @@ rn_live_unsafe_guests() {
         read -r name status < <(jq -r --argjson v "${vmid}" \
             '.[] | select(.type == "qemu" and .vmid == $v) | "\(.name) \(.status)"' <<< "${res}") || true
         [[ "${status:-}" == "running" ]] || continue
-        # haCpu host: relocated (stop/start) before the drain, never moved live.
+        # haCpu host, or a first target of another vendor: relocated (stop/start)
+        # before the drain, never moved live.
         [[ "$(rn_ha_cpu_mode "${name}")" == "host" ]] && continue
+        t="$(rn_drain_targets "$node" "$sid" "$rules" "$online" | head -1)"
+        [[ -n "${t}" ]] && rn_moves_cold "${name}" "${node}" "${t}" && continue
         for t in $(rn_drain_targets "$node" "$sid" "$rules" "$online"); do
             "${RN_LIVEOK_BIN:-proxmox-controller}" live-ok "$name" "$t" >/dev/null 2>&1 && continue
             echo "${sid} ${name} → ${t}"
@@ -504,7 +521,11 @@ rn_drain_node() {
     fi
     while read -r _sid _name _to; do
         [[ -n "${_sid}" ]] || continue
-        info "  ${_name} (haCpu host) goes to ${_to} by stop, move, start"
+        if [[ "$(rn_ha_cpu_mode "${_name}")" == host ]]; then
+            info "  ${_name} (haCpu host) goes to ${_to} by stop, move, start"
+        else
+            info "  ${_name} goes to ${_to} by stop, move, start (its CPU there is of another vendor)"
+        fi
         cold+="${_sid} ${_name} ${_to}"$'\n'
     done <<< "${RN_MOVED}"
     while read -r _sid _name _to; do

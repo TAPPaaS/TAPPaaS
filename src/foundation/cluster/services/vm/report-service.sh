@@ -126,6 +126,9 @@ thin_disk="$(zfs_thin_remote "${REPORT_NODE}" "${REPORT_VMID}" report 2>/dev/nul
 has_thin=false
 [[ "${thin_disk}" == "true" || "${thin_disk}" == "false" ]] && has_thin=true
 
+# `cpu` is the model alone: the options after it (phys-bits, which this service
+# sets for the cluster's smallest address width) are the provider's, and a
+# module declares only the model.
 # The jq program is deliberately single-quoted: $vmid and friends are JQ
 # variables bound by the --arg pairs below, not shell expansions.
 # shellcheck disable=SC2016
@@ -149,7 +152,7 @@ report_emit \
     --arg name     "$(report_field 'name')" \
     --arg cores    "$(report_field_or 'cores' '1')" \
     --arg memory   "$(report_field_or 'memory' '512')" \
-    --arg cpu      "$(report_field_or 'cpu' 'kvm64')" \
+    --arg cpu      "$(report_field_or 'cpu' 'kvm64' | cut -d, -f1)" \
     --arg tags     "$(report_field 'tags')" \
     --arg bios     "$(report_field_or 'bios' 'seabios')" \
     --arg ostype   "$(report_field 'ostype')" \

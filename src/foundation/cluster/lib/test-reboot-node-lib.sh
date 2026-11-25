@@ -269,6 +269,17 @@ check_targets ""        n1 vm:110 "n1 n2"       # its only partner is down
     rn_ha_left_on_node() { :; }
     out="$(rn_live_unsafe_guests n1)"
     [[ -z "${out}" ]] && pass "a haCpu-host guest is not a live-unsafe move" || fail "host guest listed as unsafe: ${out}"
+    # haCpu common, but its target n3 has another vendor: moved the same way.
+    echo '{"vmname":"network"}' > "${CONFIG_DIR}/network.json"
+    echo '{"nodes":[{"node":"n1","vendor":"AuthenticAMD"},{"node":"n3","vendor":"GenuineIntel"}]}' > "${CONFIG_DIR}/cluster-cpu.json"
+    out="$(rn_live_unsafe_guests n1)"
+    if [[ -z "${out}" ]]; then pass "a common guest bound for another vendor is not a live move"; else fail "cross-vendor guest listed as unsafe: ${out}"; fi
+    if [[ "$(rn_host_guests n1)" == "vm:110 network n3" ]]; then pass "…it is moved by stop and start"; else fail "cross-vendor guest not moved cold: '$(rn_host_guests n1)'"; fi
+    echo '{"nodes":[{"node":"n1","vendor":"AuthenticAMD"},{"node":"n3","vendor":"AuthenticAMD"}]}' > "${CONFIG_DIR}/cluster-cpu.json"
+    if [[ -z "$(rn_host_guests n1)" ]]; then pass "one vendor: a common guest is left to the live drain"; else fail "same-vendor common guest moved cold"; fi
+    rm -f "${CONFIG_DIR}/cluster-cpu.json"
+    if [[ -z "$(rn_host_guests n1)" ]]; then pass "no inventory: a common guest is left to the live drain"; else fail "common guest moved cold without an inventory"; fi
+    echo '{"vmname":"network","haCpu":"host"}' > "${CONFIG_DIR}/network.json"
     rc=0; reboot_one_node n1 >/dev/null 2>&1 || rc=$?
     order="$(grep -E 'relocate|--state|node-maintenance enable|^reboot$' "${LOG}" | sed 's/ha-manager //; s/crm-command //' | awk '!seen[$0]++' | tr '\n' ';')"
     [[ ${rc} -eq 0 && "${order}" == "set vm:110 --state stopped;node-maintenance enable n1;relocate vm:110 n3;set vm:110 --state started;reboot;relocate vm:110 n1;" ]] \

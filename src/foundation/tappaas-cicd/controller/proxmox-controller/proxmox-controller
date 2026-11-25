@@ -320,6 +320,63 @@ tsc_live_safe() {
     awk -v v="${vm_hz}" -v d="${dst_khz}" 'BEGIN{ r = v / (d * 1000); exit (r > 0.99975 && r < 1.00025) ? 0 : 2 }'
 }
 
+# ── Vendor and physical address width across a live migration ───────
+# Neither shows in a feature comparison, and a named model hides neither. A
+# Linux guest patches its hypercalls at boot for the vendor it runs on (VMMCALL
+# on AMD, VMCALL on Intel), so after a move to the other vendor its next
+# hypercall faults. And a guest given more physical address bits than the
+# destination has may have placed its PCI window (OVMF puts it near the top of
+# the space the guest believes it has) where that CPU takes a reserved-bit fault.
+
+# "<vendor> <bits>" from `lscpu` output; either may be empty. Pure.
+cpu_id_from_lscpu() {
+    awk '/^Vendor ID:/ {v = $3} /^Address sizes:/ {b = $3} END {print v " " b}'
+}
+
+# "<vendor> <bits>" of <node>'s CPU; " " when it cannot be read.
+_node_cpu_id() {
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${1}.mgmt.internal" \
+        "LC_ALL=C lscpu" 2>/dev/null | cpu_id_from_lscpu
+}
+
+# The running guest's physical address bits, asked of QEMU. Empty when it
+# cannot be read.
+_vm_phys_bits() {
+    local vmid="$1" node="$2"
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${node}.mgmt.internal" \
+        "printf '%s\n' 'qom-get /machine/unattached/device[0] phys-bits' | timeout 15 qm monitor ${vmid} 2>/dev/null" \
+        2>/dev/null | tr -d '\r' | grep -E '^[0-9]+$' | tail -1
+}
+
+# The cpu line the guest runs with (model and options), from `qm pending`.
+_vm_cpu_line() {
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${2}.mgmt.internal" \
+        "qm pending ${1} 2>/dev/null" 2>/dev/null | sed -n 's/^cur cpu: *//p' | head -1
+}
+
+# Pure: the bits a guest has when QEMU cannot be asked, from its cpu line and
+# the source node's bits: phys-bits=N; the node's own for phys-bits=host or the
+# `host` model (QEMU gives it the host's); else QEMU's default, 40.
+cpu_guest_phys_bits() {
+    local line="$1" node_bits="${2:-}" pb
+    pb="$(tr ',' '\n' <<< "${line}" | sed -n 's/^phys-bits=//p' | head -1)"
+    if [[ "${pb}" =~ ^[0-9]+$ ]]; then echo "${pb}"
+    elif [[ "${pb}" == host || "${line%%,*}" == host ]]; then echo "${node_bits}"
+    else echo 40
+    fi
+}
+
+# Pure: may a guest move live, as far as vendor and address width go?
+#   cpu_identity_verdict <src-vendor> <dst-vendor> <guest-bits> <dst-bits>
+# Prints ok | vendor | bits; an unknown value is not judged (ok).
+cpu_identity_verdict() {
+    local sv="$1" dv="$2" gb="$3" db="$4"
+    if [[ -n "${sv}" && -n "${dv}" && "${sv}" != "${dv}" ]]; then echo vendor
+    elif [[ "${gb}" =~ ^[0-9]+$ && "${db}" =~ ^[0-9]+$ ]] && (( gb > db )); then echo bits
+    else echo ok
+    fi
+}
+
 # Does <node> offer the named CPU model <model>?
 _node_supports_model() {
     local node="$1" model="$2"
@@ -350,6 +407,7 @@ echo "@@features"; printf "%s\n" "$out" | grep "\"model\"" | head -1
 echo "@@definitions"; printf "%s\n" "$out" | grep "\"unavailable-features\"" | head -1
 echo "@@levels"; perl -0777 -ne '"'"'while (/\x27(x86-64-v[0-9][\w-]*)\x27\s*=>\s*\{.*?flags\s*=>\s*"([^"]+)"/gs) { print "$1\t$2\n" }'"'"' /usr/share/perl5/PVE/QemuServer/CPUConfig.pm
 echo "@@cpu"; lscpu | sed -n "s/^Vendor ID: *//p;s/^Model name: *//p"
+echo "@@physbits"; lscpu | sed -n "s/^Address sizes: *\([0-9]*\) bits physical.*/\1/p"
 '
 
 # A probe's output as one node record. Pure — the unit test feeds it fixtures.
@@ -363,8 +421,9 @@ cpu_probe_record() {
         --argjson defs "$(section definitions | head -1 | jq -c . 2>/dev/null || echo null)" \
         --argjson levels "$(section levels | jq -R 'split("\t") | select(length == 2)
               | {(.[0]): (.[1] | split(";") | map(select(startswith("+")) | ltrimstr("+")))}' | jq -s 'add // {}')" \
-        --arg vendor "$(section cpu | sed -n 1p)" --arg cpu "$(section cpu | sed -n 2p)" '
-        { node: $node, cpu: $cpu, vendor: $vendor,
+        --arg vendor "$(section cpu | sed -n 1p)" --arg cpu "$(section cpu | sed -n 2p)" \
+        --arg pb "$(section physbits | head -1)" '
+        { node: $node, cpu: $cpu, vendor: $vendor, physBits: ($pb | tonumber? // null),
           features: ([($exp.return.model.props // {}) | to_entries[] | select(.value == true) | .key] | sort),
           models: ([($defs.return // [])[] | select((.["unavailable-features"] // []) | length == 0) | .name] | sort),
           levels: $levels }'
@@ -372,6 +431,11 @@ cpu_probe_record() {
 
 # Node records (a JSON array on stdin) → the inventory. Pure.
 #   cpu_inventory_compute <advisory-features, newline-separated>
+# A pair is live-safe only when the target lacks no instruction, has the same
+# vendor (a Linux guest patches its hypercalls for the vendor it booted on:
+# VMMCALL on AMD, VMCALL on Intel), and has at least the source's physical
+# address bits (what a `host` guest is given). Bits a node did not report are
+# not judged. common.physBits is the smallest node's, null when one is unknown.
 cpu_inventory_compute() {
     jq --arg adv "$1" '
         ($adv | split("\n") | map(select(. != ""))) as $soft
@@ -385,16 +449,23 @@ cpu_inventory_compute() {
         | { generated: (now | todate),
             levels: (($n[0].levels // {}) | map_values(length)),
             levelFlags: ($n[0].levels // {}),
-            nodes: [ $n[] | {node, cpu, vendor, level: best(.levels; .features; .models),
+            nodes: [ $n[] | {node, cpu, vendor, physBits: (.physBits // null),
+                             level: best(.levels; .features; .models),
                              featureCount: (.features | length)} ],
             common: { level: best(($n[0].levels // {}); $cf; $cm),
                       vendors: ([$n[].vendor] | unique),
+                      physBits: (if any($n[]; (.physBits // null) == null) then null
+                                 else ([$n[].physBits] | min) end),
                       vendorModels: [ $cm[] | select(test("^(host|max|base|qemu|kvm|x86-64)") | not) ] },
             matrix: [ $n[] as $a | $n[] as $b | select($a.node != $b.node)
                       | ($a.features - $b.features) as $m
+                      | (($a.vendor // "") != "" and ($b.vendor // "") != "" and $a.vendor != $b.vendor) as $xv
+                      | (($a.physBits // null) != null and ($b.physBits // null) != null
+                         and $b.physBits < $a.physBits) as $xb
                       | { from: $a.node, to: $b.node,
-                          liveSafe: (($m - $soft) | length == 0),
-                          hard: ($m - $soft), soft: ($m - ($m - $soft)) } ] }'
+                          liveSafe: ((($m - $soft) | length == 0) and ($xv | not) and ($xb | not)),
+                          hard: ($m - $soft), soft: ($m - ($m - $soft)),
+                          otherVendor: $xv, fewerPhysBits: $xb } ] }'
 }
 
 # The inventory as a page an operator reads (config/cluster-cpu.md). Pure.
@@ -402,10 +473,13 @@ cpu_inventory_markdown() {
     jq -r '
         . as $i
         | "# Cluster CPUs\n\nGenerated \(.generated) by `proxmox-controller cpu-inventory`. Do not edit.\n",
-          "| Node | CPU | x86-64 level |", "|---|---|---|",
-          (.nodes[] | "| \(.node) | \(.cpu) | \(.level // "?") |"),
+          "| Node | CPU | x86-64 level | Address bits |", "|---|---|---|---|",
+          (.nodes[] | "| \(.node) | \(.cpu) | \(.level // "?") | \(.physBits // "?") |"),
           "", "Common to every node: **\(.common.level // "none")**" +
               (if .common.vendorModel then "; the richest vendor model all nodes run: **\(.common.vendorModel.name)** (\(.common.vendorModel.featureCount) features)" else "" end) + ".",
+          (if (.common.physBits // 40) < 40 then
+              "", "The smallest node has \(.common.physBits) physical address bits, fewer than the 40 QEMU gives a guest by default: guests with a named CPU model are given phys-bits=\(.common.physBits) (in effect at their next cold start)."
+           else empty end),
           "", "## Live moves with `cpu: host`", "",
           "A guest started on the row node and moved live to the column node. ✗ = the column node lacks instructions the guest may be using.", "",
           ("| from \\ to | " + ([.nodes[].node] | join(" | ")) + " |"),
@@ -414,9 +488,15 @@ cpu_inventory_markdown() {
            | "| \($f) | " + ([ $i.nodes[].node as $t
                                | if $t == $f then "—"
                                  else ($i.matrix[] | select(.from == $f and .to == $t)
-                                       | if .liveSafe then "✓" else "✗ −\(.hard | length)" end) end ]
+                                       | if .liveSafe then "✓"
+                                         else "✗" + (if (.hard | length) > 0 then " −\(.hard | length)" else "" end)
+                                              + (if .otherVendor then " vendor" else "" end)
+                                              + (if .fewerPhysBits then " bits" else "" end) end) end ]
                              | join(" | ")) + " |"),
-          "", (.matrix[] | select(.liveSafe | not) | "- \(.from) → \(.to) lacks: \(.hard | join(" "))")'
+          "", (.matrix[] | select(.liveSafe | not) | . as $p
+               | (if (.hard | length) > 0 then "- \(.from) → \(.to) lacks: \(.hard | join(" "))" else empty end),
+                 (if .otherVendor then "- \(.from) → \(.to): another CPU vendor — a Linux guest patched for one crashes on the other" else empty end),
+                 (if .fewerPhysBits then "- \(.from) → \(.to): fewer physical address bits (\([$i.nodes[] | select(.node == $p.from) | .physBits][0]) → \([$i.nodes[] | select(.node == $p.to) | .physBits][0]))" else empty end))'
 }
 
 # The vendor's own models every node runs, sorted by how many features each
@@ -480,7 +560,8 @@ cpu_inventory() {
 
 # live-ok <vmname> <dst-node>
 #   0  live migration is safe
-#   2  NOT live-safe — the destination lacks features the guest has, or a
+#   2  NOT live-safe — the destination lacks features the guest has, has
+#      another CPU vendor or fewer physical address bits than the guest, or a
 #      local disk carries snapshots
 #   1  cannot determine (unreachable node, no VM to ask through, unknown guest)
 live_ok() {
@@ -536,6 +617,27 @@ live_ok() {
             warn "live-ok: ${dst} cannot scale TSC and its rate is not known — ${vmname} ($((vm_hz / 1000)) kHz) is not checked for it"
         fi
     fi
+
+    # Vendor and address width before the model: a named model fixes the
+    # guest's CPUID, but not the vendor it patched itself for, nor how many
+    # address bits the destination's CPU really has.
+    local sid did gbits
+    sid="$(_node_cpu_id "${src}")"; did="$(_node_cpu_id "${dst}")"
+    gbits="$(_vm_phys_bits "${vmid}" "${src}")"
+    [[ -n "${gbits}" ]] || gbits="$(cpu_guest_phys_bits "$(_vm_cpu_line "${vmid}" "${src}")" "${sid#* }")"
+    case "$(cpu_identity_verdict "${sid%% *}" "${did%% *}" "${gbits}" "${did#* }")" in
+        vendor)
+            warn "live-ok: ${src} has a ${sid%% *} CPU and ${dst} a ${did%% *} one — ${vmname} cannot move live between vendors"
+            warn "  A guest patches itself for the vendor it booted on and faults on the other. Move it by stop, move, start."
+            return 2 ;;
+        bits)
+            warn "live-ok: ${vmname} has ${gbits} physical address bits; ${dst}'s CPU has ${did#* }"
+            warn "  A guest moved live there faults on its first device access. Move it by stop, move, start;"
+            warn "  its cluster:vm update gives it phys-bits of the cluster's smallest node (in effect at its next cold start)."
+            return 2 ;;
+    esac
+    [[ -n "${sid%% *}" && -n "${did%% *}" ]] \
+        || warn "live-ok: the CPU vendor of ${src} or ${dst} could not be read — not checked for ${vmname}"
 
     # A NAMED model (not `host`) fixes the guest's CPUID independently of the
     # host, so the only question is whether the destination can run that model.

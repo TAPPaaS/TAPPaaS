@@ -158,6 +158,8 @@ probe() {  # probe <vendor> <cpu> <features> <runnable models>
     printf 'x86-64-v3\t+%s\n' "${V3// /;+}"
     printf 'x86-64-v4\t+%s\n' "${V4// /;+}"
     printf '@@cpu\n%s\n%s\n' "$1" "$2"
+    [[ -n "${5:-}" ]] && printf '@@physbits\n%s\n' "$5"
+    return 0
 }
 r1="$(probe AuthenticAMD "Zen 4" "${V4} gfni flush-l1d" "qemu64 EPYC-Rome EPYC-Milan" | cpu_probe_record n1)"
 r2="$(probe AuthenticAMD "Zen 3" "${V3}" "qemu64 EPYC-Rome" | cpu_probe_record n2)"
@@ -185,6 +187,54 @@ ck "n2 → n1 is live-safe: n1 offers everything n2 does" \
    "true" "$(jq -r '.matrix[] | select(.from == "n2") | .liveSafe' <<< "${inv}")"
 ck "a node that cannot run qemu64 has no x86-64 level" \
    "null" "$(jq -s . <<< "${r3}" | cpu_inventory_compute "" | jq -r '.nodes[0].level')"
+ck "a probe without address bits records null, and the matrix does not judge them" \
+   "null true" "$(jq -r '"\(.nodes[0].physBits) \([.matrix[] | select(.from == "n2")][0].liveSafe)"' <<< "${inv}")"
+ck "…nor sets a cluster minimum" "null" "$(jq -r '.common.physBits' <<< "${inv}")"
+
+# Vendor and address bits (a mixed pair: Intel Atom 39 bits, AMD 48 bits).
+ra="$(probe AuthenticAMD "Ryzen" "${V3}" "qemu64 EPYC-Rome" 48 | cpu_probe_record amd)"
+ri="$(probe GenuineIntel "Atom C3758" "${V3}" "qemu64" 39 | cpu_probe_record atom)"
+ck "a probe records the node's physical address bits" "48" "$(jq -r '.physBits' <<< "${ra}")"
+mix="$(jq -s . <<< "${ra}${ri}" | cpu_inventory_compute "${CPU_ADVISORY_FEATURES}")"
+ck "same features, other vendor: not live-safe either way" \
+   "amd>atom false true; atom>amd false true" \
+   "$(jq -r '[.matrix[] | "\(.from)>\(.to) \(.liveSafe) \(.otherVendor)"] | join("; ")' <<< "${mix}")"
+ck "…amd → atom also has fewer address bits, atom → amd not" \
+   "true false" "$(jq -r '[.matrix[] | .fewerPhysBits] | join(" ")' <<< "${mix}")"
+ck "the cluster minimum is the smallest node's bits" "39" "$(jq -r '.common.physBits' <<< "${mix}")"
+ri2="$(probe AuthenticAMD "Ryzen small" "${V3}" "qemu64 EPYC-Rome" 39 | cpu_probe_record small)"
+same="$(jq -s . <<< "${ra}${ri2}" | cpu_inventory_compute "${CPU_ADVISORY_FEATURES}")"
+ck "one vendor, same features, 48 → 39 bits: only the move down is unsafe" \
+   "amd>small false; small>amd true" \
+   "$(jq -r '[.matrix[] | "\(.from)>\(.to) \(.liveSafe)"] | join("; ")' <<< "${same}")"
+mmd="$(cpu_inventory_markdown <<< "${mix}")"
+ck "the page shows why: vendor and bits" "| amd | — | ✗ vendor bits |" "$(grep -E '^\| amd \| —' <<< "${mmd}")"
+ck "…and the phys-bits the guests get" "1" "$(grep -c 'given phys-bits=39' <<< "${mmd}")"
+
+# live-ok's pure parts for vendor and bits.
+ck "lscpu → vendor and bits" "GenuineIntel 39" \
+   "$(printf 'Architecture: x86_64\nAddress sizes:  39 bits physical, 48 bits virtual\nVendor ID:  GenuineIntel\n' | cpu_id_from_lscpu)"
+ck "guest bits: an explicit phys-bits wins" "39" "$(cpu_guest_phys_bits 'x86-64-v2-AES,phys-bits=39' 48)"
+ck "guest bits: a named model without it has QEMU's 40" "40" "$(cpu_guest_phys_bits 'x86-64-v2-AES' 48)"
+ck "guest bits: host has the node's own" "48" "$(cpu_guest_phys_bits 'host,flags=+aes' 48)"
+ck "guest bits: phys-bits=host too" "48" "$(cpu_guest_phys_bits 'x86-64-v3,phys-bits=host' 48)"
+ck "another vendor: refused"            "vendor" "$(cpu_identity_verdict AuthenticAMD GenuineIntel 40 39)"
+ck "40 guest bits onto a 39-bit CPU: refused" "bits" "$(cpu_identity_verdict AuthenticAMD AuthenticAMD 40 39)"
+ck "39 guest bits onto a 39-bit CPU: fine"    "ok" "$(cpu_identity_verdict GenuineIntel GenuineIntel 39 39)"
+ck "unknown vendor or bits: not judged"       "ok" "$(cpu_identity_verdict "" GenuineIntel "" 39)"
+# live-ok end to end, the cluster faked: a named-model guest on the AMD node.
+lo() ( # lo <dst-vendor> <dst-bits> <guest-bits>
+    _vmid_of() { echo 150; }; _vm_node_map() { printf '150\tamd\n'; }; _guest_type_of() { echo qemu; }
+    _vm_storage_blockers() { :; }; _vm_tsc_hz() { :; }; _vm_cputype() { echo x86-64-v2-AES; }
+    _node_supports_model() { return 0; }; _vm_phys_bits() { echo "$3"; }
+    _node_cpu_id() { if [[ "$1" == amd ]]; then echo "AuthenticAMD 48"; else echo "$DV $DB"; fi; }
+    info() { :; }; warn() { :; }; error() { :; }
+    DV="$1" DB="$2" live_ok guest dst >/dev/null 2>&1; echo $?
+)
+ck "live-ok: a named model to another vendor is refused (the crash that was reported)" "2" "$(lo GenuineIntel 39 39)"
+ck "live-ok: same vendor, guest 40 bits onto a 39-bit CPU is refused" "2" "$(lo AuthenticAMD 39 40)"
+ck "live-ok: same vendor, enough bits, model supported: safe" "0" "$(lo AuthenticAMD 48 40)"
+ck "live-ok: an unreadable destination CPU is not judged here" "0" "$(lo "" "" 40)"
 md="$(cpu_inventory_markdown <<< "${inv}")"
 ck "the page shows the matrix: ✗ with the count one way, ✓ the other" \
    "| n1 | — | ✗ −6 |

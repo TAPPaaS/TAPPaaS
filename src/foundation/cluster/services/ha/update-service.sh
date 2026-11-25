@@ -167,8 +167,9 @@ readonly HA_RULE_NAME="ha-${MODULE}"
 
 # ── The CPU model the guest runs (haCpu, #827) ───────────────────────
 # common: the richest x86-64 level primary and failover node both offer, so
-# every move between them is live-safe. host: the node's own CPU, and moves
-# between unlike CPUs stop and start the guest instead (failback off).
+# every move between them is live-safe — unless their vendors differ, when the
+# guest moves as for host. host: the node's own CPU, and moves between unlike
+# CPUs stop and start the guest instead (failback off).
 HACPU="$(cfg 'haCpu' 'common')"
 [[ "${HACPU}" == "host" || "${HACPU}" == "common" ]] || die "haCpu '${HACPU}': use common or host"
 DECLARED_CPU="$(cfg 'cputype' 'host')"
@@ -192,6 +193,14 @@ elif [[ -n "${HANODE}" && "${HANODE}" != "${DESIRED_PRIMARY}" ]]; then
         DESIRED_CPU="host"
     else
         DESIRED_CPU="${common_lvl}"
+        # Another vendor: the guest runs the common level wherever it starts,
+        # but it can never move live — a Linux guest patches itself for the
+        # vendor it booted on. As for haCpu host: failback off, and a node
+        # reboot moves it by stop and start.
+        if ! hacpu_same_vendor "${inv}" "${DESIRED_PRIMARY}" "${HANODE}"; then
+            DESIRED_FAILBACK=0
+            debug "  ${MODULE}: ${DESIRED_PRIMARY} and ${HANODE} have CPUs of different vendors — moves stop and start the guest (failback off)"
+        fi
         primary_lvl="$(hacpu_level "${inv}" "${DESIRED_PRIMARY}")"
         if [[ "$(hacpu_rank "${inv}" "${common_lvl}")" -lt "$(hacpu_rank "${inv}" "${primary_lvl}")" ]]; then
             better="$(hacpu_matching "${inv}" "${primary_lvl}" "${DESIRED_PRIMARY}" "${HANODE}")"

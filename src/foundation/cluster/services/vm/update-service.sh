@@ -71,6 +71,8 @@ readonly MGMT="mgmt"
 . "${SCRIPT_DIR}/../../lib/vm-net.sh"
 # shellcheck source=../../../tappaas-cicd/lib/converge-lib.sh disable=SC1091
 . "${SCRIPT_DIR}/../../../tappaas-cicd/lib/converge-lib.sh"
+# shellcheck source=../../lib/ha-cpu-lib.sh disable=SC1091
+. "${SCRIPT_DIR}/../../lib/ha-cpu-lib.sh"
 
 SSH_OPTS=(-o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new
           -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
@@ -192,11 +194,15 @@ converge_apply_set() {
 # so the converge counted it applied while the guest kept running on the old
 # value. `qm pending` is the only thing that distinguishes them: it prints a
 # `cur` line for every key and a `new` line for each one still held.
+#
+# A held cpu change that keeps the model is not a field's: it is the phys-bits
+# set below, and it must stay held for the next cold start, not be withdrawn.
 # shellcheck disable=SC2029
 converge_pending_fields() {
     ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" \
-        "qm pending ${VMID}" 2>/dev/null | sed -n 's/^new \([^:]*\):.*/\1/p'
+        "qm pending ${VMID}" 2>/dev/null | pending_field_keys
 }
+
 
 # Withdraw held changes that config no longer wants: memory set back to the
 # value the guest runs left the earlier target queued for its next restart.
@@ -375,6 +381,34 @@ elif [[ "${REBOOT_OK}" == "true" && "${SCHEDULED_PASS}" == "1" ]]; then
 fi
 
 converge_apply "${MODULE}" "${SCRIPT_DIR}" "${DRIFT_FILE}" "${CHECK_MODE}" "${ALLOW_DISRUPTION}" "${FORCE}" || exit 1
+
+# ── Physical address width, an invariant of the cluster ──────────────
+#
+# QEMU gives a guest with a named CPU model 40 physical address bits, and OVMF
+# lays the 64-bit PCI window out near the top of that space. A node whose CPU
+# has fewer (an Intel Atom has 39) faults on the guest's first device access,
+# booted there or moved there live. So on a cluster whose smallest node has
+# fewer than 40, the guest's cpu line carries phys-bits=<that>. A cluster of
+# ≥40-bit nodes is left as it is. Proxmox reads it at the next cold start.
+CPU_INVENTORY="${TAPPAAS_CPU_INVENTORY:-${CONFIG_DIR}/cluster-cpu.json}"
+_min_bits="$(jq -r '.common.physBits // empty' "${CPU_INVENTORY}" 2>/dev/null || true)"
+if [[ -n "${VMID}" && -n "${NODE}" && "${_min_bits}" =~ ^[0-9]+$ ]] && (( _min_bits < 40 )); then
+    # shellcheck disable=SC2029  # VMID expands client-side, intentionally
+    _cpu_line="$(ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" "qm config ${VMID} 2>/dev/null" 2>/dev/null \
+        | sed -n 's/^cpu: *//p' | head -1 || true)"
+    # Proxmox omits the line for its default, kvm64 — a named model.
+    _cpu_want="$(cpu_phys_bits_line "${_cpu_line:-kvm64}" "${_min_bits}")"
+    if [[ "${_cpu_want}" != "${_cpu_line:-kvm64}" ]]; then
+        # shellcheck disable=SC2029  # expanded client-side, intentionally
+        if [[ "${CHECK_MODE}" == "1" ]]; then
+            info "  ${MODULE}: cpu ${_cpu_line:-kvm64} → ${_cpu_want} (the smallest node has ${_min_bits} address bits)"
+        elif ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" "qm set ${VMID} --cpu $(printf '%q' "${_cpu_want}")" >/dev/null 2>&1; then
+            info "  ${GN}✓${CL} ${MODULE}: phys-bits=${_min_bits} on its CPU, the smallest node's address width; in effect at its next cold start"
+        else
+            warn "  Could not set phys-bits=${_min_bits} on VM ${VMID} — it may fault on a node with ${_min_bits} address bits; set it by hand: qm set ${VMID} --cpu ${_cpu_want}"
+        fi
+    fi
+fi
 
 # ── RTC interpretation, an invariant rather than a field (#699) ───────
 #

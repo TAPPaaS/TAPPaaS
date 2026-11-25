@@ -30,5 +30,25 @@ hacpu_alike "${M}" a b && r=yes || r=no;  check "safe both ways: alike (host is 
 hacpu_alike "${M}" a c && r=yes || r=no;  check "safe one way only: not alike" "${r}" "no"
 hacpu_alike "${M}" a x && r=yes || r=no;  check "unknown pair: not alike" "${r}" "no"
 
+V='{"nodes":[{"node":"amd","vendor":"AuthenticAMD"},{"node":"amd2","vendor":"AuthenticAMD"},
+            {"node":"atom","vendor":"GenuineIntel"},{"node":"old"}]}'
+hacpu_same_vendor "${V}" amd amd2 && r=yes || r=no; check "one vendor: same" "${r}" "yes"
+hacpu_same_vendor "${V}" amd atom && r=yes || r=no; check "AMD + Intel: not the same" "${r}" "no"
+hacpu_same_vendor "${V}" amd old  && r=yes || r=no; check "a vendor not recorded: not judged" "${r}" "yes"
+
+check "phys-bits: a named model on a 39-bit cluster gets 39" "$(cpu_phys_bits_line x86-64-v3 39)" "x86-64-v3,phys-bits=39"
+check "…other options are kept"         "$(cpu_phys_bits_line 'x86-64-v3,flags=+aes' 39)" "x86-64-v3,flags=+aes,phys-bits=39"
+check "…a larger phys-bits is lowered"  "$(cpu_phys_bits_line 'x86-64-v3,phys-bits=40' 39)" "x86-64-v3,phys-bits=39"
+check "…phys-bits=host is replaced"     "$(cpu_phys_bits_line 'x86-64-v3,phys-bits=host' 39)" "x86-64-v3,phys-bits=39"
+check "…one at or below it is kept"     "$(cpu_phys_bits_line 'x86-64-v3,phys-bits=36' 39)" "x86-64-v3,phys-bits=36"
+check "host is left alone"              "$(cpu_phys_bits_line host 39)" "host"
+check "a ≥40-bit cluster: unchanged (no churn)" "$(cpu_phys_bits_line x86-64-v4 48)" "x86-64-v4"
+check "…and exactly 40 too"             "$(cpu_phys_bits_line x86-64-v4 40)" "x86-64-v4"
+check "an unknown minimum: unchanged"   "$(cpu_phys_bits_line x86-64-v4 '')" "x86-64-v4"
+check "held: memory and a cpu model change count" \
+      "$(printf 'cur cpu: host\nnew cpu: x86-64-v3\ncur memory: 2048\nnew memory: 4096\n' | pending_field_keys | paste -sd' ' -)" "cpu memory"
+check "held: a cpu change that only adds phys-bits does not" \
+      "$(printf 'cur cores: 2\ncur cpu: x86-64-v3\nnew cpu: x86-64-v3,phys-bits=39\n' | pending_field_keys)" ""
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
