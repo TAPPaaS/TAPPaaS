@@ -346,6 +346,12 @@ havm_start() {
     else
         info "  Starting ${rid}..."
         if ! havm_exec "${node_fqdn}" "${cmd} start ${vmid}"; then
+            # The cluster's view lags a start made a moment ago (from the
+            # Proxmox UI, say); the node itself knows the guest already runs.
+            if [[ "$(havm_exec "${node_fqdn}" "${cmd} status ${vmid}" 2>/dev/null)" == "status: running"* ]]; then
+                info "  ${rid} is already running"
+                return 0
+            fi
             error "${cmd} start ${vmid} failed"
             return 1
         fi

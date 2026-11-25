@@ -97,6 +97,7 @@ case "$cmd" in
         ;;
     "qm stop "*|"pct stop "*)   echo stopped > "$D/vm_status" ;;
     "qm start "*|"pct start "*) echo running > "$D/vm_status" ;;
+    "qm status "*|"pct status "*) echo "status: $(rd node_status "$(rd vm_status)")" ;;
     *) exit 1 ;;
 esac
 exit 0
@@ -227,6 +228,15 @@ if havm_start "$N" 130 qemu 3; then no "havm_start must fail when the VM never s
 setup "" "" stopped
 if havm_start "$N" 130 qemu 10; then ok; else no "havm_start should start a non-HA VM"; fi
 check "non-HA VM running" "$(state vm_status)" "running"
+# A start made a moment ago outside the platform: the cluster's view still says
+# stopped, `qm start` refuses (already running), the node says running.
+setup "" "" stopped
+echo "qm start" > "${HAVM_TEST_DIR}/fail_cmd"; echo running > "${HAVM_TEST_DIR}/node_status"
+if havm_start "$N" 130 qemu 3; then ok; else no "havm_start must accept a guest the node reports running when the cluster view lags"; fi
+setup "" "" stopped
+echo "qm start" > "${HAVM_TEST_DIR}/fail_cmd"
+if havm_start "$N" 130 qemu 3; then no "havm_start must fail when qm start fails and the node does not report it running"; else ok; fi
+
 
 # ── LXC is addressed as ct:<id> ──────────────────────────────────────
 setup "ct:200" started running 2 200 lxc
