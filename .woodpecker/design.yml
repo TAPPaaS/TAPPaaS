@@ -12,6 +12,8 @@ steps:
   - name: design
     image: docker.io/library/alpine:3.20
     environment:
+      FORGE_TOKEN:
+        from_secret: forge_publish_token
       CODEBERG_TOKEN:
         from_secret: codeberg_publish_token
       PUBLIC_REMOTE:

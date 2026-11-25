@@ -826,7 +826,8 @@ Secrets on the repository: `forge_train_token` (push to `rel/*` and `sub/*`), `f
 and `design`), `woodpecker_token` and `docs_pipeline_url`; and where to publish, `public_remote`
 (`https://codeberg.org/TAPPaaS/TAPPaaS.git`) and `subscriber_remote`
 (`https://forgejo.tappaas.org/TAPPaaSBiz/production.git`), so a rehearsal repository publishes to
-stand-ins and never to Codeberg. No pipeline holds a release key;
+stand-ins and never to Codeberg. Woodpecker fails a whole pipeline when one secret it names is missing, so a
+rehearsal repository sets `codeberg_publish_token` too (any value: its stand-ins are on the forge). No pipeline holds a release key;
 `sign-day` runs on the signer's own machine. Gate 1 runs on the staging site
 (`tappaas-train gate run <X.Y>`), which builds the systems.
 
