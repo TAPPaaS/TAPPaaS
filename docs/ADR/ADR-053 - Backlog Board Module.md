@@ -384,14 +384,18 @@ the mothership. The seed rerun with the writer's token, then a second run with n
 generated file differs from `ROADMAP.md` only in six ticks the stale test pull explains (the fresh
 migration at the cut-over removes them). `roadmap-edit.py` changed and placed a row and added a
 planning item; a seed rerun put them back. `tappaas-train roadmap-source check` rehearsed 2.6: 9
-rows move, G2.2 leaves the waves, 2.5 reaches production. The public seed waits for the forge's
-`tappaas/Roadmap`, its user and token. Learnt and fixed the same day: Vikunja renumbers a whole
+rows move, G2.2 leaves the waves, 2.5 reaches production. The public list: 71 items in the forge's
+`tappaas/Roadmap` (made at 10:14 by its user `roadmap`), every G1.6 row private (three of them
+kept rows), a second run with nothing to do; `--public` has no G1.6 row and cites `Roadmap#N` 69
+times, and the Documentation site builds from it. The published copy is committed to Documentation
+only at the cut-over (its `main` deploys tappaas.org). Learnt and fixed the same day: Vikunja renumbers a whole
 Table view when a task is placed on a taken position, so the seed keeps planning items (1e9 on)
 apart from kept rows, parks tasks that left the roadmap (2e9 on) and moves a shifting block aside
 first; a rerun deletes planning items and unlabels rows that left the file; a release's heading
 renamed at production renames its label; the relay shares the organisation's project, so the seed
 looks up the parent for the team; `--promoted 2.5.1` (an urgent fix, no section of its own) dates
-release 2.5, in `roadmap-cut.py` too.
+release 2.5, in `roadmap-cut.py` too; the public seed marks kept rows private too, and treats a
+title Forgejo cut at 255 bytes (ending `…`) as unchanged.
 
 **Deadline (operator, 2026-11-24): converted before the 2.6 boundary (2026-12-07).** Much else
 waits on the move to the site's own forge, so the cut-over (#935) is planned for 2026-12-01/02 and
