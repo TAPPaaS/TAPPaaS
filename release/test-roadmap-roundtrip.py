@@ -377,6 +377,15 @@ def cut_against_roadmap_cut(name, url, gen, baseline, tmp):
 FJ_TOKEN = "fj-write-issue"
 
 
+def fj_cut(title):
+    """Forgejo keeps 255 bytes of a title, the last of them `…` (found live on hrossen)."""
+    if len(title.encode()) <= 255:
+        return title
+    while len(title.encode()) > 252:
+        title = title[:-1]
+    return title + "…"
+
+
 class FakeForgejo:
     """The issue API of one repository (TAPPaaS/Roadmap): issues, labels; a write:issue token."""
 
@@ -423,15 +432,17 @@ def fj_handler(F):
                     return self.send(200, items[(page - 1) * lim:page * lim])
                 if p == "/issues" and method == "POST":
                     b = self.body()
+                    b["title"] = fj_cut(b["title"])
                     n = len(F.issues) + 1
                     # As Forgejo: a title keeps at most 255 bytes.
-                    F.issues[n] = {"number": n, "title": b["title"].encode()[:255].decode(errors="ignore"), "body": b.get("body", ""),
+                    F.issues[n] = {"number": n, "title": fj_cut(b["title"]), "body": b.get("body", ""),
                                    "state": "closed" if b.get("closed") else "open", "label_ids": list(b.get("labels") or [])}
                     return self.send(201, F.issue(n))
                 m = re.match(r"^/issues/(\d+)$", p)
                 if m and method == "PATCH":
                     i = F.issues[int(m[1])]
-                    i.update({k: (v.encode()[:255].decode(errors="ignore") if k == "title" else v) for k, v in self.body().items() if k in ("title", "body", "state")})
+                    i.update({k: (fj_cut(v) if k == "title" else v) for k, v in self.body().items()
+                              if k in ("title", "body", "state")})
                     return self.send(201, F.issue(i["number"]))
                 m = re.match(r"^/issues/(\d+)/labels$", p)
                 if m and method == "PUT":
@@ -462,6 +473,12 @@ def fj_handler(F):
         def do_PUT(self):
             self.route("PUT")
     return H
+
+
+def waves_of(text):
+    """The waves part of a roadmap: from the first wave to Next release."""
+    i = text.find("\n## Wave ")
+    return text[i:text.find("\n## Next release\n")] if i >= 0 else ""
 
 
 def task_by_ref(fake, ref):
@@ -698,6 +715,28 @@ def public_section(text, tmp):
         i = ff.issue(n2000[1])
         check("the public seed brings a changed title and the done state to the item",
               i["title"] == "the short public title" and i["state"] == "closed", json.dumps(i)[:300] + o)
+        # a title longer than Forgejo keeps: cut by Forgejo, and not a change on the next run
+        long_t = "a very long roadmap title " * 12
+        run("roadmap-edit.py", url, RW, "set", R.row_ref(first), "--title", long_t.strip())
+        rc, o = pub()
+        w, fw = fake.writes, ff.writes
+        rc, o = pub()
+        check("a title Forgejo cut at 255 bytes is not a change on the next run",
+              rc == 0 and ff.writes == fw and fake.writes == w, o[-300:])
+        # a G1.6 row kept in Roadmap (its issue not mirrored) is marked private and stays out
+        g16 = next(g for w_ in model["waves"] for g in w_["groups"] if g["code"] == "G1.6")
+        kr = next(r for r in g16["rows"] if not r["done"] and not r["repo"])
+        kt = task_by_ref(fake, R.row_ref(kr))
+        kt["project_id"] = project_id(fake, "Roadmap")
+        kt["title"] = "#{} {}".format(kr["num"], kr["title"])
+        kt["labels"] = [l for l in kt["labels"] if l["title"] != R.PRIVATE_LABEL]
+        rl = next(l for l in fake.labels.values() if l["title"] == R.ROW_LABEL)
+        kt["labels"].append(rl)
+        rc, o = pub()
+        rc2, o2 = run("roadmap-generate.py", url, RO, "--file", pubf, "--public")
+        check("a G1.6 row kept in Roadmap is marked private and left out of --public",
+              rc == 0 and R.PRIVATE_LABEL in labels_of(fake.tasks[kt["id"]])
+              and "| #{} |".format(kr["num"]) not in waves_of(open(pubf, encoding="utf-8").read()), o + o2[-300:])
         rc, o = pub("--private", "label:nothing-matches", "--private", "bogus")
         check("--private with a bad rule is refused", rc != 0, o)
     finally:

@@ -146,6 +146,11 @@ def matches(rules, t, group_code, wave_n):
     return None
 
 
+def same_title(have, want):
+    """Forgejo cuts a title at 255 bytes and ends it with `…`: a title it cut is not a change."""
+    return have == want or (have.endswith("…") and len(want.encode()) > 255 and want.startswith(have[:-1]))
+
+
 def first_para(lines):
     out = []
     for l in lines:
@@ -206,6 +211,15 @@ class Seed:
                     self.rows.append(((repo, n), t))
         self.rows.sort(key=lambda kt: (R.group_key(R.label_value(kt[1], "group: ").split(" ", 1)[0]),
                                        float(kt[1].get("position") or 0), kt[1]["id"]))
+        # rows kept in the Roadmap project (their issue not mirrored yet): the private rule applies
+        # to them too, or --public would publish them; they get a public item once mirrored
+        self.kept = []
+        rp = vk.project_by_title(a.roadmap_project)
+        for t in (vk.tasks(rp["id"], vk.table_view(rp["id"])) if rp else []):
+            k = R.task_ref(t["title"])
+            if R.roadmap_section(t) == "row" and k and k not in seen and R.label_value(t, "group: ") \
+                    and not any(REL_LABEL_RE.match(x) for x in R.task_label_titles(t)):
+                self.kept.append((k, t))
         self.labels = vk.labels()
         self.groups, self.waves = {}, {}
         for title, lab in self.labels.items():
@@ -219,7 +233,7 @@ class Seed:
 
     def mark_private(self, rules):
         marked = []
-        for key, t in self.rows:
+        for key, t in self.rows + self.kept:
             if R.is_private(t):
                 continue
             code = R.label_value(t, "group: ").split(" ", 1)[0]
@@ -302,7 +316,7 @@ class Seed:
                     continue
             else:
                 fields = {}
-                if item.get("title") != title:
+                if not same_title(item.get("title") or "", title):
                     fields["title"] = title
                 if (item.get("body") or "") != body:
                     fields["body"] = body
@@ -327,6 +341,10 @@ class Seed:
         if skipped_done:
             self.report.append("{} done row{} with no public item: released with their Codeberg number".format(
                 skipped_done, "" if skipped_done == 1 else "s"))
+        open_kept = [R.key_ref(k) for k, t in self.kept if not R.is_private(t)]
+        if open_kept:
+            self.report.append("{} kept row{} (issue not mirrored yet) get their public item once mirrored: {}".format(
+                len(open_kept), "" if len(open_kept) == 1 else "s", ", ".join(open_kept)))
         if private_with_item:
             self.report.append("private rows that have a public item (left as they are; close the item by hand "
                                "if it should go): " + ", ".join(private_with_item))
@@ -337,6 +355,7 @@ def main(argv=None):
     ap.add_argument("--url", default=os.environ.get("VIKUNJA_URL", ""))
     ap.add_argument("--token-file")
     ap.add_argument("--repo-project", default="TAPPaaS/TAPPaaS")
+    ap.add_argument("--roadmap-project", default="Roadmap")
     ap.add_argument("--forgejo-url", default=os.environ.get("FORGEJO_URL", ""))
     ap.add_argument("--forgejo-token-file")
     ap.add_argument("--public-repo", default="TAPPaaS/Roadmap", help="owner/repo of the public list")
