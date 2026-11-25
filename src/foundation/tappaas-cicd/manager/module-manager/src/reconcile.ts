@@ -38,7 +38,7 @@
 //
 // Exit codes: 0 = converged; 1 = a converge step failed.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { chmodGuarded, readJsonObject } from "../../../lib/ts/src/config-io";
 import { captureResult, stream } from "../../../lib/ts/src/exec";
@@ -184,6 +184,38 @@ function withDisruption<T>(allow: boolean | undefined, fn: () => T): T {
   } finally {
     if (prev === undefined) delete process.env.TAPPAAS_ALLOW_DISRUPTION;
     else process.env.TAPPAAS_ALLOW_DISRUPTION = prev;
+  }
+}
+
+// #943: when a sweep updates several modules at once (TAPPAAS_PROVIDER_LOCKS=1,
+// set by update-tappaas for updateConcurrency > 1), one provider's apply runs
+// for one consumer at a time — the proxy, the rules, the identity provider and
+// the cluster each have one shared state that two writers would race on. Run
+// under flock, per provider module. Not the OS templates: a guest's build and
+// switch touch only that guest, and serializing them would undo the point.
+// A provider's apply that reconciles something under the same provider again
+// does not wait for itself (TAPPAAS_PROVIDER_LOCK_HELD).
+export function providerLock(providerModule: string, providerName: string): string | null {
+  if (process.env.TAPPAAS_PROVIDER_LOCKS !== "1" || providerName === "templates") return null;
+  const held = (process.env.TAPPAAS_PROVIDER_LOCK_HELD ?? "").split(",").filter(Boolean);
+  if (held.includes(providerModule)) return null;
+  const dir = process.env.TAPPAAS_LOCK_DIR ?? "/var/lib/tappaas/locks";
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch {
+    return null;
+  }
+  return join(dir, `provider-${providerModule}.lock`);
+}
+
+function withLockHeld<T>(providerModule: string, fn: () => T): T {
+  const prev = process.env.TAPPAAS_PROVIDER_LOCK_HELD;
+  process.env.TAPPAAS_PROVIDER_LOCK_HELD = [prev, providerModule].filter(Boolean).join(",");
+  try {
+    return fn();
+  } finally {
+    if (prev === undefined) delete process.env.TAPPAAS_PROVIDER_LOCK_HELD;
+    else process.env.TAPPAAS_PROVIDER_LOCK_HELD = prev;
   }
 }
 
@@ -383,9 +415,13 @@ function doReconcile(moduleArg: string, opts: ReconcileOptions): void {
     // failed the re-apply and rolled a healthy module back to its snapshot.
     const svcArgs = [module];
     // Run from the module directory (#495) — same cwd update-module.sh uses.
+    const lock = providerLock(providerModule, providerName);
     const t0 = Date.now();
     const svcRc = withDisruption(opts.allowDisruption, () =>
-      runScript(svcScript, svcArgs, moduleDir ?? undefined));
+      lock
+        ? withLockHeld(providerModule, () =>
+            runScript("flock", ["-w", "3600", lock, svcScript, ...svcArgs], moduleDir ?? undefined))
+        : runScript(svcScript, svcArgs, moduleDir ?? undefined));
     applySeconds.set(dep, Math.round((Date.now() - t0) / 1000));
     if (svcRc === 0) {
       // "re-applied", NOT "converged" (#583). All this measures is that the

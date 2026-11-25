@@ -12,7 +12,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { reconcileModule } from "../../src/reconcile";
+import { providerLock, reconcileModule } from "../../src/reconcile";
 import { canonical, configForHash, unchanged, REAPPLY_MAX_AGE_MS } from "../../src/reapply";
 import { spawnSync } from "child_process";
 
@@ -403,6 +403,42 @@ process.env.TAPPAAS_RECONCILE_STATE_DIR = STATE;
   rmSync(join(ROOT, "app-s.fail"));
   r = run();
   check(applied(r.c, "web") && existsSync(recFile), "#943: …so the next run re-applies everything and records again");
+}
+
+// ── 11. #943: provider locks when a sweep runs modules in parallel ───────
+{
+  const LOCKS = join(ROOT, "locks");
+  process.env.TAPPAAS_LOCK_DIR = LOCKS;
+  delete process.env.TAPPAAS_PROVIDER_LOCKS;
+  check(providerLock("network", "network") === null, "#943: no lock outside a parallel sweep");
+  process.env.TAPPAAS_PROVIDER_LOCKS = "1";
+  check(providerLock("network", "network") === join(LOCKS, "provider-network.lock"),
+    "#943: a lock per provider module in a parallel sweep");
+  check(providerLock("templates", "templates") === null, "#943: the OS templates are never locked");
+  process.env.TAPPAAS_PROVIDER_LOCK_HELD = "identity,network";
+  check(providerLock("network", "network") === null, "#943: a provider's apply does not wait for its own lock");
+  delete process.env.TAPPAAS_PROVIDER_LOCK_HELD;
+
+  // A stand-in flock on PATH: records its lock file and runs the command.
+  const BIN = join(ROOT, "bin");
+  mkdirSync(BIN, { recursive: true });
+  writeFileSync(join(BIN, "flock"),
+    `#!/usr/bin/env bash\nprintf 'flock|%s|held=%s\\n' "$3" "\${TAPPAAS_PROVIDER_LOCK_HELD:-}" >> "${LOG}"\nshift 3\nexec "$@"\n`);
+  chmodSync(join(BIN, "flock"), 0o755);
+  const oldPath = process.env.PATH;
+  process.env.PATH = `${BIN}:${oldPath}`;
+  resetLog();
+  makeProvider("lockprov", [{ svc: "s" }]);
+  makeModule("app-l", ["lockprov:s"]);
+  const rc = reconcileModule("app-l", { ...OPTS });
+  const c = calls();
+  check(rc === 0, "#943: a locked apply succeeds");
+  check(c.some((l) => l === `flock|${join(LOCKS, "provider-lockprov.lock")}|held=lockprov`),
+    "#943: the apply runs under the provider's flock, marked as held");
+  check(c.some((l) => l.startsWith("lockprov:s:update-service.sh|app-l|")), "#943: …and the apply itself runs");
+  check(process.env.TAPPAAS_PROVIDER_LOCK_HELD === undefined, "#943: the held mark does not outlive the apply");
+  process.env.PATH = oldPath;
+  delete process.env.TAPPAAS_PROVIDER_LOCKS;
 }
 
 rmSync(ROOT, { recursive: true, force: true });

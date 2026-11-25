@@ -382,6 +382,14 @@
       "default": true,
       "changeClass": "in-place"
     },
+    "updateConcurrency": {
+      "description": "How many app modules a site update works on at once. Each starts when the modules it depends on are done; foundation modules are always updated one at a time. 1 updates one module after another.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 1,
+      "changeClass": "in-place"
+    },
     "alerts": {
       "description": "How the site's alert mails are put together.",
       "type": "object",

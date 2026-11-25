@@ -89,6 +89,7 @@ export const HELP: HelpSpec = {
         ["--email <addr>", "admin email"],
         ["--supportEmail <addr>", "where an alert's support bundle is to be forwarded: one e-mail address; empty by default, \"\" clears it"],
         ["--automaticReboot true|false", "allow update reboots"],
+        ["--updateConcurrency <n>", "how many app modules an update works on at once, 1–8 (default 1: one after another); each starts when what it depends on is done"],
         ["--size small|medium|large", "how big the site is: the cores, memory and disk foundation modules and every environment without a size of its own get — small the module's small value, medium its plain value, large its large value. Installed modules follow at their next update"],
         ["--ipv6 true|false", "the site supports IPv6: OPNsense's 'Allow IPv6', applied by the next network update (default false)"],
         ["--requireSigned true|false", "refuse to update a staging/production repository that signs no releases (default false). A repository that lists signing keys is verified either way; one that declares no channels (no channels.json) is unstable, and moves unverified with a warning."],
@@ -765,6 +766,9 @@ function cmdSite(o: Opts): void {
       changed++;
     } else setStr("--supportEmail", ["supportEmail"]);
     setBool("--automaticReboot", ["automaticReboot"]);
+    const conc = o.flags.get("--updateConcurrency");
+    if (conc !== undefined && !/^[1-8]$/.test(conc)) no("--updateConcurrency must be a whole number from 1 to 8");
+    setInt("--updateConcurrency", ["updateConcurrency"]);
     const size = o.flags.get("--size");
     if (size !== undefined && !SIZES.includes(size)) no("--size must be small|medium|large");
     setStr("--size", ["size"]);

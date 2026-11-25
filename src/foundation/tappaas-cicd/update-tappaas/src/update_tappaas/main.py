@@ -19,9 +19,12 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
+
+from update_tappaas.scheduler import schedule
 
 CONFIG_PATH = Path("/home/tappaas/config/site.json")
 CONFIG_DIR = Path("/home/tappaas/config")
@@ -686,8 +689,8 @@ def get_module_dependencies(module_name: str) -> list[str]:
         return []
 
 
-def topological_sort(apps: list[str]) -> list[str]:
-    """Sort apps so dependsOn modules are updated before their dependents."""
+def scheduling_deps(apps: list[str]) -> dict[str, list[str]]:
+    """Each app's providers among `apps` — the edges a module waits on."""
     app_set = set(apps)
 
     deps = {}
@@ -710,6 +713,12 @@ def topological_sort(apps: list[str]) -> list[str]:
             pass
         resolved = [f"{p}-{env}" if env and f"{p}-{env}" in app_set else p for p in providers]
         deps[app] = [p for p in resolved if p in app_set and p != app]
+    return deps
+
+
+def topological_sort(apps: list[str]) -> list[str]:
+    """Sort apps so dependsOn modules are updated before their dependents."""
+    deps = scheduling_deps(apps)
 
     in_degree = {app: len(deps[app]) for app in apps}
     dependents = {app: [] for app in apps}
@@ -756,7 +765,23 @@ TEST_WARNINGS: list[str] = []
 _TEST_WARN_PREFIX = "TEST-WARN:"
 
 
-def update_module(module_name: str) -> bool:
+# Several module updates may write to the journal at once (updateConcurrency);
+# whole lines only, each prefixed with its module then.
+_OUT_LOCK = threading.Lock()
+
+
+def update_concurrency(config: dict) -> int:
+    """How many app modules a sweep updates at once: TAPPAAS_UPDATE_CONCURRENCY,
+    else site.json updateConcurrency, else 1 (one after another)."""
+    raw = os.environ.get("TAPPAAS_UPDATE_CONCURRENCY") or config.get("updateConcurrency", 1)
+    try:
+        return max(1, min(8, int(raw)))
+    except (TypeError, ValueError):
+        log.warning("updateConcurrency '%s' is not a number — updating one module at a time", raw)
+        return 1
+
+
+def update_module(module_name: str, prefix: bool = False) -> bool:
     """Update a single module via `module-manager module modify` (which delegates
     to update-module.sh — same behaviour, through the verb-aligned front door).
 
@@ -784,8 +809,9 @@ def update_module(module_name: str) -> bool:
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
             assert proc.stdout is not None
             for line in proc.stdout:
-                sys.stdout.write(line)
-                sys.stdout.flush()
+                with _OUT_LOCK:
+                    sys.stdout.write(f"[{module_name}] {line}" if prefix else line)
+                    sys.stdout.flush()
                 for prefix, sink in ((_DEFERRED_PREFIX, DEFERRED_CHANGES),
                                      (_TEST_WARN_PREFIX, TEST_WARNINGS)):
                     idx = line.find(prefix)
@@ -1327,7 +1353,8 @@ def stopping(dep: dict) -> bool:
 
 
 def run_update_phase(
-    modules: list[str], phase_label: str, failed_modules: list[str], dep: dict
+    modules: list[str], phase_label: str, failed_modules: list[str], dep: dict,
+    concurrency: int = 1,
 ) -> list[str]:
     """Update each module in order, asserting the shared-dependency invariant
     between modules (#517).
@@ -1338,7 +1365,11 @@ def run_update_phase(
     just updated, last_good = the previous healthy module) and the phase HALTS:
     the remaining modules reach the same downed service and would only add
     same-cause noise. Returns the modules NOT attempted (already-down entry, or
-    everything after the boundary)."""
+    everything after the boundary).
+
+    concurrency > 1 (the app phase, updateConcurrency): run_update_phase_parallel."""
+    if concurrency > 1:
+        return run_update_phase_parallel(modules, phase_label, failed_modules, dep, concurrency)
     not_attempted: list[str] = []
     for module in modules:
         if dep["down"] or stopping(dep):
@@ -1369,6 +1400,57 @@ def run_update_phase(
         else:
             dep["last_good"] = module
     return not_attempted
+
+
+def run_update_phase_parallel(
+    modules: list[str], phase_label: str, failed_modules: list[str], dep: dict,
+    concurrency: int,
+) -> list[str]:
+    """run_update_phase with up to `concurrency` modules in flight, each started
+    once the modules it depends on have finished (scheduler.py). The providers'
+    dependency applies take a lock per provider (TAPPAAS_PROVIDER_LOCKS, in
+    module-manager reconcile), so two modules never write the proxy, the rules,
+    the identity provider or the cluster config at the same time."""
+    if dep["down"] or stopping(dep):
+        return list(modules)
+    log.info("Updating up to %d %s modules at a time; each line names its module",
+             concurrency, phase_label)
+    os.environ["TAPPAAS_PROVIDER_LOCKS"] = "1"
+    try:
+        res = schedule(
+            modules, scheduling_deps(modules),
+            run=lambda m: update_module(m, prefix=True),
+            probe=check_shared_dependencies,
+            stop=lambda: stopping(dep),
+            concurrency=concurrency,
+            last_good=dep["last_good"],
+        )
+    finally:
+        os.environ.pop("TAPPAAS_PROVIDER_LOCKS", None)
+    for m in res.failed:
+        log.error("FAILED: %s", m)
+    failed_modules.extend(res.failed)
+    dep["last_good"] = res.last_good
+    if res.order:
+        dep["last_attempted"] = res.order[-1]
+    if res.down:
+        dep["down"] = True
+        dep["culprit"] = res.culprit
+        dep["suspects"] = res.suspects
+        dep["failures"] = res.failures
+        dep["evidence"] = collect_dependency_evidence(res.failures)
+        detail = "; ".join(f["detail"] for f in res.failures)
+        others = [m for m in res.suspects if m != res.culprit]
+        log.error("SHARED DEPENDENCY DOWN after updating '%s' (%s phase): %s",
+                  res.culprit, phase_label, detail)
+        if others:
+            log.error("Also being updated when it was found down: %s — the cause is "
+                      "one of these", ", ".join(others))
+        log.error("Last module after which shared services were healthy: %s",
+                  dep["last_good"] or "(none — down before the first module)")
+        log.error("Halting the remaining %s modules — they reach the same "
+                  "service and would fail with this one root cause.", phase_label)
+    return res.not_attempted
 
 
 # ── Phase 3: cluster node reboot pass (issue #275) ───────────────────
@@ -1799,7 +1881,8 @@ def main():
     log.info("Phase 2: Updating app modules")
     log_skipped(skipped_apps)
     if sorted_apps:
-        not_attempted += run_update_phase(sorted_apps, "app", failed_modules, dep)
+        not_attempted += run_update_phase(sorted_apps, "app", failed_modules, dep,
+                                          concurrency=update_concurrency(config))
     else:
         log.info("No app modules found to update")
 
@@ -1986,6 +2069,7 @@ def main():
         artifact["shared_dependency_down"] = {
             "failures": dep["failures"],
             "culprit_module": dep["culprit"],
+            "suspect_modules": dep.get("suspects") or ([dep["culprit"]] if dep["culprit"] else []),
             "last_good_module": dep["last_good"],
             "not_attempted_modules": not_attempted,
             "evidence": dep.get("evidence", {}),
