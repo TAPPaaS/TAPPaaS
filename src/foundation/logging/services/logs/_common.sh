@@ -28,8 +28,19 @@ _RULES_UPDATE="${_LOGS_DIR}/../../../network/services/rules/update-service.sh"
 # rules of its own to carry a pinhole. That is fine when none is due (same zone
 # as logging, or its zone may reach logging's); when one is due, its journal
 # can never arrive, so `strict` (install, update) stops here and says so.
-# Args: [strict]
+# `update` (update-service.sh): a consumer with network:rules gets its rules
+# reconciled by that dependency in the same pass — reconcile runs dependsOn
+# before integratesWith, and a skipped network:rules is verified after the
+# module's re-apply and re-applied when the pinhole is missing — so running the
+# whole rules reconcile again here only doubled it on every module.
+# Args: [strict] [update]
 logs_reconcile_consumer_rules() {
+    if read_module_config "${CONSUMER}" 2>/dev/null \
+            | jq -e '(.dependsOn // []) | index("network:rules") != null' >/dev/null \
+       && [[ "${2:-}" == update ]]; then
+        debug "  ${CONSUMER}'s firewall rules are reconciled by its own network:rules"
+        return 0
+    fi
     if ! read_module_config "${CONSUMER}" 2>/dev/null \
             | jq -e '(.dependsOn // []) | index("network:rules") != null' >/dev/null; then
         debug "  ${CONSUMER} has no network:rules — no pinhole to reconcile"

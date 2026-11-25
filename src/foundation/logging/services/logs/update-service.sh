@@ -15,7 +15,7 @@
 
 # Said on the install; on every update after it is [Debug] (a failure warns).
 debug "  logging:logs: ${CONSUMER} ships its logs to logging"
-logs_reconcile_consumer_rules strict
+logs_reconcile_consumer_rules strict update
 logs_sync_credentials
 logs_apply_client
 logs_apply_metrics
