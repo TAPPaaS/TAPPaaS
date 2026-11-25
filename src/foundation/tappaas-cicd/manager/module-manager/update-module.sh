@@ -393,7 +393,7 @@ apply_dependson_delta() {
             continue
         fi
         info "  Removed dependency ${BL}${dep}${CL} — running delete-service.sh for '${module}'..."
-        if "${rscript}" "${module}"; then
+        if run_provider_service "${rprovider}" "${rscript}" "${module}"; then
             info "  ${GN}✓${CL} ${dep} delete-service completed"
         else
             warn "  ${dep} delete-service returned non-zero (continuing)"
@@ -420,7 +420,7 @@ apply_dependson_delta() {
         grep -Fxq -- "${dep}" <<<"${integ_after}" && a_optional=true
         if [[ "${a_optional}" == "true" ]]; then
             info "  Newly-added integration ${BL}${dep}${CL} — running install-service.sh (create) for '${module}'..."
-            if "${ascript}" "${module}"; then
+            if run_provider_service "${aprovider}" "${ascript}" "${module}"; then
                 info "  ${GN}✓${CL} ${dep} integration wired"
             elif [[ "${dep}" == identity:* ]]; then
                 fatal_with_rollback "${module}" "${snap_created}" \
@@ -430,7 +430,7 @@ apply_dependson_delta() {
             fi
         else
             info "  Newly-added dependency ${BL}${dep}${CL} — running install-service.sh (create) for '${module}'..."
-            if "${ascript}" "${module}"; then
+            if run_provider_service "${aprovider}" "${ascript}" "${module}"; then
                 info "  ${GN}✓${CL} ${dep} install-service completed"
             else
                 fatal_with_rollback "${module}" "${snap_created}" \
@@ -438,6 +438,25 @@ apply_dependson_delta() {
             fi
         fi
     done <<<"${deps_added}"
+}
+
+# run_provider_service <provider-module> <script> <module> — a provider's
+# install/delete-service.sh, under the same per-provider lock reconcile takes
+# when a sweep updates several modules at once (TAPPAAS_PROVIDER_LOCKS=1): two
+# modules never write one provider's shared state together. Not the OS
+# templates, and not when this process already holds that provider's lock.
+run_provider_service() {
+    local provider="$1" script="$2" module="$3"
+    if [[ "${TAPPAAS_PROVIDER_LOCKS:-0}" == "1" && "${provider}" != templates* \
+          && ",${TAPPAAS_PROVIDER_LOCK_HELD:-}," != *",${provider},"* ]]; then
+        local lockdir="${TAPPAAS_LOCK_DIR:-/var/lib/tappaas/locks}"
+        if mkdir -p "${lockdir}" 2>/dev/null; then
+            TAPPAAS_PROVIDER_LOCK_HELD="${TAPPAAS_PROVIDER_LOCK_HELD:+${TAPPAAS_PROVIDER_LOCK_HELD},}${provider}" \
+                flock -w 3600 "${lockdir}/provider-${provider}.lock" "${script}" "${module}"
+            return
+        fi
+    fi
+    "${script}" "${module}"
 }
 
 # ── Graded tests (#635) ──────────────────────────────────────────────
