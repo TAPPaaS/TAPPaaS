@@ -939,6 +939,12 @@ Examples:
     # reconfigure
     subparsers.add_parser("reconfigure", parents=[global_parser], help="Reconfigure Caddy (apply changes)")
 
+    # domain-certificate: which certificate a domain is bound to (network:proxy test)
+    dc_parser = subparsers.add_parser(
+        "domain-certificate", parents=[global_parser],
+        help="Print the refid of the certificate a domain is bound to (empty: Caddy's own ACME); exit 1 when there is no such domain")
+    dc_parser.add_argument("domain", help="The domain (FQDN)")
+
     # rebind-certificate (ADR-043): every domain on one certificate onto another
     rebind_parser = subparsers.add_parser(
         "rebind-certificate", parents=[global_parser],
@@ -1042,6 +1048,14 @@ Examples:
                 success = list_all(manager, as_json=args.json)
             elif args.command == "reconfigure":
                 success = reconfigure_cmd(manager, args.check_mode)
+            elif args.command == "domain-certificate":
+                refid = manager.get_domain_certificate(args.domain)
+                if refid is None:
+                    print(f"ERROR: no domain {args.domain}", file=sys.stderr)
+                    success = False
+                else:
+                    print(refid)
+                    success = True
             elif args.command == "rebind-certificate":
                 if args.check_mode:
                     print(f"would move the domains on {args.from_refid} to {args.to_refid}")

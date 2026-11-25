@@ -297,17 +297,17 @@ class CaddyManager:
     # Raw API helpers
     # =========================================================================
 
-    def _api_get(self, controller: str, command: str) -> dict:
+    def _api_get(self, controller: str, command: str, url_params: list[str] | None = None) -> dict:
         """Execute a GET API call against the Caddy module."""
-        result = self.client.run_module(
-            "raw",
-            params={
-                "module": "caddy",
-                "controller": controller,
-                "command": command,
-                "action": "get",
-            },
-        )
+        params: dict = {
+            "module": "caddy",
+            "controller": controller,
+            "command": command,
+            "action": "get",
+        }
+        if url_params:
+            params["params"] = url_params
+        result = self.client.run_module("raw", params=params)
         return result.get("result", {}).get("response", {})
 
     def _api_post(
@@ -371,6 +371,17 @@ class CaddyManager:
             if domain.domain == domain_name:
                 return domain
         return None
+
+    def get_domain_certificate(self, domain_name: str) -> str | None:
+        """The refid of the certificate ``domain_name`` is bound to: '' when it
+        has none (Caddy gets its own over ACME), None when there is no such
+        domain. Read from the domain's own record, where the field is an option
+        list keyed by refid; the search listing renders it for display."""
+        domain = self.get_domain_by_name(domain_name)
+        if domain is None:
+            return None
+        response = self._api_get("ReverseProxy", "getReverseProxy", url_params=[domain.uuid])
+        return _option_str((response.get("reverse") or {}).get("CustomCertificate", ""))
 
     def get_domain_by_description(self, description: str) -> CaddyDomainInfo | None:
         """Find a domain by its description.

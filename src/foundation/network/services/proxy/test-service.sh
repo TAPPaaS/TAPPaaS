@@ -286,6 +286,56 @@ if [[ "${VHOST_EXPECTED}" -eq 1 || "${UNPUBLISHED}" -eq 1 ]]; then
     fi
 fi
 
+# ── Test 1c: the certificate the domain is bound to ─────────────────
+#
+# update-service.sh binds the environment's certificate by refid (wildcard and
+# local DNS modes) or none (per-service: Caddy's own ACME). The refid comes from
+# environment state a rotation can change, so the binding is checked here with
+# the apply's own rule (proxy_wildcard_tls), against the domain's record.
+info "  Check 1c: Certificate binding"
+# shellcheck source=access-list.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/access-list.sh"
+if [[ "${VHOST_EXPECTED}" -ne 1 || -z "${PROXY_DOMAIN}" ]] \
+   || ! grep -qE "^[[:space:]]+${PROXY_DOMAIN_RE}[[:space:]]+\[" <<<"${caddy_list}"; then
+    info "    no domain — no certificate to check"
+else
+    _c_mode="$(jq -r '.dnsMode // "per-service"' <<<"$(get_variant_config "${_ENV:-}" 2>/dev/null || echo '{}')")"
+    case "$(get_config_value 'proxyTls' '')" in
+        dns01)  _c_mode="wildcard" ;;
+        http01) _c_mode="per-service" ;;
+    esac
+    _c_expect="" _c_rc=0
+    if [[ "${_c_mode}" != "per-service" ]]; then
+        _c_expect="${TLS_CERT_REFID}"
+        if [[ "${_c_mode}" == "wildcard" ]]; then
+            _c_dns=0
+            [[ -n "${_c_expect}" ]] || { public_a_record "${PROXY_DOMAIN}" >/dev/null 2>&1 || _c_dns=$?; }
+            _c_expect="$(proxy_wildcard_tls "${PROXY_DOMAIN}" "${TAPPAAS_DOMAIN}" "${_c_expect}" "${_c_dns}" "${_ENV:-}" 2>/dev/null)" || _c_rc=$?
+        fi
+    fi
+    if [[ "${_c_rc}" -eq 3 ]]; then
+        info "    not published (no certificate covers it, no public record) — Check 1 grades that"
+    elif [[ -n "${TAPPAAS_TEST_CADDY_LIST:-}" && -z "${TAPPAAS_TEST_CADDY_CERT+x}" ]]; then
+        info "    (fixture listing: certificate binding not checked)"
+    elif [[ -z "${TAPPAAS_TEST_CADDY_CERT+x}" ]] && ! caddy-manager domain-certificate --help >/dev/null 2>&1; then
+        warn "    certificate binding NOT verified — this caddy-manager has no domain-certificate (refresh-control-plane.sh)"
+    else
+        if [[ -n "${TAPPAAS_TEST_CADDY_CERT+x}" ]]; then
+            _c_live="${TAPPAAS_TEST_CADDY_CERT}"; _c_ok=0
+        else
+            _c_ok=0; _c_live="$(caddy-manager domain-certificate "${PROXY_DOMAIN}" --no-ssl-verify 2>/dev/null)" || _c_ok=$?
+        fi
+        if [[ ${_c_ok} -ne 0 ]]; then
+            warn "    could not read ${PROXY_DOMAIN}'s certificate from Caddy"
+        elif [[ "${_c_live}" == "${_c_expect}" ]]; then
+            if [[ -z "${_c_expect}" ]]; then pass "${PROXY_DOMAIN} gets its certificate from Caddy's own ACME (${_c_mode})"
+            else pass "${PROXY_DOMAIN} is bound to the certificate ${_c_expect} (${_c_mode})"; fi
+        else
+            fail "${PROXY_DOMAIN} is bound to '${_c_live:-Caddy ACME}', not '${_c_expect:-Caddy ACME}' (${_c_mode}) — update binds it"
+        fi
+    fi
+fi
+
 # ── Test 1b: aliases (proxyAliases) ─────────────────────────────────
 # Each declared alias is a Caddy domain "(TAPPaaS: <module>@<alias>)"; one without
 # a public A record is not published on purpose. An alias route no longer
@@ -382,8 +432,6 @@ fi
 # IPv6 networks itself, so only what the apply names is compared.
 info "  Check 2c: Access list"
 if [[ "${VHOST_EXPECTED}" -eq 1 ]]; then
-    # shellcheck source=access-list.sh disable=SC1091
-    . "$(dirname "${BASH_SOURCE[0]}")/access-list.sh"
     if [[ -f "${CONFIG_DIR}/zones.effective.json" \
           && ! "${CONFIG_DIR}/zones.json" -nt "${CONFIG_DIR}/zones.effective.json" ]]; then
         _zones_file="${CONFIG_DIR}/zones.effective.json"

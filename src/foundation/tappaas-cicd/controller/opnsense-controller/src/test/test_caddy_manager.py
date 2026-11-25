@@ -785,3 +785,47 @@ class TestRebindCertificate(unittest.TestCase):
         mgr, sets = self._mgr([{"uuid": "c", "FromDomain": "x", "CustomCertificate": "ELSE"}])
         self.assertEqual(mgr.rebind_certificate("OLD", "NEW"), [])
         self.assertEqual(sets, [])
+
+
+class TestDomainCertificate(unittest.TestCase):
+    """get_domain_certificate reads the bound refid from the domain's own record
+    (network:proxy test-service checks the binding update-service applies)."""
+
+    def _mgr(self, rows: list, record: dict):
+        mgr = CaddyManager(config=MagicMock())
+        mgr._client = MagicMock()  # noqa: SLF001
+        gets: list = []
+
+        def run_module(_module, **kwargs):
+            params = kwargs.get("params", {})
+            if params.get("command") == "searchReverseProxy":
+                return {"result": {"response": {"rows": rows}}}
+            gets.append((params.get("command"), params.get("params")))
+            return {"result": {"response": record}}
+
+        mgr._client.run_module.side_effect = run_module  # noqa: SLF001
+        return mgr, gets
+
+    ROWS = [{"uuid": "u1", "FromDomain": "app.example.org", "description": "TAPPaaS: app", "enabled": "1"}]
+
+    def test_selected_refid_from_option_list(self):
+        mgr, gets = self._mgr(self.ROWS, {"reverse": {"CustomCertificate": {
+            "": {"value": "none", "selected": 0},
+            "abc123": {"value": "*.example.org (ACME)", "selected": 1},
+            "def456": {"value": "other", "selected": 0}}}})
+        self.assertEqual(mgr.get_domain_certificate("app.example.org"), "abc123")
+        self.assertEqual(gets, [("getReverseProxy", ["u1"])])
+
+    def test_none_selected_is_empty(self):
+        mgr, _ = self._mgr(self.ROWS, {"reverse": {"CustomCertificate": {
+            "": {"value": "none", "selected": 1}, "abc123": {"value": "x", "selected": 0}}}})
+        self.assertEqual(mgr.get_domain_certificate("app.example.org"), "")
+
+    def test_plain_string_value(self):
+        mgr, _ = self._mgr(self.ROWS, {"reverse": {"CustomCertificate": "abc123"}})
+        self.assertEqual(mgr.get_domain_certificate("app.example.org"), "abc123")
+
+    def test_no_such_domain_is_none(self):
+        mgr, gets = self._mgr(self.ROWS, {})
+        self.assertIsNone(mgr.get_domain_certificate("other.example.org"))
+        self.assertEqual(gets, [])
