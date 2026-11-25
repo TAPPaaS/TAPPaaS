@@ -5,7 +5,6 @@
 // runs; a job is authorized again as a write (access.ts mayWrite).
 
 import { createServer, IncomingMessage, Server, ServerResponse } from "http";
-import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { AccessConfig, Decision, Me, SETUP_COOKIE, addrMatches, decide, mayWrite, normalizeAddr, peerAllowed, routeHost, setupState } from "./access";
 import { linesNaming } from "./activity";
@@ -23,7 +22,7 @@ import { Assistant, AssistantEvent } from "./assistant";
 import { LiteLLM } from "./litellm";
 import { CreateResult, JobSummary, Jobs, jobsNaming } from "./jobs";
 import { jobsApi, sendJob } from "./jobroutes";
-import { JSON_TYPE, readJsonBody, securityHeaders, sendJson } from "./httputil";
+import { TYPES, readJsonBody, securityHeaders, sendJson, serveStatic } from "./httputil";
 export { readJsonBody, securityHeaders, sendJson };
 import { Manifests } from "./manifest";
 import { MODULE_NAME, NODE_NAME, OBJECT_NAME, Reads } from "./reads";
@@ -48,18 +47,6 @@ export interface ServerConfig {
   onSetupClosed?: () => void; // the setup token is gone: close the install-LAN way in
 }
 
-const TYPES: Record<string, string> = {
-  html: "text/html; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  json: JSON_TYPE,
-  svg: "image/svg+xml",
-  png: "image/png",
-  ico: "image/x-icon",
-  woff2: "font/woff2",
-  map: "application/json; charset=utf-8",
-  txt: "text/plain; charset=utf-8",
-};
 
 // A CMDB object's id, the only thing of a request that reaches its API.
 const OBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -184,7 +171,8 @@ export class ConsoleServer {
         return sendJson(res, 200, { data: { loadedAt: ms.loadedAt, errors: ms.errors, manifests: [...ms.byBin.values()] } });
       }
       case "me":
-        return sendJson(res, 200, { data: me });
+        // console: which console this is (the web app asks it first, main.tsx).
+        return sendJson(res, 200, { data: me, console: "site" });
       case "status": {
         const s = setupState(this.cfg.access);
         return sendJson(res, 200, {
@@ -823,44 +811,7 @@ export class ConsoleServer {
   }
 
   private serveStatic(path: string, res: ServerResponse): void {
-    const web = this.cfg.webDir;
-    if (!web || !existsSync(join(web, "index.html"))) {
-      res.statusCode = 503;
-      res.setHeader("Content-Type", TYPES.txt);
-      res.end("The console's front end is not built; the API is at /api/v1/.");
-      return;
-    }
-    const segs = path.split("/").filter((s) => s.length > 0).map((s) => decodeURIComponent(s));
-    if (segs.some((s) => s === ".." || s === "." || s.includes("/") || s.includes("\\") || s.includes("\u0000"))) {
-      res.statusCode = 400;
-      res.end();
-      return;
-    }
-    let file = segs.length ? join(web, ...segs) : join(web, "index.html");
-    const isFile = (f: string): boolean => {
-      try {
-        return statSync(f).isFile();
-      } catch {
-        return false;
-      }
-    };
-    // Client-side routes (/modules/immich) are the SPA's: answer index.html.
-    if (!isFile(file)) {
-      if (/\.[a-z0-9]+$/i.test(segs[segs.length - 1] ?? "")) {
-        res.statusCode = 404;
-        res.end();
-        return;
-      }
-      file = join(web, "index.html");
-    }
-    const ext = (/\.([a-z0-9]+)$/i.exec(file)?.[1] ?? "").toLowerCase();
-    res.statusCode = 200;
-    res.setHeader("Content-Type", TYPES[ext] ?? "application/octet-stream");
-    // Vite's assets carry a content hash in their names; the page itself does not,
-    // and the Assets page's earlier route (/assets, /assets/<asset>) is the page.
-    const hashed = segs[0] === "assets" && file !== join(web, "index.html");
-    res.setHeader("Cache-Control", hashed ? "public, max-age=31536000, immutable" : "no-cache");
-    res.end(readFileSync(file));
+    serveStatic(this.cfg.webDir, path, res);
   }
 }
 
