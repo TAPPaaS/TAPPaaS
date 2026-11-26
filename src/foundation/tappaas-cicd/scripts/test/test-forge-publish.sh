@@ -47,10 +47,7 @@ line-base: $(git -C "${F}" rev-parse 'v2.4^{commit}')
 ring: release
 patches: 
 embargoed: ${FIX:0:12}" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
-out="$(pub publish)"
-[[ "$(git -C "${PR}" rev-parse canary 2>/dev/null)" == "${SUBTIP}" ]] && ok "the canary branch gets v2.4.0+s1 first" || bad "canary: ${out}"
-git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved before the canary passed" || ok "stable waits for the production canary"
-out="$(train gate canary)"; [[ $? != 0 ]] && grep -q "no production canary is recorded" <<<"${out}" && ok "without a canary site the tag waits, and says so" || bad "gate canary without a site: ${out}"
+out="$(DRY_RUN=1 pub publish)"; grep -q "production stable → v2.4.0+s1" <<<"${out}" && ok "with no canary site recorded, stable would move at once" || bad "no-canary publish: ${out}"
 cat > "${TMP}/fakessh" <<FAKE
 #!/usr/bin/env bash
 # a production canary that updates cleanly, runs \${CANARY_HEAD}, and whose tests end \${CANARY_TEST_RC:-0}
@@ -67,6 +64,9 @@ esac
 FAKE
 chmod +x "${TMP}/fakessh"; export TAPPAAS_TRAIN_SSH="${TMP}/fakessh" CANARY_HEAD="${SUBTIP}"
 out="$(train production-canary htest)"; [[ $? == 0 ]] && ok "the production canary is recorded" || bad "production-canary: ${out}"
+git -C "${S}" fetch -q --tags origin; out="$(pub publish)"
+[[ "$(git -C "${PR}" rev-parse canary 2>/dev/null)" == "${SUBTIP}" ]] && ok "from then on the canary branch gets v2.4.0+s1 first" || bad "canary: ${out}"
+git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved before the canary passed" || ok "stable waits for the production canary"
 out="$(CANARY_TEST_RC=1 train gate canary)"; [[ $? != 0 ]] && grep -q "tests fail" <<<"${out}" && ok "failing tests on the canary record nothing" || bad "canary test failure: ${out}"
 out="$(CANARY_HEAD=deadbeef train gate canary)"; [[ $? != 0 ]] && grep -q "did not take the tag" <<<"${out}" && ok "a canary on another revision is not a pass" || bad "canary wrong head: ${out}"
 pub publish >/dev/null; git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved on a failed canary" || ok "stable still waits"

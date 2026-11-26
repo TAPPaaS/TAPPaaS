@@ -790,7 +790,8 @@ tappaas-train line                   # each line: tips, tags, what is under emba
 branch of the subscriber repository, which one production site of ours follows. The hourly gate
 run (or `tappaas-train gate canary` by hand) updates that site, checks it runs the tag, runs
 `site-manager test` there and records the pass on the forge; only then does `publish` move
-`stable` for every subscriber. A failure records nothing and the tag stays on `canary`.
+`stable` for every subscriber. A failure records nothing and the tag stays on `canary`. The gate
+is on from the day the canary site is recorded; before that, `stable` moves without it.
 
 ```bash
 tappaas-train production-canary <ssh host>          # once: the site, reachable from here over ssh

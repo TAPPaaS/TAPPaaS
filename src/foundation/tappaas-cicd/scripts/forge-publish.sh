@@ -131,7 +131,9 @@ publish_subscriber() {
     if [[ "$(marker subscriber)" == "${c}" ]]; then info "subscribers: ${top} is published already"; return 0; fi
     # The production canary takes it first, from the canary branch; stable
     # moves for everyone else when the staging site has recorded its pass.
-    if [[ "${TAPPAAS_CANARY_GATE:-on}" != off ]]; then
+    # The gate is on from the day a canary site is recorded (the tag canary-site,
+    # set by `tappaas-train production-canary`); until then stable moves at once.
+    if g rev-parse -q --verify refs/tags/canary-site >/dev/null && [[ "${TAPPAAS_CANARY_GATE:-on}" != off ]]; then
         if [[ "$(marker subscriber-canary)" != "${c}" ]]; then
             info "subscribers: canary → ${top} ($(pl_short "${c}"))"
             push_set "${SUBSCRIBER_REMOTE}" canary "${c}" "${tags[@]}" && mark subscriber-canary "${c}" || return 1

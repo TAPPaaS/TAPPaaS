@@ -53,7 +53,7 @@ pl_lines() {
 }
 
 # pl_is_marker <commit> — 0 for a line's opening marker.
-pl_is_marker() { _pl log -1 --format=%B "$1" | grep -q '^Patches-from: '; }
+pl_is_marker() { _pl log -1 --format=%B "$1" | grep '^Patches-from: ' >/dev/null; }
 
 # pl_marker_field <sub-ref> <field> — a field of the line's opening marker.
 pl_marker_field() {

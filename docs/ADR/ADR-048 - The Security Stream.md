@@ -202,6 +202,9 @@ does not move until the canary has taken the same signed tag and passed.
   The pass is recorded on the forge as `canary/<commit>`; the publish job reads it.
 - A failure records nothing. The tag stays on `canary`, subscribers keep what they have, and the
   fix is a new patch: a release is never pulled back.
+- The gate is on from the day the canary site is recorded (`tappaas-train production-canary
+  <host>`). Until the Hetzner site is production-ready, `stable` moves as soon as a tag has had
+  its two days on staging.
 - With the canary unreachable, production patches wait. A maintainer can pass it over for one
   tag, with the reason on record: `tappaas-train gate canary --skip --why "…"`.
 

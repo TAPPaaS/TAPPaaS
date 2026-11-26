@@ -403,10 +403,8 @@ gate_canary() {
         return 0
     fi
     host="$(canary_host)"
-    if [[ -z "${host}" ]]; then
-        warn "${tag:-$(pl_short "${commit}")} waits: no production canary is recorded (${SCRIPT_NAME} production-canary <host>), so it does not reach subscribers"
-        return 1
-    fi
+    # No canary site yet: the publish job does not hold stable either.
+    [[ -n "${host}" ]] || return 0
     info "${BOLD}Production canary: ${host} takes ${tag:-$(pl_short "${commit}")}${CL}"
     [[ "${DRY_RUN}" == "1" ]] && { info "  Dry run: nothing was run."; return 0; }
     since="$(sat_ssh "${host}" 'date +%s' 2>/dev/null)"
@@ -436,14 +434,18 @@ cmd_production_canary() {
     [[ -f "${STATE_FILE}" ]] || echo '{}' > "${STATE_FILE}"
     if [[ "${host}" == "--clear" ]]; then
         jq 'del(.productionCanary)' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
-        warn "  production canary cleared: subscriber tags wait until one is recorded or passed over by hand"; return 0
+        g tag -d canary-site >/dev/null 2>&1; g push -q origin :refs/tags/canary-site 2>/dev/null
+        warn "  production canary cleared: subscriber tags go to every subscriber without it"; return 0
     fi
     [[ "${host}" =~ ^[A-Za-z0-9._@-]+$ ]] || die "not an ssh host name: '${host}'"
     rchan="$(sat_ssh "${host}" 'jq -r ".channel // empty" ~/config/site.json' 2>/dev/null)" \
         || die "cannot reach '${host}' over ssh from this site — nothing recorded"
     [[ "${rchan}" == "production" ]] || die "${host} declares channel '${rchan:-unset}', not 'production'"
     jq --arg h "${host}" '.productionCanary = $h' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
-    info "  ${GN}✓${CL} production canary recorded: ${host}. It must follow the subscriber repository's canary branch"
+    # On the forge too: from now on the publish job holds stable for the canary.
+    g tag -a -f canary-site -m "${host}" "$(pl_rev refs/remotes/origin/main)" >/dev/null && g push -q -f origin refs/tags/canary-site \
+        || die "recorded here, but could not switch the gate on at the forge"
+    info "  ${GN}✓${CL} production canary recorded: ${host}. From now on a subscriber tag reaches the others only after it passed there"
 }
 
 # Every module's system, evaluated with the baseline and then built.
