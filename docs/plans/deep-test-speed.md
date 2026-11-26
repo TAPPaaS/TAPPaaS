@@ -107,6 +107,30 @@ update's scheduler.py already does dependsOn and concurrency).
 - storage phases 2, 4, 5 and 11 are NixOS switches on the consumer; a build
   cache hit (#942's ncps) helps more than test changes would.
 
+## Findings while building (2026-11-26)
+
+- Done on feat/update-speed: step times in cluster (7 steps) and identity (3);
+  the VM creation suite three at a time (`TAPPAAS_DEEP_VM_CONCURRENCY`, provider
+  locks, lines in order); the manager and controller dispatchers time each
+  child suite and print them slowest first.
+- Steps 5 and 6 of tappaas-cicd cannot simply overlap: `test-reinstall.sh`
+  reinstalls `test-debian`, one of the VM suite's own cases. Overlapping them
+  needs the reinstall to use a case of its own.
+- network's probe VMs are not independent: test-fw-a is the auto-pinhole
+  consumer of test-fw-c and must come after it. test-fw-b could be installed
+  next to test-fw-a (~1½ min), but Deep 3-4 check test-fw-a's rules with
+  test-fw-b absent; small gain, left for later.
+- The site run (option 4): besides network (zones.json), cluster's deep test
+  drops a node from a REAL pool's storage.cfg nodes list for its storage drift
+  check, and storage moves NFS exports and a firewall alias. A safe first cut is
+  therefore: network, cluster and storage one after another; everything else
+  (tappaas-cicd, identity, the 32 quick modules) side by side, under the
+  provider locks. Estimate: ~43 min serial + the longest of the rest.
+- `site-manager test` is synchronous (spawnSync per module, like every TS
+  manager); a pool needs either an async path through cmdTest and the client,
+  or a small shell runner that `wait -n`s module tests and reports each as it
+  ends. To be chosen after the branch's live deep run gives step-8 numbers.
+
 ## Recommendation
 
 1 now (cheap, and cluster/identity need it before they can be judged). Then 2
