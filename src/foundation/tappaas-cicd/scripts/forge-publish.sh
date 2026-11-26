@@ -129,6 +129,17 @@ publish_subscriber() {
         [[ "$(g cat-file -t "refs/tags/${t}")" == tag ]] && tags+=("${t}")
     done < <(g tag --merged "${c}")
     if [[ "$(marker subscriber)" == "${c}" ]]; then info "subscribers: ${top} is published already"; return 0; fi
+    # The production canary takes it first, from the canary branch; stable
+    # moves for everyone else when the staging site has recorded its pass.
+    if [[ "${TAPPAAS_CANARY_GATE:-on}" != off ]]; then
+        if [[ "$(marker subscriber-canary)" != "${c}" ]]; then
+            info "subscribers: canary → ${top} ($(pl_short "${c}"))"
+            push_set "${SUBSCRIBER_REMOTE}" canary "${c}" "${tags[@]}" && mark subscriber-canary "${c}" || return 1
+        fi
+        if ! g rev-parse -q --verify "refs/tags/canary/$(pl_short "${c}")" >/dev/null; then
+            info "subscribers: ${top} waits for the production canary"; return 0
+        fi
+    fi
     info "subscribers: production stable → ${top} ($(pl_short "${c}")), ${#tags[@]} release tag(s)"
     push_set "${SUBSCRIBER_REMOTE}" stable "${c}" "${tags[@]}" && mark subscriber "${c}"
 }

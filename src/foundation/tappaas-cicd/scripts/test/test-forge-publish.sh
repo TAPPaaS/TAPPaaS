@@ -48,7 +48,31 @@ ring: release
 patches: 
 embargoed: ${FIX:0:12}" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
 out="$(pub publish)"
-[[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "production stable = v2.4.0+s1" || bad "production: ${out}"
+[[ "$(git -C "${PR}" rev-parse canary 2>/dev/null)" == "${SUBTIP}" ]] && ok "the canary branch gets v2.4.0+s1 first" || bad "canary: ${out}"
+git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved before the canary passed" || ok "stable waits for the production canary"
+out="$(train gate canary)"; [[ $? != 0 ]] && grep -q "no production canary is recorded" <<<"${out}" && ok "without a canary site the tag waits, and says so" || bad "gate canary without a site: ${out}"
+cat > "${TMP}/fakessh" <<FAKE
+#!/usr/bin/env bash
+# a production canary that updates cleanly, runs \${CANARY_HEAD}, and whose tests end \${CANARY_TEST_RC:-0}
+shift
+case "\$*" in
+  *'.channel'*) echo production ;;
+  'date +%s') date +%s ;;
+  'site-manager update') echo updated ;;
+  *ActiveState*) echo inactive ;;
+  *last-update-result*) echo true ;;
+  *'rev-parse HEAD'*) echo "\${CANARY_HEAD}" ;;
+  'site-manager test') exit "\${CANARY_TEST_RC:-0}" ;;
+esac
+FAKE
+chmod +x "${TMP}/fakessh"; export TAPPAAS_TRAIN_SSH="${TMP}/fakessh" CANARY_HEAD="${SUBTIP}"
+out="$(train production-canary htest)"; [[ $? == 0 ]] && ok "the production canary is recorded" || bad "production-canary: ${out}"
+out="$(CANARY_TEST_RC=1 train gate canary)"; [[ $? != 0 ]] && grep -q "tests fail" <<<"${out}" && ok "failing tests on the canary record nothing" || bad "canary test failure: ${out}"
+out="$(CANARY_HEAD=deadbeef train gate canary)"; [[ $? != 0 ]] && grep -q "did not take the tag" <<<"${out}" && ok "a canary on another revision is not a pass" || bad "canary wrong head: ${out}"
+pub publish >/dev/null; git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved on a failed canary" || ok "stable still waits"
+out="$(train gate canary)"; [[ $? == 0 ]] && ok "the canary updates, tests pass, the pass is recorded" || bad "gate canary: ${out}"
+git -C "${S}" fetch -q --tags origin; out="$(pub publish)"
+[[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "then production stable = v2.4.0+s1" || bad "production: ${out}"
 git -C "${PR}" rev-parse -q --verify 'refs/tags/v2.4.0+s1' >/dev/null && ok "the subscriber tag is in production" || bad "no +s1 in production"
 [[ "$(git -C "${PR}" rev-parse staging 2>/dev/null)" == "$(git -C "${F}" rev-parse staging)" ]] && ok "paid staging: the subscriber repository's staging = the forge's" || bad "no staging in production: ${out}"
 git -C "${CB}" rev-parse -q --verify refs/heads/staging >/dev/null && bad "staging reached Codeberg" || ok "staging never reaches Codeberg"
@@ -57,7 +81,7 @@ git -C "${PR}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main rea
 
 echo "== a tag from the release's days on staging waits out its soak"
 git -C "${S}" tag -d production/2.4 published/subscriber >/dev/null 2>&1; git -C "${S}" push -q origin :refs/tags/production/2.4 :refs/tags/published/subscriber
-git -C "${PR}" update-ref -d refs/heads/stable
+git -C "${PR}" update-ref -d refs/heads/stable; export TAPPAAS_CANARY_GATE=off
 out="$(pub publish)"; grep -q "is due yet" <<<"${out}" && ok "a fresh staging-era tag is held back from production" || bad "soak at the boundary: ${out}"
 out="$(TAPPAAS_GATE2_DAYS=0 pub publish)"; [[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "…and published once it has had its days" || bad "soaked tag not published: ${out}"
 

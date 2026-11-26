@@ -985,21 +985,23 @@ in
     };
   };
 
-  # Gate 1 of the daily patch lines: every line tip that waits is built (every
-  # NixOS module's system) and the pass recorded on the forge as a tag. Only
-  # where the release train runs; quiet when no line waits. Reaches the forge
+  # The gates of the patch lines, hourly: every line tip that waits is built
+  # (every NixOS module's system), and a subscriber tag that waits on the canary
+  # branch is taken by the production canary and tested there. Each pass is
+  # recorded on the forge as a tag. Only where the release train runs; a run
+  # with nothing waiting reads git and ends. Reaches the forge
   # and the Nix caches, never Codeberg.
   systemd.timers.tappaas-patch-gate = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "*-*-* 06:30,14:30:00";
+      OnCalendar = "hourly";
       RandomizedDelaySec = "15min";
       Persistent = true;
       Unit = "tappaas-patch-gate.service";
     };
   };
   systemd.services.tappaas-patch-gate = {
-    description = "TAPPaaS patch lines: gate 1 on every tip that waits";
+    description = "TAPPaaS patch lines: the build gate and the production canary";
     unitConfig.ConditionPathExists = "/home/tappaas/config/release-train.json";
     serviceConfig = {
       Type = "oneshot";
@@ -1016,7 +1018,7 @@ in
       ReadWritePaths = [ "/home/tappaas/config" "/home/tappaas/.cache" "/home/tappaas/TAPPaaS/.git" ];
       PrivateTmp = true;
       NoNewPrivileges = true;
-      TimeoutStartSec = "3h";
+      TimeoutStartSec = "8h";
     };
   };
 

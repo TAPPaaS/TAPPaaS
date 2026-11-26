@@ -50,6 +50,7 @@ Everything below is the operator's, or needs the operator's yes.
    |---|---|
    | hrossen (unstable) | `site-manager repository modify TAPPaaS --url https://forgejo.tappaas.org/TAPPaaS/TAPPaaS --branch main`, with a token for the site's own read access (`site-manager subscription set --repo TAPPaaS/TAPPaaS --branch main`) |
    | makerfloss (staging) | an account `site-makerfloss` in `TAPPaaSBiz/subscribers`, like any subscriber that runs staging: `site-manager subscription set --user site-makerfloss --branch staging --switch` |
+   | the Hetzner site (production canary) | an account `site-hetzner` in `TAPPaaSBiz/subscribers`: `site-manager subscription set --user site-hetzner --branch canary --switch`; on hrossen: `tappaas-train production-canary <its ssh name>` |
    | lab2 (test subscriber) | an account `site-lab2` in `TAPPaaSBiz/subscribers`: `site-manager subscription set --user site-lab2 --switch` |
 
 ## The first real patch
@@ -57,7 +58,7 @@ Everything below is the operator's, or needs the operator's yes.
 - A fix on `main` with a `Patch:` trailer → the `patch-day` pipeline puts it on `sub/2.4` and
   `sub/2.5` → the gate timer builds both at 06:30 or 14:30 → `sign-day` signs `v2.5.1+s1`
   (staging moves; makerfloss takes it that night) → two days later `sign-day` signs `v2.4.0+s1` →
-  `publish` puts it in `TAPPaaSBiz/production` → lab2 takes it on its nightly update.
+  `publish` puts it on `canary` → within the hour the Hetzner site updates and passes its tests → `publish` moves `stable` → lab2 takes it on its nightly update.
 - Done when lab2 runs `v2.4.0+s1` verified, Codeberg's refs are unchanged (compare
   `git ls-remote` before and after), and `embargo-check` passes on both lines.
 

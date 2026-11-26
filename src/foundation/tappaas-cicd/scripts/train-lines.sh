@@ -17,7 +17,12 @@
 #                                                 a known-exploited fix, on both branches at once
 #   gate run <X.Y> [--rel]                        gate 1: build every NixOS system of a line's tip
 #   gate pass <X.Y> [--rel]                       record that gate 1 passed on that tip
-#   gate auto                                     gate 1 on every tip that waits for it (the timer)
+#   gate auto                                     gate 1 on every tip that waits for it, then the
+#                                                 production canary (the timer)
+#   gate canary [--skip --why "<reason>"]         update and test the production canary on the tag
+#                                                 that waits on the canary branch; record the pass
+#   production-canary [<ssh host> | --clear]      the production site that takes each subscriber
+#                                                 tag first
 #   patch-fault <commit> <what>                   a fault against a patch: holds its subscriber tag
 #   sign-day [--yes]                              sign every tag that waits, after one confirmation
 
@@ -325,6 +330,7 @@ patch_expedite() {
 cmd_gate() {
     local verb="${1:-}" x="${2:-}" which=sub commit w rc=0
     [[ "${verb}" == auto ]] && { gate_auto; return; }
+    [[ "${verb}" == canary ]] && { shift; gate_canary "$@"; return; }
     [[ "${3:-}" == "--rel" ]] && which=rel
     lines_fetch
     line_read "${x}" || die "usage: ${SCRIPT_NAME} gate run|pass <X.Y> [--rel]"
@@ -362,7 +368,82 @@ gate_auto() {
         done < <(pl_patch_commits "${LN_BASE}" "${LN_REL}")
         if (( fresh )) && ! gate1_passed "${LN_REL}"; then NO_FETCH=1 cmd_gate run "${x}" --rel || rc=1; fi
     done
+    gate_canary || rc=1
     return "${rc}"
+}
+
+# ── the production canary (D4 gate 3) ────────────────────────────────
+# A signed subscriber tag goes first to the subscriber repository's `canary`
+# branch, which one production site follows. This updates that site, runs its
+# tests, and records the pass on the forge as the tag canary/<commit>; only
+# then does the publish job move `stable` for every other subscriber.
+CANARY_WAIT="${TAPPAAS_CANARY_WAIT:-60}"
+canary_host() { jq -r '.productionCanary // empty' "${STATE_FILE}" 2>/dev/null; }
+canary_passed() { _pl rev-parse -q --verify "refs/tags/canary/$(pl_short "$1")" >/dev/null; }
+canary_record() {   # <commit> <message>
+    local t="canary/$(pl_short "$1")"
+    g tag -a -f "${t}" -m "$2" "$1" >/dev/null && g push -q -f origin "refs/tags/${t}" \
+        || { error "  could not record ${t} on the forge"; return 1; }
+}
+
+gate_canary() {
+    local skip=0 commit host since rstate rok head waited=0 tag
+    [[ "${1:-}" == "--skip" ]] && skip=1
+    lines_fetch
+    # What the publish job put on the canary branch.
+    commit="$(g ls-remote origin refs/tags/published/subscriber-canary | awk 'NR==1 {print $1}')"
+    [[ -n "${commit}" ]] || return 0
+    g fetch -q origin "${commit}" 2>/dev/null
+    canary_passed "${commit}" && return 0
+    tag="$(sub_tag_at "${commit}")"
+    if (( skip )); then
+        [[ -n "${WHY}" ]] || die "gate canary --skip needs --why \"<why the canary is passed over>\""
+        canary_record "${commit}" "skipped: ${WHY}" || return 1
+        warn "  ${tag:-$(pl_short "${commit}")} goes to subscribers without the canary: ${WHY}"
+        return 0
+    fi
+    host="$(canary_host)"
+    if [[ -z "${host}" ]]; then
+        warn "${tag:-$(pl_short "${commit}")} waits: no production canary is recorded (${SCRIPT_NAME} production-canary <host>), so it does not reach subscribers"
+        return 1
+    fi
+    info "${BOLD}Production canary: ${host} takes ${tag:-$(pl_short "${commit}")}${CL}"
+    [[ "${DRY_RUN}" == "1" ]] && { info "  Dry run: nothing was run."; return 0; }
+    since="$(sat_ssh "${host}" 'date +%s' 2>/dev/null)"
+    [[ "${since}" =~ ^[0-9]+$ ]] || { error "  cannot reach ${host}: ${tag} waits for the canary"; return 1; }
+    sat_ssh "${host}" 'site-manager update' 2>&1 | tail -5 || true
+    while :; do
+        rstate="$(sat_ssh "${host}" 'systemctl show -p ActiveState --value update-tappaas.service' 2>/dev/null)"
+        [[ "${rstate}" =~ ^(active|activating|deactivating)$ ]] || break
+        (( waited >= 6 * 3600 )) && { error "  its update is still running after 6h"; return 1; }
+        sleep "${CANARY_WAIT}"; waited=$((waited + CANARY_WAIT))
+    done
+    rok="$(sat_ssh "${host}" "f=~/config/last-update-result.json; st=\$(jq -r '.start_time // empty' \$f); [ -n \"\$st\" ] && [ \$(date -d \"\$st\" +%s) -ge $((since - 60)) ] && jq -r '.ok // false' \$f || echo stale" 2>/dev/null)"
+    [[ "${rok}" == "true" ]] || { error "  the canary's update did not finish cleanly (${rok:-no result}): ${tag} stays off subscriber production"; return 1; }
+    head="$(sat_ssh "${host}" 'git -C ~/TAPPaaS rev-parse HEAD' 2>/dev/null)"
+    [[ "${head}" == "${commit}" ]] || { error "  the canary runs $(pl_short "${head:-unknown}"), not $(pl_short "${commit}"): it did not take the tag"; return 1; }
+    sat_ssh "${host}" 'site-manager test' >/dev/null 2>&1 \
+        || { error "  the canary's tests fail on ${tag}: it stays off subscriber production (ssh ${host} 'site-manager test')"; return 1; }
+    canary_record "${commit}" "passed on ${host} $(day_utc "$(now_epoch)")" || return 1
+    info "  ${GN}✓${CL} the canary updated and its tests pass: ${tag} goes to every subscriber"
+}
+
+cmd_production_canary() {
+    local host="${1:-}" tmp="${STATE_FILE}.tmp.$$" rchan
+    if [[ -z "${host}" ]]; then
+        host="$(canary_host)"; info "production canary: ${host:-none recorded}"; return 0
+    fi
+    [[ -f "${STATE_FILE}" ]] || echo '{}' > "${STATE_FILE}"
+    if [[ "${host}" == "--clear" ]]; then
+        jq 'del(.productionCanary)' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
+        warn "  production canary cleared: subscriber tags wait until one is recorded or passed over by hand"; return 0
+    fi
+    [[ "${host}" =~ ^[A-Za-z0-9._@-]+$ ]] || die "not an ssh host name: '${host}'"
+    rchan="$(sat_ssh "${host}" 'jq -r ".channel // empty" ~/config/site.json' 2>/dev/null)" \
+        || die "cannot reach '${host}' over ssh from this site — nothing recorded"
+    [[ "${rchan}" == "production" ]] || die "${host} declares channel '${rchan:-unset}', not 'production'"
+    jq --arg h "${host}" '.productionCanary = $h' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
+    info "  ${GN}✓${CL} production canary recorded: ${host}. It must follow the subscriber repository's canary branch"
 }
 
 # Every module's system, evaluated with the baseline and then built.

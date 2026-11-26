@@ -780,11 +780,22 @@ tappaas-train patch-scope <commit>
 
 ```bash
 tappaas-train patch-day              # main's new patches onto every sub/ (cherry-pick -x)
-tappaas-train gate run 2.5           # gate 1: every NixOS system of sub/2.5 built; recorded on the forge
-tappaas-train gate run 2.4
+tappaas-train gate auto              # gate 1 on every tip that waits (an hourly timer does this)
 tappaas-train sign-day               # on the signer's machine: one screen per tag, one confirmation
 tappaas-train port                   # every patch whose 14 days are over goes to rel/ (daily job)
 tappaas-train line                   # each line: tips, tags, what is under embargo, the check
+```
+
+**The production canary.** A signed subscriber tag for production goes first to the `canary`
+branch of the subscriber repository, which one production site of ours follows. The hourly gate
+run (or `tappaas-train gate canary` by hand) updates that site, checks it runs the tag, runs
+`site-manager test` there and records the pass on the forge; only then does `publish` move
+`stable` for every subscriber. A failure records nothing and the tag stays on `canary`.
+
+```bash
+tappaas-train production-canary <ssh host>          # once: the site, reachable from here over ssh
+tappaas-train gate canary                           # now, instead of at the next hour
+tappaas-train gate canary --skip --why "<reason>"   # pass the canary over for the waiting tag
 ```
 
 **Urgent now, the rest weekly.** `sign-day` marks each waiting tag urgent (it carries a
@@ -835,7 +846,7 @@ rehearsal repository sets `codeberg_publish_token` too (any value: its stand-ins
 `sign-day` runs on the signer's own machine. Gate 1 runs on the staging site
 (`tappaas-train gate run <X.Y>`), which builds the systems.
 
-**First cut limits.** The production canary and its canary tags, the signed decision feed, the
+**First cut limits.** The signed decision feed, the
 licence service and the boundary's port of release faults are not built yet. A fault found while
 a release soaks goes through `patch-day` like any other patch.
 

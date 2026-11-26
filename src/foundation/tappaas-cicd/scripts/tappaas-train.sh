@@ -77,6 +77,8 @@
 #                                          a known-exploited fix on rel and sub at once, for everyone
 #   tappaas-train port [<X.Y>…]            end the embargo of every patch whose 14 days are over
 #   tappaas-train gate run|pass <X.Y> [--rel] | gate auto   gate 1: build every NixOS system of a tip; record it
+#   tappaas-train production-canary [<host> | --clear]   the production site that takes each subscriber tag first
+#   tappaas-train gate canary [--skip --why "…"]   update and test it on the waiting tag; record the pass
 #   tappaas-train patch-fault <commit> <what>   hold a patch's subscriber tag
 #   tappaas-train sign-day [--yes]         sign every tag that waits, one screen each, one confirmation
 #
@@ -2660,7 +2662,7 @@ cmd_releases() {
 
 # The range must cover the whole header block above: extend it when the header
 # grows, or --help quietly stops before its last line.
-usage() { sed -n '3,90p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,92p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
 NO_FETCH=0; DRY_RUN=0; RESUME=0; FORCE_BOUNDARY=0
@@ -2774,6 +2776,7 @@ case "${1:-}" in
     gate)     shift; cmd_gate "$@" ;;
     patch-fault) shift; cmd_patch_fault "$@" ;;
     sign-day) shift; cmd_sign_day "$@" ;;
+    production-canary) shift; cmd_production_canary "$@" ;;
     init)     cmd_init ;;
     boundary) cmd_boundary ;;
     fault)    shift; cmd_fault "$@" ;;
