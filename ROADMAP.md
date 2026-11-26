@@ -127,7 +127,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | 1 | 1 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 3 | 7 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 4 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 7 |
 
@@ -486,7 +486,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 3 · open: 7
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 4 · open: 7
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -502,6 +502,7 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | ✅ #975 | backup: an external PBS does not trust the site CA, so metrics fail | L | L | **Closed 2026-11-25** (`f5ab0c987`): a PBS TAPPaaS manages gets the site CA before its metric server is set; an external PBS is skipped with a message; the checks name an untrusted certificate. hrossen (PBS on a node): backup update and its logging:metrics check pass; a PBS on a separate machine not tested |
 | ✅ #971 | Site CA never reaches a container without SSH, so its journal client cannot push | L | L | **Closed 2026-11-24** (`ad28a7c61`): the site CAs go onto a container through its node before the journal client; proven on hrossen (vllm-amd trusts Loki's certificate) |
 | ✅ #984 | network:proxy test reports an attached access list as missing | L | L | **Closed 2026-11-26** (`cc57d2917`): the test finds the access list in a handler's flags wherever it stands (`[http1 acl:…]`); only the test was wrong, the route was restricted. Unit-tested; not live-tested |
+| ✅ #990 | network:rules: pinhole check reports MISSING when firewall read fails | L | M | **Closed 2026-11-26** (`6f94bd214`): a failed firewall read is reported with its cause and returns 2, never as MISSING; `rules-manager list-rules` reads the filter once instead of once per prefix; side-by-side service tests run at most four at a time (`TAPPAAS_TEST_JOBS`, 1–8). Unit-tested; not live-tested. The rules-manager part reaches a site with the next cicd update |
 
 ### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 2 · open: 2
 
@@ -541,7 +542,7 @@ someone deciding whether to upgrade. The release-train boundary turns it into th
 summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
-Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups. Live moves now check CPU vendor and address width; a guest started outside the platform can be resumed; a module can mark its backup as off on purpose; suspended modules no longer raise host-silent alerts or failed probes. Two modules may now share a field such as `devices`, and switch-manager reads large UniFi sites.
+Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups. Live moves now check CPU vendor and address width; a guest started outside the platform can be resumed; a module can mark its backup as off on purpose; suspended modules no longer raise host-silent alerts or failed probes. Two modules may now share a field such as `devices`, and switch-manager reads large UniFi sites. A firewall that answers slowly no longer shows up as missing pinholes after an update.
 <!-- /next-release summary -->
 
 ## Release 2.5 — staging 2026-11-24 · production at the next boundary
