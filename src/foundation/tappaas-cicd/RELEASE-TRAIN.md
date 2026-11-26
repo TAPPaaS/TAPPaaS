@@ -755,6 +755,10 @@ stop active damage, treat it as a bridge to the channel move and not a substitut
 
 ## The daily patch lines
 
+Four lines, by name: `main` (private development), `staging` (the next release, patched; paid),
+`production` (the current release with every patch; paid) and `stable` (the public version:
+production minus the patches still under embargo; Codeberg).
+
 Security fixes, serious bug fixes, pin moves inside a minor and CVE decisions reach the releases
 in service every day, without waiting for a boundary. Each release in service has two branches on
 the forge:
@@ -765,7 +769,7 @@ the forge:
 | `sub/X.Y` | `rel/X.Y` plus the patches still under embargo | `vX.Y.N+sK`, the subscriber line |
 
 `staging` follows `sub/` of the release on staging; `stable` follows `rel/` of the release in
-production. Subscribers read the subscriber tags from `TAPPaaSBiz/production`.
+production (the public line). Subscribers read `production` and `staging` from `TAPPaaSBiz/production`.
 
 **What may be a patch.** A `fix` with a `Patch:` trailer (`data`, `security`, `service` or
 `operation`), a `build(pin)` and a `chore(vex)`. A fix without the trailer waits for the release.
@@ -790,8 +794,8 @@ tappaas-train line                   # each line: tips, tags, what is under emba
 branch of the subscriber repository, which one production site of ours follows. The hourly gate
 run (or `tappaas-train gate canary` by hand) updates that site, checks it runs the tag, runs
 `site-manager test` there and records the pass on the forge; only then does `publish` move
-`stable` for every subscriber. A failure records nothing and the tag stays on `canary`. The gate
-is on from the day the canary site is recorded; before that, `stable` moves without it.
+`production` for every subscriber. A failure records nothing and the tag stays on `canary`. The
+gate is on from the day the canary site is recorded; before that, `production` moves without it.
 
 ```bash
 tappaas-train production-canary <ssh host>          # once: the site, reachable from here over ssh

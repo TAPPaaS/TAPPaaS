@@ -5,10 +5,10 @@ fixes, pin moves and CVE decisions weekly, all 14 days before the public line. I
 forge with a read-only token issued for that site alone. Everything it receives is verified as
 any release is: by the release signatures, not by where it came from.
 
-| | Public line | Subscriber line |
+| | Public line (`stable`) | Subscriber lines (`production`, `staging`) |
 |---|---|---|
 | Repository | `https://codeberg.org/TAPPaaS/TAPPaaS` | `https://forgejo.tappaas.org/TAPPaaSBiz/production` |
-| Branch | `stable` | `stable` for production; `staging` for a site that runs the next release, patched, two weeks ahead |
+| Branch | `stable` | `production`; or `staging` for a site that runs the next release, patched, two weeks ahead |
 | Releases | `vX.Y`, `vX.Y.N` | the same, plus `vX.Y.N+sK` (K patches still under embargo) |
 | Access | anyone | one account and token per site |
 

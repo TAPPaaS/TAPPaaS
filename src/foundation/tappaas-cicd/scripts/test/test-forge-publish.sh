@@ -47,7 +47,7 @@ line-base: $(git -C "${F}" rev-parse 'v2.4^{commit}')
 ring: release
 patches: 
 embargoed: ${FIX:0:12}" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
-out="$(DRY_RUN=1 pub publish)"; grep -q "production stable → v2.4.0+s1" <<<"${out}" && ok "with no canary site recorded, stable would move at once" || bad "no-canary publish: ${out}"
+out="$(DRY_RUN=1 pub publish)"; grep -q "production → v2.4.0+s1" <<<"${out}" && ok "with no canary site recorded, production would move at once" || bad "no-canary publish: ${out}"
 cat > "${TMP}/fakessh" <<FAKE
 #!/usr/bin/env bash
 # a production canary that updates cleanly, runs \${CANARY_HEAD}, and whose tests end \${CANARY_TEST_RC:-0}
@@ -66,13 +66,13 @@ chmod +x "${TMP}/fakessh"; export TAPPAAS_TRAIN_SSH="${TMP}/fakessh" CANARY_HEAD
 out="$(train production-canary htest)"; [[ $? == 0 ]] && ok "the production canary is recorded" || bad "production-canary: ${out}"
 git -C "${S}" fetch -q --tags origin; out="$(pub publish)"
 [[ "$(git -C "${PR}" rev-parse canary 2>/dev/null)" == "${SUBTIP}" ]] && ok "from then on the canary branch gets v2.4.0+s1 first" || bad "canary: ${out}"
-git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved before the canary passed" || ok "stable waits for the production canary"
+git -C "${PR}" rev-parse -q --verify refs/heads/production >/dev/null && bad "production moved before the canary passed" || ok "production waits for the canary"
 out="$(CANARY_TEST_RC=1 train gate canary)"; [[ $? != 0 ]] && grep -q "tests fail" <<<"${out}" && ok "failing tests on the canary record nothing" || bad "canary test failure: ${out}"
 out="$(CANARY_HEAD=deadbeef train gate canary)"; [[ $? != 0 ]] && grep -q "did not take the tag" <<<"${out}" && ok "a canary on another revision is not a pass" || bad "canary wrong head: ${out}"
-pub publish >/dev/null; git -C "${PR}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "stable moved on a failed canary" || ok "stable still waits"
+pub publish >/dev/null; git -C "${PR}" rev-parse -q --verify refs/heads/production >/dev/null && bad "production moved on a failed canary" || ok "production still waits"
 out="$(train gate canary)"; [[ $? == 0 ]] && ok "the canary updates, tests pass, the pass is recorded" || bad "gate canary: ${out}"
 git -C "${S}" fetch -q --tags origin; out="$(pub publish)"
-[[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "then production stable = v2.4.0+s1" || bad "production: ${out}"
+[[ "$(git -C "${PR}" rev-parse production 2>/dev/null)" == "${SUBTIP}" ]] && ok "then subscriber production = v2.4.0+s1" || bad "production: ${out}"
 git -C "${PR}" rev-parse -q --verify 'refs/tags/v2.4.0+s1' >/dev/null && ok "the subscriber tag is in production" || bad "no +s1 in production"
 [[ "$(git -C "${PR}" rev-parse staging 2>/dev/null)" == "$(git -C "${F}" rev-parse staging)" ]] && ok "paid staging: the subscriber repository's staging = the forge's" || bad "no staging in production: ${out}"
 git -C "${CB}" rev-parse -q --verify refs/heads/staging >/dev/null && bad "staging reached Codeberg" || ok "staging never reaches Codeberg"
@@ -81,9 +81,9 @@ git -C "${PR}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main rea
 
 echo "== a tag from the release's days on staging waits out its soak"
 git -C "${S}" tag -d production/2.4 published/subscriber >/dev/null 2>&1; git -C "${S}" push -q origin :refs/tags/production/2.4 :refs/tags/published/subscriber
-git -C "${PR}" update-ref -d refs/heads/stable; export TAPPAAS_CANARY_GATE=off
+git -C "${PR}" update-ref -d refs/heads/production; export TAPPAAS_CANARY_GATE=off
 out="$(pub publish)"; grep -q "is due yet" <<<"${out}" && ok "a fresh staging-era tag is held back from production" || bad "soak at the boundary: ${out}"
-out="$(TAPPAAS_GATE2_DAYS=0 pub publish)"; [[ "$(git -C "${PR}" rev-parse stable 2>/dev/null)" == "${SUBTIP}" ]] && ok "…and published once it has had its days" || bad "soaked tag not published: ${out}"
+out="$(TAPPAAS_GATE2_DAYS=0 pub publish)"; [[ "$(git -C "${PR}" rev-parse production 2>/dev/null)" == "${SUBTIP}" ]] && ok "…and published once it has had its days" || bad "soaked tag not published: ${out}"
 
 echo "== nothing embargoed leaves (D3 rule 7)"
 git -C "${S}" tag -a v2.4.9 -m "bad" -m "line: 2.4" origin/main; git -C "${S}" push -q origin refs/tags/v2.4.9

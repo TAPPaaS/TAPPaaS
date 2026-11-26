@@ -49,7 +49,7 @@ sub_url() { printf 'https://%s/%s' "$1" "${2:-$(sub_field repo)}"; }
 # CHECK_WHY); 3 unreachable — a forge outage is not a lapsed subscription.
 check_access() {
     local host="$1" repo="${2:-$(sub_field repo)}" branch="${3:-$(sub_field branch)}" out rc
-    out="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$(sub_url "${host}" "${repo:-${SUB_REPO_PATH}}")" "${branch:-stable}" 2>&1)"; rc=$?
+    out="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$(sub_url "${host}" "${repo:-${SUB_REPO_PATH}}")" "${branch:-production}" 2>&1)"; rc=$?
     CHECK_WHY=""
     (( rc == 0 )) && return 0
     case "${out}" in
@@ -81,7 +81,7 @@ cmd_set() {
     [[ -n "${repo}" ]] || repo="${SUB_REPO_PATH}"
     [[ "${repo}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "set: --repo takes <org>/<name>"
     [[ -n "${branch}" ]] || branch="$(sub_field branch)"
-    [[ -n "${branch}" ]] || branch="stable"
+    [[ -n "${branch}" ]] || branch="production"
     [[ -n "${user}" ]] || die "set: --user <the account the token was issued to> is needed the first time" 2
     if [[ -t 0 ]]; then
         read -r -s -p "Token for ${user}@${host}: " token; echo

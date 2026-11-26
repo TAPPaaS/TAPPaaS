@@ -2,6 +2,10 @@
 #
 # forge-publish.sh — what leaves the forge, and only that (ADR-048 D6, D10).
 #
+# The four lines by name: main (private development), staging (patched, paid),
+# production (subscribers, paid) and stable (public: production minus the
+# patches still under embargo).
+#
 # Run by the forge's pipelines in a full clone of TAPPaaS/TAPPaaS. It reconciles
 # the two copies outside the forge with what the forge says they should be. What
 # was last published is kept on the forge itself, as the tags published/public
@@ -10,7 +14,7 @@
 #
 #   publish   public: Codeberg's stable := the forge's stable, when that tip is a
 #             public release; plus every public release tag reachable from it.
-#             subscribers: TAPPaaSBiz/production's stable := the newest
+#             subscribers: the subscriber repository's production := the newest
 #             subscriber tag of the release in production that has had its
 #             days on staging; its staging := the forge's patched staging.
 #   design    Codeberg's design branch := docs/ADR/ of main, on a history of its
@@ -57,8 +61,8 @@ remote_ref() { g ls-remote "$1" "$2" 2>/dev/null | awk 'NR==1 {print $1}'; }
 # remote_tags <remote> — the tags a remote has, one name per line.
 remote_tags() { g ls-remote --tags --refs "$1" 2>/dev/null | sed 's#.*refs/tags/##'; }
 
-# push_set <remote> <stable commit> <tags…> — push what differs, force-with-lease
-# on stable: a line change at a boundary is not a fast-forward, and the lease
+# push_set <remote> <branch> <commit> <tags…> — push what differs, force-with-lease
+# on the branch: a line change at a boundary is not a fast-forward, and the lease
 # keeps a run from overwriting a move it did not see.
 push_set() {
     local remote="$1" branch="$2" commit="$3"; shift 3
@@ -129,10 +133,10 @@ publish_subscriber() {
         [[ "$(g cat-file -t "refs/tags/${t}")" == tag ]] && tags+=("${t}")
     done < <(g tag --merged "${c}")
     if [[ "$(marker subscriber)" == "${c}" ]]; then info "subscribers: ${top} is published already"; return 0; fi
-    # The production canary takes it first, from the canary branch; stable
+    # The production canary takes it first, from the canary branch; production
     # moves for everyone else when the staging site has recorded its pass.
     # The gate is on from the day a canary site is recorded (the tag canary-site,
-    # set by `tappaas-train production-canary`); until then stable moves at once.
+    # set by `tappaas-train production-canary`); until then production moves at once.
     if g rev-parse -q --verify refs/tags/canary-site >/dev/null && [[ "${TAPPAAS_CANARY_GATE:-on}" != off ]]; then
         if [[ "$(marker subscriber-canary)" != "${c}" ]]; then
             info "subscribers: canary → ${top} ($(pl_short "${c}"))"
@@ -142,8 +146,8 @@ publish_subscriber() {
             info "subscribers: ${top} waits for the production canary"; return 0
         fi
     fi
-    info "subscribers: production stable → ${top} ($(pl_short "${c}")), ${#tags[@]} release tag(s)"
-    push_set "${SUBSCRIBER_REMOTE}" stable "${c}" "${tags[@]}" && mark subscriber "${c}"
+    info "subscribers: production → ${top} ($(pl_short "${c}")), ${#tags[@]} release tag(s)"
+    push_set "${SUBSCRIBER_REMOTE}" production "${c}" "${tags[@]}" && mark subscriber "${c}"
 }
 
 # Patched staging is a paid branch too: the subscriber repository's `staging`

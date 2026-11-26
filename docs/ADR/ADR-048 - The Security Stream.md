@@ -8,7 +8,7 @@
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | The delivery half of [ADR-047](<ADR-047 - CVE Decisions and the Daily Work.md>). Amends ADR-028 (private channels, a daily patch line, a public line 14 days behind), ADR-033 (subscriber tags, a second remote, a stream key for data) and ADR-045 (decisions no longer travel only with a release). |
-| **Changelog** | v0.1 (2026-11-10): first draft, a soft paywall over open development. v0.2 (2026-11-11): the operator's model, replacing it. **Development is private**: unstable and staging live on a server we run. **Production exists twice**: a subscriber line with daily bug, security and decision patches, and a public line that gets the same feature releases at the same boundaries and each patch 14 days later. Access by **per-site tokens** on that server. Both the decision feed and the patches are paid. A person signs every patch release. Canary: hrossen and makerfloss, two days. v0.3 (2026-11-11): **Proposed.** A fix for a known-exploited CVE goes to the public line at once. The licence stays plain MPL-2.0 and the embargo is practical only: no subscriber terms, no contributor agreement. The forge is Forgejo on a rented server, its own TAPPaaS site, administered by Lars, best effort. A lapsed token works for 14 more days. A production canary on the subscriber line joins the ring. The roadmap and the ADRs are published at once from private `main`. A bug fix enters the daily patch only with a `Patch:` trailer naming how it affects operation. v0.4 (2026-11-11): the production canary runs a separately signed **canary tag** that only canary-ring sites accept, signed in the same `sign-day` sitting (D4, D8). The two remaining choices are listed as deferred. No question is open. v0.5 (2026-11-24): the operator's decisions for the self-hosting cut-over. **The forge is forgejo.tappaas.org in hrossen's `tappaas` environment**, with a Hetzner standby later; development lives in `TAPPaaS/TAPPaaS`, the subscriber line in `TAPPaaSBiz/production`, and the staging site reads development with a read token (D7). **Codeberg receives a filtered publication**, never a push mirror: public `stable`, the tags reachable from it and `design`; its other branches are deleted after the 2.6 boundary (D6). Codeberg issues are the public intake, the forge holds the work tracker and a public reference list (D6). The paid line carries security and serious bug fixes only (D2). A line's cherry-picked patches replace ADR-028's `staging ⊆ main` with a provenance rule (D3). The pipelines that run it are D10. A first cut for the 2.6 boundary is named under Phases. Tokens are issued by hand and billing is outside TAPPaaS. The five draft questions were answered the same day (Open questions); an image tag may only sit on a publishable commit (D3 rule 7). `ROADMAP.md` is retired: the roadmap is generated from the tracker into `TAPPaaS/Roadmap`, and `design` carries the ADRs only (D6, D10). 2026-11-25: four weeks and a boundary drawn; **patched staging is paid** and is published as `staging` in the subscriber repository, there is no unpatched staging (D1, D7); **urgent patches are signed at once, the rest weekly** (D4); the embargo counts from the day subscriber production got a patch, across releases, and a tag from a release's days on staging reaches production only after its days there (D3, D10). 2026-11-26: **the production canary is the Hetzner site and it gates the release**: a signed subscriber tag goes to a `canary` branch first, and `stable` moves when the canary has updated and passed its tests; the `-rc` canary tags are dropped (D4, D8, D10). |
+| **Changelog** | v0.1 (2026-11-10): first draft, a soft paywall over open development. v0.2 (2026-11-11): the operator's model, replacing it. **Development is private**: unstable and staging live on a server we run. **Production exists twice**: a subscriber line with daily bug, security and decision patches, and a public line that gets the same feature releases at the same boundaries and each patch 14 days later. Access by **per-site tokens** on that server. Both the decision feed and the patches are paid. A person signs every patch release. Canary: hrossen and makerfloss, two days. v0.3 (2026-11-11): **Proposed.** A fix for a known-exploited CVE goes to the public line at once. The licence stays plain MPL-2.0 and the embargo is practical only: no subscriber terms, no contributor agreement. The forge is Forgejo on a rented server, its own TAPPaaS site, administered by Lars, best effort. A lapsed token works for 14 more days. A production canary on the subscriber line joins the ring. The roadmap and the ADRs are published at once from private `main`. A bug fix enters the daily patch only with a `Patch:` trailer naming how it affects operation. v0.4 (2026-11-11): the production canary runs a separately signed **canary tag** that only canary-ring sites accept, signed in the same `sign-day` sitting (D4, D8). The two remaining choices are listed as deferred. No question is open. v0.5 (2026-11-24): the operator's decisions for the self-hosting cut-over. **The forge is forgejo.tappaas.org in hrossen's `tappaas` environment**, with a Hetzner standby later; development lives in `TAPPaaS/TAPPaaS`, the subscriber line in `TAPPaaSBiz/production`, and the staging site reads development with a read token (D7). **Codeberg receives a filtered publication**, never a push mirror: public `stable`, the tags reachable from it and `design`; its other branches are deleted after the 2.6 boundary (D6). Codeberg issues are the public intake, the forge holds the work tracker and a public reference list (D6). The paid line carries security and serious bug fixes only (D2). A line's cherry-picked patches replace ADR-028's `staging ⊆ main` with a provenance rule (D3). The pipelines that run it are D10. A first cut for the 2.6 boundary is named under Phases. Tokens are issued by hand and billing is outside TAPPaaS. The five draft questions were answered the same day (Open questions); an image tag may only sit on a publishable commit (D3 rule 7). `ROADMAP.md` is retired: the roadmap is generated from the tracker into `TAPPaaS/Roadmap`, and `design` carries the ADRs only (D6, D10). 2026-11-25: four weeks and a boundary drawn; **patched staging is paid** and is published as `staging` in the subscriber repository, there is no unpatched staging (D1, D7); **urgent patches are signed at once, the rest weekly** (D4); the embargo counts from the day subscriber production got a patch, across releases, and a tag from a release's days on staging reaches production only after its days there (D3, D10). 2026-11-26: **the production canary is the Hetzner site and it gates the release**: a signed subscriber tag goes to a `canary` branch first, and `production` moves when the canary has updated and passed its tests; the `-rc` canary tags are dropped (D4, D8, D10). **Names**: `main`, `staging`, `production` (subscribers) and `stable` (public: production minus the embargoed patches); the subscriber branch is `production`, no longer `stable` (D1). |
 
 A production site gets a fix or a CVE decision when the release that carries it reaches `stable`,
 up to four weeks after it was made. This ADR adds a daily stream of bug fixes, security patches
@@ -39,12 +39,24 @@ boundary.
 
 ### D1. Private development, two production lines
 
+**Four lines, four names** (operator, 2026-11-26). They are used everywhere with this meaning:
+
+| Name | What it is | Where it lives | Who gets it |
+|---|---|---|---|
+| `main` | development | the forge, `TAPPaaS/TAPPaaS`, private | maintainers and contributors |
+| `staging` | the next release, patched | the forge, the subscriber repository | subscribers who run a staging site; our own staging site |
+| `production` | the current release with every patch | the forge, the subscriber repository | subscribers |
+| `stable` | the public open-source version: `production` minus the patches still under embargo | Codeberg, and GitHub after it | everyone |
+
+`stable` used to name whatever production ran; it now names the public line only. A site on
+either `production` or `stable` is a production site: its channel is production.
+
 | Channel | Where | Who can read it | Moves |
 |---|---|---|---|
 | **unstable** (`main`) | the private forge (D7) | maintainers and contributors | continuously |
 | **staging** (patched) | the private forge, in the subscriber repository | subscribed sites that choose to run staging, and our own staging sites | at the boundary; each patch the day it is signed |
-| **production, subscriber line** | the private forge, the subscriber repository | subscribed sites | feature releases at the boundary; an urgent patch within two days of its staging tag, the rest weekly |
-| **production, public line** | Codeberg, public | everyone | the **same feature releases at the same boundary**; each patch **14 days after** subscribers got it |
+| **production** (`production`) | the private forge, the subscriber repository | subscribed sites | feature releases at the boundary; an urgent patch within two days of its staging tag, the rest weekly |
+| **stable**, the public line (`stable`) | Codeberg, public | everyone | the **same feature releases at the same boundary**; each patch **14 days after** subscribers got it |
 
 A feature never reaches a subscriber's production earlier than the public's. What a subscription
 buys is 14 days on every fix and every decision, and patched staging: a subscriber who runs a
@@ -158,7 +170,7 @@ A release line was cut from `main` 14 days before it becomes production, so ever
 | **gate 1**, hours | hrossen | every NixOS module's system is built from each patched line; the canary guest is deployed from it and its module test runs; a moved image runs its module's test |
 | **gate 2**, two days | makerfloss, and any subscriber running staging | the patched staging line, signed the day gate 1 passes. The patch moves on unless `tappaas-train patch-fault` records a fault against it |
 | **the signature** | a maintainer with a release key | `vX.Y.N+sK` on the production line, once the patch has had its two days |
-| **gate 3**, an hour or two | the production canary, the Hetzner site | the signed tag goes to the subscriber repository's `canary` branch; the canary updates at once and runs its tests. On a pass `stable` moves and subscribers get it that night; on a failure it stays, and the maintainer is told |
+| **gate 3**, an hour or two | the production canary, the Hetzner site | the signed tag goes to the subscriber repository's `canary` branch; the canary updates at once and runs its tests. On a pass `production` moves and subscribers get it that night; on a failure it stays, and the maintainer is told |
 | 14 days after gate 3 | the forge, then a maintainer | the port of D3, `embargo-check`, a signature on the public tag, a push to Codeberg |
 
 So an urgent fix written on day 0 is on subscriber production on day 2 and on public production
@@ -192,7 +204,7 @@ they do not pay. Every other patch waits its 14 days, a critical one included.
 | the Hetzner site, the production canary | the subscriber production line, from the `canary` branch, hours ahead of the others | the signed release updates a real production install and its tests pass |
 
 **The production canary is the TAPPaaS site on Hetzner** (operator, 2026-11-26), a production
-install we run ourselves. It is a gate, not an observer: `stable` in the subscriber repository
+install we run ourselves. It is a gate, not an observer: `production` in the subscriber repository
 does not move until the canary has taken the same signed tag and passed.
 
 - The canary follows `canary` in `TAPPaaSBiz/production`. What it gets is the release tag
@@ -203,7 +215,7 @@ does not move until the canary has taken the same signed tag and passed.
 - A failure records nothing. The tag stays on `canary`, subscribers keep what they have, and the
   fix is a new patch: a release is never pulled back.
 - The gate is on from the day the canary site is recorded (`tappaas-train production-canary
-  <host>`). Until the Hetzner site is production-ready, `stable` moves as soon as a tag has had
+  <host>`). Until the Hetzner site is production-ready, `production` moves as soon as a tag has had
   its two days on staging.
 - With the canary unreachable, production patches wait. A maintainer can pass it over for one
   tag, with the reason on record: `tappaas-train gate canary --skip --why "…"`.
@@ -223,10 +235,10 @@ a cherry-pick. Tags carry the day they are signed.
 
 | Lane | Branch on the forge | Who runs it |
 |---|---|---|
-| Forge-main | `main` | hrossen (unstable) |
-| Subscription-Staging | `sub/X.Y` of the release on staging, which the `staging` branch follows; published to `TAPPaaSBiz/production` as `staging`. The only staging there is: the release as cut plus every patch | subscribers who run a staging site, and our own (makerfloss) |
-| Subscription-Production | `sub/X.Y` of the release in production, published to `TAPPaaSBiz/production` | subscribed sites |
-| Public-production | `rel/X.Y` of the release in production: `stable`, published to Codeberg | everyone else |
+| main | `main` on the forge | hrossen (unstable) |
+| staging | `sub/X.Y` of the release on staging, which the `staging` branch follows; published to `TAPPaaSBiz/production` as `staging`. The only staging there is: the release as cut plus every patch | subscribers who run a staging site, and our own (makerfloss) |
+| production | `sub/X.Y` of the release in production, published as `production` in `TAPPaaSBiz/production` | subscribed sites |
+| stable | `rel/X.Y` of the release in production: the forge's `stable`, published to Codeberg | everyone else |
 
 No site runs a staging without patches, so it is not a channel. `rel/X.Y` of the release on
 staging exists only as the branch the public line starts from at the boundary.
@@ -235,56 +247,56 @@ staging exists only as the branch the public line starts from at the boundary.
 ---
 config:
   gitGraph:
-    mainBranchName: "Forge-main"
+    mainBranchName: "main"
     showCommitLabel: true
 ---
 gitGraph LR:
   commit id: "cut 2.4" tag: "v2.4"
-  branch Public-production order: 3
+  branch stable order: 3
   commit id: "public runs 2.4"
-  checkout Forge-main
-  branch Subscription-Production order: 2
+  checkout main
+  branch production order: 2
   commit id: "subscribers run 2.4"
-  checkout Forge-main
+  checkout main
   commit id: "day 0: cut 2.5" tag: "v2.5"
-  branch Subscription-Staging order: 1
+  branch staging order: 1
   commit id: "staging runs 2.5"
-  checkout Forge-main
+  checkout main
   commit id: "d1 F3"
   commit id: "d3 P1" type: HIGHLIGHT
-  checkout Subscription-Staging
+  checkout staging
   cherry-pick id: "d3 P1" tag: "d3 v2.5.0+s1"
-  checkout Subscription-Production
+  checkout production
   cherry-pick id: "d3 P1" tag: "d5 v2.4.0+s1"
-  checkout Forge-main
+  checkout main
   commit id: "d5 F4"
   commit id: "d7 P2" type: HIGHLIGHT
-  checkout Subscription-Staging
+  checkout staging
   cherry-pick id: "d7 P2" tag: "d7 v2.5.0+s2"
-  checkout Subscription-Production
+  checkout production
   cherry-pick id: "d7 P2" tag: "d9 v2.4.0+s2"
-  checkout Forge-main
+  checkout main
   commit id: "d12 F5"
   commit id: "day 14: cut 2.6" tag: "v2.6"
-  checkout Public-production
+  checkout stable
   commit id: "d14 public moves to 2.5 as cut on day 0" tag: "v2.5"
-  checkout Subscription-Production
-  merge Subscription-Staging id: "d14 subscribers get patched 2.5" tag: "v2.5.0+s2"
-  checkout Subscription-Staging
-  merge Forge-main id: "d14 staging runs 2.6"
-  checkout Forge-main
+  checkout production
+  merge staging id: "d14 subscribers get patched 2.5" tag: "v2.5.0+s2"
+  checkout staging
+  merge main id: "d14 staging runs 2.6"
+  checkout main
   commit id: "d16 P3" type: HIGHLIGHT
-  checkout Subscription-Staging
+  checkout staging
   cherry-pick id: "d16 P3" tag: "d16 v2.6.0+s1"
-  checkout Subscription-Production
+  checkout production
   cherry-pick id: "d16 P3" tag: "d18 v2.5.0+s3"
-  checkout Public-production
+  checkout stable
   cherry-pick id: "d3 P1" tag: "d19 v2.5.1"
-  checkout Forge-main
+  checkout main
   commit id: "d21 F6"
-  checkout Public-production
+  checkout stable
   cherry-pick id: "d7 P2" tag: "d23 v2.5.2"
-  checkout Forge-main
+  checkout main
   commit id: "day 28: cut 2.7" tag: "v2.7"
 ```
 
@@ -387,7 +399,7 @@ forge is down"). It holds:
 | Repository | Readable by | Content |
 |---|---|---|
 | `TAPPaaS/TAPPaaS` | maintainers, contributors | `main`, `staging`, every `rel/` and `sub/` branch, all tags |
-| `TAPPaaSBiz/production` | subscribers (read-only, team `subscribers`); our staging site makerfloss is one | two branches: `stable`, the subscriber production line, and `staging`, patched staging; with their `+sK` tags, pushed there when signed. Its releases carry the decision feed |
+| `TAPPaaSBiz/production` | subscribers (read-only, team `subscribers`); our staging site makerfloss is one | the paid branches: `production`, `staging` (patched staging) and `canary`; with their `+sK` tags, pushed there when signed. Its releases carry the decision feed |
 
 A subscriber can read `TAPPaaSBiz/production` and nothing else. Development is not visible to
 them. Paid solution feeds are other repositories in `TAPPaaSBiz`.
@@ -437,8 +449,8 @@ sites say so.
 ### D8. What changes in the verifier and the train
 
 - **The canary runs release tags, from a branch of its own.** `canary` in the subscriber
-  repository holds the newest signed subscriber tag; `stable` follows it after the canary's
-  pass. `channels.json` lists `canary` beside `stable` as a production branch, so the canary
+  repository holds the newest signed subscriber tag; `production` follows it after the canary's
+  pass. `channels.json` lists `production` and `canary` beside `stable` as production branches, so the canary
   site verifies what it takes exactly as any production site does. The separately signed `-rc`
   canary tags of v0.4 are dropped: the canary tests the very release subscribers get.
 - Release tags match `vX.Y.N` and `vX.Y.N+sK`. A subscriber tag's message carries
@@ -480,7 +492,7 @@ Everything between a push and a signature runs on woodpecker-tappaas, from `.woo
 | `patch-day` | a push to `main` that adds a commit with a `Patch:` trailer, a `build(pin)` or a `chore(vex)` | D4's selection: cherry-picks onto `sub/X.Y` of every line in service, `patch-scope`, `embargo-check`; pushes the candidates to the forge |
 | gate 1 | the staging site's nightly run on hrossen | builds every NixOS module's system from each candidate, deploys the canary guest, runs the moved images' tests; records the result on the forge |
 | `embargo-port` | once a day, against the forge only | D3 rule 2 for every patch whose 14 days ended; `embargo-check`; leaves the tags for `sign-day` |
-| `publish` | a cron on the forge, every 15 minutes; a due subscriber tag goes to `canary` first and to `stable` once `canary/<commit>` records the canary's pass; subscriber production gets the newest subscriber tag that has had its two days on staging, the subscriber repository's `staging` gets patched staging; it reads only the forge and contacts Codeberg only when the forge holds something not yet published (tags `published/*` record what was). Not the tag event: a pipeline builds from the tagged commit, and a release line's tree may predate the pipeline | `vX.Y.N+sK`: to `TAPPaaSBiz/production` `stable`; `-rc`: to its `canary` branch; a public tag: `rel/X.Y` to Codeberg `stable` with the tags reachable from it. GitHub follows Codeberg's own mirror |
+| `publish` | a cron on the forge, every 15 minutes; a due subscriber tag goes to `canary` first and to `production` once `canary/<commit>` records the canary's pass; `production` in the subscriber repository gets the newest subscriber tag that has had its two days on staging, its `staging` gets patched staging; it reads only the forge and contacts Codeberg only when the forge holds something not yet published (tags `published/*` record what was). Not the tag event: a pipeline builds from the tagged commit, and a release line's tree may predate the pipeline | `vX.Y.N+sK`: to `TAPPaaSBiz/production` `stable`; `-rc`: to its `canary` branch; a public tag: `rel/X.Y` to Codeberg `stable` with the tags reachable from it. GitHub follows Codeberg's own mirror |
 | `design` | a push to `main` touching `docs/ADR/**` | D6's `design` branch to Codeberg |
 | docs | a push touching the synced documentation paths | the docs site's build, moved off ci.codeberg.org |
 

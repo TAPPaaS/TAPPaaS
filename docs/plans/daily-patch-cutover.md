@@ -58,7 +58,7 @@ Everything below is the operator's, or needs the operator's yes.
 - A fix on `main` with a `Patch:` trailer → the `patch-day` pipeline puts it on `sub/2.4` and
   `sub/2.5` → the gate timer builds both at 06:30 or 14:30 → `sign-day` signs `v2.5.1+s1`
   (staging moves; makerfloss takes it that night) → two days later `sign-day` signs `v2.4.0+s1` →
-  `publish` puts it on `canary` → within the hour the Hetzner site updates and passes its tests → `publish` moves `stable` → lab2 takes it on its nightly update.
+  `publish` puts it on `canary` → within the hour the Hetzner site updates and passes its tests → `publish` moves `production` → lab2 takes it on its nightly update.
 - Done when lab2 runs `v2.4.0+s1` verified, Codeberg's refs are unchanged (compare
   `git ls-remote` before and after), and `embargo-check` passes on both lines.
 
@@ -70,7 +70,7 @@ The boundary runs from the forge as before; with lines open it:
 - moves `staging` off `sub/2.5` to the new cut `v2.6`;
 - opens the 2.6 lines and retires the 2.4 lines once their tips are signed;
 - `publish` then sends Codeberg `stable` = 2.5 with its tags (`v2.5`, `v2.5.1`, …), and
-  `TAPPaaSBiz/production` the newest `v2.5.N+sK`.
+  `production` in `TAPPaaSBiz/production` the newest `v2.5.N+sK`.
 
 A subscriber on `v2.4.0+s1` moves to `v2.5.N+sK` by the verifier's cross-line rule: every patch it
 had is in the 2.5 line.
