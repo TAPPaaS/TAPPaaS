@@ -1014,7 +1014,10 @@ controller_for_switch() {
 cmd_interrogate() {
     info "${BOLD}interrogate${CL} (controllers + auto switches → actual.json)"
     ensure_files
-    local name vendor ip ctl state tmp prc failed=0 seen='[]'
+    local name vendor ip ctl state tmp prc failed=0 seen='[]' stf
+    # A controller's state goes to jq as a file, never as an argument: one
+    # argument is capped at 128 KiB, and a site with a few switches passes it.
+    stf="$(mktemp)"
 
     # Controllers: upload their switches + ports. The controller's stderr is left
     # alone — it says WHY a device could not be read (#733); stdout is its answer.
@@ -1031,15 +1034,17 @@ cmd_interrogate() {
             failed=$((failed + 1)); continue
         fi
         [[ "${state}" != "{}" ]] || { info "  controller ${name}: nothing uploaded"; continue; }
+        printf '%s' "${state}" > "${stf}"
         tmp="$(mktemp)"
         # ACTUAL: merge each reported switch (meta + controller ref + ports, live
         # config overlaid on operator annotations); and mark each AP's wired uplink
         # switch port as an AP trunk so update-desired carries the WiFi VLANs.
-        jq --arg c "${name}" --argjson st "${state}" '
+        jq --arg c "${name}" --slurpfile st "${stf}" '
+            $st[0] as $st
             # Where a switch is and what it is called are the operator'"'"'s
             # (ADR-036 D2): a controller'"'"'s location or description never
             # overwrites them.
-            reduce ($st.switches // {} | to_entries[]) as $s (.;
+            | reduce ($st.switches // {} | to_entries[]) as $s (.;
               .switches[$s.key] = ((.switches[$s.key] // {}) * ($s.value | del(.location, .description))
                 | .controller = $c | .managed = "auto"))
             | reduce ($st.aps // {} | to_entries[]) as $a (.;
@@ -1048,13 +1053,14 @@ cmd_interrogate() {
                   then .switches[$usw].ports[$up] = ((.switches[$usw].ports[$up] // {}) + {type:"ap", target:$a.key, mode:"trunk"})
                   else . end )' \
             "${ACTUAL}" > "${tmp}" && mv "${tmp}" "${ACTUAL}"
-        seen=$(jq -c --argjson st "${state}" '. + ($st.switches // {} | keys)' <<<"${seen}")
+        seen=$(jq -c --argjson seen "${seen}" '$seen + (.switches // {} | keys)' "${stf}")
         # DESIRED: auto-register discovered APs into ap-manager's inventory
         # (it keeps .accessPoints in desired), preserving any operator-set SSIDs.
         if [[ "$(echo "${state}" | jq -r '.aps // {} | length')" -gt 0 ]]; then
             tmp="$(mktemp)"
-            jq --argjson st "${state}" '
-                reduce ($st.aps // {} | to_entries[]) as $a (.;
+            jq --slurpfile st "${stf}" '
+                $st[0] as $st
+                | reduce ($st.aps // {} | to_entries[]) as $a (.;
                   .accessPoints[$a.key] = ((.accessPoints[$a.key] // {})
                     + {vendor:$a.value.vendor, model:$a.value.model, managementIp:$a.value.managementIp,
                        uplinkSwitch:$a.value.uplinkSwitch, uplinkPort:$a.value.uplinkPort,
@@ -1079,13 +1085,16 @@ cmd_interrogate() {
             failed=$((failed + 1)); continue
         fi
         [[ "${state}" != "{}" ]] || continue
+        printf '%s' "${state}" > "${stf}"
         tmp="$(mktemp)"
-        jq --arg n "${name}" --argjson s "${state}" '
-            .switches[$n] = ((.switches[$n] // {}) * ($s | del(.location, .description)))' \
+        jq --arg n "${name}" --slurpfile s "${stf}" '
+            $s[0] as $s
+            | .switches[$n] = ((.switches[$n] // {}) * ($s | del(.location, .description)))' \
             "${ACTUAL}" > "${tmp}" && mv "${tmp}" "${ACTUAL}"
         seen=$(jq -c --arg n "${name}" '. + [$n]' <<<"${seen}")
         info "  switch ${name}: uploaded $(echo "${state}" | jq -r '.ports // {} | length') port(s)"
     done < <(jq -r '.switches // {} | to_entries[] | select(.value.controller == null) | .key' "${ACTUAL}")
+    rm -f "${stf}"
     mark_lag_leads
     # When each switch was last read (#860): list-ports and the switch-ports
     # gate say how old what they judge is.

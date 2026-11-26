@@ -187,6 +187,24 @@ jq '.switches.s3.location = "cabin" | .accessPoints = {}' "${DES}" > "${TMP}/d" 
 "${SM}" remove-switch s3 >/dev/null 2>&1; "${SM}" remove-switch s4 >/dev/null 2>&1
 rm -f "${TMP}/site.json"
 ck "un-annotated port stays bare"    ""       "$(jq -rc '.switches.StubSw.ports["1"].type // ""' "${DES}")"
+# A controller state larger than one argument may be still merges. Linux caps
+# one argument at 128 KiB, macOS all of them at 1 MiB; this one is 1.2 MiB.
+cp "${STUBDIR}/stub.sh" "${TMP}/stub.sh.keep"
+cat > "${STUBDIR}/stub.sh" <<'SH'
+plugin_supports() { [[ "$1" == "stub" ]]; }
+plugin_arch() { echo controller; }
+plugin_controller_interrogate() { jq -nc '{switches: {BigSw: {vendor: "stub", model: "S1", managementIp: "1.2.3.5",
+  ports: ([range(1; 1500) | {key: tostring, value: {mode: "trunk", taggedVlans: [], source: "discovered", name: ("x" * 800)}}] | from_entries)}},
+  aps: {ap9: {vendor: "stub", model: "A1", managementIp: "1.2.3.6", uplinkSwitch: "BigSw", uplinkPort: "7"}}}'; }
+SH
+ck "a large controller state (rc)"   "0"      "$(PLUGIN_DIR="${STUBDIR}" rc_of "${SM}" interrogate --no-park)"
+ck "…merges its switch"              "1499"   "$(jq -r '.switches.BigSw.ports | length' "${ACT}")"
+ck "…marks the AP uplink"            "ap"     "$(jq -r '.switches.BigSw.ports["7"].type' "${ACT}")"
+ck "…registers the AP"               "BigSw"  "$(jq -r '.accessPoints.ap9.uplinkSwitch' "${DES}")"
+ck "…and records the read"           "true"   "$(jq -r '.switches.BigSw | has("lastRead")' "${ACT}")"
+mv "${TMP}/stub.sh.keep" "${STUBDIR}/stub.sh"
+jq 'del(.switches.BigSw)' "${ACT}" > "${TMP}/a" && mv "${TMP}/a" "${ACT}"
+jq 'del(.switches.BigSw, .accessPoints.ap9)' "${DES}" > "${TMP}/d" && mv "${TMP}/d" "${DES}"
 # A non-JSON controller response (e.g. HTTP 429): leave actual as-is, and SAY so
 # with rc 1 — a read that failed used to exit 0 (#733).
 cat > "${STUBDIR}/stub.sh" <<'EOF'
