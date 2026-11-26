@@ -51,5 +51,10 @@
         "adminGroupClaim": "admin"
       }
     }
+  },
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 80,
+    "contract": "nextcloud-admin/1"
   }
 }

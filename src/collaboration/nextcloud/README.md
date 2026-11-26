@@ -45,3 +45,13 @@ Your own private cloud — files, document editing, calls and chat, with single 
 | `identity:identity` | Sign-in (required) — Authentik is the login backend, not an optional add-on |
 
 For installation steps see [INSTALL.md](./INSTALL.md).
+
+## For a Stack manager
+
+Nextcloud offers a Stack manager of its Environment (the productivity-manager) a credential
+(`stackCredential`, `stack-credential.sh`): a dedicated account `stack-<manager>` in the `admin`
+group with one app password, handed straight to the manager's `credentials/` on `env-control` and
+kept nowhere else. Removing the manager, or Nextcloud, deletes the account and with it the app
+password. Through it the manager keeps the Environment's team folders (spaces), quotas, groups and
+sharing policy as its desired state; Nextcloud's own administration (apps, upgrades, storage)
+stays this module's.
