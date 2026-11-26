@@ -5,7 +5,7 @@
 | **Status** | Draft v0.2: decisions 1, 3, 4 and 5 answered by the operator (2026-11-26); 2, 6, 7 and 8 stand on their recommendation until answered |
 | **Date** | 2026-11-26 |
 | **Builds on** | ADR-054 (Stack Control Planes in Environments) v0.29: env-control, Stack managers, the Environment CMDB, the foundation-manager and its peer, all on main and live-tested; the home stack manager design note v0.2 (`docs/plans/home-stack-manager.md`, branch `docs/home-stack-manager`), which this note extends |
-| **Code** | productivity-manager v0.1 built (§9), offline-tested; home not started |
+| **Code** | productivity-manager v0.1 built and live on hrossen (§9); household-manager v0.1 built, offline-tested (§10) |
 
 Two Stacks get their managers. **Productivity**: shares in Nextcloud, for a person, a group or the
 whole Environment, with quotas and what they use. **Home**: sharing pictures (Immich) and films
@@ -289,6 +289,36 @@ sha256 of `"<provider id>_0_<user name>"`, otherwise the user name itself (check
 manager turns a foundation user's name into the Nextcloud id when it writes, and an id back into
 the name when it reads; an account that is no one's (a local `admin`) keeps its id. The credential
 on hrossen predates this: a reissue after the next deploy gives it `oidc`.
+
+## 10. As built: household-manager v0.1 (2026-11-26, offline)
+
+- **Repository** `~/src/household-manager` (to become `TAPPaaS/household-manager`):
+  `src/module-catalog.json`, `src/home/household-manager/`. One component: `src/apps.ts` (the
+  Jellyfin, Immich and Home Assistant controllers; Home Assistant over its WebSocket with Node's own
+  client), `src/model.ts` (profiles, people, a pure planner, adopt, the report), `src/main.ts`.
+- **Profiles** `adult`, `child`, `guest` set film limits (rating, from outside, bitrate, sessions,
+  downloads), picture storage and Home Assistant access (user or admin, from home only or also
+  outside) at once; a person's own limits sit over their profile's; the default profile starts
+  unset, so no one is changed until the household says so.
+- **Verbs**: `person list`, `profile list|set|default`, `films limit`, `pictures quota`,
+  `home access|password` (the password from stdin), `library list|add`, and the contract.
+- **People** are matched by their Authentik user name in all three: Jellyfin's SSO names the
+  account so, Immich's OAuth fills the storage label from `preferred_username`, Home Assistant's
+  accounts are made by the manager. Jellyfin's administrators (identity's) and Home Assistant's
+  owner and system users are never changed.
+- **The report** ends an account or library that is gone (a person taken out of Home Assistant).
+- **Hooks** in TAPPaaS (`feat/household-hooks`): Jellyfin a key `stack:<manager>` through
+  `/Auth/Keys` with the module's TAPPaaS key; Immich a scoped key written as Immich writes one
+  (sha256 of the secret in `api_key`, owned by the administrator); Home Assistant a dedicated
+  administrator who signs in once to mint its own long-lived token.
+- **Tested offline**: `test/offline.sh`, 24 checks, against a real Environment CMDB and fake
+  applications (`test/fake-apps.js`, a hand-written WebSocket server for Home Assistant).
+- **Changed from §6**: picture sharing is not in v0.1. Immich keeps albums, partners and links per
+  user, and an administrator's key can neither see nor share another person's; it needs a
+  credential per person (decision 10, open). Film sharing by group waits for the groups claim
+  (decision 4, identity's).
+- **Not yet**: the live test (the three hooks are written from the applications' source and
+  docs, not yet run against them).
 
 ## 8. To confirm before code
 
