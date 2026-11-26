@@ -126,6 +126,12 @@ beside its executable, in cmdb-controller's metamodel format (`classes`, `relati
   foundation-manager's. Refer to them; never copy them.
 - A report may refer to an object no one has reported yet: it becomes a placeholder and merges into
   the real object when its owner reports it.
+- **Sending it.** `report` posts to `http://127.0.0.1:9098/v1/report` with
+  `Authorization: Bearer <token>`, the token `stackHost` put in `credentials/cmdb-token`. The token
+  says who reports; objects of a class that is not in its model are refused (403). It ends its
+  objects with `"end": true` in a report: it cannot retire them.
+- A model that claims a class another Stack or an earlier manager owns is left out whole; the
+  CMDB's `/v1/health` names it and why.
 
 The model is versioned with the manager. A new version may add or loosen fields, never retype one.
 
@@ -139,6 +145,7 @@ The model is versioned with the manager. A new version may add or loosen fields,
 - `report --json` gives objects of its own classes; `drift` is empty right after `adopt`.
 - `test.sh` passes on `env-control`: its descriptor is there and it answers as its own user.
 
-_Built today: the module, the delivery, the credentials, the verbs and the Environment Console. The
-Environment CMDB that `report` sends to, and the foundation-manager, are designed (ADR-054 D13,
-D14) and not built yet: `report` says so and `--json` prints what it would send._
+_Built today: the module, the delivery, the credentials, the verbs, the Environment Console and the
+Environment CMDB that `report` sends to. The sweep that runs `report` and `drift` by itself, the
+console's CMDB viewer and the foundation-manager are designed (ADR-054 D13, D14) and not built
+yet._

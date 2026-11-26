@@ -26,8 +26,12 @@ what. Those managers run here, apart from every other Environment.
   identity gate, for the group `<environment>-admins` only. It offers the
   verbs of the Stack managers installed here, each run as the manager's own
   user, every change a job with its preview.
+- **The Environment CMDB** runs on it too: what the modules of this
+  Environment really hold, as each Stack manager reports it, in the classes
+  that manager brings. Each manager reports with a token of its own and only
+  its own classes; the console reads it.
 - **Updates** come with the nightly run, like every module; each update also
-  brings the console's newest build from the mothership.
+  brings the console's and the CMDB's newest builds from the mothership.
 
 Nothing to install by hand: install a Stack manager and the control plane comes
 with it.

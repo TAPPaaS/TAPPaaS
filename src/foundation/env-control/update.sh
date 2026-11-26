@@ -60,4 +60,35 @@ printf '%s\\n' 'CONSOLE_ENVIRONMENT=${ENVIRONMENT}' 'CONSOLE_GROUP=${group}' 'CO
         || warn "  the Environment Console did not start on ${VMNAME} — journalctl -u tappaas-env-console there"
 }
 console_deploy
+
+# ── The Environment CMDB (ADR-054 D13) ───────────────────────────────
+# The mothership's cmdb-controller build, signed and copied as the console's is,
+# run as env-cmdb in its environment mode. A failure warns: the managers work
+# without it, and their report says the CMDB did not take it.
+cmdb_deploy() {
+    local cb store _err
+    cb="$(readlink -f "${TAPPAAS_BIN:-/home/tappaas/bin}/cmdb-controller" 2>/dev/null)" || cb=""
+    store="${cb%/bin/cmdb-controller}"
+    [[ "${store}" =~ ^/nix/store/[a-z0-9]{32}-[^/]+$ ]] \
+        || { warn "  cmdb-controller is not built on the mothership (~/bin/cmdb-controller): ${VMNAME} has no Environment CMDB yet"; return 0; }
+    . "${TAPPAAS_BIN:-/home/tappaas/bin}/stack-deploy.sh"
+    _err="$(stack_store_copy "${HOST}" "${store}" 2>&1)" \
+        || { warn "  cmdb-controller was not delivered to ${VMNAME}: ${_err}"; return 0; }
+    vm "set -e
+id -u env-cmdb >/dev/null 2>&1 || { echo 'the user env-cmdb is missing: the OS is older than this module' >&2; exit 1; }
+sudo ln -sfn '${store}' /var/lib/env-cmdb/current
+sudo nix-store --add-root /nix/var/nix/gcroots/tappaas-env-cmdb -r '${store}' >/dev/null
+# A manager installed before the OS had the CMDB gets its token now (as stackHost gives it).
+for d in /var/lib/tappaas/stack/*/; do
+    c=\$(basename \"\$d\"); T=/var/lib/env-cmdb/tokens/\$c
+    id -u \"\$c\" >/dev/null 2>&1 && test -d \"\$d/credentials\" || continue
+    sudo test -s \"\$T\" && continue
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n' | sudo install -m 0400 -o env-cmdb -g env-cmdb /dev/stdin \"\$T\"
+    sudo cat \"\$T\" | sudo install -m 0400 -o \"\$c\" -g \"\$c\" /dev/stdin \"\$d/credentials/cmdb-token\"
+done
+sudo systemctl restart env-cmdb && sleep 3 && systemctl is-active --quiet env-cmdb" \
+        && info "  ${GN}✓${CL} the Environment CMDB runs on ${VMNAME}" \
+        || warn "  the Environment CMDB did not start on ${VMNAME} — journalctl -u env-cmdb there"
+}
+cmdb_deploy
 install_note "  ${VMNAME} is ${ENVIRONMENT:-the environment}'s control plane: ${HOST}"

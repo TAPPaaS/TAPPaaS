@@ -10,3 +10,13 @@ else
     error "  ✗ env-control:stackHost: ${COMPONENT} on ${HOSTVM}: expected '${MGR_USER} 700 ${STACK_GROUP}', found '${_got:-nothing}' (module-manager reconcile ${CONSUMER} --apply)"
     exit 1
 fi
+# Its Environment CMDB token (ADR-054 D13), once the OS has the CMDB: the
+# CMDB's copy and its own the same.
+if vm "id -u env-cmdb >/dev/null 2>&1" 2>/dev/null; then
+    if vm "sudo test -s '/var/lib/env-cmdb/tokens/${COMPONENT}' && sudo cmp -s '/var/lib/env-cmdb/tokens/${COMPONENT}' '${D}/credentials/cmdb-token'" 2>/dev/null; then
+        info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} holds its Environment CMDB token"
+    else
+        error "  ✗ env-control:stackHost: ${COMPONENT} has no Environment CMDB token, or two that differ (module-manager reconcile ${CONSUMER} --apply)"
+        exit 1
+    fi
+fi

@@ -22,9 +22,11 @@ _cfg="$(read_module_config "${CONSUMER}")" || die "env-control:stackHost: ${CONS
 [[ "$(jq -r '.kind // ""' <<<"${_cfg}")" == "application" ]] \
     || die "env-control:stackHost: ${CONSUMER} is not an application module — only a Stack manager runs on env-control"
 
-# The component's name on the host: the module's own name, without the
-# environment's suffix (one instance per environment, one host per environment).
-COMPONENT="$(jq -r '(.moduleSource // .location // "") | rtrimstr("/") | split("/") | last // ""' <<<"${_cfg}")"
+# The component's name on the host: its stackManager.component, as the
+# delivery (stack-deploy.sh) names its folder; else the module's own name,
+# without the environment's suffix (one instance per environment).
+COMPONENT="$(jq -r '.stackManager.component // ""' <<<"${_cfg}")"
+[[ -n "${COMPONENT}" ]] || COMPONENT="$(jq -r '(.moduleSource // .location // "") | rtrimstr("/") | split("/") | last // ""' <<<"${_cfg}")"
 [[ -n "${COMPONENT}" ]] || COMPONENT="${CONSUMER}"
 [[ "${COMPONENT}" =~ ^[a-z][a-z0-9-]{0,31}$ ]] \
     || die "env-control:stackHost: '${COMPONENT}' cannot be a user name on env-control (lowercase, at most 32 characters)"

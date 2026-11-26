@@ -31,6 +31,7 @@ A NixOS VM per Environment, from the module `env-control` (`env-control.nix`, VM
 | `tappaas` | the baseline user, which the mothership reaches over SSH | sudo (it is the foundation's) |
 | `<component>` | one system user per Stack manager, made by `stackHost` when the manager is installed and removed with it; in `stack-<stack>` and `stack-managers` | read its own credentials; write its Stack's config |
 | `env-console` | the Environment Console's user | run `/var/lib/tappaas/stack/*/bin/*`, and only as a member of `stack-managers` (sudo) |
+| `env-cmdb` | the Environment CMDB's user | its own database; read the stack folder |
 
 No Stack manager runs as `tappaas`: that user has sudo, so a manager running as it would be root.
 `env-control`'s test checks it.
@@ -42,8 +43,10 @@ No Stack manager runs as `tappaas`: that user has sudo, so a manager running as 
 | `~tappaas/config/<stack>/` | `tappaas:stack-<stack>`, 2770 | the Stack's config and desired state, shared by its managers |
 | `~tappaas`, `~tappaas/config` | 0711 | passed through, not listed |
 | `/var/lib/tappaas/env-console/` | `env-console`, 0750 | the console's Activity, settings and gate key |
+| `/var/lib/env-cmdb/` | `env-cmdb`, 0711 | the Environment CMDB's `current` build and `reader-token` (`env-cmdb:env-console`, 0640) |
+| `/var/lib/env-cmdb/tokens/` | `env-cmdb`, 0700 | one token per Stack manager, which names it as a reporter |
 
-Deleting a manager removes its folder, its credentials, its user and its store root, and keeps
+Deleting a manager removes its folder, its credentials, its CMDB token, its user and its store root, and keeps
 `~tappaas/config/<stack>/`, so a reinstall finds the desired state it left.
 
 ## Delivery (built)
@@ -89,19 +92,35 @@ group `<environment>-admins`, and the proxy whose sign-in headers it believes.
 
 Not yet: the public route needs a public DNS record for its name; MFA on the route.
 
-## The Environment CMDB (designed, ADR-054 D13)
+## The Environment CMDB (built, ADR-054 D13)
 
-The cmdb-controller with its store, on `env-control`, holding that Environment only.
+The cmdb-controller in its environment mode (`CMDB_MODE=environment`), with a PostgreSQL store of
+its own, on `env-control`, holding that Environment only.
 
+- **Its process.** `env-cmdb.service`, run as `env-cmdb`, which alone reaches the database
+  `env-cmdb` (PostgreSQL's socket, peer authentication). Its build is the mothership's
+  cmdb-controller, signed and copied by env-control's update as the console's is, and linked as
+  `/var/lib/env-cmdb/current`. Its API listens on `127.0.0.1:9098` only; it has no socket.
+- **Who may write.** Each Stack manager has a token of its own, made by `stackHost` at its install:
+  the CMDB's copy is `/var/lib/env-cmdb/tokens/<component>`, the manager's is its
+  `credentials/cmdb-token`. The token names the reporter, whatever the report says, and a manager
+  may report only objects of the classes its model declares; it ends its objects in a report, never
+  by `retire`. The console reads with `/var/lib/env-cmdb/reader-token` and writes nothing.
 - **No model of its own.** Only the root `object` is built in. Each Stack manager brings its
-  classes in `cmdb-model.json` (cmdb-controller's metamodel format, class names prefixed by the
-  Stack); the CMDB reads the models of the components in the stack folder and reloads when it
-  changes. A class another Stack owns is refused; a stub (`"stub": {"owner": "<stack>"}`) stands in
-  for another Stack's class until its manager installs.
-- **Discovery, then drift.** The Environment's sweep runs each manager's `report --discover`
-  (what is there, from the first install) and `drift --json` (once it has desired state).
+  classes in `cmdb-model.json`, named in its descriptor (cmdb-controller's metamodel format, class
+  names prefixed by the Stack). The models are taken in the order the managers were installed; one
+  that claims a class another Stack or manager owns is left out, and named in `/v1/health`. A stub
+  (`"stub": {"owner": "<stack>"}`) stands in for another Stack's class until its manager installs.
+  The CMDB starts again when a manager comes or goes.
+- **A manager removed.** Its classes stay for their history; its objects are retired. A manager
+  that takes over a class starts clean: objects it never reported are retired.
 - **Placeholders** stand in for objects another Stack has not reported yet, and merge into the
   real ones when it does; one still referred to is not retired.
+
+Designed, not built yet:
+
+- **Discovery, then drift.** The Environment's sweep runs each manager's `report --discover`
+  (what is there, from the first install) and `drift --json` (once it has desired state).
 - **A generic viewer** in the Environment Console: classes, objects, an object's attributes,
   relations and history.
 

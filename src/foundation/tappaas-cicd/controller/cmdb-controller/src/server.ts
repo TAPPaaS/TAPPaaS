@@ -227,6 +227,11 @@ export class Api {
       const body = (await readBody(req)) as Obj;
       return send(res, 200, { ok: true, data: await s.resolve((body.attributes ?? body) as Obj) });
     }
+    // The site's config sweep and rescan ask the foundation's config and
+    // components: an Environment CMDB has neither (its sweep is the managers').
+    if (this.o.writers && (what === "sweep" || what === "rescan")) {
+      throw new HttpError(404, `${what} is the site CMDB's: an Environment CMDB is reported to by its Stack managers`);
+    }
     if (what === "sweep" && !ref && method === "POST") {
       if (this.sweeper.busy) throw new HttpError(409, "a sweep is already running");
       return send(res, 200, { ok: true, data: await this.sweeper.run() });

@@ -168,11 +168,16 @@ export async function run(args: string[]): Promise<number> {
       info(JSON.stringify(doc, null, 2));
       return 0;
     }
-    // The Environment CMDB's API on env-control (ADR-054 D13).
+    // The Environment CMDB's API on env-control (ADR-054 D13), with the token
+    // stackHost put in its credentials: the token says who reports, and the CMDB
+    // takes objects of this manager's own classes only.
     const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
+    const tokenFile = join(stackDir(), "credentials", "cmdb-token");
     try {
-      const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: COMPONENT, complete: args.includes("--discover"), ...doc }), signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) throw new Error(`answered ${r.status}`);
+      if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
+      const token = readFileSync(tokenFile, "utf8").trim();
+      const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc }), signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
       info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
       return 0;
     } catch (e) {

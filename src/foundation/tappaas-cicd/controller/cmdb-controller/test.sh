@@ -807,7 +807,7 @@ JSON
 for c in home-mgr ai-mgr greedy; do printf '%s-token-%s-0123456789abcdef0123456789\n' "${c}" "$$" >"${E}/tokens/${c}"; done
 EPORT=$(( 40000 + RANDOM % 20000 ))
 envsvc() {
-    CMDB_MODE=environment CMDB_STACK_DIR="${E}/stack" CMDB_TOKENS_DIR="${E}/tokens" CMDB_PGDATABASE=cmdbenv \
+    CMDB_MODE=environment CMDB_STACK_DIR="${E}/stack" CMDB_TOKENS_DIR="${E}/tokens" CMDB_PGDATABASE="${EDB:-cmdbenv}" \
     CMDB_LISTEN="127.0.0.1:${EPORT}" CMDB_TOKEN_FILE="${E}/reader" node "${MAIN}" serve >"${E}/svc.log" 2>&1 &
     ENV_PID=$!
     for _ in $(seq 1 100); do curl -sf -o /dev/null -H "Authorization: Bearer $(cat "${E}/reader")" "http://127.0.0.1:${EPORT}/v1/health" && return 0; sleep 0.1; done
@@ -845,6 +845,40 @@ check "…its objects retired, though greedy, installed later, now owns the clas
     "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT count(*) FROM object WHERE class = 'home.library' AND ended IS NOT NULL") $(eapi "${R}" "http://127.0.0.1:${EPORT}/v1/health" | jq -r '.data.models | join(",")')"
 check "…and the placeholder for the other Stack's workspace is kept" "1" "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT count(*) FROM object WHERE class = 'productivity.workspace' AND ended IS NULL")"
 check "…and its old token no longer writes" "401" "$(eapi "${HT}" -o /dev/null -w '%{http_code}' -X POST -d '{"objects":[]}' "http://127.0.0.1:${EPORT}/v1/report")"
+check "the site's config sweep and rescan are not an Environment CMDB's" "404 404" \
+    "$(eapi "${R}" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${EPORT}/v1/sweep") $(eapi "${R}" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${EPORT}/v1/rescan")"
 kill "${ENV_PID}" 2>/dev/null; wait "${ENV_PID}" 2>/dev/null
+
+echo "== the template Stack manager reports to it, with its token (ADR-054 D13) =="
+# Laid out as the TypeScript builder stages a module: lib/ts beside it.
+TM_SRC="${HERE}/../../../../misc/00-Template-stack-manager"
+TB="${T}/tmb"; mkdir -p "${TB}/lib" "${TB}/m"
+cp -R "${HERE}/../../lib/ts" "${TB}/lib/ts"; cp -R "${TM_SRC}" "${TB}/m/template-manager"
+if tsc -p "${TB}/m/template-manager/tsconfig.json" --outDir "${TB}/dist" >"${T}/tm-tsc.log" 2>&1; then
+    TM="$(find "${TB}/dist" -path '*template-manager/src/main.js' | head -1)"
+    createdb cmdbenv2
+    E="${T}/env2"; EDB=cmdbenv2; S="${E}/stack/template-manager"
+    mkdir -p "${E}/tokens" "${S}/credentials"
+    printf '{"descriptor":1,"component":"template-manager","role":"manager","module":"template-manager","stack":"template","version":"0.1.0","bin":"bin/template-manager","cmdbModel":"cmdb-model.json"}\n' >"${S}/descriptor.json"
+    cp "${TM_SRC}/cmdb-model.json" "${S}/"
+    printf 'template-token-%s-0123456789abcdef0123456789' "$$" | tee "${E}/tokens/template-manager" >"${S}/credentials/cmdb-token"
+    echo "reader-token-$$-0123456789abcdef0123456789" >"${E}/reader"; R="$(cat "${E}/reader")"
+    # A module the template manages: GET /items answers what it holds.
+    MPORT=$(( EPORT + 1 ))
+    node -e 'require("http").createServer((q,s)=>{s.setHeader("Content-Type","application/json");s.end(JSON.stringify({items:{colour:"blue"}}))}).listen(+process.argv[1],"127.0.0.1")' "${MPORT}" &
+    MOD_PID=$!
+    printf '{"credential":1,"instance":"mod1","kind":"api-key","url":"http://127.0.0.1:%s"}\n' "${MPORT}" >"${S}/credentials/mod1.json"
+    envsvc
+    out="$(TEMPLATE_STACK_DIR="${S}" CMDB_URL="http://127.0.0.1:${EPORT}" node "${TM}" report 2>&1)"
+    check "template-manager report: the CMDB takes it" "reported 1 object(s) to the Environment CMDB" "$(grep -o 'reported.*' <<<"${out}")"
+    check "…its item, and the module it refers to as a placeholder until the foundation-manager reports it" "template.item mod1/colour f|foundation.module mod1 t" \
+        "$(PGDATABASE=cmdbenv2 psql -qtAX -c "SELECT string_agg(class || ' ' || name || ' ' || CASE WHEN EXISTS (SELECT 1 FROM attribute a WHERE a.object = o.id AND a.name = 'placeholder' AND upper_inf(a.validity)) THEN 't' ELSE 'f' END, '|' ORDER BY class DESC) FROM object o")"
+    rm "${S}/credentials/cmdb-token"
+    check "without its token it says so, and fails" "1 no token" \
+        "$(TEMPLATE_STACK_DIR="${S}" CMDB_URL="http://127.0.0.1:${EPORT}" node "${TM}" report >"${T}/tm.out" 2>&1; echo "$? $(grep -o 'no token' "${T}/tm.out" | head -1)")"
+    kill "${ENV_PID}" "${MOD_PID}" 2>/dev/null; wait "${ENV_PID}" "${MOD_PID}" 2>/dev/null
+else
+    bad "the template Stack manager did not build: $(head -5 "${T}/tm-tsc.log")"
+fi
 
 results

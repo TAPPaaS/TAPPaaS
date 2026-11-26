@@ -26,4 +26,16 @@ sudo install -d -m 0755 -o tappaas -g users '${D}'
 sudo install -d -m 0700 -o '${MGR_USER}' -g '${MGR_USER}' '${D}/credentials'
 sudo install -d -m 2770 -o tappaas -g '${STACK_GROUP}' '/home/tappaas/config/${STACK}'" \
     || die "env-control:stackHost: could not make ${COMPONENT}'s user and directories on ${HOSTVM}"
+# Its token for the Environment CMDB (ADR-054 D13): one copy for the CMDB
+# (tokens/<component>, which also names the reporter), one in its credentials/.
+# Kept when it is there, so a reinstall keeps reporting as itself.
+vm "set -e
+id -u env-cmdb >/dev/null 2>&1 || exit 3
+T='/var/lib/env-cmdb/tokens/${COMPONENT}' C='${D}/credentials/cmdb-token'
+if ! sudo test -s \"\$T\"; then
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n' | sudo install -m 0400 -o env-cmdb -g env-cmdb /dev/stdin \"\$T\"
+fi
+sudo cat \"\$T\" | sudo install -m 0400 -o '${MGR_USER}' -g '${MGR_USER}' /dev/stdin \"\$C\"" \
+    && info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} may report to the Environment CMDB" \
+    || warn "  env-control:stackHost: ${COMPONENT} has no Environment CMDB token yet (${HOSTVM}'s OS predates it): the next env-control update gives it one"
 info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} runs as its own user on ${HOSTVM}, with ${D} and ~tappaas/config/${STACK}"

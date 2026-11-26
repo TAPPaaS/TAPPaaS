@@ -44,5 +44,20 @@ if [[ "$(remote "test -e /var/lib/tappaas/env-console/current && echo yes")" == 
         && pass "the Environment Console runs as env-console" || fail "the Environment Console does not run as env-console"
 fi
 
+# The Environment CMDB (ADR-054 D13): running as env-cmdb, on loopback only,
+# in its environment mode, with every Stack manager's model that fits.
+if [[ "$(remote "test -e /var/lib/env-cmdb/current && echo yes")" == "yes" ]]; then
+    [[ "$(remote "systemctl is-active env-cmdb") $(remote "systemctl show -p User --value env-cmdb")" == "active env-cmdb" ]] \
+        && pass "the Environment CMDB runs, as env-cmdb" || fail "the Environment CMDB is not running as env-cmdb (journalctl -u env-cmdb)"
+    _h="$(remote "printf 'Authorization: Bearer %s' \"\$(sudo cat /var/lib/env-cmdb/reader-token)\" | curl -s -m 5 -H @- http://127.0.0.1:9098/v1/health")"
+    [[ "$(jq -r '.data.environment // false' <<<"${_h}" 2>/dev/null)" == "true" ]] \
+        && pass "it answers on loopback as an Environment CMDB (models: $(jq -r '.data.models | join(", ")' <<<"${_h}"))" \
+        || fail "the Environment CMDB does not answer on 127.0.0.1:9098 as one: ${_h:0:200}"
+    _p="$(jq -r '[.data.modelProblems[]? | "\(.component): \(.error)"] | join("; ")' <<<"${_h}" 2>/dev/null)"
+    [[ -z "${_p}" ]] && pass "every Stack manager's model fits" || fail "a model was left out: ${_p}"
+    [[ -z "$(remote "ss -Hltn 'sport = :9098'" | grep -v '127.0.0.1:9098')" ]] \
+        && pass "it listens on loopback only" || fail "port 9098 is open beyond loopback"
+fi
+
 echo "Results: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]
