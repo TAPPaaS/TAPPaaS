@@ -786,4 +786,65 @@ _ov="$(sql "INSERT INTO attribute (object, name, value, source, validity)
              WHERE name = 'cores' AND upper_inf(validity) LIMIT 1")"
 grep -q "attribute_no_overlap" <<<"${_ov}" && ok "an overlapping period is refused by the exclusion constraint" || bad "overlap not refused: ${_ov}"
 
+echo "== an Environment CMDB: models from the Stack managers only (ADR-054 D13) =="
+createdb cmdbenv
+# Installed in this order: home-mgr first, so greedy, later, cannot take its class.
+E="${T}/env"; mkdir -p "${E}/tokens" "${E}/stack/home-mgr"; sleep 0.05; mkdir -p "${E}/stack/ai-mgr"; sleep 0.05; mkdir -p "${E}/stack/greedy"
+desc() { printf '{"descriptor":1,"component":"%s","role":"manager","module":"%s","stack":"%s","version":"0.1.0","bin":"bin/%s","cmdbModel":"cmdb-model.json"}\n' "$1" "$1" "$2" "$1" >"${E}/stack/$1/descriptor.json"; }
+desc home-mgr home; desc ai-mgr ai; desc greedy home
+cat >"${E}/stack/home-mgr/cmdb-model.json" <<'JSON'
+{ "classes": {
+    "home.library": { "label": "Library", "desiredRecord": true, "fields": { "name": { "type": "string", "required": true, "key": 1 }, "folders": { "type": "array" } } },
+    "productivity.workspace": { "stub": { "owner": "productivity" } } },
+  "relations": { "shares-with": { "cardinality": "n:m", "ends": [["home.library", "productivity.workspace"]] } } }
+JSON
+cat >"${E}/stack/ai-mgr/cmdb-model.json" <<'JSON'
+{ "classes": { "ai.model": { "fields": { "name": { "type": "string", "required": true, "key": 1 } } }, "home.extra": { "fields": {} } } }
+JSON
+cat >"${E}/stack/greedy/cmdb-model.json" <<'JSON'
+{ "classes": { "home.library": { "fields": {} } } }
+JSON
+for c in home-mgr ai-mgr greedy; do printf '%s-token-%s-0123456789abcdef0123456789\n' "${c}" "$$" >"${E}/tokens/${c}"; done
+EPORT=$(( 40000 + RANDOM % 20000 ))
+envsvc() {
+    CMDB_MODE=environment CMDB_STACK_DIR="${E}/stack" CMDB_TOKENS_DIR="${E}/tokens" CMDB_PGDATABASE=cmdbenv \
+    CMDB_LISTEN="127.0.0.1:${EPORT}" CMDB_TOKEN_FILE="${E}/reader" node "${MAIN}" serve >"${E}/svc.log" 2>&1 &
+    ENV_PID=$!
+    for _ in $(seq 1 100); do curl -sf -o /dev/null -H "Authorization: Bearer $(cat "${E}/reader")" "http://127.0.0.1:${EPORT}/v1/health" && return 0; sleep 0.1; done
+    bad "the Environment CMDB did not start: $(tail -5 "${E}/svc.log")"
+}
+echo "reader-token-$$-0123456789abcdef0123456789" >"${E}/reader"
+envsvc
+eapi() { local tok="$1"; shift; curl -s -H "Authorization: Bearer ${tok}" -H 'Content-Type: application/json' "$@"; }
+R="$(cat "${E}/reader")"; HT="$(cat "${E}/tokens/home-mgr")"; AT="$(cat "${E}/tokens/ai-mgr")"
+H="$(eapi "${R}" "http://127.0.0.1:${EPORT}/v1/health")"
+check "it serves, as an Environment CMDB" "true" "$(jq -r '.data.environment' <<<"${H}")"
+check "the models of the managers that fit: home-mgr's, not ai-mgr's (a class of another Stack) nor greedy's (a class already owned)" "home-mgr" "$(jq -r '.data.models | join(",")' <<<"${H}")"
+check "…the two left out are named, with why" "ai-mgr greedy" "$(jq -r '[.data.modelProblems[] | .component] | sort | join(" ")' <<<"${H}")"
+check "its classes: object, home.library and the stub productivity.workspace; none of the site's" "home.library,object,productivity.workspace" "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT string_agg(name, ',' ORDER BY name) FROM class")"
+check "no socket: every writer has a token" "0" "$(grep -c 'listening on .*\.sock' "${E}/svc.log")"
+out="$(eapi "${HT}" -X POST -d '{"source":"someone-else","objects":[{"ref":"l","class":"home.library","name":"Films","attributes":{"folders":["/media/films"]}}],"relations":[{"type":"shares-with","from":{"ref":"l"},"to":{"class":"productivity.workspace","name":"family"}}]}' "http://127.0.0.1:${EPORT}/v1/report")"
+check "a manager reports its own class with its own token" "true" "$(jq -r '.ok' <<<"${out}")"
+check "…a reference to the other Stack's workspace becomes a placeholder" "productivity.workspace/family" "$(jq -r '[.data.placeholders[] | "\(.class)/\(.name)"] | join(",")' <<<"${out}")"
+check "…the source is the token's, not the body's" "home-mgr" "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT source FROM change ORDER BY id DESC LIMIT 1")"
+out="$(eapi "${AT}" -X POST -d '{"objects":[{"class":"home.library","name":"Stolen"}]}' "http://127.0.0.1:${EPORT}/v1/report")"
+check "another manager may not report it: 403, and why" "false home.library is not ai-mgr's" "$(jq -r '"\(.ok) \(.problems[0] // .error)"' <<<"${out}" | cut -d: -f1)"
+check "…nor the reader (the console reads only)" "403" "$(eapi "${R}" -o /dev/null -w '%{http_code}' -X POST -d '{"objects":[]}' "http://127.0.0.1:${EPORT}/v1/report")"
+check "…nor anyone without a token" "401" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' "http://127.0.0.1:${EPORT}/v1/report")"
+check "a manager ends its objects in reports, not with retire" "403" "$(eapi "${HT}" -o /dev/null -w '%{http_code}' -X POST -d '{"orphans":true}' "http://127.0.0.1:${EPORT}/v1/retire")"
+check "a placeholder another Stack's object stands for is kept while referred to, however late" "0" \
+    "$(eapi "${R}" -X POST -d "{\"orphans\":true,\"now\":\"$(date -u -d '+400 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+400d +%Y-%m-%dT%H:%M:%SZ)\"}" "http://127.0.0.1:${EPORT}/v1/retire" | jq '[.data.retire[] | select(.name == "family")] | length')"
+# The home manager is removed: its folder and token go; the service starts again.
+kill "${ENV_PID}" 2>/dev/null; wait "${ENV_PID}" 2>/dev/null
+rm -rf "${E}/stack/home-mgr" "${E}/tokens/home-mgr"
+envsvc
+H="$(eapi "${R}" "http://127.0.0.1:${EPORT}/v1/health")"
+check "with its manager removed it still starts" "true" "$(jq -r '.ok' <<<"${H}")"
+check "…its class kept for the history" "1" "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT count(*) FROM class WHERE name = 'home.library'")"
+check "…its objects retired, though greedy, installed later, now owns the class: a new owner starts clean" "1 greedy" \
+    "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT count(*) FROM object WHERE class = 'home.library' AND ended IS NOT NULL") $(eapi "${R}" "http://127.0.0.1:${EPORT}/v1/health" | jq -r '.data.models | join(",")')"
+check "…and the placeholder for the other Stack's workspace is kept" "1" "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT count(*) FROM object WHERE class = 'productivity.workspace' AND ended IS NULL")"
+check "…and its old token no longer writes" "401" "$(eapi "${HT}" -o /dev/null -w '%{http_code}' -X POST -d '{"objects":[]}' "http://127.0.0.1:${EPORT}/v1/report")"
+kill "${ENV_PID}" 2>/dev/null; wait "${ENV_PID}" 2>/dev/null
+
 results

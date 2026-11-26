@@ -92,6 +92,10 @@ declare module "fs" {
     mtimeMs: number;
     size: number; // bytes — the console rotates jobs.jsonl past a size
     mode: number; // permission bits — ca-manager checks its keys are private
+    // When it was made, and its status last changed — an Environment CMDB orders
+    // its Stack managers by when their folders were made (ADR-054 D13).
+    birthtimeMs: number;
+    ctimeMs: number;
   }
   export function statSync(path: string): StatLike;
   // Free space on the filesystem holding `path` (the scan checks its scanner

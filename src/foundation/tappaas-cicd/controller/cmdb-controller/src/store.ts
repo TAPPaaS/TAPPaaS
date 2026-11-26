@@ -243,6 +243,11 @@ export class Store {
   constructor(
     readonly pg: Pg,
     readonly mm: Metamodel,
+    // An Environment CMDB (ADR-054 D13). Its classes hang from object, not ci,
+    // so any live object may be retired; and a placeholder stands in for another
+    // Stack's object, whose manager may be installed much later or never, so it
+    // is kept while any live object still refers to it, however long ago seen.
+    readonly environment: boolean = false,
   ) {}
 
   publish(e: ChangeEvent): void {
@@ -329,10 +334,11 @@ export class Store {
               SELECT 1 FROM relation r
                 JOIN object x ON x.id = CASE WHEN r.from_object = o.id THEN r.to_object ELSE r.from_object END
                WHERE (r.from_object = o.id OR r.to_object = o.id) AND upper_inf(r.validity)
-                 AND x.ended IS NULL AND x.last_seen IS NOT NULL
-                 AND x.last_seen + make_interval(secs => e.value::double precision) >= $2::timestamptz)
+                 AND x.ended IS NULL
+                 AND ($3::boolean OR (x.last_seen IS NOT NULL
+                      AND x.last_seen + make_interval(secs => e.value::double precision) >= $2::timestamptz)))
           ORDER BY o.class, o.name, o.id`,
-        [expiries, now.toISOString()],
+        [expiries, now.toISOString(), this.environment],
       )
     ).rows.map((r) => ({ id: String(r.id), class: String(r.class), name: String(r.name), reason: `a placeholder nothing reported within ${Math.round(Number(r.secs) / 86400)} day(s)` }));
     const keyed = this.mm.keyedOn();
@@ -369,7 +375,7 @@ export class Store {
       const r = (await this.pg.query("SELECT id, class, name, ended FROM object WHERE id = $1", [id])).rows[0];
       if (!r) throw new HttpError(404, `retire: no object ${id}`);
       if (r.ended !== null) throw new HttpError(409, `retire: ${String(r.class)} ${String(r.name)} (${id}) is already ended`);
-      if (!this.mm.isA(String(r.class), "ci")) throw new HttpError(422, `retire: ${String(r.class)} ${String(r.name)} is not a CI — an asset is disposed of through asset-manager`);
+      if (!this.environment && !this.mm.isA(String(r.class), "ci")) throw new HttpError(422, `retire: ${String(r.class)} ${String(r.name)} is not a CI — an asset is disposed of through asset-manager`);
       if (!want.some((w) => w.id === id)) want.push({ id, class: String(r.class), name: String(r.name), reason: "named" });
     }
     if (!apply || !want.length) return { change: null, apply, retire: want, retired: [] };

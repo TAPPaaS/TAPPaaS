@@ -93,11 +93,30 @@ function isObj(v: unknown): v is Obj {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
+// An Environment CMDB's models (ADR-054 D13): one per Stack manager component.
+export interface StackModelSource {
+  component: string;
+  stack: string;
+  file: string; // its cmdb-model.json
+  since?: number; // when its folder was made (its install): the first installed keeps a class
+}
+export interface ModelProblem {
+  component: string;
+  error: string;
+}
+export interface EnvironmentModel {
+  mm: Metamodel;
+  problems: ModelProblem[]; // the models left out, and why
+  owners: Map<string, string>; // class → the component that may report it
+}
+
 export class Metamodel {
   readonly classes = new Map<string, ClassDef>();
   readonly relations: RelationEnd[] = [];
   readonly records: HealthRecord[] = []; // the core health records (metamodel/health/), checked at load
   readonly scenarios: unknown[] = []; // the contract scenarios beside them (metamodel/health/scenarios/), run by health-manager
+  readonly stubs = new Map<string, string>(); // an Environment CMDB's stub classes → the Stack that owns them (ADR-054 D13)
+  readonly retained = new Set<string>(); // an Environment CMDB's classes no installed manager declares, kept for their objects' history
   private fieldCache = new Map<string, Map<string, FieldDef>>();
 
   // ── reading the files ────────────────────────────────────────────────
@@ -154,6 +173,102 @@ export class Metamodel {
     const wrong = checkSet(mm.records, info).filter((p) => p.level === "error");
     if (wrong.length) throw new Error(`metamodel/health: ${wrong.map((p) => `${p.id}: ${p.message}`).join("; ")}`);
     return mm;
+  }
+
+  // ── an Environment CMDB's model (ADR-054 D13) ─────────────────────────
+
+  /**
+   * An Environment CMDB has no model of its own: the root `object` (from
+   * ci.json, so the two never disagree) and what each Stack manager installed
+   * declares in its cmdb-model.json. A class is the component's that declares
+   * it, and must carry its Stack's prefix (`home.library`); a class another
+   * component already owns refuses that whole model. A stub
+   * (`{"stub": {"owner": "<stack>"}}`) stands in for another Stack's class
+   * until a component of that Stack declares it. A model that does not fit is
+   * left out and named in `problems`; the CMDB starts with the rest.
+   */
+  static forEnvironment(coreDir: string, sources: StackModelSource[]): EnvironmentModel {
+    const problems: ModelProblem[] = [];
+    const owners = new Map<string, string>(); // class → component
+    const core = JSON.parse(readFileSync(join(coreDir, "ci.json"), "utf8")) as Obj;
+    const root = isObj(core.classes) && isObj(core.classes.object) ? core.classes.object : null;
+    if (!root) throw new Error(`${coreDir}/ci.json has no class object`);
+    const accepted: { src: StackModelSource; classes: Obj; relations: Obj }[] = [];
+    const stubs = new Map<string, { owner: string; by: string }>();
+    // First installed, first served: a class is the component's that was
+    // installed first; a later one declaring it is refused (as names are, ADR-035 D3).
+    for (const src of [...sources].sort((a, b) => (a.since ?? 0) - (b.since ?? 0) || a.component.localeCompare(b.component))) {
+      let doc: unknown;
+      try {
+        doc = JSON.parse(readFileSync(src.file, "utf8"));
+      } catch (e) {
+        problems.push({ component: src.component, error: `its model is not JSON: ${e instanceof Error ? e.message : String(e)}` });
+        continue;
+      }
+      const classes = isObj(doc) && isObj(doc.classes) ? doc.classes : {};
+      const relations = isObj(doc) && isObj(doc.relations) ? doc.relations : {};
+      const why: string[] = [];
+      const own: Obj = {};
+      for (const [name, raw] of Object.entries(classes)) {
+        if (!isObj(raw)) {
+          why.push(`class ${name} is not an object`);
+          continue;
+        }
+        if (isObj(raw.stub)) {
+          const owner = typeof raw.stub.owner === "string" ? raw.stub.owner : "";
+          if (!owner || !name.startsWith(`${owner}.`)) why.push(`stub ${name} must name its owner, the Stack its name starts with`);
+          else if (!stubs.has(name)) stubs.set(name, { owner, by: src.component });
+          continue;
+        }
+        if (!name.startsWith(`${src.stack}.`)) why.push(`class ${name} does not start with its Stack, ${src.stack}.`);
+        else if (owners.has(name)) why.push(`class ${name} is already ${owners.get(name)}'s`);
+        else own[name] = { parent: "object", ...raw };
+      }
+      if (why.length) {
+        problems.push({ component: src.component, error: why.join("; ") });
+        continue;
+      }
+      for (const name of Object.keys(own)) owners.set(name, src.component);
+      accepted.push({ src, classes: own, relations });
+    }
+    const build = (models: typeof accepted): Metamodel => {
+      const mm = new Metamodel();
+      mm.addClasses("core", { object: root });
+      for (const m of models) mm.addClasses(m.src.component, m.classes);
+      for (const [name, s] of stubs) {
+        if (mm.classes.has(name)) continue; // its owner has declared it
+        mm.addClasses(s.by, { [name]: { parent: "object", label: name, description: `Declared by ${s.owner}'s Stack manager; a stub until it is installed.` } });
+        mm.stubs.set(name, s.owner);
+      }
+      for (const m of models) mm.addRelations(m.src.component, m.relations);
+      mm.check();
+      return mm;
+    };
+    // Each model is tried on top of the ones already taken: one whose fields or
+    // relations do not resolve is left out alone, and the others are kept.
+    let taken: typeof accepted = [];
+    for (const m of accepted) {
+      try {
+        build([...taken, m]);
+        taken = [...taken, m];
+      } catch (e) {
+        problems.push({ component: m.src.component, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    const kept = new Set(taken.map((m) => m.src.component));
+    return { mm: build(taken), problems, owners: new Map([...owners].filter(([, c]) => kept.has(c))) };
+  }
+
+  /** An Environment CMDB's classes whose manager is gone: kept, so the objects
+   *  of them (retired) and their history can still be read. No one writes them. */
+  retain(rows: { name: string; parent: string | null; description: string }[]): void {
+    for (const r of rows) {
+      if (this.classes.has(r.name)) continue;
+      const parent = r.parent && this.classes.has(r.parent) ? r.parent : "object";
+      this.addClasses("retained", { [r.name]: { parent, description: r.description || "Kept for its history: no installed Stack manager declares it." } });
+      this.retained.add(r.name);
+    }
+    this.check();
   }
 
   private addClasses(file: string, classes: Obj): void {

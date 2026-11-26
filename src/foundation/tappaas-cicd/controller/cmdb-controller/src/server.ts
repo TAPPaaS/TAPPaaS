@@ -37,6 +37,33 @@ export interface ServeOptions {
   token: string | null; // required on the loopback listener; never on the socket
   configDir: string; // what a sweep compares with
   log: (line: string) => void;
+  // An Environment CMDB (ADR-054 D13): each Stack manager writes with a token of
+  // its own, and only the classes its model declares; the reader token (the
+  // Environment Console) reads. Absent: the site CMDB, as before.
+  writers?: { byToken: Map<string, string>; owners: Map<string, string> };
+  modelProblems?: { component: string; error: string }[]; // the Stack models left out, shown by GET /v1/health
+}
+
+/** What a Stack manager may report: its own classes only. A relation needs one
+ *  end that is its own; the other may be any object, or a placeholder. */
+export function writeProblems(body: unknown, caller: string, owners: Map<string, string>): string[] {
+  const problems: string[] = [];
+  const b = (body ?? {}) as Obj;
+  const own = (cls: unknown): boolean => typeof cls === "string" && owners.get(cls) === caller;
+  const refs = new Set<string>();
+  for (const o of Array.isArray(b.objects) ? (b.objects as Obj[]) : []) {
+    if (!own(o.class)) problems.push(`${String(o.class)} is not ${caller}'s: a Stack manager reports only the classes its model declares`);
+    if (typeof o.ref === "string") refs.add(o.ref);
+  }
+  const endOwn = (e: unknown): boolean => {
+    if (typeof e === "string") return refs.has(e);
+    const x = (e ?? {}) as Obj;
+    return (typeof x.ref === "string" && refs.has(x.ref)) || own(x.class);
+  };
+  for (const r of Array.isArray(b.relations) ? (b.relations as Obj[]) : []) {
+    if (!endOwn(r.from) && !endOwn(r.to)) problems.push(`a ${String(r.type)} relation has neither end among ${caller}'s objects`);
+  }
+  return problems;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -70,13 +97,17 @@ function readBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-function authorized(req: IncomingMessage, token: string): boolean {
+function bearer(req: IncomingMessage): string {
   const h = req.headers.authorization;
-  const given = typeof h === "string" && h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+  return typeof h === "string" && h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+}
+
+function same(given: string, token: string): boolean {
   const a = Buffer.from(given, "utf8");
   const b = Buffer.from(token, "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
 
 export class Api {
   private streams = new Set<ServerResponse>();
@@ -101,10 +132,18 @@ export class Api {
       }, 30000);
     }
     return createServer((req, res) => {
-      if (requireToken && (!this.o.token || !authorized(req, this.o.token))) {
-        return send(res, 401, { ok: false, error: "a bearer token is required on this listener" });
+      // caller: the Stack manager a component token names (an Environment CMDB);
+      // null for the reader token, or anything on the socket.
+      let caller: string | null = null;
+      if (requireToken) {
+        const given = bearer(req);
+        const reader = !!this.o.token && same(given, this.o.token);
+        if (!reader) {
+          for (const [t, c] of this.o.writers?.byToken ?? []) if (same(given, t)) caller = c;
+          if (caller === null) return send(res, 401, { ok: false, error: "a bearer token is required on this listener" });
+        }
       }
-      this.route(req, res).catch((e) => this.fail(res, e));
+      this.route(req, res, caller).catch((e) => this.fail(res, e));
     });
   }
 
@@ -129,7 +168,7 @@ export class Api {
     send(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
   }
 
-  private async route(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  private async route(req: IncomingMessage, res: ServerResponse, caller: string | null = null): Promise<void> {
     const url = new URL(req.url ?? "/", "http://cmdb");
     const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
     const method = req.method ?? "GET";
@@ -139,13 +178,23 @@ export class Api {
     const [, what, ref, sub] = parts;
 
     if (method === "GET" && what === "health" && !ref) {
-      return send(res, 200, { ok: true, data: { schema: 5, ...(await s.counts()) } });
+      return send(res, 200, { ok: true, data: { schema: 5, ...(await s.counts()), ...(this.o.writers ? { environment: true, models: [...new Set(this.o.writers.owners.values())].sort(), modelProblems: this.o.modelProblems ?? [] } : {}) } });
     }
     if (method === "POST" && what === "report" && !ref) {
       const body = await readBody(req);
+      const w = this.o.writers;
+      if (w) {
+        if (caller === null) throw new HttpError(403, "in an Environment CMDB only a Stack manager reports, with its own token");
+        const why = writeProblems(body, caller, w.owners);
+        if (why.length) throw new HttpError(403, "report refused", { problems: why });
+        (body as Obj).source = caller; // the token says who reports, never the body
+      }
       const r = await s.report(body as never);
       if (r.change !== null) this.o.log(`report ${r.change} from ${String((body as Obj).source)}: ${r.objects.length} object(s), ${r.relations.length} relation(s)`);
       return send(res, 200, { ok: true, data: r });
+    }
+    if (method === "POST" && what === "retire" && !ref && this.o.writers && caller !== null) {
+      throw new HttpError(403, "a Stack manager ends its objects in its reports (end: true), not with retire");
     }
     if (method === "POST" && what === "retire" && !ref) {
       const body = (await readBody(req)) as Obj;
