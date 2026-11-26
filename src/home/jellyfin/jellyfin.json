@@ -92,5 +92,10 @@
         }
       ]
     }
+  },
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 8096,
+    "contract": "jellyfin-admin/1"
   }
 }

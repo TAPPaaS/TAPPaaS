@@ -56,5 +56,10 @@
         "home"
       ]
     }
+  },
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 8123,
+    "contract": "hass-admin/1"
   }
 }

@@ -52,5 +52,10 @@
         "internet"
       ]
     }
+  },
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 2283,
+    "contract": "immich-admin/1"
   }
 }
