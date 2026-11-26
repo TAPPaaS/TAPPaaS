@@ -750,11 +750,30 @@ button.mod-tile:hover { background: var(--info-bg); }
 @media (max-width: var(--bp-sm)) { .faceplate-examples { grid-column: 1; } }
 .table tr.row-used td:first-child, .table tr.row-used td:first-child button { font-weight: 700; }
 
-/* the Environment CMDB browser: the Health view's layout, cards by kind */
+/* the Environment Console's graphs: the Health view's layout, cards by kind */
 .gcard.ecb-centre { border-color: var(--accent); border-left: 4px solid var(--accent); }
 .gcard.ecb-missing { background: var(--gray-100); border-style: dashed; color: var(--muted); }
 .gcard.ecb-placeholder { background: var(--gray-100); }
 .ecb-head { margin: 0; }
+/* Stacks, Users, Modules: the view on the left, the graph beside it; on a
+   phone the view on top and the graph under it, both on the page. */
+.env-split .env-side { width: 340px; }
+.env-view h2 { margin: var(--sp-8) 0 0; font-size: 17px; overflow-wrap: anywhere; }
+.env-view h3 { margin: var(--sp-16) 0 var(--sp-8); font-size: 13.5px; }
+.env-view .kv { margin: var(--sp-8) 0; }
+.env-ops { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: flex-start; margin: var(--sp-8) 0; }
+.env-opgroup { margin-bottom: var(--sp-8); }
+.envop-blocked { display: inline-flex; flex-direction: column; gap: var(--sp-4); max-width: 100%; }
+.envop-blocked small { max-width: 280px; }
+.env-verb .stack-verb-text { flex: 1 1 12rem; }
+.env-hint { margin: var(--sp-24) var(--sp-16); }
+.gcard.env-box { background: var(--slate-100-a85); border-style: dashed; }
+.env-chips { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-12); margin: 0 0 var(--sp-8); padding: 0; }
+@media (max-width: var(--bp-sm)) {
+  .health-view.env-split { flex-direction: column; height: auto; min-height: 0; }
+  .health-view.env-split .env-side { display: block; position: static; width: auto; max-height: none; box-shadow: none; border-radius: var(--radius-panel); z-index: auto; }
+  .health-view.env-split .health-centre { flex: none; height: 60vh; min-height: 320px; }
+}
 
 /* the Health view (ADR-041 D5) */
 .health-view { display: flex; gap: var(--sp-12); height: calc(100vh - 215px); min-height: 480px; }

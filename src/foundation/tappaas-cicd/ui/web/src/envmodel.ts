@@ -1,0 +1,446 @@
+// envmodel.ts — the Environment Console's pages as data (envapp.tsx,
+// envstacks.tsx, envobjects.tsx and envmodule.tsx draw them): the model the
+// Stack managers declare and the server joins with the Environment CMDB
+// (envcmdb.ts), drawn as boxes of classes; the operations a manager offers on
+// an object, matched to it and filled in from it; the routes; the lists, a
+// module's holdings, drift and jobs, and the words the rows say. Plain data,
+// no React: ui/test/unit/envconsole.test.ts runs it.
+
+import { Values } from "./argv";
+import { EnvDeclared, EnvGraph, EnvGraphObject, objectLabel } from "./envcmdbgraph";
+import { JobSummary, ManifestVerb } from "./types";
+
+export interface EnvModelClass {
+  name: string;
+  label: string | null;
+  description: string | null;
+  stack: string;
+  owner: string | null; // the manager whose own class it is; null: a stub, its manager not installed
+  fields: { name: string; description: string | null }[];
+  objects: number;
+  placeholders: number;
+}
+
+export interface EnvOperation {
+  manager: string;
+  on: string;
+  verb: string;
+  label: string;
+  args: string[];
+  values: Record<string, string>;
+  where: Record<string, string>;
+  new: boolean;
+}
+
+export interface EnvModel {
+  classes: EnvModelClass[];
+  declared: EnvDeclared[];
+  operations: EnvOperation[];
+  managers: string[];
+  problems: { component: string; error: string }[];
+  objects: number;
+  changes: number;
+}
+
+export interface EnvManager {
+  component: string;
+  role: "manager" | "controller";
+  module: string;
+  stack: string;
+  version: string;
+  repository: string | null;
+  verbs: number;
+}
+
+export interface EnvDoc {
+  name: string;
+  version: string;
+  scannedAt: string | null;
+  managers: EnvManager[];
+  errors: { component: string; error: string }[];
+}
+
+export interface EnvSweepItem {
+  instance?: string;
+  item?: string;
+  desired?: unknown;
+  actual?: unknown;
+}
+
+export interface EnvSweepManager {
+  component: string;
+  time: string | null;
+  report: { rc: number; output: string };
+  drift: { rc: number; items: EnvSweepItem[] | null };
+}
+
+export interface EnvSweep {
+  started: string | null;
+  ended: string | null;
+  failed: string[];
+  managers: EnvSweepManager[];
+}
+
+// The foundation's classes, which the Users and Modules pages list.
+export const USER = "foundation.user";
+export const GROUP = "foundation.role";
+export const MODULE = "foundation.module";
+
+// ── words ─────────────────────────────────────────────────────────────
+
+export const classLabel = (model: EnvModel | null | undefined, cls: string): string => model?.classes.find((c) => c.name === cls)?.label ?? cls;
+
+/** "Libraries", "Users", "Shared spaces": a heading over a list of a class. */
+export function plural(label: string): string {
+  if (/(s|storage|data|software)$/i.test(label)) return label;
+  if (/[^aeiou]y$/i.test(label)) return `${label.slice(0, -1)}ies`;
+  return `${label}s`;
+}
+
+/** "2 objects, 1 not reported yet". */
+export function classCounts(c: Pick<EnvModelClass, "objects" | "placeholders">): string {
+  const n = `${c.objects} object${c.objects === 1 ? "" : "s"}`;
+  return c.placeholders ? `${n}, ${c.placeholders} not reported yet` : n;
+}
+
+/** Whose a class is: its manager, or the Stack whose manager is not here. */
+export function classOwner(c: Pick<EnvModelClass, "owner" | "stack">): string {
+  return c.owner ? `from ${c.owner}` : `the ${c.stack} stack's: its manager is not installed in this environment`;
+}
+
+/** A manager's last sweep, in a line. */
+export function sweepLine(m: EnvSweepManager): string {
+  const rep = m.report.rc === 0 ? (m.report.output.split("\n").filter(Boolean).pop() ?? "reported") : `report failed: ${m.report.output.split("\n").filter(Boolean).pop() ?? `exit ${m.report.rc}`}`;
+  const d = m.drift.rc !== 0 ? "drift could not be read" : m.drift.items === null ? "no drift reported" : m.drift.items.length === 0 ? "no drift" : `${m.drift.items.length} difference${m.drift.items.length === 1 ? "" : "s"} from what is wanted`;
+  return `${rep} · ${d}`;
+}
+
+/** A value as one short line. */
+export function showValue(v: unknown): string {
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (Array.isArray(v)) return v.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join(", ");
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
+}
+
+/** What a sweep item says differs: "Films/viewers: anna,mikkel, wanted anna". */
+export function driftItemLine(i: EnvSweepItem): string {
+  return `${i.item ?? "?"}: ${showValue(i.actual)}, wanted ${showValue(i.desired)}`;
+}
+
+/** An object's drift as the CMDB holds it, as rows: a list of items, a map
+ *  of field to {desired, actual}, or plain text. */
+export function driftRows(drift: unknown): string[] {
+  if (drift === null || drift === undefined || drift === false) return [];
+  if (typeof drift === "string") return drift.trim() ? [drift.trim()] : [];
+  if (Array.isArray(drift)) return drift.map((d) => (d && typeof d === "object" ? driftItemLine(d as EnvSweepItem) : showValue(d)));
+  if (typeof drift === "object") {
+    return Object.entries(drift as Record<string, unknown>).map(([k, v]) =>
+      v && typeof v === "object" && ("desired" in v || "actual" in v) ? driftItemLine({ item: k, ...(v as EnvSweepItem) }) : `${k}: ${showValue(v)}`,
+    );
+  }
+  return [showValue(drift)];
+}
+
+/** The attributes of an object that matter: the fields its class's model
+ *  declares (its name aside), in that order, those it has; a class with no
+ *  model here shows all it has. */
+/** A field's name in words: "maxParentalRating" → "max parental rating". */
+export const fieldWords = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase();
+
+export function attributeRows(cls: EnvModelClass | undefined, o: Pick<EnvGraphObject, "attributes">): { name: string; label: string; value: string; description: string | null }[] {
+  const has = (k: string): boolean => o.attributes[k] !== undefined && o.attributes[k] !== null && o.attributes[k] !== "";
+  const fields = cls?.fields.length ? cls.fields.filter((f) => f.name !== "name") : Object.keys(o.attributes).sort().map((name) => ({ name, description: null }));
+  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: fieldWords(f.name), value: showValue(o.attributes[f.name]), description: f.description }));
+}
+
+/** A module's access, in words. */
+export function accessWords(access: unknown): string {
+  if (access === "everyone") return "every user of the site may sign in";
+  if (access === "groups") return "only the groups that may use it can sign in";
+  if (access === "none") return "it has no sign-in of its own";
+  return "not reported";
+}
+
+// ── the model as a graph (Stacks) ─────────────────────────────────────
+
+export const CLASS_W = 200;
+export const CLASS_H = 56;
+export const BOX_PAD = 12;
+export const BOX_HEAD = 48;
+export const BOX_GAP = 12;
+
+export interface ModelBox {
+  id: string; // m:<manager>, or s:<stack> for the classes of a Stack whose manager is not installed
+  manager: EnvManager | null;
+  stack: string;
+  w: number;
+  h: number;
+}
+
+export interface ModelCard {
+  id: string; // c:<class>
+  cls: EnvModelClass;
+  box: string;
+  at: { x: number; y: number }; // inside its box
+  self: string[]; // relations from the class to itself: "depends-on"
+}
+
+export interface ModelLine {
+  id: string;
+  source: string; // a card
+  target: string;
+  label: string;
+  description: string | null;
+}
+
+export interface ModelView {
+  boxes: ModelBox[];
+  cards: ModelCard[];
+  lines: ModelLine[];
+}
+
+/** One box per installed manager holding the classes it owns (a manager
+ *  that records nothing still has its box), one per Stack whose classes
+ *  others refer to but whose manager is not here; one line per declared
+ *  relation between two classes, its name on it. */
+export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
+  const boxOf = new Map<string, string>();
+  const order: { id: string; manager: EnvManager | null; stack: string; classes: EnvModelClass[] }[] = managers.map((m) => ({ id: `m:${m.component}`, manager: m, stack: m.stack, classes: [] }));
+  const byId = new Map(order.map((b) => [b.id, b]));
+  for (const c of model.classes) {
+    let id = c.owner ? `m:${c.owner}` : `s:${c.stack}`;
+    if (!byId.has(id)) {
+      // A manager the CMDB knows that is not installed here: the Stack's box.
+      id = `s:${c.stack}`;
+      if (!byId.has(id)) {
+        const b = { id, manager: null, stack: c.stack, classes: [] as EnvModelClass[] };
+        order.push(b);
+        byId.set(id, b);
+      }
+    }
+    byId.get(id)!.classes.push(c);
+    boxOf.set(c.name, id);
+  }
+  const self = new Map<string, string[]>();
+  const lines: ModelLine[] = [];
+  const seen = new Set<string>();
+  for (const d of model.declared) {
+    const key = `${d.type}|${d.from}|${d.to}`;
+    if (seen.has(key) || !boxOf.has(d.from) || !boxOf.has(d.to)) continue;
+    seen.add(key);
+    if (d.from === d.to) self.set(d.from, [...(self.get(d.from) ?? []), d.type]);
+    else lines.push({ id: `r:${key}`, source: `c:${d.from}`, target: `c:${d.to}`, label: d.type, description: d.description });
+  }
+  const boxes: ModelBox[] = [];
+  const cards: ModelCard[] = [];
+  for (const b of order) {
+    const cls = [...b.classes].sort((x, y) => (x.label ?? x.name).localeCompare(y.label ?? y.name));
+    cls.forEach((c, i) => cards.push({ id: `c:${c.name}`, cls: c, box: b.id, at: { x: BOX_PAD, y: BOX_HEAD + i * (CLASS_H + BOX_GAP) }, self: self.get(c.name) ?? [] }));
+    const h = cls.length ? BOX_HEAD + cls.length * (CLASS_H + BOX_GAP) - BOX_GAP + BOX_PAD : BOX_HEAD + 24;
+    boxes.push({ id: b.id, manager: b.manager, stack: b.stack, w: CLASS_W + 2 * BOX_PAD, h });
+  }
+  return { boxes, cards, lines };
+}
+
+/** The verbs of a manager no operation names: offered on the manager. */
+export function managerVerbs(verbs: ManifestVerb[], manager: string, ops: EnvOperation[]): ManifestVerb[] {
+  const named = new Set(ops.filter((o) => o.manager === manager).map((o) => o.verb));
+  return verbs.filter((v) => !named.has(v.verb));
+}
+
+// ── operations on an object ───────────────────────────────────────────
+
+export type Fillable = Pick<EnvGraphObject, "name" | "attributes">;
+
+/** Whether an operation is offered on an object: its class, and every
+ *  attribute `where` names. A `new` operation is offered on the list. */
+export function offeredOn(op: EnvOperation, o: Pick<EnvGraphObject, "class" | "attributes">): boolean {
+  return !op.new && op.on === o.class && Object.entries(op.where).every(([k, v]) => o.attributes[k] !== undefined && o.attributes[k] !== null && String(o.attributes[k]) === v);
+}
+
+/** The operations offered on an object, by manager, in the models' order. */
+export function operationsOn(ops: EnvOperation[], o: Pick<EnvGraphObject, "class" | "attributes">): { manager: string; ops: EnvOperation[] }[] {
+  const out: { manager: string; ops: EnvOperation[] }[] = [];
+  for (const op of ops) {
+    if (!offeredOn(op, o)) continue;
+    const g = out.find((x) => x.manager === op.manager);
+    if (g) g.ops.push(op);
+    else out.push({ manager: op.manager, ops: [op] });
+  }
+  return out;
+}
+
+/** The operations that make a new object of one of these classes. */
+export const newOperations = (ops: EnvOperation[], classes: string[]): EnvOperation[] => ops.filter((o) => o.new && classes.includes(o.on));
+
+/** A template filled from the object: {name}, {attributes.<field>}; null
+ *  when it names an attribute the object does not have. */
+export function fillTemplate(t: string, o: Fillable): string | null {
+  let missing = false;
+  const out = t.replace(/\{(name|attributes\.([A-Za-z0-9_-]+))\}/g, (_, all: string, field: string | undefined) => {
+    if (all === "name") return o.name;
+    const v = o.attributes[field!];
+    if (v === undefined || v === null || v === "" || typeof v === "object") {
+      missing = true;
+      return "";
+    }
+    return String(v);
+  });
+  return missing ? null : out;
+}
+
+/** An operation's form, from the object: `args` the fixed positionals, the
+ *  `values` its initial values (an option the verb repeats as a list).
+ *  Or what the object lacks for it. */
+export function fillOperation(op: EnvOperation, o: Fillable | null, verb: ManifestVerb | null): { fixed: string[]; initial: Values } | { missing: string } {
+  const lacks = (t: string): string => {
+    const m = /\{attributes\.([A-Za-z0-9_-]+)\}/.exec(t);
+    return m ? `its ${m[1]} is not recorded` : `${t} cannot be filled in`;
+  };
+  const fill = (t: string): string | null => (o ? fillTemplate(t, o) : t.includes("{") ? null : t);
+  const fixed: string[] = [];
+  for (const a of op.args) {
+    const v = fill(a);
+    if (v === null) return { missing: lacks(a) };
+    fixed.push(v);
+  }
+  const initial: Values = {};
+  for (const [k, t] of Object.entries(op.values)) {
+    const v = fill(t);
+    if (v === null) return { missing: lacks(t) };
+    const opt = verb?.options.find((x) => x.flag === k);
+    initial[k] = opt?.repeatable ? [v] : v;
+  }
+  return { fixed, initial };
+}
+
+/** Why an operation cannot be offered as a button, or null: the manager does
+ *  not declare its verb, or the verb reads a password from stdin, which the
+ *  console cannot pass on. */
+export function operationBlocked(op: EnvOperation, verb: ManifestVerb | null | undefined, manifestsRead: boolean): string | null {
+  if (!verb) return manifestsRead ? `${op.manager} does not offer this (no ${op.verb} among its verbs)` : null;
+  if (verb.preview.kind === "none" && /stdin/i.test(verb.preview.touches)) return "it asks for a password, which the console cannot pass on yet: run it on env-control";
+  return null;
+}
+
+// ── the pages and their routes ────────────────────────────────────────
+
+export type EnvPage = "users" | "modules";
+
+export type EnvRoute =
+  | { page: "stacks" }
+  | { page: "users"; id: string | null }
+  | { page: "modules"; id: string | null }
+  | { page: "module"; name: string }
+  | { page: "activity" }
+  | { page: "browse"; id: string } // the old browser's link: to the object's graph
+  | { page: "cmdb" } // the old CMDB pages: to Stacks
+  | { page: "none" };
+
+const seg = (s: string): string => decodeURIComponent(s);
+
+export function envRoute(path: string): EnvRoute {
+  const p = path.replace(/\/+$/, "") || "/";
+  if (p === "/") return { page: "stacks" };
+  if (p === "/activity") return { page: "activity" };
+  let m = /^\/(users|modules)(?:\/([^/]+))?$/.exec(p);
+  if (m) return { page: m[1] as EnvPage, id: m[2] ? seg(m[2]) : null };
+  m = /^\/modules\/([^/]+)\/details$/.exec(p);
+  if (m) return { page: "module", name: seg(m[1]) };
+  m = /^\/cmdb\/browse\/([^/]+)$/.exec(p);
+  if (m) return { page: "browse", id: seg(m[1]) };
+  if (p === "/cmdb" || p.startsWith("/cmdb/")) return { page: "cmdb" };
+  return { page: "none" };
+}
+
+export const listPath = (page: EnvPage): string => `/${page}`;
+export const objectPath = (page: EnvPage, id: string): string => `/${page}/${encodeURIComponent(id)}`;
+export const detailsPath = (name: string): string => `/modules/${encodeURIComponent(name)}/details`;
+
+/** The page an object of a class is shown on: a person's or a group's, and
+ *  anything the models join to one (an account, storage, a space, a
+ *  profile), on Users; a module and what only joins to a module (a library),
+ *  on Modules. */
+export function pageOf(cls: string, declared: EnvDeclared[]): EnvPage {
+  if (cls === USER || cls === GROUP) return "users";
+  if (cls === MODULE) return "modules";
+  const people = new Set([USER, GROUP]);
+  return declared.some((d) => (d.from === cls && people.has(d.to)) || (d.to === cls && people.has(d.from))) ? "users" : "modules";
+}
+
+// ── lists ─────────────────────────────────────────────────────────────
+
+/** The objects of a class, placeholders last, then by name; a filter keeps
+ *  those whose name has the text. */
+export function listOf(g: EnvGraph, cls: string, text: string): EnvGraphObject[] {
+  const t = text.trim().toLowerCase();
+  return g.objects
+    .filter((o) => o.class === cls && (!t || objectLabel(o).toLowerCase().includes(t) || o.name.toLowerCase().includes(t)))
+    .sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || objectLabel(a).localeCompare(objectLabel(b)));
+}
+
+/** The objects joined to `id` by a relation of `type`, going `dir`. */
+export function related(g: EnvGraph, id: string, type: string, dir: "out" | "in"): EnvGraphObject[] {
+  const ids = new Set(g.relations.filter((r) => r.type === type && (dir === "out" ? r.from === id : r.to === id)).map((r) => (dir === "out" ? r.to : r.from)));
+  return g.objects.filter((o) => ids.has(o.id)).sort((a, b) => objectLabel(a).localeCompare(objectLabel(b)));
+}
+
+/** What a module holds, by class: the objects of other Stacks whose
+ *  relation ends at it (its accounts, libraries, spaces, storage). */
+export function holdingsOf(g: EnvGraph, moduleId: string): { cls: string; objects: EnvGraphObject[] }[] {
+  const mod = g.objects.find((o) => o.id === moduleId);
+  if (!mod) return [];
+  const stack = mod.class.split(".")[0];
+  const byId = new Map(g.objects.map((o) => [o.id, o]));
+  const out = new Map<string, Map<string, EnvGraphObject>>();
+  for (const r of g.relations) {
+    if (r.to !== moduleId) continue;
+    const o = byId.get(r.from);
+    if (!o || o.class.split(".")[0] === stack) continue;
+    const m = out.get(o.class) ?? new Map<string, EnvGraphObject>();
+    m.set(o.id, o);
+    out.set(o.class, m);
+  }
+  return [...out.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([cls, m]) => ({ cls, objects: [...m.values()].sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || objectLabel(a).localeCompare(objectLabel(b))) }));
+}
+
+/** What the last sweep found different for one module: each manager's
+ *  items whose instance is the module. */
+export function driftOfModule(sweep: EnvSweep | null | undefined, module: string): { component: string; time: string | null; items: EnvSweepItem[] }[] {
+  return (sweep?.managers ?? [])
+    .map((m) => ({ component: m.component, time: m.time, items: (m.drift.items ?? []).filter((i) => i.instance === module) }))
+    .filter((m) => m.items.length > 0);
+}
+
+/** The Environment's jobs that name a module: its name anywhere in the
+ *  call; the name of something it holds in a call of the manager whose it
+ *  is (also the part after "<module>/": the person an account is for); or a
+ *  verb offered on the module itself. */
+export function jobsOfModule(jobs: JobSummary[], g: EnvGraph, model: EnvModel, moduleId: string): JobSummary[] {
+  const mod = g.objects.find((o) => o.id === moduleId);
+  if (!mod) return [];
+  const owner = new Map(model.classes.map((c) => [c.name, c.owner]));
+  const names = new Map<string, Set<string>>(); // manager → names its calls may name the module by
+  for (const h of holdingsOf(g, moduleId)) {
+    const m = owner.get(h.cls);
+    if (!m) continue;
+    const set = names.get(m) ?? new Set<string>();
+    for (const o of h.objects) {
+      set.add(o.name);
+      if (o.name.startsWith(`${mod.name}/`)) set.add(o.name.slice(mod.name.length + 1));
+    }
+    names.set(m, set);
+  }
+  const verbs = new Set(model.operations.filter((op) => offeredOn(op, mod)).map((op) => `${op.manager} ${op.verb}`));
+  return jobs.filter((j) => {
+    const args = j.argv.slice(1);
+    if (args.includes(mod.name)) return true;
+    if (verbs.has(`${j.bin} ${j.verb}`)) return true;
+    const own = names.get(j.bin);
+    return !!own && args.some((a) => own.has(a));
+  });
+}

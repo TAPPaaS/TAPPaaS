@@ -819,20 +819,51 @@ new token, from a shell on the mothership.
 The same console, run on an environment's control plane (`env-control`) for that
 environment's administrators (the Authentik group `<environment>-admins`). The web app
 asks `GET /api/v1/environment` when it loads; only an Environment Console answers it, and
-then the app shows three pages instead of the site's:
+then the app shows four pages instead of the site's, built around relations
+([design](../../../../docs/plans/env-console-relations.md)): an administrator thinks in people,
+applications and what joins them, so each operation is offered on the object it changes.
 
-- **Stack managers** — each Stack manager installed in the environment (its Stack, version
-  and repository) and every verb its `--help --json` declares, each a flow of the shared
-  operate components: a read runs at once, a change previews first and applies on one
-  button, a removal needs the name typed. What could not be read (a descriptor without its
-  executable) is listed under it.
-- **CMDB** — the Environment CMDB on `env-control` (ADR-054 D13): the classes by Stack, the
-  Stack manager that owns each and how many objects it has, the models left out and why, and
-  the managers' last sweep (`report --discover`, `drift --json`). A class's objects at
-  `/cmdb/<stack>/<class>`; an object opens in the site console's CI panel (attributes,
-  relations, history). It reads with the CMDB's reader token (`CONSOLE_CMDB_TOKEN_FILE`,
-  default `/var/lib/env-cmdb/reader-token`; `src/envcmdb.ts`) and changes nothing.
+- **Stacks** (`/`) — the model as a graph (`web/src/envstacks.tsx`): one box per installed
+  Stack manager holding the kinds of object it manages (each card its label and how many
+  objects it has), a line per relation its model declares, named, between boxes where a
+  relation crosses Stacks. Selecting a kind opens on the left what it is, whose it is, its
+  objects (each opens its graph) and the operations that make a new one; selecting a manager
+  shows its version and repository, its last sweep (report and drift) and the verbs no
+  operation names (status, drift, reconcile, adopt, report, the lists), each run as before.
+  Under the graph: the models left out and why, and what could not be read.
+- **Users** (`/users`, `/users/<object id>`) and **Modules** (`/modules`,
+  `/modules/<object id>`) — two ways into the same graph of objects (`web/src/envobjects.tsx`).
+  On the left the list (users then groups, with **Add a user** and **Add a group**; or the
+  modules, each with its health) and a search box. Picking one puts it in the middle of the
+  graph (`web/src/envcmdbgraph.ts`: its neighbours by relation, big groups folded into pills,
+  `+` and `−` for one more hop, dashed cards for a relation the model declares and nobody
+  records) and turns the left into its view: its name and kind, the attributes its model
+  declares, its drift, the **Operations** the managers offer on it (by manager), its full
+  record and history in the CI panel and, on a module, **Details**. Each object is its own
+  address, so the browser's back returns to the one before.
+- **A module's page** (`/modules/<name>/details`, `web/src/envmodule.tsx`) — Overview (its
+  state, health and backup, what the checks found, what it holds by kind, who may use it and
+  what it needs), Operate (every operation offered on it), Drift (what the managers' last
+  sweep found different, for this module) and Activity (the environment's jobs that name it).
 - **Activity** — the jobs run in this environment.
+
+An operation comes from a manager's `cmdb-model.json`, beside `classes` and `relations`:
+`{ "on": <class>, "verb": <its verb>, "label": <the button's words>, "args": [...],
+"values": {...}, "where": {...}, "new": true }`. The console matches it to an object by class
+and `where`, fills `args` (fixed positionals) and `values` (the form's first values, by flag or
+`@positional`) from the object by `{name}` and `{attributes.<field>}` (`web/src/envmodel.ts`),
+and runs it through the shared operate components (`web/src/envoperate.tsx`): a preview
+first, then apply, a job in Activity; closing it reads the graph again. An entry that is
+malformed is left out and named under the Stacks graph, never a crash (`src/envcmdb.ts`
+`parseOperation`). A button that cannot run says why beside it: a sign-in that may only read,
+a verb the manager does not declare, a verb that reads a password from stdin.
+
+The API: `GET /api/v1/cmdb/model` (the classes with their labels, owners, fields and counts;
+the declared relations; the operations; the problems), `GET /api/v1/cmdb/graph` (every object
+with its attributes, every relation), `GET /api/v1/cmdb/ci/<id>[/history]` and `GET
+/api/v1/cmdb/sweep`. It reads with the CMDB's reader token (`CONSOLE_CMDB_TOKEN_FILE`,
+default `/var/lib/env-cmdb/reader-token`) and changes nothing. The old CMDB pages are gone:
+`/cmdb` and `/cmdb/<stack>/<class>` lead to Stacks, `/cmdb/browse/<id>` to the object's graph.
 
 The server (`src/envserver.ts`) serves only what is on its own VM: the managers found in
 `/var/lib/tappaas/stack/<component>/descriptor.json` (`src/stack.ts`), their manifests,
@@ -846,9 +877,12 @@ On this machine, without an env-control:
 src/foundation/tappaas-cicd/ui/env-fixture-server.sh --port 9098
 ```
 
-serves it from `test/env-fixtures` (a household manager that answers like a real one, and
-one with no executable; a fixture CMDB on the port plus 1000, from `cmdb.json`, and a sweep), its verbs run directly and the sign-in is `X-Console-Actor`
-(default `admin`). Set `CONSOLE_WEB_DIR` to a local `vite build --outDir` to see the pages.
+serves it from `test/env-fixtures`: three fixture managers (foundation, productivity,
+household), each with the model of the design and a `--help --json` rendered from the real
+manager's help, whose changes preview and apply like the real ones; one with no executable; a
+fixture CMDB on the port plus 1000, from `cmdb.json`, and a sweep. Its verbs run directly and
+the sign-in is `X-Console-Actor` (default `admin`). Set `CONSOLE_WEB_DIR` to a local `vite
+build --outDir` to see the pages.
 
 ## Running it
 

@@ -1,11 +1,18 @@
-// envcmdb.ts — the Environment Console's CMDB viewer (ADR-054 D13): what the
-// Environment CMDB on its env-control holds, read with the console's reader
-// token. A generic viewer: the model is the Stack managers' data, so nothing
-// here knows a class. The classes by Stack, the objects of a class, one
-// object's record and history (the site console's CI panel shaping, cipanel.ts),
-// the objects and relations as a graph for the browser, with the relations
-// each manager's model declares, and the last sweep of the managers. Reads
-// only; a change is a manager's verb.
+// envcmdb.ts — what the Environment Console reads of the Environment CMDB on
+// its env-control (ADR-054 D13), with the console's reader token, and of the
+// Stack managers' models beside it. Nothing here knows a class: the model is
+// the managers' data. Served:
+//
+//   the model     the classes each installed manager declares (its own, and
+//                 the stubs it refers to), the relations between them, and the
+//                 operations each offers on an object of a class (its
+//                 cmdb-model.json's `operations`, which the CMDB does not read)
+//   the graph     every live object, with its attributes, and every relation
+//   a record      one object's attributes, relations, events and history (the
+//                 site console's CI panel shaping, cipanel.ts)
+//   the sweep     the managers' last report and drift
+//
+// Reads only; a change is a manager's verb, run as a job.
 
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
@@ -17,37 +24,6 @@ type Obj = Record<string, unknown>;
 /** An Environment class name: the Stack, a dot, the class (`home.library`), or `object`. */
 export const ENV_CLASS = /^[a-z][a-z0-9-]{0,31}(\.[a-z][a-z0-9-]{0,63})?$/;
 export const OBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export interface EnvClass {
-  name: string;
-  label: string | null;
-  description: string | null;
-  stack: string; // the prefix before the dot
-  owner: string | null; // the Stack manager whose model declares it; null: a stub or a class kept for its history
-  objects: number; // live objects of it
-  placeholders: number; // of which stand in for an object not reported yet
-}
-
-export interface EnvStack {
-  stack: string;
-  classes: EnvClass[];
-}
-
-export interface EnvCmdbOverview {
-  stacks: EnvStack[];
-  models: string[]; // the managers whose models are loaded
-  problems: { component: string; error: string }[]; // the models left out, and why
-  objects: number;
-  changes: number;
-}
-
-export interface EnvObjectRow {
-  id: string;
-  name: string;
-  displayName: string | null;
-  placeholder: boolean;
-  created: string | null;
-}
 
 export interface EnvSweepManager {
   component: string;
@@ -69,6 +45,7 @@ export interface EnvGraphObject {
   name: string;
   displayName: string | null;
   placeholder: boolean;
+  attributes: Obj; // as the CMDB answers them, without its placeholder mark
 }
 
 export interface EnvGraphRelation {
@@ -94,12 +71,170 @@ export interface EnvGraph {
   declared: EnvDeclared[];
 }
 
-const isPlaceholder = (o: CmdbObject): boolean => o.attributes?.placeholder === true || o.attributes?.placeholder === "true";
+// A class as the console shows it: its words, whose it is, what it holds.
+export interface EnvModelClass {
+  name: string;
+  label: string | null;
+  description: string | null;
+  stack: string; // the prefix before the dot
+  owner: string | null; // the Stack manager that declares it as its own; null: only a stub, its manager not installed
+  fields: { name: string; description: string | null }[]; // the attributes its owner's model declares
+  objects: number; // live objects of it
+  placeholders: number; // of which stand in for an object not reported yet
+}
 
-/** The classes by Stack, with who owns each and how many objects it has. The
- *  root `object` is the engine's, not shown. */
-export function envOverview(rows: (CmdbClassRow & { label?: string | null; description?: string | null })[], health: CmdbHealth, objects: CmdbObject[]): EnvCmdbOverview {
+// An operation a manager offers on an object of a class (design §3).
+export interface EnvOperation {
+  manager: string;
+  on: string; // the class
+  verb: string; // the manager's verb, as its manifest names it
+  label: string; // the button's words
+  args: string[]; // leading positionals, from the object: {name}, {attributes.<field>}
+  values: Record<string, string>; // other values from the object, by flag or @positional
+  where: Record<string, string>; // offered only on objects whose attributes match
+  new: boolean; // makes a new object of the class: offered on the list
+}
+
+export interface EnvModel {
+  classes: EnvModelClass[];
+  declared: EnvDeclared[];
+  operations: EnvOperation[];
+  managers: string[]; // the installed managers whose models were read
+  problems: { component: string; error: string }[]; // the models (or parts of them) left out, and why
+  objects: number;
+  changes: number;
+}
+
+// One manager's model file, as read.
+export interface ModelFile {
+  manager: string;
+  own: { name: string; label: string | null; description: string | null; fields: { name: string; description: string | null }[] }[];
+  stubs: string[];
+  declared: EnvDeclared[];
+  operations: EnvOperation[];
+  skipped: string[]; // operations left out, and why
+}
+
+const isPlaceholder = (o: CmdbObject): boolean => o.attributes?.placeholder === true || o.attributes?.placeholder === "true";
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const stackOf = (cls: string): string => (cls.includes(".") ? cls.slice(0, cls.indexOf(".")) : cls);
+
+const VERB = /^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*){0,3}$/;
+const VALUE_KEY = /^(--[a-z0-9][a-z0-9-]*|@[A-Za-z0-9|:_-]+)$/;
+// A template's only placeholders: the object's name, one of its attributes.
+const TEMPLATE_HOLE = /\{([^{}]*)\}/g;
+const HOLE = /^(name|attributes\.[A-Za-z0-9_-]+)$/;
+
+function templateError(t: string): string | null {
+  for (const m of t.matchAll(TEMPLATE_HOLE)) if (!HOLE.test(m[1])) return `{${m[1]}} is neither {name} nor {attributes.<field>}`;
+  return null;
+}
+
+/** One entry of a model's `operations`, checked: the operation, or why it
+ *  was left out. */
+export function parseOperation(manager: string, raw: unknown): EnvOperation | string {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "not an object";
+  const r = raw as Obj;
+  const on = str(r.on);
+  if (!on || !ENV_CLASS.test(on) || !on.includes(".")) return `on: ${JSON.stringify(r.on ?? null)} is not a class`;
+  const verb = str(r.verb);
+  if (!verb || !VERB.test(verb)) return `verb: ${JSON.stringify(r.verb ?? null)} is not a verb`;
+  const label = str(r.label)?.trim();
+  if (!label || label.length > 60) return `${verb} on ${on}: no label`;
+  const args: string[] = [];
+  if (r.args !== undefined) {
+    if (!Array.isArray(r.args) || r.args.some((a) => typeof a !== "string")) return `${verb} on ${on}: args is not a list of words`;
+    args.push(...(r.args as string[]));
+  }
+  const values: Record<string, string> = {};
+  if (r.values !== undefined) {
+    if (!r.values || typeof r.values !== "object" || Array.isArray(r.values)) return `${verb} on ${on}: values is not an object`;
+    for (const [k, v] of Object.entries(r.values as Obj)) {
+      if (!VALUE_KEY.test(k) || typeof v !== "string") return `${verb} on ${on}: values.${k} is not a flag or @positional with a word`;
+      values[k] = v;
+    }
+  }
+  const where: Record<string, string> = {};
+  if (r.where !== undefined) {
+    if (!r.where || typeof r.where !== "object" || Array.isArray(r.where)) return `${verb} on ${on}: where is not an object`;
+    for (const [k, v] of Object.entries(r.where as Obj)) {
+      if (!["string", "number", "boolean"].includes(typeof v)) return `${verb} on ${on}: where.${k} is not a value`;
+      where[k] = String(v);
+    }
+  }
+  if (r.new !== undefined && typeof r.new !== "boolean") return `${verb} on ${on}: new is not true or false`;
+  const isNew = r.new === true;
+  for (const t of [...args, ...Object.values(values)]) {
+    const e = templateError(t);
+    if (e) return `${verb} on ${on}: ${e}`;
+    if (isNew && t.includes("{")) return `${verb} on ${on}: a new object has nothing to fill ${t} from`;
+  }
+  return { manager, on, verb, label, args, values, where, new: isNew };
+}
+
+/** Each installed manager's model, from its descriptor.json and the
+ *  cmdb-model.json it names. A manager whose files cannot be read has none
+ *  here; an operation that is malformed is left out, and said. */
+export function readModelFiles(stackDir: string | null): ModelFile[] {
+  if (!stackDir || !existsSync(stackDir)) return [];
+  const out: ModelFile[] = [];
+  for (const comp of readdirSync(stackDir).sort()) {
+    let d: Obj;
+    let m: Obj;
+    try {
+      d = JSON.parse(readFileSync(join(stackDir, comp, "descriptor.json"), "utf8")) as Obj;
+      if (typeof d.cmdbModel !== "string" || d.cmdbModel.includes("..")) continue;
+      m = JSON.parse(readFileSync(join(stackDir, comp, d.cmdbModel), "utf8")) as Obj;
+    } catch {
+      continue; // not a manager's directory, or its model unreadable: nothing declared
+    }
+    const manager = String(d.component ?? comp);
+    const f: ModelFile = { manager, own: [], stubs: [], declared: [], operations: [], skipped: [] };
+    const classes = m.classes && typeof m.classes === "object" ? (m.classes as Record<string, unknown>) : {};
+    for (const [name, raw] of Object.entries(classes)) {
+      if (!ENV_CLASS.test(name) || !raw || typeof raw !== "object") continue;
+      const c = raw as Obj;
+      if (c.stub !== undefined) {
+        f.stubs.push(name);
+        continue;
+      }
+      const fields = c.fields && typeof c.fields === "object" ? Object.entries(c.fields as Record<string, unknown>) : [];
+      f.own.push({
+        name,
+        label: str(c.label),
+        description: str(c.description),
+        fields: fields.map(([fname, fv]) => ({ name: fname, description: fv && typeof fv === "object" ? str((fv as Obj).description) : null })),
+      });
+    }
+    const relations = m.relations && typeof m.relations === "object" ? (m.relations as Record<string, Obj>) : {};
+    for (const [type, r] of Object.entries(relations)) {
+      for (const e of Array.isArray(r?.ends) ? (r.ends as unknown[]) : []) {
+        if (!Array.isArray(e) || typeof e[0] !== "string" || typeof e[1] !== "string") continue;
+        f.declared.push({ type, from: e[0], to: e[1], description: str(r.description), cardinality: str(r.cardinality), manager });
+      }
+    }
+    for (const [i, raw] of (Array.isArray(m.operations) ? (m.operations as unknown[]) : []).entries()) {
+      const op = parseOperation(manager, raw);
+      if (typeof op === "string") f.skipped.push(`operation ${i + 1} left out: ${op}`);
+      else f.operations.push(op);
+    }
+    out.push(f);
+  }
+  return out;
+}
+
+/** The relations the installed Stack managers' models declare. */
+export function readDeclared(stackDir: string | null): EnvDeclared[] {
+  return readModelFiles(stackDir).flatMap((f) => f.declared);
+}
+
+/** The model as the console shows it: the CMDB's classes and who owns each,
+ *  joined with what the managers' model files declare. A manager whose model
+ *  the CMDB left out contributes nothing here: it is among the problems. */
+export function envModel(rows: (CmdbClassRow & { label?: string | null; description?: string | null })[], health: CmdbHealth, objects: CmdbObject[], files: ModelFile[]): EnvModel {
   const owners = health.owners ?? {};
+  const refused = new Set((health.modelProblems ?? []).map((p) => p.component));
+  const used = files.filter((f) => !refused.has(f.manager));
   const count = new Map<string, { n: number; p: number }>();
   for (const o of objects) {
     const c = count.get(o.class) ?? { n: 0, p: 0 };
@@ -107,61 +242,52 @@ export function envOverview(rows: (CmdbClassRow & { label?: string | null; descr
     if (isPlaceholder(o)) c.p++;
     count.set(o.class, c);
   }
-  const byStack = new Map<string, EnvClass[]>();
-  for (const r of rows) {
-    if (r.name === "object") continue;
-    const stack = r.name.includes(".") ? r.name.slice(0, r.name.indexOf(".")) : r.name;
-    const c = count.get(r.name) ?? { n: 0, p: 0 };
-    const row: EnvClass = { name: r.name, label: r.label ?? null, description: r.description ?? null, stack, owner: owners[r.name] ?? null, objects: c.n, placeholders: c.p };
-    byStack.set(stack, [...(byStack.get(stack) ?? []), row]);
-  }
-  const stacks = [...byStack.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([stack, classes]) => ({ stack, classes: classes.sort((a, b) => a.name.localeCompare(b.name)) }));
-  return { stacks, models: health.models ?? [], problems: health.modelProblems ?? [], objects: Number(health.objects ?? 0), changes: Number(health.changes ?? 0) };
+  const ownBy = new Map<string, { manager: string; c: ModelFile["own"][number] }>();
+  for (const f of used) for (const c of f.own) if (!ownBy.has(c.name)) ownBy.set(c.name, { manager: f.manager, c });
+  const row = new Map(rows.map((r) => [r.name, r]));
+  const names = new Set([...rows.map((r) => r.name), ...ownBy.keys(), ...used.flatMap((f) => f.stubs)]);
+  names.delete("object");
+  const classes = [...names]
+    .map((name): EnvModelClass => {
+      const r = row.get(name);
+      const own = ownBy.get(name);
+      const c = count.get(name) ?? { n: 0, p: 0 };
+      return {
+        name,
+        label: r?.label ?? own?.c.label ?? null,
+        description: r?.description ?? own?.c.description ?? null,
+        stack: stackOf(name),
+        owner: owners[name] ?? own?.manager ?? null,
+        fields: own?.c.fields ?? [],
+        objects: c.n,
+        placeholders: c.p,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const problems = [...(health.modelProblems ?? []), ...used.flatMap((f) => f.skipped.map((error) => ({ component: f.manager, error })))];
+  return {
+    classes,
+    declared: used.flatMap((f) => f.declared),
+    operations: used.flatMap((f) => f.operations),
+    managers: used.map((f) => f.manager),
+    problems,
+    objects: Number(health.objects ?? objects.length),
+    changes: Number(health.changes ?? 0),
+  };
 }
 
-/** The objects of one class, placeholders last, then by name. */
-export function envObjects(objects: CmdbObject[], cls: string): EnvObjectRow[] {
-  return objects
-    .filter((o) => o.class === cls)
-    .map((o) => ({ id: o.id, name: o.name, displayName: o.displayName ?? null, placeholder: isPlaceholder(o), created: o.created ?? null }))
-    .sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || a.name.localeCompare(b.name));
-}
-
-/** Every live object and relation, for the browser. A relation whose end is
- *  not among the objects (ended between the two reads) is left out. */
+/** Every live object and relation. A relation whose end is not among the
+ *  objects (ended between the two reads) is left out. */
 export function envGraph(objects: CmdbObject[], relations: CmdbRelationRow[], declared: EnvDeclared[]): EnvGraph {
-  const objs = objects.map((o) => ({ id: o.id, class: o.class, name: o.name, displayName: o.displayName ?? null, placeholder: isPlaceholder(o) }));
+  const objs = objects.map((o): EnvGraphObject => {
+    const { placeholder: _p, ...attributes } = o.attributes ?? {};
+    return { id: o.id, class: o.class, name: o.name, displayName: o.displayName ?? null, placeholder: isPlaceholder(o), attributes };
+  });
   const ids = new Set(objs.map((o) => o.id));
   const rels = relations
     .filter((r) => ids.has(r.from?.id) && ids.has(r.to?.id))
     .map((r) => ({ id: String(r.id), type: r.type, from: r.from.id, to: r.to.id }));
   return { objects: objs, relations: rels, declared };
-}
-
-/** The relations the installed Stack managers' models declare, from each
- *  manager's descriptor.json and the cmdb-model.json it names. A manager whose
- *  files cannot be read declares nothing here. */
-export function readDeclared(stackDir: string | null): EnvDeclared[] {
-  if (!stackDir || !existsSync(stackDir)) return [];
-  const out: EnvDeclared[] = [];
-  for (const comp of readdirSync(stackDir).sort()) {
-    try {
-      const d = JSON.parse(readFileSync(join(stackDir, comp, "descriptor.json"), "utf8")) as Obj;
-      if (typeof d.cmdbModel !== "string" || d.cmdbModel.includes("..")) continue;
-      const m = JSON.parse(readFileSync(join(stackDir, comp, d.cmdbModel), "utf8")) as Obj;
-      for (const [type, r] of Object.entries((m.relations ?? {}) as Record<string, Obj>)) {
-        for (const e of Array.isArray(r.ends) ? (r.ends as unknown[]) : []) {
-          if (!Array.isArray(e) || typeof e[0] !== "string" || typeof e[1] !== "string") continue;
-          out.push({ type, from: e[0], to: e[1], description: typeof r.description === "string" ? r.description : null, cardinality: typeof r.cardinality === "string" ? r.cardinality : null, manager: String(d.component ?? comp) });
-        }
-      }
-    } catch {
-      // not a manager's directory, or its model unreadable: nothing declared
-    }
-  }
-  return out;
 }
 
 /** The last sweep, from the files env-stack-sweep writes. A manager's file
@@ -197,7 +323,7 @@ export function readSweep(dir: string): EnvSweep {
   };
 }
 
-/** The reads, against the Environment CMDB. */
+/** The reads, against the Environment CMDB and the stack directory. */
 export class EnvCmdbReads {
   constructor(
     private readonly cmdb: Cmdb,
@@ -206,13 +332,9 @@ export class EnvCmdbReads {
     private readonly stackDir: string | null = null,
   ) {}
 
-  async overview(): Promise<EnvCmdbOverview> {
+  async model(): Promise<EnvModel> {
     const [rows, health, objects] = await Promise.all([this.cmdb.classes(), this.cmdb.health(), this.cmdb.query({})]);
-    return envOverview(rows, health, objects);
-  }
-
-  async objects(cls: string): Promise<EnvObjectRow[]> {
-    return envObjects(await this.cmdb.query({ class: cls }), cls);
+    return envModel(rows, health, objects, readModelFiles(this.stackDir));
   }
 
   async graph(): Promise<EnvGraph> {

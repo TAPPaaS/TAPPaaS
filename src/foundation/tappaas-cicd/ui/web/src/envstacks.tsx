@@ -1,0 +1,232 @@
+// envstacks.tsx — the Stacks page (design: the Environment Console by
+// relations, §4): the model as a graph. One box per installed Stack manager
+// holding the kinds of object it manages, a line per relation its model
+// declares, between boxes where a relation crosses Stacks. Selecting a kind
+// or a manager opens its view on the left: a kind's objects and the
+// operations that make a new one; a manager's version, its last sweep and the
+// verbs no operation names, each run as today.
+
+import { useMemo, useState } from "react";
+import { useRead } from "./api";
+import { GEdge, GNode, Graph } from "./graph";
+import { EnvGraph, objectLabel } from "./envcmdbgraph";
+import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, classCounts, classOwner, driftItemLine, listOf, managerVerbs, modelGraph, newOperations, objectPath, pageOf, plural, sweepLine } from "./envmodel";
+import { OperationButton, VerbButton, useManifests } from "./envoperate";
+import { Link, KV, ReadState, Section, since, when } from "./ui";
+
+type Picked = { kind: "class"; name: string } | { kind: "manager"; id: string } | null;
+
+function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvModel; graph: EnvGraph | null; back: () => void }) {
+  const { byName, read } = useManifests();
+  const objects = graph ? listOf(graph, c.name, "") : [];
+  const page = pageOf(c.name, model.declared);
+  const ops = newOperations(model.operations, [c.name]);
+  return (
+    <div className="env-view">
+      <button className="hlink" onClick={back}>← All Stacks</button>
+      <h2>{c.label ?? c.name}</h2>
+      <p className="muted small">{classOwner(c)} · {classCounts(c)}</p>
+      {c.description ? <p>{c.description}</p> : null}
+      {ops.length ? (
+        <div className="toolbar env-ops">
+          {ops.map((op) => (
+            <OperationButton key={`${op.manager} ${op.verb} ${op.label}`} op={op} object={null} manifests={byName} read={read} />
+          ))}
+        </div>
+      ) : null}
+      <h3>{plural(c.label ?? c.name)}</h3>
+      {graph && objects.length === 0 ? <p className="muted">None recorded.</p> : null}
+      <ul className="ht-list">
+        {objects.map((o) => (
+          <li key={o.id} className={`ht-row${o.placeholder ? " ht-dim" : ""}`}>
+            <span className="ht-caret" />
+            <Link to={objectPath(page, o.id)} className="ht-name">
+              <span className="hc-name">{objectLabel(o)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ManagerView({ id, env, model, back }: { id: string; env: EnvDoc | null; model: EnvModel; back: () => void }) {
+  const { byName } = useManifests();
+  const s = useRead<EnvSweep>("cmdb/sweep", 60_000);
+  const component = id.slice(2);
+  const m = env?.managers.find((x) => x.component === component) ?? null;
+  const sweep = s.env?.data?.managers.find((x) => x.component === component) ?? null;
+  const manifest = byName.get(component);
+  const verbs = manifest ? managerVerbs(manifest.verbs, component, model.operations) : [];
+  if (!m) {
+    const stack = id.slice(2);
+    return (
+      <div className="env-view">
+        <button className="hlink" onClick={back}>← All Stacks</button>
+        <h2>The {stack} stack</h2>
+        <p className="muted">Its manager is not installed in this environment: other Stacks refer to its objects, which nobody here reports.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="env-view">
+      <button className="hlink" onClick={back}>← All Stacks</button>
+      <h2>{m.component}</h2>
+      <KV rows={[["stack", m.stack], ["version", m.version], ["repository", m.repository ?? "—"]]} />
+      <h3>Last sweep</h3>
+      <ReadState env={s.env} failure={s.failure} what="the last sweep" />
+      {s.env?.data && !sweep ? <p className="muted">Not swept yet. The sweep runs every night, and right after a Stack manager is installed.</p> : null}
+      {sweep ? (
+        <>
+          <p className="small">{sweepLine(sweep)} <span className="muted">· {sweep.time ? since(sweep.time) : ""}</span></p>
+          {(sweep.drift.items ?? []).length ? (
+            <ul className="plain small">
+              {(sweep.drift.items ?? []).map((i, n) => (
+                <li key={n}>{i.instance ? <b>{i.instance} </b> : null}{driftItemLine(i)}</li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+      <h3>For the whole manager</h3>
+      {!manifest ? <p className="muted">{m.component} has not said what it can do yet.</p> : verbs.length === 0 ? <p className="muted">Everything it offers is on an object.</p> : null}
+      <ul className="stack-modules">
+        {verbs.map((v) => (
+          <li key={v.verb} className="stack-verb env-verb">
+            <span className="stack-verb-text">{v.note ?? v.details?.split("\n")[0] ?? v.verb}</span>
+            <VerbButton component={m.component} verb={v} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Overview({ view, pick }: { view: ReturnType<typeof modelGraph>; pick: (p: Picked) => void }) {
+  return (
+    <div className="env-view">
+      <p className="muted small">Pick a manager or a kind of object.</p>
+      {view.boxes.map((b) => (
+        <div key={b.id}>
+          <div className="ht-row ht-facet">
+            <button className="ht-name" onClick={() => pick({ kind: "manager", id: b.id })}>
+              <span className="hc-name">{b.manager ? b.manager.component : `The ${b.stack} stack`}</span>
+            </button>
+          </div>
+          <ul className="ht-list">
+            {view.cards
+              .filter((c) => c.box === b.id)
+              .map((c) => (
+                <li key={c.id} className="ht-row">
+                  <span className="ht-caret" />
+                  <button className="ht-name" onClick={() => pick({ kind: "class", name: c.cls.name })}>
+                    <span className="hc-name">{c.cls.label ?? c.cls.name}</span>
+                  </button>
+                  <span className="ht-count">{c.cls.objects}</span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function EnvStacks() {
+  const e = useRead<EnvDoc>("environment", 30_000);
+  const r = useRead<EnvModel>("cmdb/model", 60_000);
+  const g = useRead<EnvGraph>("cmdb/graph", 60_000);
+  const [picked, setPicked] = useState<Picked>(null);
+  const env = e.env?.data ?? null;
+  const model = r.env?.data ?? null;
+  const view = useMemo(() => (model ? modelGraph(model, env?.managers ?? []) : null), [model, env]);
+  const { nodes, edges } = useMemo(() => {
+    if (!view) return { nodes: [] as GNode[], edges: [] as GEdge[] };
+    const nodes: GNode[] = [
+      ...view.boxes.map((b): GNode => ({
+        id: b.id,
+        w: b.w,
+        h: b.h,
+        className: `env-box${picked?.kind === "manager" && picked.id === b.id ? " gcard-on" : ""}${b.manager ? "" : " ecb-missing"}`,
+        content: (
+          <>
+            <div className="cf-title">
+              <span className="hc-name">{b.manager ? b.manager.component : `The ${b.stack} stack`}</span>
+            </div>
+            <div className="cf-sub">{b.manager ? `the ${b.stack} stack · ${b.manager.version}` : "its manager is not installed"}</div>
+          </>
+        ),
+        onClick: () => setPicked({ kind: "manager", id: b.id }),
+      })),
+      ...view.cards.map((c): GNode => ({
+        id: c.id,
+        w: CLASS_W,
+        h: CLASS_H,
+        parent: c.box,
+        at: c.at,
+        className: picked?.kind === "class" && picked.name === c.cls.name ? "gcard-on" : undefined,
+        content: (
+          <>
+            <div className="cf-title">
+              <span className="hc-name">{c.cls.label ?? c.cls.name}</span>
+            </div>
+            <div className="cf-sub">{classCounts(c.cls)}{c.self.length ? ` · ${c.self.join(", ")} itself` : ""}</div>
+          </>
+        ),
+        onClick: () => setPicked({ kind: "class", name: c.cls.name }),
+      })),
+    ];
+    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: true }));
+    return { nodes, edges };
+  }, [view, picked]);
+  const cls = picked?.kind === "class" ? model?.classes.find((c) => c.name === picked.name) : undefined;
+  const back = () => setPicked(null);
+  return (
+    <div className="page page-wide">
+      <div className="page-head">
+        <h1>Stacks</h1>
+        <span className="muted">what the Stack managers of this environment manage, and how it is joined · read {since(r.env?.at)}</span>
+      </div>
+      <ReadState env={r.env} failure={r.failure} what="the Stack managers' models" />
+      {env && env.managers.length === 0 ? <p className="muted">No Stack managers are installed in this environment.</p> : null}
+      <div className="health-view env-split">
+        <div className="health-side env-side">
+          {model && cls ? (
+            <ClassView c={cls} model={model} graph={g.env?.data ?? null} back={back} />
+          ) : model && picked?.kind === "manager" ? (
+            <ManagerView id={picked.id} env={env} model={model} back={back} />
+          ) : view ? (
+            <Overview view={view} pick={setPicked} />
+          ) : null}
+        </div>
+        <div className="health-centre">{nodes.length ? <Graph nodes={nodes} edges={edges} rankdir="LR" height="100%" nodesep={24} ranksep={90} fitMinZoom={0.5} /> : null}</div>
+      </div>
+      <div className="legend">
+        <span className="muted">a box: a Stack manager and the kinds of object it manages · a line: how one kind is joined to another · click a box or a card to see what it is</span>
+      </div>
+      {model && model.problems.length ? (
+        <Section title="Left out of the model">
+          <p className="muted">What these Stack managers declare was left out, and why:</p>
+          <ul>
+            {model.problems.map((p, i) => (
+              <li key={i}>
+                <b>{p.component}</b>: {p.error}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      {env && env.errors.length ? (
+        <Section title="Could not be read" aside={env.scannedAt ? `looked at ${when(env.scannedAt)}` : undefined}>
+          <ul>
+            {env.errors.map((x, i) => (
+              <li key={i}>
+                <b>{x.component || "the stack directory"}</b>: {x.error}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+    </div>
+  );
+}

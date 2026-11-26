@@ -1,99 +1,31 @@
 // envapp.tsx — the Environment Console's pages (ADR-054 D7): the same web app,
 // shown when the server answers GET /environment (envserver.ts), which only an
-// Environment Console does. Two pages: the Stack managers installed in this
-// environment with the verbs each declares, every one a flow of the shared
-// operate components (a read runs at once, a change previews first), the
-// Environment CMDB (envcmdb.tsx), and the jobs they ran. Nothing of the site.
+// Environment Console does. Built around relations (design: the Environment
+// Console by relations): Stacks, the model as a graph (envstacks.tsx); Users
+// and Modules, two ways into the graph of objects, each operation on the
+// object it changes (envobjects.tsx), a module's own page (envmodule.tsx);
+// and Activity, the jobs. Every change runs through the shared operate
+// components: a preview first, then apply. Nothing of the site.
 
+import { useEffect } from "react";
 import { useRead } from "./api";
-import { EnvCmdb, EnvCmdbBrowse, EnvCmdbClass, browseOfPath, classOfPath } from "./envcmdb";
+import { EnvGraph } from "./envcmdbgraph";
+import { EnvDoc, EnvModel, envRoute, objectPath, pageOf } from "./envmodel";
+import { EnvModule } from "./envmodule";
+import { EnvObjects } from "./envobjects";
+import { EnvStacks } from "./envstacks";
 import { JobList } from "./jobs";
-import { OperateButton } from "./operate";
-import { JobSummary, Me, Manifest, ManifestVerb } from "./types";
-import { Link, MeContext, ReadState, Section, since, usePath } from "./ui";
+import { JobSummary, Me } from "./types";
+import { Link, MeContext, ReadState, Section, replacePath, since, usePath } from "./ui";
 
-export interface EnvManager {
-  component: string;
-  role: "manager" | "controller";
-  module: string;
-  stack: string;
-  version: string;
-  repository: string | null;
-  verbs: number;
-}
-
-export interface EnvDoc {
-  name: string;
-  version: string;
-  scannedAt: string | null;
-  managers: EnvManager[];
-  errors: { component: string; error: string }[];
-}
+export type { EnvDoc, EnvManager } from "./envmodel";
 
 const NAV: { to: string; label: string }[] = [
-  { to: "/", label: "Stack managers" },
-  { to: "/cmdb", label: "CMDB" },
+  { to: "/", label: "Stacks" },
+  { to: "/users", label: "Users" },
+  { to: "/modules", label: "Modules" },
   { to: "/activity", label: "Activity" },
 ];
-
-// What a manager's verb is called on its button, and what the row says it does.
-export function verbLabel(v: ManifestVerb): string {
-  return v.verb.charAt(0).toUpperCase() + v.verb.slice(1);
-}
-
-export function verbText(v: ManifestVerb): string {
-  return v.note ?? v.details?.split("\n")[0] ?? v.usage;
-}
-
-function Verbs({ component, manifest }: { component: string; manifest: Manifest | undefined }) {
-  if (!manifest) return <p className="muted">{component} has not said what it can do yet (its --help --json is still being read, or failed: see below).</p>;
-  if (manifest.verbs.length === 0) return <p className="muted">{component} offers nothing to run.</p>;
-  return (
-    <ul className="stack-modules">
-      {manifest.verbs.map((v) => (
-        <li key={v.verb} className="stack-verb">
-          <b className="stack-verb-name">{v.verb}</b>
-          <span className="stack-verb-text">{verbText(v)}</span>
-          <span className="muted">{v.effect === "write" ? (v.destructive ? "removes" : "changes") : "reads"}</span>
-          <OperateButton label={verbLabel(v)} title={`${component}: ${v.verb}`} kind={v.destructive ? "danger" : undefined} steps={[{ title: `${component} ${v.verb}`, bin: component, verb: v.verb }]} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function StackManagers() {
-  const e = useRead<EnvDoc>("environment", 30_000);
-  const m = useRead<{ manifests: Manifest[] }>("manifests", 60_000);
-  const d = e.env?.data;
-  const byName = new Map((m.env?.data?.manifests ?? []).map((x) => [x.name, x]));
-  return (
-    <div className="page">
-      <div className="page-head">
-        <h1>Stack managers</h1>
-        <span className="muted">what can be managed in this environment · read {since(e.env?.at ?? d?.scannedAt)}</span>
-      </div>
-      <ReadState env={e.env} failure={e.failure} what="the Stack managers" />
-      {d && d.managers.length === 0 ? <p className="muted">No Stack managers are installed in this environment.</p> : null}
-      {(d?.managers ?? []).map((x) => (
-        <Section key={x.component} title={x.component} aside={`${x.stack} · ${x.version}${x.repository ? ` · ${x.repository}` : ""}`}>
-          <Verbs component={x.component} manifest={byName.get(x.component)} />
-        </Section>
-      ))}
-      {d && d.errors.length ? (
-        <Section title="Could not be read">
-          <ul>
-            {d.errors.map((x, i) => (
-              <li key={i}>
-                <b>{x.component || "the stack directory"}</b>: {x.error}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-    </div>
-  );
-}
 
 export function EnvActivity() {
   const a = useRead<{ jobs: JobSummary[] }>("activity", 15_000);
@@ -112,6 +44,27 @@ export function EnvActivity() {
   );
 }
 
+// The old browser's link to an object: to its graph, on the page its kind is shown on.
+function ToObject({ id }: { id: string }) {
+  const g = useRead<EnvGraph>("cmdb/graph", 60_000);
+  const m = useRead<EnvModel>("cmdb/model", 120_000);
+  const o = g.env?.data?.objects.find((x) => x.id === id);
+  const ready = g.env?.data && m.env?.data;
+  useEffect(() => {
+    if (ready) replacePath(o ? objectPath(pageOf(o.class, m.env!.data!.declared), id) : "/users");
+  }, [ready, o, id, m.env]);
+  return (
+    <div className="page">
+      <ReadState env={g.env} failure={g.failure} what="the Environment CMDB" />
+    </div>
+  );
+}
+
+function Redirect({ to }: { to: string }) {
+  useEffect(() => replacePath(to), [to]);
+  return null;
+}
+
 function active(path: string, to: string): boolean {
   return to === "/" ? path === "/" : path === to || path.startsWith(`${to}/`);
 }
@@ -119,14 +72,26 @@ function active(path: string, to: string): boolean {
 export function EnvApp({ env }: { env: EnvDoc }) {
   const path = usePath();
   const me = useRead<Me>("me", 300_000).env?.data ?? null;
-  const browse = browseOfPath(path);
-  const cls = browse ? null : classOfPath(path);
-  const page = path === "/activity" ? <EnvActivity /> : path === "/" ? <StackManagers /> : path === "/cmdb" ? <EnvCmdb /> : browse ? <EnvCmdbBrowse id={browse.id} /> : cls ? <EnvCmdbClass cls={cls} /> : (
-    <div className="page">
-      <h1>Not found</h1>
-      <p className="muted">No such page.</p>
-    </div>
-  );
+  const r = envRoute(path);
+  const page =
+    r.page === "stacks" ? (
+      <EnvStacks />
+    ) : r.page === "users" || r.page === "modules" ? (
+      <EnvObjects page={r.page} id={r.id} />
+    ) : r.page === "module" ? (
+      <EnvModule name={r.name} />
+    ) : r.page === "activity" ? (
+      <EnvActivity />
+    ) : r.page === "browse" ? (
+      <ToObject id={r.id} />
+    ) : r.page === "cmdb" ? (
+      <Redirect to="/" />
+    ) : (
+      <div className="page">
+        <h1>Not found</h1>
+        <p className="muted">No such page.</p>
+      </div>
+    );
   return (
     <MeContext.Provider value={me}>
       <div className="shell">

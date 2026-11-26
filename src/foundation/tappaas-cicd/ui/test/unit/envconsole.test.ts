@@ -2,7 +2,7 @@
 // found in the stack directory, their verbs run as their own user, sign-in by
 // the environment administrators' group, the jobs API shared with the site console.
 
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
@@ -16,10 +16,11 @@ import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/sta
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
-import { EnvCmdbReads, envGraph, envObjects, envOverview, readDeclared, readSweep } from "../../src/envcmdb";
-import { BIG_GROUP, browseOfPath, browsePath, ego, expand, fold, missingLine, missingTitle, startOf, treeOf } from "../../web/src/envcmdbgraph";
+import { EnvCmdbReads, envGraph, envModel, parseOperation, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
+import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
-import { classCounts, classOfPath, classOwner, classPath, sweepLine } from "../../web/src/envcmdbview";
+import * as M from "../../web/src/envmodel";
+import { JobSummary, ManifestVerb } from "../../web/src/types";
 
 // What a real Stack manager answers to --help --json: its HelpSpec, rendered.
 const SPEC: HelpSpec = {
@@ -176,14 +177,13 @@ async function main(): Promise<void> {
   ];
   const health = { classes: 4, objects: 3, changes: 7, environment: true, models: ["hm"], owners: { "home.library": "hm" }, modelProblems: [{ component: "greedy", error: "home.library is hm's" }] };
   const classRows = [{ name: "object", parent: null }, { name: "home.library", parent: "object", label: "Library" }, { name: "foundation.module", parent: "object" }];
-  const ov = envOverview(classRows, health, objs);
-  check(ov.stacks.map((x) => x.stack).join(",") === "foundation,home" && !ov.stacks.some((x) => x.classes.some((c) => c.name === "object")), "cmdb overview: the classes by Stack, the engine's root left out");
-  const lib = ov.stacks[1].classes[0];
-  check(lib.owner === "hm" && lib.objects === 2 && lib.placeholders === 1 && lib.label === "Library", "…each with the manager that owns it, its objects and placeholders");
-  check(ov.stacks[0].classes[0].owner === null, "…a class no installed manager owns (a stub) has no owner");
-  check(ov.problems.length === 1 && ov.models.join() === "hm", "…the models loaded, and the one left out with why");
-  const rows = envObjects(objs, "home.library");
-  check(rows.map((r) => r.name).join("|") === "Films|Anna's" && rows[1].placeholder, "cmdb objects: those of the class, placeholders last");
+  const mfiles = [{ manager: "hm", own: [{ name: "home.library", label: "Lib", description: "A library.", fields: [{ name: "name", description: null }, { name: "type", description: "movies …" }] }], stubs: ["foundation.module", "foundation.user"], declared: [], operations: [], skipped: ["operation 2 left out: verb: null is not a verb"] }, { manager: "greedy", own: [{ name: "home.library", label: "Mine", description: null, fields: [] }], stubs: [], declared: [], operations: [], skipped: [] }];
+  const mdl = envModel(classRows, health, objs, mfiles);
+  check(!mdl.classes.some((c) => c.name === "object") && mdl.classes.map((c) => c.name).join() === "foundation.module,foundation.user,home.library", "cmdb model: the CMDB's classes and the stubs the models name, the engine's root left out");
+  const lib = mdl.classes.find((c) => c.name === "home.library")!;
+  check(lib.owner === "hm" && lib.objects === 2 && lib.placeholders === 1 && lib.label === "Library" && lib.fields.length === 2, "…each with the manager that owns it, its objects and placeholders, the CMDB's label and its owner's fields");
+  check(mdl.classes.find((c) => c.name === "foundation.user")!.owner === null && mdl.classes.find((c) => c.name === "foundation.user")!.objects === 0, "…a class only a stub names has no owner");
+  check(mdl.managers.join() === "hm" && mdl.problems.length === 2 && mdl.problems.some((p) => p.component === "greedy") && mdl.problems.some((p) => /operation 2 left out/.test(p.error)), "…a model the CMDB left out adds nothing; it and a left-out operation are among the problems");
   const sw = join(dir, "sweep");
   mkdirSync(sw);
   writeFileSync(join(sw, "sweep.json"), JSON.stringify({ started: "2026-11-26T01:30:00Z", ended: "2026-11-26T01:31:00Z", failed: ["bad"] }));
@@ -209,12 +209,12 @@ async function main(): Promise<void> {
     await cmdbSrv.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse);
     return { status: res.statusCode, json: () => JSON.parse(out) as { data?: unknown; error?: string | null } };
   };
-  let cc = await ccall("/api/v1/cmdb");
-  check(cc.status === 200 && (cc.json().data as { stacks: unknown[] }).stacks.length === 2, "GET /cmdb: the overview");
+  let cc = await ccall("/api/v1/cmdb/model");
+  check(cc.status === 200 && (cc.json().data as { classes: unknown[]; operations: unknown[] }).classes.length === 2, "GET /cmdb/model: the model");
   cc = await ccall("/api/v1/cmdb/objects?class=home.library");
-  check(cc.status === 200 && (cc.json().data as unknown[]).length === 2, "GET /cmdb/objects?class=: the objects of a class");
-  cc = await ccall("/api/v1/cmdb/objects?class=Bad%20Class");
-  check(cc.status === 400, "…a class that is not a class name is refused");
+  check(cc.status === 404, "…the old list of a class's objects is gone");
+  cc = await ccall("/api/v1/cmdb");
+  check(cc.status === 404, "…and so is the old overview");
   cc = await ccall("/api/v1/cmdb/ci/00000000-0000-4000-8000-000000000001");
   check(cc.status === 200 && (cc.json().data as { attributes: { name: string }[] }).attributes.some((x) => x.name === "folders"), "GET /cmdb/ci/<id>: one object's record, as the site console's CI panel");
   cc = await ccall("/api/v1/cmdb/ci/not-an-id/history");
@@ -224,16 +224,16 @@ async function main(): Promise<void> {
   cc = await ccall("/api/v1/cmdb/graph");
   const gd = cc.json().data as { objects: unknown[]; relations: { type: string }[]; declared: unknown[] };
   check(cc.status === 200 && gd.objects.length === 3 && gd.relations[0].type === "part-of" && gd.declared.length === 0, "GET /cmdb/graph: every object and relation, no models without a stack directory");
-  cc = await call("GET", "/api/v1/cmdb", admin);
+  check((gd.objects as { placeholder: boolean; attributes: Record<string, unknown> }[]).every((o) => !("placeholder" in o.attributes)) && (gd.objects as { placeholder: boolean }[])[1].placeholder, "…each object with its attributes, the placeholder mark its own field");
+  cc = await call("GET", "/api/v1/cmdb/model", admin);
   check(cc.status === 200 && /no Environment CMDB/.test(cc.json().error ?? ""), "a console without a CMDB says so in the envelope");
 
-  // ── the CMDB pages' words and routes ────────────────────────────────
-  check(classPath("home.library") === "/cmdb/home/library" && classOfPath("/cmdb/home/library") === "home.library", "a class's page: /cmdb/<stack>/<class>, no dot the server would take for a file");
-  check(classOfPath("/cmdb") === null && classOfPath("/cmdb/a/b/c") === null, "…and nothing else is a class's page");
-  check(classCounts({ objects: 1, placeholders: 1 }) === "1 object, 1 not reported yet" && classCounts({ objects: 2, placeholders: 0 }) === "2 objects", "a class's counts in words");
-  check(classOwner({ owner: "hm", stack: "home" }) === "from hm" && /productivity stack's: its manager is not installed/.test(classOwner({ owner: null, stack: "productivity" })), "who a class is from, or whose manager is missing");
-  check(sweepLine({ component: "hm", time: null, report: { rc: 0, output: "reported 2\n" }, drift: { rc: 0, items: [] } }) === "reported 2 · no drift", "a manager's sweep in a line");
-  check(/^report failed: refused · 1 difference/.test(sweepLine({ component: "hm", time: null, report: { rc: 1, output: "refused" }, drift: { rc: 0, items: [{}] } })), "…a failed report says why");
+  // ── the words the pages say ─────────────────────────────────────────
+  check(M.classCounts({ objects: 1, placeholders: 1 }) === "1 object, 1 not reported yet" && M.classCounts({ objects: 2, placeholders: 0 }) === "2 objects", "a class's counts in words");
+  check(M.classOwner({ owner: "hm", stack: "home" }) === "from hm" && /productivity stack's: its manager is not installed/.test(M.classOwner({ owner: null, stack: "productivity" })), "who a class is from, or whose manager is missing");
+  check(M.sweepLine({ component: "hm", time: null, report: { rc: 0, output: "reported 2\n" }, drift: { rc: 0, items: [] } }) === "reported 2 · no drift", "a manager's sweep in a line");
+  check(/^report failed: refused · 1 difference/.test(M.sweepLine({ component: "hm", time: null, report: { rc: 1, output: "refused" }, drift: { rc: 0, items: [{}] } })), "…a failed report says why");
+  check(M.plural("Library") === "Libraries" && M.plural("User") === "Users" && M.plural("Shared space") === "Shared spaces" && M.plural("Access") === "Access" && M.plural("Personal storage") === "Personal storage", "a heading over a list of a kind");
 
   // ── the CMDB browser (the graph, its ego view, the tree) ────────────
   {
@@ -259,7 +259,6 @@ async function main(): Promise<void> {
     check(readDeclared(null).length === 0 && readDeclared(join(dir, "nowhere")).length === 0, "…none without a stack directory");
     const g = envGraph(objects, rels, declared);
     check(g.relations.length === rels.length - 1 && g.objects.length === objects.length, "browser graph: a relation whose end is gone is left out");
-    check(startOf(g, null) === mod.id && startOf(g, anna.id) === anna.id && startOf(g, "nope") === mod.id, "…it opens on the object asked for, else the one with most relations");
 
     const e0 = ego(g, mod.id, [], new Set());
     const pill = e0.cards.find((c) => c.kind === "group");
@@ -288,11 +287,120 @@ async function main(): Promise<void> {
     check(missingTitle({ type: "granted-to", classes: ["foundation.role", "foundation.user"], none: false, description: null, manager: "pm" }, (c) => (c === "foundation.role" ? "Group" : "User")) === "Group or User", "…a type with two ends names both");
     check(ego(g, "nope", [], new Set()).cards.length === 0, "ego: an object that is not there shows nothing");
 
-    const t = treeOf(g, new Map([["home.account", "Account"]]), "");
-    check(t.map((x) => x.stack).join() === "foundation,home" && t[1].classes[0].label === "Account" && t[1].classes[0].objects.length === BIG_GROUP + 3, "tree: the Stacks, their classes by label, the objects");
-    check(treeOf(g, new Map(), "anna").flatMap((x) => x.classes.flatMap((c) => c.objects.map((o) => o.name))).join() === "anna,immich/anna", "…a filter keeps the objects whose name has the text");
-    check(browsePath(null) === "/cmdb/browse" && browseOfPath(browsePath(mod.id))?.id === mod.id && browseOfPath("/cmdb/browse")?.id === null && browseOfPath("/cmdb/home/library") === null, "the browser's route, with the object in it");
     void fam;
+  }
+
+  // ── the model the console reads, from the fixture managers' files ───
+  {
+    const sd = join(process.env.CONSOLE_FIXTURES ?? "test/fixtures", "..", "env-fixtures", "stack");
+    const files = readModelFiles(sd);
+    check(files.map((f) => f.manager).join() === "foundation-manager,household-manager,productivity-manager", "model files: each installed manager's, a manager without a model (media-indexer) has none");
+    const fmf = files[0];
+    check(fmf.own.map((c) => c.name).join() === "foundation.user,foundation.role,foundation.module" && fmf.stubs.length === 0 && fmf.skipped.length === 0, "…its own classes and its stubs");
+    check(files.every((f) => f.skipped.length === 0) && files.reduce((n, f) => n + f.operations.length, 0) === 8 + 12 + 12, "…every operation of design §3, none left out");
+    const roleJoin = fmf.operations.find((o) => o.on === "foundation.role" && o.label === "Add a member")!;
+    check(roleJoin.verb === "user groups" && roleJoin.values["--join"] === "{name}" && roleJoin.args.length === 0 && !roleJoin.new, "…values by flag, args none");
+    check(files[2].operations.filter((o) => o.where.module === "nextcloud").length === 4, "…where: only on a Nextcloud");
+    check(files[1].declared.some((d) => d.type === "open-to" && d.from === "home.library" && d.to === "home.account"), "…the relations the model declares");
+
+    const bad = (raw: unknown): string => {
+      const r = parseOperation("pm", raw);
+      return typeof r === "string" ? r : "";
+    };
+    check(/not an object/.test(bad("space add")) && /is not a class/.test(bad({ on: "Space", verb: "x", label: "X" })) && /is not a verb/.test(bad({ on: "a.b", verb: "rm -rf /", label: "X" })), "operation: one that is not an object, a class or a verb is left out");
+    check(/no label/.test(bad({ on: "a.b", verb: "x" })) && /args is not a list/.test(bad({ on: "a.b", verb: "x", label: "X", args: "{name}" })), "…no label, args not a list");
+    check(/neither \{name\}/.test(bad({ on: "a.b", verb: "x", label: "X", args: ["{id}"] })) && /values\.for/.test(bad({ on: "a.b", verb: "x", label: "X", values: { for: "x" } })), "…a placeholder that is not the name or an attribute; a value that is not a flag");
+    check(/nothing to fill/.test(bad({ on: "a.b", verb: "x", label: "X", new: true, args: ["{name}"] })) && /where\.k/.test(bad({ on: "a.b", verb: "x", label: "X", where: { k: [1] } })), "…a new object filled from itself; a where that is no value");
+    const okOp = parseOperation("pm", { on: "a.b", verb: "space add", label: " New ", where: { n: 3 }, new: true });
+    check(typeof okOp !== "string" && okOp.label === "New" && okOp.where.n === "3" && okOp.new, "…a good one, its where as words");
+    const mdir = join(dir, "badmodel");
+    mkdirSync(join(mdir, "pm"), { recursive: true });
+    writeFileSync(join(mdir, "pm", "descriptor.json"), JSON.stringify({ component: "pm", cmdbModel: "m.json" }));
+    writeFileSync(join(mdir, "pm", "m.json"), JSON.stringify({ classes: { "a.b": { label: "B" } }, operations: [{ on: "a.b", verb: "x", label: "X" }, 7, { on: "a.b" }] }));
+    const bf = readModelFiles(mdir)[0];
+    check(bf.operations.length === 1 && bf.skipped.length === 2 && /operation 2 left out/.test(bf.skipped[0]), "a model with malformed operations: the good ones kept, the rest said, no crash");
+
+    // The model of the fixture CMDB, as the Stacks page draws it.
+    const fx = JSON.parse(readFileSync(join(sd, "..", "cmdb.json"), "utf8")) as { classes: { name: string; parent: string | null; label?: string }[]; health: Parameters<typeof envModel>[1]; objects: CmdbObject[]; relations: CmdbRelationRow[] };
+    const model = envModel(fx.classes, fx.health, fx.objects, files) as unknown as M.EnvModel;
+    const mgr = (component: string, stack: string): M.EnvManager => ({ component, stack, role: "manager", module: component, version: "0.1.0", repository: null, verbs: 0 });
+    const managers = [mgr("foundation-manager", "foundation"), mgr("household-manager", "home"), mgr("productivity-manager", "collaboration")];
+    const mv = M.modelGraph(model, managers);
+    check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager", "model graph: one box per installed manager");
+    check(mv.cards.filter((c) => c.box === "m:foundation-manager").map((c) => c.cls.label).join() === "Group,Module,User" && mv.cards.filter((c) => c.box === "m:household-manager").length === 3, "…holding the classes it owns, by label");
+    const fbox = mv.boxes[0];
+    const fcards = mv.cards.filter((c) => c.box === fbox.id);
+    check(fcards.every((c) => c.at.x === M.BOX_PAD && c.at.y >= M.BOX_HEAD && c.at.y + M.CLASS_H <= fbox.h) && fbox.w === M.CLASS_W + 2 * M.BOX_PAD, "…each card inside its box, the box sized to hold them");
+    check(mv.lines.some((l) => l.source === "c:foundation.user" && l.target === "c:foundation.role" && l.label === "member-of") && mv.lines.some((l) => l.source === "c:home.account" && l.target === "c:foundation.user" && l.label === "held-by"), "…a line per declared relation, inside a box or across");
+    check(mv.lines.filter((l) => l.label === "part-of").length === 4 && mv.cards.find((c) => c.cls.name === "foundation.module")!.self.join() === "depends-on", "…each pair once; a relation of a class to itself on its card");
+    const solo = M.modelGraph(model, [managers[1]]);
+    check(solo.boxes.some((b) => b.id === "s:foundation" && b.manager === null) && solo.boxes.some((b) => b.id === "s:collaboration"), "…a Stack whose manager is not installed: a box of its own");
+    check(M.modelGraph({ ...model, classes: [] }, [mgr("lonely", "x")]).boxes[0].h === M.BOX_HEAD + 24, "…a manager that records nothing still has its box");
+    const userVerbs = [{ verb: "user add" }, { verb: "status" }, { verb: "user groups" }] as ManifestVerb[];
+    check(M.managerVerbs(userVerbs, "foundation-manager", model.operations).map((v) => v.verb).join() === "status", "the verbs no operation names belong to the manager");
+
+    // An operation on an object.
+    const fobj = (name: string) => envGraph(fx.objects, fx.relations, []).objects.find((o) => o.name === name)!;
+    const anna = fobj("anna");
+    const nc = fobj("nextcloud");
+    const jf = fobj("jellyfin");
+    const onAnna = M.operationsOn(model.operations, anna);
+    check(onAnna.map((x) => x.manager).join() === "foundation-manager,household-manager,productivity-manager" && onAnna[0].ops.map((o) => o.label).join() === "Groups,Change,Remove", "operations on a person: by manager, each manager's in its model's order, the new ones not on her");
+    check(M.operationsOn(model.operations, nc).flatMap((x) => x.ops.map((o) => o.label)).join() === "New shared space,Sharing policy,Default storage limit,What is used" && M.operationsOn(model.operations, jf).flatMap((x) => x.ops.map((o) => o.label)).join() === "New library", "…on a module: those whose where matches its attributes");
+    check(M.newOperations(model.operations, [M.USER, M.GROUP]).map((o) => o.label).join() === "Add a user,Add a group", "…the new ones, on the list");
+    const acct = fobj("hass/mikkel");
+    check(M.operationsOn(model.operations, acct)[0].ops.map((o) => o.label).join() === "Access,Password", "…on an account: by its application");
+
+    const verb = (flag: string, repeatable: boolean): ManifestVerb => ({ verb: "user groups", keys: [["user", "groups"]], usage: "", note: null, details: null, positionals: [{ name: "name", optional: false, repeatable: false }], options: [{ flag, takesValue: true, arg: "<g>", choices: null, repeatable, description: "" }], open: false, effect: "write", preview: { kind: "apply-flag", flag: "--apply" }, destructive: false, destructiveWhen: [], readWhen: [], writeWhen: [], disruptions: [] });
+    const fam = fobj("demo-family");
+    const join_ = M.fillOperation(roleJoin as M.EnvOperation, fam, verb("--join", false));
+    check(!("missing" in join_) && join_.fixed.length === 0 && join_.initial["--join"] === "demo-family", "fill: a value by flag from the object's name");
+    const rep = M.fillOperation(roleJoin as M.EnvOperation, fam, verb("--join", true));
+    check(!("missing" in rep) && Array.isArray(rep.initial["--join"]) && (rep.initial["--join"] as string[])[0] === "demo-family", "…a list where the verb repeats the option");
+    const quota = model.operations.find((o) => o.on === "collaboration.storage")!;
+    const fq = M.fillOperation(quota, fobj("nextcloud/anna"), null);
+    check(!("missing" in fq) && fq.fixed.join() === "anna", "fill: args from an attribute ({attributes.user})");
+    const fm = M.fillOperation(quota, { name: "x/y", attributes: {} }, null);
+    check("missing" in fm && fm.missing === "its user is not recorded", "…an attribute the object lacks: it says which");
+    const giveTo = model.operations.find((o) => o.on === "home.profile" && o.label === "Give to someone")!;
+    const fg = M.fillOperation(giveTo, fobj("child"), null);
+    check(!("missing" in fg) && fg.initial["@profile"] === "child" && fg.fixed.length === 0, "fill: a value by @positional");
+    check(M.fillTemplate("group:{name}", fam) === "group:demo-family" && M.fillTemplate("{attributes.roles}", fam) === null, "fillTemplate: words around the name; a list attribute does not fill a word");
+    const addUser = model.operations.find((o) => o.label === "Add a user")!;
+    const fn = M.fillOperation(addUser, null, null);
+    check(!("missing" in fn) && fn.fixed.length === 0 && Object.keys(fn.initial).length === 0, "fill: a new object starts with an empty form");
+    const pw = { ...verb("--x", false), preview: { kind: "none" as const, touches: "sets a password, read from stdin" } };
+    check(M.operationBlocked(addUser, null, true) !== null && M.operationBlocked(addUser, null, false) === null && /password/.test(M.operationBlocked(addUser, pw, true) ?? "") && M.operationBlocked(addUser, verb("--x", false), true) === null, "blocked: a verb the manager does not declare (once read), one that reads a password from stdin");
+
+    // The routes.
+    check(M.envRoute("/").page === "stacks" && M.envRoute("/activity").page === "activity" && M.envRoute("/nope").page === "none", "routes: Stacks, Activity, not found");
+    const ru = M.envRoute(M.objectPath("users", anna.id));
+    check(ru.page === "users" && ru.id === anna.id && M.envRoute("/users").page === "users" && (M.envRoute("/users/") as { id: string | null }).id === null, "…Users, with the object in it");
+    const rm = M.envRoute(M.detailsPath("nextcloud"));
+    check(rm.page === "module" && rm.name === "nextcloud" && M.envRoute(M.objectPath("modules", nc.id)).page === "modules", "…a module's page by name, the Modules graph by id");
+    const rb = M.envRoute(`/cmdb/browse/${anna.id}`);
+    check(rb.page === "browse" && rb.id === anna.id && M.envRoute("/cmdb").page === "cmdb" && M.envRoute("/cmdb/browse").page === "cmdb" && M.envRoute("/cmdb/home/library").page === "cmdb", "…the old CMDB pages are replaced; the browser's object link goes to its graph");
+    check(M.pageOf("home.account", model.declared) === "users" && M.pageOf("home.library", model.declared) === "modules" && M.pageOf("collaboration.space", model.declared) === "users" && M.pageOf(M.MODULE, model.declared) === "modules", "pageOf: what joins a person is on Users, what only joins a module on Modules");
+
+    // The lists, a module's holdings, its drift and its jobs.
+    const fg2 = envGraph(fx.objects, fx.relations, []) as unknown as M.EnvSweep & Parameters<typeof M.listOf>[0];
+    check(M.listOf(fg2, M.USER, "").map((o) => o.name).join() === "anna,mikkel,oma,sofie" && M.listOf(fg2, M.USER, "holm").length === 3, "lists: by name; a search matches the name people read");
+    check(M.listOf(fg2, "collaboration.space", "").pop()!.placeholder, "…placeholders last");
+    const holds = M.holdingsOf(fg2, nc.id);
+    check(holds.map((h) => `${h.cls}:${h.objects.length}`).join() === "collaboration.space:3,collaboration.storage:2", "holdings: what other Stacks record in a module, by class; not its groups or the modules it needs");
+    check(M.related(fg2, nc.id, "depends-on", "out").map((o) => o.name).join() === "postgres", "related: one relation, one way");
+    const sweep: M.EnvSweep = { started: null, ended: "x", failed: [], managers: [{ component: "pm", time: null, report: { rc: 0, output: "" }, drift: { rc: 0, items: [{ instance: "nextcloud", item: "a" }, { instance: "other", item: "b" }] } }, { component: "hm", time: null, report: { rc: 0, output: "" }, drift: { rc: 0, items: null } }] };
+    check(M.driftOfModule(sweep, "nextcloud").length === 1 && M.driftOfModule(sweep, "nextcloud")[0].items.length === 1 && M.driftOfModule(sweep, "jellyfin").length === 0, "drift: the last sweep's items for one module");
+    const job = (bin: string, verb_: string, argv: string[]): JobSummary => ({ bin, verb: verb_, argv: [bin, ...argv] }) as JobSummary;
+    const jobs = [job("productivity-manager", "storage quota", ["storage", "quota", "anna", "50G"]), job("household-manager", "films limit", ["films", "limit", "anna"]), job("productivity-manager", "usage", ["usage"]), job("foundation-manager", "status", ["status", "--json"]), job("productivity-manager", "space quota", ["space", "quota", "Board papers", "50G"])];
+    check(M.jobsOfModule(jobs, fg2, model, nc.id).map((j) => j.verb).join() === "storage quota,usage,space quota", "jobs of a module: naming what it holds in its manager's calls, or a verb offered on it");
+    check(M.jobsOfModule(jobs, fg2, model, jf.id).map((j) => j.verb).join() === "films limit", "…a person's film limits is Jellyfin's, not Nextcloud's");
+
+    // The object's view.
+    const cls = model.classes.find((c) => c.name === M.USER);
+    check(M.attributeRows(cls, anna).map((r) => r.label).join() === "display name,email,state" && M.fieldWords("maxParentalRating") === "max parental rating" && M.attributeRows(undefined, { attributes: { b: true, a: [1, 2] } }).map((r) => r.value).join() === "1, 2,yes", "attributes: the fields the model declares, in its order; without a model all, in words");
+    check(M.driftRows([{ item: "quota", desired: "50G", actual: null }]).join() === "quota: —, wanted 50G" && M.driftRows({ viewers: { desired: ["anna"], actual: ["anna", "mikkel"] } }).join() === "viewers: anna, mikkel, wanted anna" && M.driftRows(null).length === 0 && M.driftRows("odd").join() === "odd", "drift: items, a map of fields, text, or none");
+    check(/every user/.test(M.accessWords("everyone")) && /no sign-in/.test(M.accessWords("none")) && M.accessWords(undefined) === "not reported", "a module's access in words");
   }
 
   // ── the command line ────────────────────────────────────────────────

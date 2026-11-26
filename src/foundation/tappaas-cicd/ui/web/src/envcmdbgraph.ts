@@ -1,6 +1,6 @@
-// envcmdbgraph.ts — the Environment CMDB browser as data (envcmdb.tsx draws
-// it): one object in the middle and what it relates to, as the Health view
-// does for the site. Its neighbours stand grouped by relation type and class;
+// envcmdbgraph.ts — the object graph as data (envobjects.tsx draws it, on the
+// Users and Modules pages): one object in the middle and what it relates to,
+// as the Health view does for the site. Its neighbours stand grouped by relation type and class;
 // a group this big stands folded in a pill; a card's + opens one more hop and
 // its − folds it again. Beside the middle object stand the relations its
 // class's models declare that no object holds yet, so a gap shows as a gap.
@@ -12,6 +12,7 @@ export interface EnvGraphObject {
   name: string;
   displayName: string | null;
   placeholder: boolean;
+  attributes: Record<string, unknown>;
 }
 
 export interface EnvGraphRelation {
@@ -77,16 +78,6 @@ export interface Ego {
 }
 
 export const objectLabel = (o: Pick<EnvGraphObject, "name" | "displayName">): string => o.displayName || o.name;
-
-/** The object to open on: the one asked for when it is there, else the
- *  object with the most relations (the module most hangs off), else none. */
-export function startOf(g: EnvGraph, asked: string | null): string | null {
-  if (asked && g.objects.some((o) => o.id === asked)) return asked;
-  const deg = new Map<string, number>();
-  for (const r of g.relations) for (const e of [r.from, r.to]) deg.set(e, (deg.get(e) ?? 0) + 1);
-  const best = [...g.objects].sort((a, b) => (deg.get(b.id) ?? 0) - (deg.get(a.id) ?? 0) || a.name.localeCompare(b.name))[0];
-  return best ? best.id : null;
-}
 
 /** Open one more hop from `id`, reached from `parent`. */
 export function expand(anchors: Anchor[], id: string, parent: string): Anchor[] {
@@ -195,40 +186,4 @@ export function missingTitle(m: NonNullable<EgoCard["missing"]>, label: (cls: st
 /** A missing relation, in words: none recorded, or none of that kind at all. */
 export function missingLine(m: NonNullable<EgoCard["missing"]>, label: (cls: string) => string): string {
   return m.none ? `none: no ${missingTitle(m, label)} in this environment` : `${m.type}: none recorded`;
-}
-
-export interface TreeClass {
-  name: string;
-  label: string;
-  objects: EnvGraphObject[];
-}
-
-export interface TreeStack {
-  stack: string;
-  classes: TreeClass[];
-}
-
-/** The tree to find an object in: Stacks, their classes, the objects; a
- *  filter keeps the objects whose name or class has the text. */
-export function treeOf(g: EnvGraph, labels: Map<string, string>, text: string): TreeStack[] {
-  const t = text.trim().toLowerCase();
-  const keep = (o: EnvGraphObject): boolean => !t || objectLabel(o).toLowerCase().includes(t) || o.name.toLowerCase().includes(t) || o.class.toLowerCase().includes(t);
-  const byClass = new Map<string, EnvGraphObject[]>();
-  for (const o of g.objects) if (keep(o)) byClass.set(o.class, [...(byClass.get(o.class) ?? []), o]);
-  const stacks = new Map<string, TreeClass[]>();
-  for (const [cls, objs] of byClass) {
-    const stack = cls.includes(".") ? cls.slice(0, cls.indexOf(".")) : cls;
-    stacks.set(stack, [...(stacks.get(stack) ?? []), { name: cls, label: labels.get(cls) ?? cls, objects: objs.sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || objectLabel(a).localeCompare(objectLabel(b))) }]);
-  }
-  return [...stacks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([stack, classes]) => ({ stack, classes: classes.sort((a, b) => a.label.localeCompare(b.label)) }));
-}
-
-// The browser's route: /cmdb/browse, or /cmdb/browse/<object id>.
-export function browsePath(id: string | null): string {
-  return id ? `/cmdb/browse/${encodeURIComponent(id)}` : "/cmdb/browse";
-}
-
-export function browseOfPath(path: string): { id: string | null } | null {
-  const m = /^\/cmdb\/browse(?:\/([^/]+))?\/?$/.exec(path);
-  return m ? { id: m[1] ? decodeURIComponent(m[1]) : null } : null;
 }
