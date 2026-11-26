@@ -44,7 +44,7 @@
       "memory": 2048,
       "memorySmallLarge": [1536, 4096],
       "diskSize": "16G",
-      "diskSmallLarge": ["12G", "64G"],
+      "diskSmallLarge": ["16G", "64G"],
       "thinDisk": true,
       "storage": "tanka1",
       "imageType": "clone",

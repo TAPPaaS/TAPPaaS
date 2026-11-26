@@ -137,8 +137,8 @@ awk '$0 == "update_nixos() {" {p=1} p {print} p && /^}$/ {exit}' "${SRC}" > "${T
 SKIP_AT="$(grep -n '"${_brc}" -eq 4 ]]; then' "${TMP}/un.sh" | tail -1 | cut -d: -f1)"
 ACT_AT="$(grep -n 'switching ${vmname} to its new system' "${TMP}/un.sh" | head -1 | cut -d: -f1)"
 ck "the unchanged branch comes before the switch" "yes" "$([[ -n "${SKIP_AT}" && -n "${ACT_AT}" && "${SKIP_AT}" -lt "${ACT_AT}" ]] && echo yes || echo no)"
-ck "…and returns from it" "yes" "$(sed -n "${SKIP_AT},$((SKIP_AT+5))p" "${TMP}/un.sh" | grep -q 'return 0' && echo yes || echo no)"
-ck "…saying so on a line a module update still shows" "yes" "$(sed -n "${SKIP_AT},$((SKIP_AT+5))p" "${TMP}/un.sh" | grep -q '^ *outcome ' && echo yes || echo no)"
+ck "…and returns from it" "yes" "$(sed -n "${SKIP_AT},$((SKIP_AT+5))p" "${TMP}/un.sh" | grep -c 'return 0' >/dev/null && echo yes || echo no)"
+ck "…saying so on a line a module update still shows" "yes" "$(sed -n "${SKIP_AT},$((SKIP_AT+5))p" "${TMP}/un.sh" | grep -c '^ *outcome ' >/dev/null && echo yes || echo no)"
 ck "outcome() is not demoted with info() inside a module update" "" \
    "$(awk '/TAPPAAS_OS_AS_DEBUG:-0}" == "1" ]]; then/{f=1} f&&/^fi$/{exit} f' "${SRC}" | grep -o 'outcome()' || true)"
 ck "the mothership's updateTime stamp is not copied to the guest" "yes" \

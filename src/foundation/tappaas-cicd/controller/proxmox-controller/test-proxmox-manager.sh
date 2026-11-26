@@ -228,7 +228,7 @@ lo() ( # lo <dst-vendor> <dst-bits> <guest-bits>
     _vm_storage_blockers() { :; }; _vm_tsc_hz() { :; }; _vm_cputype() { echo x86-64-v2-AES; }
     _node_supports_model() { return 0; }; _vm_phys_bits() { echo "$3"; }
     _node_cpu_id() { if [[ "$1" == amd ]]; then echo "AuthenticAMD 48"; else echo "$DV $DB"; fi; }
-    info() { :; }; warn() { :; }; error() { :; }
+    info() { :; }; warn() { :; }; error() { :; }; debug() { :; }
     DV="$1" DB="$2" live_ok guest dst >/dev/null 2>&1; echo $?
 )
 ck "live-ok: a named model to another vendor is refused (the crash that was reported)" "2" "$(lo GenuineIntel 39 39)"

@@ -38,9 +38,9 @@
 //
 // Exit codes: 0 = converged; 1 = a converge step failed.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
-import { chmodGuarded, readJsonObject } from "../../../lib/ts/src/config-io";
+import { chmodGuarded, mkdirGuarded, readJsonObject } from "../../../lib/ts/src/config-io";
 import { captureResult, stream } from "../../../lib/ts/src/exec";
 import {
   defaultConfigDir,
@@ -202,7 +202,7 @@ export function providerLock(providerModule: string, providerName: string): stri
   if (held.includes(providerModule)) return null;
   const dir = process.env.TAPPAAS_LOCK_DIR ?? "/var/lib/tappaas/locks";
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirGuarded(dir, { recursive: true });
   } catch {
     return null;
   }

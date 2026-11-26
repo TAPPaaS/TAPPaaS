@@ -36,7 +36,7 @@ _code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X PUT -H "Authori
 [[ "${_code}" == "401" || "${_code}" == "403" ]] && ok "the token may not write (HTTP ${_code})" || bad "a write with the read-only token answered HTTP ${_code}"
 
 # The consumer's own VM reaches Vikunja (the path the consumer reads on).
-consumer_run <<<"curl -s -o /dev/null -w '%{http_code}' --max-time 10 ${_url}/api/v1/info" 2>/dev/null | grep -q '^200$' \
+consumer_run <<<"curl -s -o /dev/null -w '%{http_code}' --max-time 10 ${_url}/api/v1/info" 2>/dev/null | grep -c '^200$' >/dev/null \
     && ok "${CONSUMING_HOST} reaches Vikunja" \
     || bad "${CONSUMING_HOST} cannot reach ${_url} (different zones need the pinhole)"
 

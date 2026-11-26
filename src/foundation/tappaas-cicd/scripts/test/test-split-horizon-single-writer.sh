@@ -200,7 +200,7 @@ for f in \
 do
     if [ ! -f "${f}" ]; then
         pass "${f} no longer exists (retired)"
-    elif grep -v '^[[:space:]]*\(#\|//\)' "${f}" | grep -qE 'unbound-manager[^|]* add |"add",[[:space:]]*"\*"'; then
+    elif grep -v '^[[:space:]]*\(#\|//\)' "${f}" | grep -cE 'unbound-manager[^|]* add |"add",[[:space:]]*"\*"' >/dev/null; then
         fail "$(basename "${f}") writes an Unbound record again — inside DNS is network:proxy's"
     else
         pass "$(basename "${f}") writes no Unbound record"
@@ -214,7 +214,7 @@ echo
 # into an error — the behaviour R3 exists to remove.
 echo "[4] shell callers distinguish rc 3 (unpublished) from rc 1 (error)"
 f=src/foundation/network/services/proxy/access-list.sh
-if awk '/^proxy_register_dns\(\)/,/^}/' "${f}" | grep -qE '^[[:space:]]*3\)'; then
+if awk '/^proxy_register_dns\(\)/,/^}/' "${f}" | grep -cE '^[[:space:]]*3\)' >/dev/null; then
     pass "proxy_register_dns returns rc 3 as its own case"
 else
     fail "proxy_register_dns does not tell rc 3 (unpublished) apart"

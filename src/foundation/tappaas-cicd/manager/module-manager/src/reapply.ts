@@ -24,9 +24,9 @@
 // a skip never hides a plane that is wrong, only re-work on one that is right.
 
 import { createHash } from "crypto";
-import { existsSync, mkdirSync, readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
-import { rmGuarded, writeJsonAtomic } from "../../../lib/ts/src/config-io";
+import { mkdirGuarded, rmGuarded, writeJsonAtomic } from "../../../lib/ts/src/config-io";
 import { captureResult } from "../../../lib/ts/src/exec";
 
 export const REAPPLY_FORMAT = 1;
@@ -190,7 +190,7 @@ export function readRecords(module: string, dir = reapplyStateDir()): ReapplyRec
 // Best-effort: a state dir that cannot be written only costs the next skip.
 export function writeRecords(module: string, recs: ReapplyRecords, dir = reapplyStateDir()): boolean {
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirGuarded(dir, { recursive: true });
     writeJsonAtomic(join(dir, `${module}.json`), recs);
     return true;
   } catch {
