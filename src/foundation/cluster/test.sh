@@ -117,6 +117,10 @@ NODE_COUNT="$(get_all_node_hostnames 2>/dev/null | wc -w | tr -d ' ')"
 # something about the live cluster. The checks that read only this source tree
 # (scripts present, library unit tests, source-order assertions) say the same
 # before and after every module update; they run in the module's own test.
+# Where a long run spends its time: one line per step, and a step-times line at
+# the end (test_step). Seven with --deep, three without.
+TEST_STEPS=$(( DEEP == 1 ? 7 : 3 ))
+test_step "source checks (Tests 1-2c)"
 RUNTIME_ONLY="${TAPPAAS_TEST_RUNTIME_ONLY:-0}"
 if [[ "${RUNTIME_ONLY}" == "1" ]]; then
     info "${BOLD}Tests 1–2c: source checks${CL} — skipped (--runtime-only: live checks only)"
@@ -411,6 +415,7 @@ fi
 
 fi  # Tests 1–2c (source)
 
+test_step "live checks (Tests 3-6)"
 # ── Test 3: drift --check against an installed VM (read-only) ───────
 
 info "${BOLD}Test 3: Drift reconciler --check (read-only)${CL}"
@@ -873,6 +878,7 @@ else
     fail "PVE still mails through its default-matcher — run: module-manager module update cluster"
 fi
 
+[[ "${DEEP}" -eq 1 ]] && test_step "deep: a VM, zone drift, reconcile"
 # ── Deep Test: create a VM, induce zone drift, verify reconcile ─────
 
 deep_cleanup() {
@@ -1152,6 +1158,7 @@ else
     skip "VM creation + drift test (use TAPPAAS_TEST_DEEP=1 to run)"
 fi
 
+[[ "${DEEP}" -eq 1 ]] && test_step "deep: an HA VM, HA drift, reconcile"
 # ── Deep Test: create an HA VM, induce HA drift, verify reconcile ───
 
 deep_cleanup_ha() {
@@ -1451,6 +1458,7 @@ else
     skip "HA VM creation + drift test (use TAPPAAS_TEST_DEEP=1 to run)"
 fi
 
+[[ "${DEEP}" -eq 1 ]] && test_step "deep: an LXC, drift, reconcile"
 # ── Deep Test: create an LXC, verify net/DNS, induce drift, reconcile ─
 
 deep_cleanup_lxc() {
@@ -1615,6 +1623,7 @@ else
     skip "LXC creation + drift test (use TAPPAAS_TEST_DEEP=1 to run)"
 fi
 
+[[ "${DEEP}" -eq 1 ]] && test_step "deep: storage nodes-list drift"
 # ── Deep Test: storage nodes-list drift reconcile (node-prov. §7.3) ──
 # Induce drift on a REAL pool (drop the last node that declares it from
 # its storage.cfg nodes list), run reconcile-storage-nodes.sh, verify the
@@ -1657,6 +1666,7 @@ else
     skip "storage drift test (use TAPPAAS_TEST_DEEP=1 to run)"
 fi
 
+test_step "install flags and the cloud-init orphan sweep"
 if [[ "${RUNTIME_ONLY}" != "1" ]]; then  # source only
 # ── Test: the node step's flags reach it ────────────────────────────
 # site-manager node add runs the top-level install.sh, which refuses what it
@@ -1886,6 +1896,8 @@ else
     info "${BOLD}Deep Test: staged cloud-init orphan${CL}"
     skip "orphan staging test (use TAPPAAS_TEST_DEEP=1 to run)"
 fi
+
+test_steps_done
 
 # ── Summary ─────────────────────────────────────────────────────────
 

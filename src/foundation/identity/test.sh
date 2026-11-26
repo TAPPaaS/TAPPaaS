@@ -71,6 +71,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# One line per step and a step-times line at the end (test_step): three with --deep.
+TEST_STEPS=$(( RUN_DEEP == 1 ? 3 : 1 ))
+test_step "connectivity, role groups, recovery, OIDC allow-list (1-3b)"
+
 # ── 1. connectivity ─────────────────────────────────────────────────────────
 section "1: Authentik reachable"
 if ${AUTHENTIK_MANAGER} test >/dev/null 2>&1; then pass "authentik-controller connects"
@@ -240,6 +244,7 @@ fi
 # The legacy roles-ensure.sh variant-scope and user.sh lifecycle tiers were
 # removed: identity-manager now owns roles/users (see manager/identity-manager).
 
+[[ "${RUN_DEEP}" -eq 1 ]] && test_step "deep 6-7: forward-auth and OIDC on a real webserver"
 # ── 6+7. DEEP integration: identity fronts a real webserver, both modes ──────
 # Installs two tiny self-contained webserver VMs (test-fixtures/) and checks the
 # OBSERVABLE difference: forward-auth GATES the URL (Authentik login, no marker);
@@ -401,6 +406,7 @@ proxy_fetch() {        # $1 = fqdn, $2 = attempts (default 12 -> ~60s)
     fi
 fi
 
+[[ "${RUN_DEEP}" -eq 1 ]] && test_step "deep 8: identity:identity checks the consumer"
 # ── 8. DEEP: identity:identity checks the consumer, not only the provider (#560) ──
 # Read-only against a deployed consumer: its real secrets env must pass, and the
 # same check pointed at an absent file must report the consumer as not wired.
@@ -430,6 +436,8 @@ if [[ "${RUN_DEEP}" -eq 1 ]]; then
         fi
     fi
 fi
+
+test_steps_done
 
 # ── summary ─────────────────────────────────────────────────────────────────
 section "Summary"
