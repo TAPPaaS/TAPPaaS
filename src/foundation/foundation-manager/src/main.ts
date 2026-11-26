@@ -15,6 +15,8 @@
 //   user groups <name> [--join G[,G]] [--leave G[,G]] [--apply]
 //   user modify <name> [--display-name N] [--email E] [--apply]
 //   user remove <name> [--apply]
+//   group add <environment>-<name> --display-name N [--apply]
+//   group remove <environment>-<name> [--apply]
 //
 // A change is a plan by default and exits 2 when there is something to do;
 // --apply asks the peer, which makes it a job on the mothership.
@@ -45,6 +47,8 @@ export const HELP: HelpSpec = {
     { usage: "user groups <name> [--join <group>[,<group>]] [--leave <group>[,<group>]] [--apply]", note: "Put someone in this environment's groups, or take them out.", options: [["--join G", "Groups to put them in."], ["--leave G", "Groups to take them out of."], apply("Change it")] },
     { usage: "user modify <name> [--display-name <name>] [--email <address>] [--apply]", note: "Change a user who is only this environment's.", options: [["--display-name N", "Their new name."], ["--email E", "Their new address."], apply("Change it")] },
     { usage: "user remove <name> [--apply]", note: "Remove a user who is only this environment's; anyone else is taken out of its groups instead.", options: [apply("Remove them")] },
+    { usage: "group add <name> --display-name <name> [--apply]", note: "A group of this environment's own, named <environment>-<name> (a team to share with).", options: [["--display-name N", "Its name as people read it."], apply("Make it")] },
+    { usage: "group remove <name> [--apply]", note: "Remove one of this environment's own groups once no one is in it (not its -admins or -users).", options: [apply("Remove it")] },
   ],
 };
 
@@ -207,12 +211,57 @@ export function planOf(args: string[], users: User[], roles: Group[]): Plan {
   return die(`unknown verb: ${args.join(" ")}`);
 }
 
+/** The request a group verb makes. */
+export function groupPlanOf(args: string[], env: string, users: User[], roles: Group[]): Plan {
+  const name = args[2];
+  if (!name || name.startsWith("--")) die(`${args.slice(0, 2).join(" ")} <name>`);
+  if (args[1] === "add") {
+    const displayName = opt(args, "--display-name");
+    if (!displayName) die(`group add ${name} --display-name <name>`);
+    if (!name.startsWith(`${env}-`)) die(`${name}: this environment's groups are named ${env}-<name>`);
+    if (roles.some((g) => g.name === name)) die(`${name} exists`);
+    return { method: "POST", path: "groups", body: { name, displayName }, says: `make the group ${name} (${displayName})` };
+  }
+  if (!roles.some((g) => g.name === name)) die(`${name} is not one of this environment's groups`);
+  if (name === `${env}-admins` || name === `${env}-users`) die(`${name} is the environment's own: it goes with the environment`);
+  const inIt = users.filter((u) => u.groups.includes(name)).map((u) => u.name);
+  if (inIt.length) die(`${inIt.join(", ")} still in ${name}: user groups <name> --leave ${name} first`);
+  return { method: "DELETE", path: `groups/${encodeURIComponent(name)}`, says: `remove the group ${name}` };
+}
+
 // ── the verbs ───────────────────────────────────────────────────────────
 
 const table = (rows: string[][]): void => {
   const w = rows[0]?.map((_, i) => Math.max(...rows.map((r) => (r[i] ?? "").length))) ?? [];
   for (const r of rows) info(r.map((c, i) => (i === r.length - 1 ? c : c.padEnd(w[i] + 2))).join(""));
 };
+
+// The Environment CMDB on env-control, with the token stackHost gave it (D13).
+async function sendReport(doc: { objects: unknown[]; relations: unknown[] }, quiet = false): Promise<boolean> {
+  const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
+  const tokenFile = join(stackDir(), "credentials", "cmdb-token");
+  try {
+    if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
+    const token = readFileSync(tokenFile, "utf8").trim();
+    const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc }), signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
+    if (!quiet) info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
+    return true;
+  } catch (e) {
+    warn(`the Environment CMDB at ${url} did not take the report (${(e as Error).message}); --json prints it`);
+    return false;
+  }
+}
+
+// After a change: the CMDB has it now, not at the next sweep, so the other
+// Stack managers can grant to a new person or group at once.
+async function reportAfterChange(): Promise<void> {
+  try {
+    await sendReport(reportOf(read<Module[]>("modules"), read<User[]>("users"), read<Group[]>("roles")), true);
+  } catch {
+    warn("the Environment CMDB has the change at the next sweep");
+  }
+}
 
 export async function run(args: string[]): Promise<number> {
   if (args.length === 0 || ((args[0] === "--help" || args[0] === "-h") && !args.includes("--json"))) {
@@ -268,20 +317,7 @@ export async function run(args: string[]): Promise<number> {
       info(JSON.stringify(doc, null, 2));
       return 0;
     }
-    // The Environment CMDB on env-control, with the token stackHost gave it (D13).
-    const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
-    const tokenFile = join(stackDir(), "credentials", "cmdb-token");
-    try {
-      if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
-      const token = readFileSync(tokenFile, "utf8").trim();
-      const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc }), signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
-      info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
-      return 0;
-    } catch (e) {
-      warn(`the Environment CMDB at ${url} did not take the report (${(e as Error).message}); --json prints it`);
-      return 1;
-    }
+    return (await sendReport(doc)) ? 0 : 1;
   }
 
   if (args[0] === "user" && ["add", "groups", "modify", "remove"].includes(args[1])) {
@@ -295,6 +331,22 @@ export async function run(args: string[]): Promise<number> {
     if (a.status !== 200) die(`the foundation did not ${plan.says}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
     if (out) info(out.trimEnd());
     info(`done: ${plan.says} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
+    await reportAfterChange();
+    return 0;
+  }
+
+  if (args[0] === "group" && (args[1] === "add" || args[1] === "remove")) {
+    const env = (read<{ name: string }>("environment")).name;
+    const plan = groupPlanOf(args, env, read<User[]>("users"), read<Group[]>("roles"));
+    if (!args.includes("--apply")) {
+      info(`would ${plan.says}`);
+      return 2;
+    }
+    const a = callPeer(plan.method, plan.path, plan.body);
+    const out = (a.data as { output?: string } | undefined)?.output;
+    if (a.status !== 200) die(`the foundation did not ${plan.says}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
+    info(`done: ${plan.says} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
+    await reportAfterChange();
     return 0;
   }
 

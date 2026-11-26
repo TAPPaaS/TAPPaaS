@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
-import { FoundationPeer, IdentityRecords, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
+import { FoundationPeer, IdentityRecords, addGroup, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
 import { Jobs } from "../../src/jobs";
 import { ModuleRow } from "../../src/model";
 import { check, done } from "./check";
@@ -78,6 +78,18 @@ async function main(): Promise<void> {
   check(c.ok && c.argv.join(" ") === "identity-manager user delete anna" && c.confirm === "anna", "remove: a user who is only its own, with the name typed as the jobs ask");
   c = removeUser(rec, "home", "lars");
   check(!c.ok && c.status === 409 && /take them out/.test(c.error), "remove: one in other groups too is taken out of its groups instead");
+
+  // ── its own groups ─────────────────────────────────────────────────
+  c = addGroup(rec, "home", "rossen", { name: "home-kids", displayName: "Kids" });
+  check(c.ok && c.argv.join(" ") === "identity-manager group add home-kids --ownerOrg rossen --environment home --displayName Kids", "group add: <env>-<name>, owned by its organization, naming it");
+  check(!addGroup(rec, "home", "rossen", { name: "kids", displayName: "K" }).ok && !addGroup(rec, "home", "rossen", { name: "lab-kids", displayName: "K" }).ok, "group add: a name without its prefix, or another's, refused");
+  check(!addGroup(rec, "home", "", { name: "home-kids", displayName: "K" }).ok, "group add: no owning organization, no group");
+  check(!addGroup(rec, "home", "rossen", { name: "home-users", displayName: "K" }).ok, "group add: one that exists refused");
+  const rec2: IdentityRecords = { group: [...(rec.group ?? []), { name: "home-kids", environment: "home" }, { name: "home-empty", environment: "home" }], user: [...(rec.user ?? []), { name: "kid", memberOf: ["home-kids"] }] };
+  c = removeGroup(rec2, "home", "home-empty");
+  check(c.ok && c.argv.join(" ") === "identity-manager group delete home-empty" && c.confirm === "home-empty", "group remove: an empty group of its own");
+  check(!removeGroup(rec2, "home", "home-kids").ok && !removeGroup(rec2, "home", "home-admins").ok && !removeGroup(rec2, "home", "lab-admins").ok && !removeGroup(rec2, "home", "installer").ok,
+    "group remove: not one with members, not the Environment's own two, not another's or a site group");
 
   // ── the routes, a change as a site job ─────────────────────────────
   const created: { argv: unknown; who: string | null; name: string | null; confirm: unknown }[] = [];

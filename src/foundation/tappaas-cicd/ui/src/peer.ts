@@ -17,6 +17,8 @@
 //   POST /api/v1/users/<name>/groups      {add?: [], remove?: []}: in or out of its groups
 //   PATCH /api/v1/users/<name>            {displayName?, email?}: a user who is only its own
 //   DELETE /api/v1/users/<name>           a user who is only its own
+//   POST /api/v1/groups                   {name, displayName}: a group of its own, named <environment>-<name>
+//   DELETE /api/v1/groups/<name>          one of its own groups, not <environment>-admins or -users
 //
 // A change is a site job (jobs.ts): the foundation's own verb, with its
 // preview and validation, recorded in the site's Activity as `env:<environment>`,
@@ -222,6 +224,41 @@ export function modifyUser(rec: IdentityRecords, env: string, name: string, body
   return { ok: true, argv };
 }
 
+const GROUP_TAIL = /^[a-z0-9][a-z0-9-]{0,40}$/;
+
+/** The organization that owns the Environment, from its record. */
+export function ownerOrgOf(configDir: string, env: string): string {
+  try {
+    const e = JSON.parse(readFileSync(join(configDir, "environments", `${env}.json`), "utf8")) as Rec;
+    return typeof e.ownerOrg === "string" ? e.ownerOrg : "";
+  } catch {
+    return "";
+  }
+}
+
+/** A group of the Environment's own: named <env>-<name>, owned by its
+ *  organization, naming it in its record. */
+export function addGroup(rec: IdentityRecords, env: string, ownerOrg: string, body: Rec): Change {
+  const name = String(body.name ?? "");
+  const displayName = String(body.displayName ?? "");
+  if (!name.startsWith(`${env}-`) || !GROUP_TAIL.test(name.slice(env.length + 1))) return refuse(400, `name: ${env}-<name>, lower-case letters, digits and dashes`);
+  if (!TEXT.test(displayName)) return refuse(400, "displayName: a name, up to 120 characters");
+  if (!ownerOrg) return refuse(409, `${env} has no owning organization: its groups cannot be made`);
+  if ((rec.group ?? []).some((g) => g.name === name)) return refuse(409, `a group ${name} exists`);
+  return { ok: true, argv: ["identity-manager", "group", "add", name, "--ownerOrg", ownerOrg, "--environment", env, "--displayName", displayName] };
+}
+
+/** Removing one of its own groups: never <env>-admins or <env>-users, which
+ *  the Environment itself has (environment-manager); identity refuses one
+ *  someone is still in. */
+export function removeGroup(rec: IdentityRecords, env: string, name: string): Change {
+  const g = envGroups(rec, env).find((x) => x.name === name);
+  if (!g) return refuse(404, `${name} is not one of ${env}'s groups`);
+  if (name === `${env}-admins` || name === `${env}-users`) return refuse(409, `${name} is the Environment's own: it goes with the Environment`);
+  if ((rec.user ?? []).some((u) => strs(u.memberOf).includes(name))) return refuse(409, `someone is still in ${name}: take them out first`);
+  return { ok: true, argv: ["identity-manager", "group", "delete", name], confirm: name };
+}
+
 /** Removing a user: only one who is this Environment's alone; one in other
  *  groups too is taken out of this Environment's groups instead. */
 export function removeUser(rec: IdentityRecords, env: string, name: string): Change {
@@ -318,9 +355,16 @@ export class FoundationPeer {
         }
         return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles` });
       }
-      if (what !== "users") return sendJson(res, 404, { error: "a change is to /api/v1/users" });
+      if (what !== "users" && what !== "groups") return sendJson(res, 404, { error: "a change is to /api/v1/users or /api/v1/groups" });
       const rec = await this.reads.identity();
       let change: Change;
+      if (what === "groups") {
+        if (method === "POST" && !name) change = addGroup(rec, env, ownerOrgOf(this.cfg.configDir, env), await readJsonBody(req));
+        else if (method === "DELETE" && name && !sub) change = removeGroup(rec, env, name);
+        else return sendJson(res, 405, { error: `${method} ${url.pathname}` });
+        if (!change.ok) return sendJson(res, change.status, { error: change.error });
+        return await this.run(res, env, actor, change);
+      }
       if (method === "POST" && !name) change = addUser(rec, env, await readJsonBody(req));
       else if (method === "POST" && name && sub === "groups") change = changeGroups(rec, env, name, await readJsonBody(req));
       else if (method === "PATCH" && name && !sub) change = modifyUser(rec, env, name, await readJsonBody(req));

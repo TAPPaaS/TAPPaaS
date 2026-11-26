@@ -12,10 +12,16 @@ mothership.
   of those groups, and changes or removes a user who is only the Environment's. Someone who is also in
   another group (another Environment's, or the site's) is shown by name only and is never changed
   from here, except for their membership of this Environment's groups.
+- **Its own groups.** Beyond `<environment>-admins` and `<environment>-users`, which the Environment
+  has from the start, its administrators make groups of their own (`<environment>-<name>`: a team
+  to share a space with, the children to share films with), owned by the Environment's
+  organization. One can be removed once no one is in it; the first two go only with the
+  Environment.
 - **How a change happens.** Each change is a plan first (it says what it would do, exit 2) and is
   made with `--apply`: the peer checks it again for this Environment and runs it on the mothership
   as a job of the foundation's own manager (identity-manager), recorded in the site's Activity as
-  `env:<environment>`.
+  `env:<environment>`. After each change it reports to the Environment CMDB at once, so the other
+  Stack managers can grant to a new person or group without waiting for the night.
 - **Its CMDB model.** `foundation.module`, `foundation.user` and `foundation.role`, with a user
   `member-of` the groups it is in here. Other Stacks refer to these objects and never copy them.
 
@@ -32,6 +38,8 @@ foundation-manager user add <name> --display-name <name> --email <address> --gro
 foundation-manager user groups <name> [--join <group>[,<group>]] [--leave <group>[,<group>]] [--apply]
 foundation-manager user modify <name> [--display-name <name>] [--email <address>] [--apply]
 foundation-manager user remove <name> [--apply]
+foundation-manager group add <environment>-<name> --display-name <name> [--apply]
+foundation-manager group remove <environment>-<name> [--apply]
 ```
 
 `drift` is always empty: the foundation keeps its desired state on the mothership and checks it there.

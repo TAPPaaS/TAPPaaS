@@ -82,6 +82,18 @@ out="$(fm user groups lars --leave home-admins --apply 2>&1)"; rc=$?
 out="$(fm user remove anna --apply 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '"\(.argv | join(" ")) \(.confirm)"' "${T}/jobs" | tail -1)" == "identity-manager user delete anna anna" ]] && ok "user remove: one who is only its own, the name typed for the job" || bad "user remove (rc=${rc}): ${out}"
 
+echo "== its own groups =="
+mkdir -p "${T}/cfg/environments"; printf '{"name":"home","ownerOrg":"rossen"}' > "${T}/cfg/environments/home.json"
+out="$(fm group add home-kids --display-name Kids 2>&1)"; rc=$?
+[[ ${rc} -eq 2 && "${out}" == *"would make the group home-kids"* ]] && ok "group add without --apply: the plan, exit 2" || bad "group add plan (rc=${rc}): ${out}"
+out="$(fm group add home-kids --display-name Kids --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '"\(.who) \(.argv | join(" "))"' "${T}/jobs" | tail -1)" == "env:home identity-manager group add home-kids --ownerOrg rossen --environment home --displayName Kids" ]] \
+    && ok "group add --apply: a job on the mothership, owned by home's organization" || bad "group add apply (rc=${rc}): ${out}"
+out="$(fm group add kids --display-name Kids 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"named home-<name>"* ]] && ok "group add: without the prefix refused" || bad "group add prefix (rc=${rc}): ${out}"
+out="$(fm group remove home-users --apply 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"goes with the environment"* ]] && ok "group remove: the environment's own refused" || bad "group remove own (rc=${rc}): ${out}"
+
 echo "== without its certificate =="
 mv "${T}/stack/peer" "${T}/stack/peer.away"
 out="$(fm status 2>&1)"; rc=$?
