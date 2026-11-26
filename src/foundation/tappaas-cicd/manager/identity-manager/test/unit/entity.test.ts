@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import { loadPeople } from "../../src/config";
+import { environmentNames, loadPeople, validateRefs } from "../../src/config";
 import {
   EntityError,
   addEntity,
@@ -298,6 +298,30 @@ function newTree(): string {
     threw = e instanceof Error && e.message.includes("broken.json");
   }
   check(threw, "loadPeople throws a clean error naming the malformed file");
+}
+
+// ── an Environment's own groups (ADR-054 D14) ───────────────────────────
+// A group names its Environment; the Environment must exist when the site's
+// config/environments/ is beside the identity tree, and is not checked where
+// there is none (a fixture tree).
+{
+  const site = mkdtempSync(join(tmpdir(), "people-env-"));
+  const d = join(site, "identities");
+  for (const sub of ["roles", "organizations", "groups", "users"]) mkdirSync(join(d, sub), { recursive: true });
+  const w = (sub: string, name: string, o: unknown): void => writeFileSync(join(d, sub, `${name}.json`), JSON.stringify(o), "utf8");
+  w("roles", "user", { name: "user", displayName: "User" });
+  w("organizations", "acme", { name: "acme", type: "company", displayName: "Acme", owner: "alice" });
+  w("users", "alice", { name: "alice", displayName: "Alice", primaryEmail: "a@acme.test", state: "active", memberOf: [], roles: [] });
+  mkdirSync(join(site, "environments"));
+  writeFileSync(join(site, "environments", "home.json"), "{}");
+  addEntity(d, "group", "home-admins", parseFieldArgs(["--ownerOrg", "acme", "--environment", "home"]), false);
+  check(loadPeople(d).groups.get("home-admins")?.environment === "home", "a group names the Environment it belongs to (--environment), and it round-trips");
+  expectThrows(() => addEntity(d, "group", "lab-admins", parseFieldArgs(["--ownerOrg", "acme", "--environment", "lab"]), false), "a group of an Environment the site does not have is refused");
+  check(environmentNames(join(mkdtempSync(join(tmpdir(), "people-noenv-")), "identities")) === null, "…where there is no config/environments/, it is not checked");
+  w("groups", "old-admins", { name: "old-admins", displayName: "x", ownerOrg: "acme", environment: "gone" });
+  check(validateRefs(loadPeople(d), environmentNames(d)).some((e) => /unknown environment 'gone'/.test(e)), "validate names a group whose Environment is gone");
+  check(validateRefs(loadPeople(d)).length === 0, "…and sync's check (no Environments given) does not block on it");
+  trees.push(site);
 }
 
 for (const d of trees) rmSync(d, { recursive: true, force: true });

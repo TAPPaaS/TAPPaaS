@@ -13,7 +13,7 @@
 // Exit codes: ok=0, error=1.
 
 import { BootstrapError, bootstrapPeople } from "./bootstrap";
-import { defaultConfigDir, loadPeople, validateRefs } from "./config";
+import { defaultConfigDir, environmentNames, loadPeople, validateRefs } from "./config";
 import {
   EntityError,
   addEntity,
@@ -49,7 +49,7 @@ flags below are shortcuts for them, one field each.
 Field flags (write the validated config, then push it to the identity service):
   role:  --displayName V  --description V
   org:   --displayName V  --type V  --owner USER  --parentOrg ORG
-  group: --displayName V  --type V  --ownerOrg ORG  --roles "a,b"  --add-roles R  --remove-roles R
+  group: --displayName V  --type V  --ownerOrg ORG  --environment ENV  --roles "a,b"  --add-roles R  --remove-roles R
   user:  --displayName V  --email ADDR  --state planned|active|suspended|terminated
          --roles "a,b"  --groups "g1,g2"  --add-roles R  --remove-roles R  --add-groups G  --remove-groups G`;
 
@@ -295,7 +295,7 @@ function loadValidated(configDir: string): PeopleModel {
 // Exit 0 = valid, 1 = reference errors. (ADR-007 #4 verb convention.)
 function cmdValidate(opts: Opts): number {
   const model = loadPeople(opts.configDir);
-  const errs = validateRefs(model);
+  const errs = validateRefs(model, environmentNames(opts.configDir));
   if (errs.length > 0) {
     for (const e of errs) console.error(`${RD}[Error]${CL} VALIDATION: ${e}`);
     console.error(`${RD}[Error]${CL} Identity config has ${errs.length} reference error(s)`);

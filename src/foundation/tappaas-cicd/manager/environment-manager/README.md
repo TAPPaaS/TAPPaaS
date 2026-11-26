@@ -146,6 +146,16 @@ client seam (`network-manager add <Z> --archetype service`), never editing zones
 itself. The `service` archetype means the new zone lands tier-correct rather than
 with bare defaults.
 
+### An Environment's own groups
+
+`add <env>` makes two identity groups for it through identity-manager: `<env>-admins` (its
+administrators: the Environment Console lets them in) and `<env>-users`, each owned by the
+Environment's organization and naming the Environment in its `environment` field. A member of one
+of them is one of the Environment's users. `reconcile --apply` makes them for an Environment that
+has none yet; `mgmt` has none. A group of that name that is not the Environment's is left alone,
+and said so. `delete` removes them when no one is left in them; otherwise it keeps them and says
+how to remove them. The people are never removed.
+
 ### `delete` guard rails
 
 `delete` **refuses** (exit 1) when, **without** `--force`:

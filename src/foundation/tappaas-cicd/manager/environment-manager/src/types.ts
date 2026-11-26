@@ -146,6 +146,16 @@ export interface WildcardDnsState {
   rowCount: number;
 }
 
+// An Environment's own groups (ADR-054 D14): <env>-admins and <env>-users, each
+// naming the Environment in its record. identity-manager writes them; this is
+// the seam environment-manager reaches it through. Each call returns the lines
+// to show, and never throws for a group it could not make or remove: the
+// Environment itself stands either way.
+export interface IdentityClient {
+  ensureEnvironmentGroups(env: string, displayName: string, ownerOrg: string): string[];
+  removeEnvironmentGroups(env: string, dry: boolean): string[];
+}
+
 export interface DnsTlsClient {
   // ── DNS: a leftover `*` record ──
   wildcardDnsState(domain: string): WildcardDnsState;

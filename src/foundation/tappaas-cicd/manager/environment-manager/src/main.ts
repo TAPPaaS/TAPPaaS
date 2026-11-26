@@ -38,10 +38,10 @@ import {
   writeEnvironment,
 } from "./config";
 import { bootstrap, firstOrg, resolveName } from "./bootstrap";
-import { CliDnsTlsClient, CliModuleClient, CliNetworkClient, NetworkUnreachable } from "./clients";
+import { CliDnsTlsClient, CliIdentityClient, CliModuleClient, CliNetworkClient, NetworkUnreachable } from "./clients";
 import { applyPlan, computePlan } from "./reconcile";
 import { runValidate } from "./validate";
-import { DnsTlsClient, Environment, ModuleClient, NetworkClient, RefSources } from "./types";
+import { DnsTlsClient, Environment, IdentityClient, ModuleClient, NetworkClient, RefSources } from "./types";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
 import { MODIFY_SHORTCUTS, SetError, expandSet } from "../../../lib/ts/src/setfields";
 import { RD, GN, CL, debug, die, guarded, info, warn } from "../../../lib/ts/src/cli";
@@ -461,7 +461,7 @@ function checkTargetZone(refs: RefSources, zone: string, env: string, creating: 
 }
 
 // ── add ───────────────────────────────────────────────────────────────
-function cmdAdd(opts: Opts, net: NetworkClient): void {
+function cmdAdd(opts: Opts, net: NetworkClient, idc: IdentityClient | null = null): void {
   const single = opts.rest[0];
   // No positional env ⇒ seed the minimal set (the create-minimal-environments.sh
   // bootstrap, now native — ADR-007 refactor Phase 8.1). --name passes the
@@ -550,6 +550,9 @@ function cmdAdd(opts: Opts, net: NetworkClient): void {
       die(`could not ${creating ? "author" : "link"} zone '${zone}': ${why} — ${written} ${before === null ? "removed" : "restored"}`);
     }
   }
+  // Its own groups (ADR-054 D14): its administrators and its users, which its
+  // Environment Console and foundation-manager know it by.
+  if (idc) for (const l of idc.ensureEnvironmentGroups(name, display, owner)) info(`  ${l}`);
   if (creating) {
     info("");
     info("  To converge the new zone on the planes, run:");
@@ -625,7 +628,7 @@ function cmdModify(opts: Opts, net: NetworkClient): void {
 // default <N> environment = site.json '.defaultEnvironment'), and refuse when deployed modules
 // still consume the env — UNLESS --force. The `add` minimal-set bootstrap is the
 // single owner of the bootstrap files, so they are never casually removed.
-function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTlsClient): void {
+function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTlsClient, idc: IdentityClient | null = null): void {
   const name = opts.rest[0];
   if (!name) die("delete: expected <env>");
   const path = join(environmentsDir(opts.configDir), `${name}.json`);
@@ -697,6 +700,8 @@ function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTls
   }
   if (!dry) unlinkGuarded(path);
   say(`remove ${path}`);
+  // Its own groups go when no one is left in them; the people stay.
+  if (idc) for (const l of idc.removeEnvironmentGroups(name, dry)) info(`  ${l}`);
 
   // The zones naming the environment lose that link (#865): its own zone stays
   // as a zone, and the zones that served it stop reaching it.
@@ -744,7 +749,7 @@ function cmdDelete(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTls
 }
 
 // ── reconcile ─────────────────────────────────────────────────────────
-function cmdReconcile(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTlsClient): number {
+function cmdReconcile(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: DnsTlsClient, idc: IdentityClient | null = null): number {
   const name = opts.rest[0];
   if (!name) die("reconcile: expected <env>");
   const env = loadEnvironment(opts.configDir, name);
@@ -815,6 +820,8 @@ function cmdReconcile(opts: Opts, net: NetworkClient, mod: ModuleClient, dt: Dns
     info("Preview only (no --apply): no changes made.");
     return 0;
   }
+  // An Environment made before it had groups of its own gets them (ADR-054 D14).
+  if (idc && name !== "mgmt") for (const l of idc.ensureEnvironmentGroups(name, env.displayName || name, env.ownerOrg || ownerOrgCandidate || "")) info(`  ${l}`);
   try {
     const res = applyPlan(env, plan, net, mod, opts.apply, (e) =>
       writeEnvironment(opts.configDir, e), dt
@@ -881,7 +888,7 @@ function reportEnvironmentChange(opts: Opts, verb: string): void {
   reportChange({ source: SOURCE, verb: [verb, name].filter(Boolean).join(" "), objects: now.objects ?? [], relations: now.relations, configDir: opts.configDir });
 }
 
-export function run(argv: string[], net: NetworkClient, mod: ModuleClient, dt: DnsTlsClient): number {
+export function run(argv: string[], net: NetworkClient, mod: ModuleClient, dt: DnsTlsClient, idc: IdentityClient | null = null): number {
   if (argv.length === 0) {
     usage();
     return 0;
@@ -914,7 +921,7 @@ export function run(argv: string[], net: NetworkClient, mod: ModuleClient, dt: D
         cmdValidate(opts);
         return 0;
       case "add":
-        cmdAdd(opts, net);
+        cmdAdd(opts, net, idc);
         reportEnvironmentChange(opts, cmd);
         return 0;
       case "modify":
@@ -922,13 +929,13 @@ export function run(argv: string[], net: NetworkClient, mod: ModuleClient, dt: D
         reportEnvironmentChange(opts, cmd);
         return 0;
       case "delete":
-        cmdDelete(opts, net, mod, dt);
+        cmdDelete(opts, net, mod, dt, idc);
         reportEnvironmentChange(opts, cmd);
         return 0;
       case "report":
         return sendObservation(environmentObservation(opts.configDir), opts.json, opts.configDir, info);
       case "reconcile":
-        return cmdReconcile(opts, net, mod, dt);
+        return cmdReconcile(opts, net, mod, dt, idc);
       default:
         usage();
         die(`Unknown command: ${cmd}`);
@@ -960,7 +967,7 @@ if (require.main === module) {
       const net = new CliNetworkClient(opts.configDir);
       const mod = new CliModuleClient(opts.configDir);
       const dt = new CliDnsTlsClient(opts.configDir);
-      return run(argv, net, mod, dt);
+      return run(argv, net, mod, dt, new CliIdentityClient());
     }),
   );
 }

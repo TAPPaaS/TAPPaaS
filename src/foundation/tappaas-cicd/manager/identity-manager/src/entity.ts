@@ -7,7 +7,7 @@
 
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
-import { loadPeople, toGroup, toOrg, toRole, toUser, validateRefs } from "./config";
+import { environmentNames, loadPeople, toGroup, toOrg, toRole, toUser, validateRefs } from "./config";
 import { PeopleModel } from "./types";
 import { mkdirGuarded, renameGuarded, unlinkGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
 
@@ -112,7 +112,7 @@ interface KindSchema {
 const SCHEMAS: Record<Kind, KindSchema> = {
   role: { scalarFields: ["displayName", "description"], listFields: [] },
   org: { scalarFields: ["type", "displayName", "owner", "parentOrg"], listFields: [] },
-  group: { scalarFields: ["type", "displayName", "ownerOrg"], listFields: ["roles"] },
+  group: { scalarFields: ["type", "displayName", "ownerOrg", "environment"], listFields: ["roles"] },
   user: {
     scalarFields: ["displayName", "primaryEmail", "email", "state"],
     listFields: ["memberOf", "groups", "roles"],
@@ -228,7 +228,7 @@ function validateWithCandidate(
 ): string[] {
   const model = loadPeople(configDir);
   applyCandidateToModel(model, kind, name, rec);
-  return validateRefs(model);
+  return validateRefs(model, environmentNames(configDir));
 }
 
 function applyCandidateToModel(

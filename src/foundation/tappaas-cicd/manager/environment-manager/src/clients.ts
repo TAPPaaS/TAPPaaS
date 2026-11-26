@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { basename, join } from "path";
 import { captureResult, stream } from "../../../lib/ts/src/exec";
 import { defaultConfigDir, writeFileGuarded } from "../../../lib/ts/src/config-io";
-import { DnsTlsClient, ModuleClient, NetworkClient, NetworkUnreachable, WildcardDnsState } from "./types";
+import { DnsTlsClient, IdentityClient, ModuleClient, NetworkClient, NetworkUnreachable, WildcardDnsState } from "./types";
 import { ownZones, readZoneLinks } from "./config";
 
 // Re-exported: NetworkUnreachable now lives in types.ts (the client boundary
@@ -25,6 +25,7 @@ const MODULE_MANAGER_BIN = (): string => process.env.MODULE_MANAGER_BIN ?? "modu
 const UNBOUND_MANAGER_BIN = (): string => process.env.UNBOUND_MANAGER_BIN ?? "unbound-manager";
 const ACME_MANAGER_BIN = (): string => process.env.ACME_MANAGER_BIN ?? "acme-manager";
 const CA_MANAGER_BIN = (): string => process.env.CA_MANAGER_BIN ?? "ca-manager";
+const IDENTITY_MANAGER_BIN = (): string => process.env.IDENTITY_MANAGER_BIN ?? "identity-manager";
 
 // A cert this close to expiry (or already expired) is treated by reconcile as
 // "needs (re)issuing", not "issued" (#548). 30 days mirrors os-acme-client's
@@ -74,6 +75,60 @@ function run(bin: string, args: string[]): string {
     throw new Error(`${bin} ${args.join(" ")} failed (exit ${r.rc}): ${r.stderr.trim()}`);
   }
   return r.stdout;
+}
+
+// The groups an Environment owns (ADR-054 D14), by role.
+export const ENVIRONMENT_GROUPS: { suffix: string; label: string }[] = [
+  { suffix: "admins", label: "administrators" },
+  { suffix: "users", label: "users" },
+];
+
+// identity-manager is the only writer of config/identities; this asks it. A
+// group of the name that is not this Environment's (a site group, another
+// Environment's) is left alone and said so.
+export class CliIdentityClient implements IdentityClient {
+  private show(group: string): { environment?: string } | null {
+    const r = captureResult(IDENTITY_MANAGER_BIN(), ["group", "show", group, "--json"]);
+    if (!r.ran || r.rc !== 0) return null;
+    try {
+      return JSON.parse(r.stdout) as { environment?: string };
+    } catch {
+      return null;
+    }
+  }
+
+  ensureEnvironmentGroups(env: string, displayName: string, ownerOrg: string): string[] {
+    if (!ownerOrg) return [`no groups made for '${env}': it has no owning organization (--owner)`];
+    const out: string[] = [];
+    for (const g of ENVIRONMENT_GROUPS) {
+      const name = `${env}-${g.suffix}`;
+      const have = this.show(name);
+      if (have) {
+        out.push(have.environment === env ? `group ${name} is there` : `group ${name} exists and is not ${env}'s: left as it is, and it does not count as ${env}'s`);
+        continue;
+      }
+      const r = captureResult(IDENTITY_MANAGER_BIN(), ["group", "add", name, "--ownerOrg", ownerOrg, "--environment", env, "--displayName", `${displayName} ${g.label}`]);
+      out.push(r.ran && r.rc === 0 ? `made group ${name}` : `could not make group ${name}: ${(r.stderr || r.stdout).trim().split("\n").pop() ?? ""} — identity-manager group add ${name} --ownerOrg ${ownerOrg} --environment ${env}`);
+    }
+    return out;
+  }
+
+  removeEnvironmentGroups(env: string, dry: boolean): string[] {
+    const out: string[] = [];
+    for (const g of ENVIRONMENT_GROUPS) {
+      const name = `${env}-${g.suffix}`;
+      const have = this.show(name);
+      if (!have || have.environment !== env) continue;
+      if (dry) {
+        out.push(`would remove group ${name}, unless someone is still in it`);
+        continue;
+      }
+      // Its reference guard refuses while a user is a member: the people stay.
+      const r = captureResult(IDENTITY_MANAGER_BIN(), ["group", "delete", name]);
+      out.push(r.ran && r.rc === 0 ? `removed group ${name}` : `kept group ${name}: someone is still in it — take them out, then identity-manager group delete ${name}`);
+    }
+    return out;
+  }
 }
 
 export class CliNetworkClient implements NetworkClient {

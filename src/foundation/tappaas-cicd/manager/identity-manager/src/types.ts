@@ -22,6 +22,7 @@ export interface Group {
   type?: string;
   displayName: string;
   ownerOrg: string;
+  environment?: string; // one of this Environment's own groups (ADR-054 D14)
   roles?: string[];
 }
 

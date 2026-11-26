@@ -39,6 +39,11 @@
       "references": "organizations",
       "pattern": "^[A-Za-z0-9_-]+$"
     },
+    "environment": {
+      "description": "The Environment this group belongs to, when it is one of an Environment's own groups (<environment>-admins, <environment>-users, made by environment-manager add). A member of such a group is one of that Environment's users: its foundation-manager may see and manage them. Absent for a site-wide group.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
     "roles": {
       "description": "Roles inherited by all members of this group. Each entry references a Role.name.",
       "type": "array",

@@ -10,7 +10,8 @@ import { HELP, formatEnvironmentHuman, parseOpts, run } from "../../src/main";
 import { undocumentedOptions } from "../../../../lib/ts/src/help";
 import { FakeDnsTlsClient, FakeModuleClient, FakeNetworkClient } from "./fake-clients";
 import { DieError } from "../../../../lib/ts/src/cli";
-import { Environment } from "../../src/types";
+import { Environment, IdentityClient } from "../../src/types";
+import { CliIdentityClient } from "../../src/clients";
 
 let passed = 0;
 let failed = 0;
@@ -334,6 +335,62 @@ throwsDie(() => parseOpts(["-x"]), "unknown short flag -x is rejected");
   r = go(d, ["delete", "gridtefy", "--force"]);
   check(r.rc === 0 && JSON.stringify(r.log) === JSON.stringify(["unbind gridtefy", "unbind srvWork gridtefy"]),
     "#876 delete: the shared service zone keeps its other environments");
+}
+
+// ── an Environment's own groups (ADR-054 D14) ─────────────────────────
+{
+  const { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync } = require("fs") as typeof import("fs");
+  const { join } = require("path") as typeof import("path");
+  const { tmpdir } = require("os") as typeof import("os");
+  const quiet = <T>(f: () => T): T => {
+    const l = console.log, e = console.error;
+    console.log = () => {}; console.error = () => {};
+    try { return f(); } finally { console.log = l; console.error = e; }
+  };
+  class FakeIdentity implements IdentityClient {
+    calls: string[] = [];
+    ensureEnvironmentGroups(env: string, display: string, owner: string): string[] { this.calls.push(`ensure ${env} ${display} ${owner}`); return []; }
+    removeEnvironmentGroups(env: string, dry: boolean): string[] { this.calls.push(`remove ${env}${dry ? " dry" : ""}`); return []; }
+  }
+  const d = mkdtempSync(join(tmpdir(), "envgroups-"));
+  mkdirSync(join(d, "environments"));
+  mkdirSync(join(d, "identities", "organizations"), { recursive: true });
+  writeFileSync(join(d, "identities", "organizations", "o.json"), JSON.stringify({ name: "o" }));
+  writeFileSync(join(d, "zones.json"), JSON.stringify({ lab: { type: "Service", state: "Active" } }));
+  const idc = new FakeIdentity();
+  let rc = quiet(() => run(["add", "lab", "--owner", "o", "--config-dir", d], new FakeNetworkClient(), new FakeModuleClient(), new FakeDnsTlsClient(), idc));
+  check(rc === 0 && idc.calls.join("|") === "ensure lab Lab o", "add: the Environment's own groups are made, owned by its organization");
+  quiet(() => run(["delete", "lab", "--check", "--config-dir", d], new FakeNetworkClient(), new FakeModuleClient(), new FakeDnsTlsClient(), idc));
+  check(idc.calls[1] === "remove lab dry" && existsSync(join(d, "environments", "lab.json")), "delete --check: says what would happen to its groups, changes nothing");
+  quiet(() => run(["delete", "lab", "--config-dir", d], new FakeNetworkClient(), new FakeModuleClient(), new FakeDnsTlsClient(), idc));
+  check(idc.calls[2] === "remove lab", "delete: its groups are removed with it");
+
+  // The real client, against a stub identity-manager: a group file per name,
+  // with the Environment it names; delete refuses one with a member.
+  const stub = join(d, "identity-manager");
+  const groups = join(d, "groups");
+  mkdirSync(groups);
+  writeFileSync(stub, `#!/usr/bin/env bash
+echo "$*" >> "${d}/calls"
+G="${groups}"
+case "$2" in
+  show) [[ -f "$G/$3" ]] && cat "$G/$3" || exit 1 ;;
+  add) printf '{"name":"%s","environment":"%s"}' "$3" "$7" > "$G/$3" ;;
+  delete) [[ -f "$G/$3.member" ]] && { echo "referenced by user anna" >&2; exit 1; }; rm -f "$G/$3" ;;
+esac
+`);
+  chmodSync(stub, 0o755);
+  process.env.IDENTITY_MANAGER_BIN = stub;
+  const cli = new CliIdentityClient();
+  writeFileSync(join(groups, "lab-users"), JSON.stringify({ name: "lab-users" })); // a site group of that name
+  let lines = cli.ensureEnvironmentGroups("lab", "Lab", "o");
+  check(lines[0] === "made group lab-admins" && /lab-users exists and is not lab's/.test(lines[1]), "cli: makes <env>-admins; a group of the name that is not the Environment's is left alone and said so");
+  check(readFileSync(join(d, "calls"), "utf8").includes("group add lab-admins --ownerOrg o --environment lab --displayName Lab administrators"), "cli: the group names its Environment and its organization");
+  check(/no groups made/.test(cli.ensureEnvironmentGroups("x", "X", "")[0]), "cli: no organization, no groups, and why");
+  writeFileSync(join(groups, "lab-admins.member"), "");
+  lines = cli.removeEnvironmentGroups("lab", false);
+  check(lines.length === 1 && /kept group lab-admins: someone is still in it/.test(lines[0]) && existsSync(join(groups, "lab-users")), "cli: a group someone is still in is kept; a group that is not the Environment's is never removed");
+  delete process.env.IDENTITY_MANAGER_BIN;
 }
 
 console.log(`\n${passed} passed, ${failed} failed.`);

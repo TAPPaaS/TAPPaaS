@@ -41,6 +41,14 @@ not need the `akadmin` break-glass login; `root` is deliberately not.
 The console's Admin is the `admin` role, which Authentik carries as a group named `admin`
 (see `identity/USERS.md`).
 
+### An Environment's groups
+
+A group may name the Environment it belongs to (`environment`, `--environment <env>` on `group
+add`/`modify`). environment-manager makes `<env>-admins` and `<env>-users` that way; their members
+are that Environment's users, the ones its foundation-manager may see and manage. The Environment
+must exist when the group is written; `validate` names a group whose Environment is gone, and a
+sync does not stop for it. A group without the field is site-wide.
+
 ### Groups of three origins
 
 | Origin | Which | Declared by | Edited with |

@@ -6,7 +6,7 @@
 // (the fixture tree under test/fixtures/identities/).
 
 import { existsSync, readFileSync, readdirSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import {
   asString,
   asStringArray,
@@ -76,6 +76,7 @@ export function toGroup(o: Record<string, unknown>): Group {
     type: typeof o.type === "string" ? o.type : "team",
     displayName: asString(o.displayName),
     ownerOrg: asString(o.ownerOrg),
+    ...(typeof o.environment === "string" && o.environment ? { environment: o.environment } : {}),
     roles: asStringArray(o.roles),
   };
 }
@@ -128,7 +129,16 @@ export function loadPeople(peopleDir: string): PeopleModel {
 // Reference-integrity validation (mirrors validate-people.sh, but in-process so
 // `sync` can refuse to run against a broken tree). Returns a list of errors;
 // empty = valid.
-export function validateRefs(m: PeopleModel): string[] {
+// The site's Environments (config/environments/<name>.json, beside the identity
+// tree), or null where there is no such folder (a fixture tree): then a group's
+// environment is not checked.
+export function environmentNames(peopleDir: string): Set<string> | null {
+  const dir = join(dirname(peopleDir), "environments");
+  if (!existsSync(dir)) return null;
+  return new Set(readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)));
+}
+
+export function validateRefs(m: PeopleModel, environments: Set<string> | null = null): string[] {
   const errs: string[] = [];
 
   for (const org of m.organizations.values()) {
@@ -145,6 +155,9 @@ export function validateRefs(m: PeopleModel): string[] {
   for (const g of m.groups.values()) {
     if (g.ownerOrg && !m.organizations.has(g.ownerOrg)) {
       errs.push(`group '${g.name}': ownerOrg references unknown organization '${g.ownerOrg}'`);
+    }
+    if (g.environment && environments && !environments.has(g.environment)) {
+      errs.push(`group '${g.name}': environment references unknown environment '${g.environment}'`);
     }
     for (const role of g.roles ?? []) {
       if (!m.roles.has(role)) {
