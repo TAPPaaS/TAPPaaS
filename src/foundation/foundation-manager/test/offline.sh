@@ -10,8 +10,8 @@ CICD="$(cd "${HERE}/../tappaas-cicd" && pwd)"
 PASSED=0; FAILED=0
 ok() { echo "  ok: $1"; PASSED=$((PASSED + 1)); }
 bad() { echo "  FAIL: $1"; FAILED=$((FAILED + 1)); }
-for t in tsc node openssl curl jq; do command -v "$t" >/dev/null || { echo "skip: $t missing"; exit 0; }; done
-T="$(mktemp -d)"; trap 'kill "${PEER_PID:-}" 2>/dev/null; rm -rf -- "${T}"' EXIT
+for t in tsc node openssl curl jq initdb pg_ctl createdb psql; do command -v "$t" >/dev/null || { echo "skip: $t missing"; exit 0; }; done
+T="$(mktemp -d)"; trap 'kill "${PEER_PID:-}" "${CMDB_PID:-}" 2>/dev/null; [[ -d "${T}/pg" ]] && pg_ctl -D "${T}/pg" -m immediate stop >/dev/null 2>&1; rm -rf -- "${T}"' EXIT
 
 echo "== build: the manager as the builder stages it, and the console's peer =="
 mkdir -p "${T}/stage/lib" "${T}/stage/manager"
@@ -33,22 +33,24 @@ mkdir -p "${T}/cfg" "${T}/stack/peer" "${T}/stack/credentials"
 printf '{"moduleSource":"/x/src/foundation/env-control","environment":"home","zone0":"home"}' > "${T}/cfg/env-control-home.json"
 cp "${T}/client.pem" "${T}/stack/peer/peer.pem"; cp "${T}/client.key" "${T}/stack/peer/peer.key"; cp "${T}/ca.pem" "${T}/stack/peer/ca.pem"
 
+cat > "${T}/rec.json" <<'JSON'
+{ "group": [{ "name": "home-admins", "environment": "home", "roles": ["admin"] }, { "name": "home-users", "environment": "home" }, { "name": "installer" }],
+  "user": [{ "name": "anna", "displayName": "Anna", "primaryEmail": "anna@x.dk", "state": "active", "memberOf": ["home-users"] },
+           { "name": "lars", "displayName": "Lars", "primaryEmail": "l@x.dk", "memberOf": ["home-admins", "installer"] }] }
+JSON
 PORT=$(( 40000 + RANDOM % 20000 ))
 node -e '
   const { FoundationPeer } = require(process.argv[1] + "/ui/src/peer.js");
   const fs = require("fs");
   const d = process.argv[2];
-  const rec = {
-    group: [{ name: "home-admins", environment: "home", roles: ["admin"] }, { name: "home-users", environment: "home" }, { name: "installer" }],
-    user: [{ name: "anna", displayName: "Anna", primaryEmail: "anna@x.dk", state: "active", memberOf: ["home-users"] },
-           { name: "lars", displayName: "Lars", primaryEmail: "l@x.dk", memberOf: ["home-admins", "installer"] }],
-  };
+  // The identity records, read at each request: the test changes them between calls.
+  const rec = () => JSON.parse(fs.readFileSync(d + "/rec.json", "utf8"));
   const jobs = {
     create: async (me, _s, req) => { fs.appendFileSync(d + "/jobs", JSON.stringify({ who: me.user, argv: req.argv, confirm: req.confirm }) + "\n"); return { status: 201, job: { id: "j1" } }; },
     get: () => ({ state: "done", exit: 0 }), output: () => "pushed to Authentik",
   };
   new FoundationPeer({ configDir: d + "/cfg", key: d + "/server.key", cert: d + "/server.pem", ca: d + "/ca.pem", log: () => {} }, {
-    identity: async () => rec, refreshIdentity: async () => {},
+    identity: async () => rec(), refreshIdentity: async () => {},
     modules: async () => ({ rows: [{ name: "jellyfin", kind: "vm", vmname: "jellyfin", environment: "home", stack: "home", running: "running" }], health: null, backup: null }),
   }, jobs).listen("127.0.0.1", Number(process.argv[3]));
 ' "${T}/ui" "${T}" "${PORT}" &
@@ -94,6 +96,30 @@ out="$(fm group add kids --display-name Kids 2>&1)"; rc=$?
 out="$(fm group remove home-users --apply 2>&1)"; rc=$?
 [[ ${rc} -ne 0 && "${out}" == *"goes with the environment"* ]] && ok "group remove: the environment's own refused" || bad "group remove own (rc=${rc}): ${out}"
 
+echo "== the report ends who has left =="
+# A real Environment CMDB holding the foundation-manager's model.
+tsc -p "${CICD}/controller/cmdb-controller/tsconfig.json" --outDir "${T}/cmdb" >"${T}/tsc3.log" 2>&1 || bad "cmdb-controller: $(head -3 "${T}/tsc3.log")"
+PGP=$(( 20000 + RANDOM % 20000 ))
+initdb -D "${T}/pg" -U tappaas --auth=trust -E UTF8 --no-locale >/dev/null 2>&1 \
+  && pg_ctl -D "${T}/pg" -o "-k ${T} -c listen_addresses='' -p ${PGP}" -w -l "${T}/pg.log" start >/dev/null 2>&1 \
+  && PGHOST="${T}" PGPORT="${PGP}" PGUSER=tappaas createdb envcmdb && PGHOST="${T}" PGPORT="${PGP}" PGUSER=tappaas psql -q -d envcmdb -c 'CREATE EXTENSION IF NOT EXISTS btree_gist'
+ES="${T}/estack"; mkdir -p "${ES}/foundation-manager" "${T}/etokens"
+printf '{"descriptor":1,"component":"foundation-manager","role":"manager","module":"foundation-manager","stack":"foundation","version":"0.1.0","bin":"bin/foundation-manager","cmdbModel":"cmdb-model.json"}\n' > "${ES}/foundation-manager/descriptor.json"
+cp "${HERE}/cmdb-model.json" "${ES}/foundation-manager/"
+printf 'fm-token-%s-0123456789abcdef0123456789' "$$" | tee "${T}/etokens/foundation-manager" > "${T}/stack/credentials/cmdb-token"
+echo "reader-$$-0123456789abcdef0123456789" > "${T}/ereader"
+CP=$(( PGP + 1 ))
+CMDB_MODE=environment CMDB_SHARE="${CICD}/controller/cmdb-controller" CMDB_STACK_DIR="${ES}" CMDB_TOKENS_DIR="${T}/etokens" CMDB_PGHOST="${T}" CMDB_PGPORT="${PGP}" CMDB_PGDATABASE=envcmdb CMDB_PGUSER=tappaas \
+  PGHOST="${T}" PGPORT="${PGP}" CMDB_LISTEN="127.0.0.1:${CP}" CMDB_TOKEN_FILE="${T}/ereader" node "$(find "${T}/cmdb" -path '*cmdb-controller/src/main.js')" serve > "${T}/cmdb.log" 2>&1 &
+CMDB_PID=$!
+for _ in $(seq 1 100); do curl -sf -o /dev/null -H "Authorization: Bearer $(cat "${T}/ereader")" "http://127.0.0.1:${CP}/v1/health" && break; sleep 0.1; done
+users_live() { curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" -H 'Content-Type: application/json' -d '{"class":"foundation.user"}' "http://127.0.0.1:${CP}/v1/query" | jq -r '[.data[].name] | sort | join(",")'; }
+CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
+[[ "$(users_live)" == "anna,lars" ]] && ok "report: the environment's people" || bad "report: $(users_live) $(tail -2 "${T}/cmdb.log")"
+# anna leaves home's groups: the peer stops naming her, and the report ends her.
+jq '(.user[] | select(.name == "anna") | .memberOf) = []' "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
+CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
+[[ "$(users_live)" == "lars" ]] && ok "…someone who left the environment's groups is ended, not left as one of its people" || bad "after anna left: $(users_live)"
 echo "== without its certificate =="
 mv "${T}/stack/peer" "${T}/stack/peer.away"
 out="$(fm status 2>&1)"; rc=$?

@@ -243,7 +243,19 @@ async function sendReport(doc: { objects: unknown[]; relations: unknown[] }, qui
   try {
     if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
     const token = readFileSync(tokenFile, "utf8").trim();
-    const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc }), signal: AbortSignal.timeout(15_000) });
+    const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+    // What has left the Environment (a person out of its groups, a module
+    // removed, a group deleted) is ended, not left live: the objects of its own
+    // classes the CMDB still holds that this report no longer names. A
+    // placeholder another Stack made is left to its own rules.
+    const named = new Set((doc.objects as { class: string; name: string }[]).map((o) => `${o.class}/${o.name}`));
+    const gone: unknown[] = [];
+    for (const cls of ["foundation.module", "foundation.user", "foundation.role"]) {
+      const q = await fetch(`${url}/v1/query`, { method: "POST", headers, body: JSON.stringify({ class: cls }), signal: AbortSignal.timeout(15_000) });
+      const rows = (((await q.json().catch(() => ({}))) as { data?: { class: string; name: string; attributes?: Record<string, unknown> }[] }).data ?? []);
+      for (const o of rows) if (o.class === cls && !named.has(`${o.class}/${o.name}`) && o.attributes?.placeholder !== true) gone.push({ class: o.class, name: o.name, end: true });
+    }
+    const r = await fetch(`${url}/v1/report`, { method: "POST", headers, body: JSON.stringify({ source: COMPONENT, ...doc, objects: [...doc.objects, ...gone] }), signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
     if (!quiet) info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
     return true;
