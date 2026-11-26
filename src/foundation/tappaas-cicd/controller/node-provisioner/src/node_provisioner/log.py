@@ -39,10 +39,11 @@ def info(msg: str) -> None:
 
 
 def debug(msg: str) -> None:
-    """Print a [Debug] message (shown only when TAPPAAS_DEBUG=1)."""
+    """Print a [Debug] message (shown only when TAPPAAS_DEBUG=1), to stderr,
+    so --json output stays one document when a caller runs with --debug."""
     if not _is_debug():
         return
-    print(f"{_BL}[Debug]{_CL} {msg}", flush=True)
+    print(f"{_BL}[Debug]{_CL} {msg}", file=sys.stderr, flush=True)
 
 
 def warn(msg: str) -> None:

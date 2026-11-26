@@ -39,11 +39,15 @@ class QuietTest(unittest.TestCase):
             self.assertIs(result, reachable)
             self.assertEqual(printed, "")
 
-    def test_what_it_said_is_there_for_debug(self):
-        with patch.dict(os.environ, {"TAPPAAS_DEBUG": "1"}):
+    def test_what_it_said_is_there_for_debug_on_stderr(self):
+        # stderr, not stdout: a caller capturing a verb's answer with --debug on
+        # got "[Debug] Client.test: OK" as the answer.
+        err = io.StringIO()
+        with patch.dict(os.environ, {"TAPPAAS_DEBUG": "1"}), contextlib.redirect_stderr(err):
             _, printed = self.run_quiet(_PrintingClient(False).test)
-        self.assertIn("[Debug]", printed)
-        self.assertIn("UNREACHABLE", printed)
+        self.assertEqual(printed, "")
+        self.assertIn("[Debug]", err.getvalue())
+        self.assertIn("UNREACHABLE", err.getvalue())
 
     def test_every_manager_uses_it(self):
         here = os.path.join(os.path.dirname(__file__), "..", "opnsense_controller")

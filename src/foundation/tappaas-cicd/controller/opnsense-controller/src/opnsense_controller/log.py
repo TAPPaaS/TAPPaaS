@@ -2,7 +2,7 @@
 
 Mirrors the bash logging conventions from common-install-routines.sh:
   [Info]    — standard messages (suppressed when TAPPAAS_SILENT=1)
-  [Debug]   — verbose details (shown only when TAPPAAS_DEBUG=1)
+  [Debug]   — verbose details (shown only when TAPPAAS_DEBUG=1, to stderr)
   [Warning] — warnings (always shown)
   [Error]   — errors (always shown, to stderr)
 
@@ -40,10 +40,15 @@ def info(msg: str) -> None:
 
 
 def debug(msg: str) -> None:
-    """Print a [Debug] message (shown only when TAPPAAS_DEBUG=1)."""
+    """Print a [Debug] message (shown only when TAPPAAS_DEBUG=1), to stderr.
+
+    Scripts capture these tools' stdout as data (a certificate refid, a JSON
+    document); a debug line there became part of the answer whenever a caller
+    ran with --debug.
+    """
     if not _is_debug():
         return
-    print(f"{_BL}[Debug]{_CL} {msg}")
+    print(f"{_BL}[Debug]{_CL} {msg}", file=sys.stderr)
 
 
 def warn(msg: str) -> None:
