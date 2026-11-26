@@ -120,7 +120,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 3 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 4 | G4.6 Backup operations & buddy health | M | M | – | – | 4 |
+| 4 | G4.6 Backup operations & buddy health | M | M | – | – | 5 |
 | 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 6 | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
@@ -129,7 +129,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.6 Update speed | M | M | – | 1 | 1 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 3 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
-| 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
+| 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 7 |
 
 ## Planning items still open
 
@@ -392,15 +392,16 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 | #486 | ADR-015 community-health files | L | L | |
 | #359 | legal/processor ADR | M | L | |
 
-### G4.6 Backup operations & buddy health — Ease M · Risk M · open: 4
+### G4.6 Backup operations & buddy health — Ease M · Risk M · open: 5
 
-The backup server's own housekeeping and the weekly window it runs in: garbage collection and re-verify weekly instead of every night, the backup disks idle in between, deferred reboots and node kernel reboots in a planned weekly run, and a buddy that pulls a site's backups owning its copy and telling that site's operator when something goes wrong. Related backup rows stay where they are: the buddy tunnel and the outside heartbeat (#796, #776) in G5.1, the key pinning (#961) in G1.6.
+The backup server's own housekeeping and the weekly window it runs in: garbage collection and re-verify weekly instead of every night, the backup disks idle in between, deferred reboots and node kernel reboots in a planned weekly run, and a buddy that pulls a site's backups owning its copy and telling that site's operator when something goes wrong, a changed encryption key included. Related backup rows stay where they are: the buddy tunnel and the outside heartbeat (#796, #776) in G5.1.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #987 | backup: garbage collection weekly, prune daily, and keep GC out of the pull window | L | L | **Opened 2026-11-26:** on hrossen GC takes 50–145 min a night for about 5.5 GB back and runs into the 04:00 pull; weekly does a seventh of the work. Also decide how often re-verify runs (85–90 min a night since the rasmus pull) |
 | #863 | backup: spin down the tankb/tankc backup disks when idle | L | L | **Opened 2026-10-20:** the backup pools' spinning disks run 24/7 for about 30 minutes of writes a night; nothing sets a standby timer. Fewer heavy nights (#987) give the disks idle time |
 | #989 | backup: the pulling buddy reports its copy's health to the source operator | M | L | **Opened 2026-11-26:** no read or audit grant on a buddy's copy (a pinhole a 0-day could use); the puller prunes, and mails both operators on a failed sync or prune, a bad verify, or a copy older than `maxAge`. Alert rule for failed PBS tasks; the pulse reports down only after two consecutive failed polls |
+| #961 | Backup key compromise protection: the buddy detects a changed encryption key | M | M | **Opened 2026-11-22:** a hacked tappaas-cicd can swap the backup key, fake the #874 warnings and wait half a year. The buddy pins the key fingerprint at `peer add`, checks each pulled snapshot and alerts through its own mail. Open: the fingerprint is likely forgeable, so a master key or an offline-key restore drill from the buddy copy |
 | #988 | update-tappaas: a weekly maintenance window for deferred reboots and node kernel reboots | M | H | **Opened 2026-11-26:** `maintenanceWindow` in `site.json`: deferred guest reboots, nodes with a kernel gap rebooted one at a time, the weekly backup jobs, an alert window over it; the mothership never reboots itself |
 
 ## Wave 3 — stability & correctness
@@ -519,7 +520,7 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 
 Everything that renames, re-schemas or rebuilds, landed while few installations depend on today's shapes — each change with its migration and an upgrade test from the current `stable`, not only a fresh install.
 
-### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 8
+### G1.6 Secrets & privileged access — Ease H · Risk H · released: 4 · open: 7
 
 Least privilege on the platform: nodes hardened to the Proxmox guide, key-only SSH, encrypted backups and disks encrypted at rest, and a decided way for an AI agent to reach the mothership; the site's CA verified on the firewall API and on log ingest, and one way for every module to reach its secrets.
 
@@ -530,7 +531,6 @@ Least privilege on the platform: nodes hardened to the Proxmox guide, key-only S
 | #310 | Firewall API certificate verified, not skipped (`--no-ssl-verify`) | M | M | **Unblocked 2026-11-03:** the site CA exists (ADR-043), and `ca-manager cert to-firewall` already puts a certificate in the firewall's trust store. Next: a certificate for `firewall.mgmt.internal` on the API, and the controllers verify it. Rescoped 2026-10-08 out of G2.1 |
 | #58 | Secrets management | H | M | One secrets-access helper every module uses instead of reading `/etc/secrets`, OpenBao behind it later. Back from Future Work 2026-11-10 (operator) |
 | #928 | Disk encryption at rest on the nodes (ADR-051) | H | M | **Opened 2026-11-14** with [ADR-051](docs/ADR/ADR-051%20-%20Disk%20Encryption%20at%20Rest.md) (Proposed v0.7): LUKS2 under ZFS, `rpool` included (two disks: encrypted after the Proxmox install; one disk: plain for now); off at small, on at medium and large, per node and pool, addable later; TPM alone (protects disks, not a stolen server), TPM plus an alternative key held by tappaas-cicd (not for its own disk) or a LAN device (a Raspberry Pi on PoE that can also be the corosync QDevice, or a Mac), recovery key in the escrow and on the key backup for SSH or console; optional Secure Boot binding for TPM-only pools; makerfloss stays unencrypted; recovery keys escrowed and on the USB sticks; a restore never needs a disk key. P0 on lab2 first, no open questions |
-| #961 | Backup key compromise protection: the buddy detects a changed encryption key | M | M | **Opened 2026-11-22:** a hacked tappaas-cicd can swap the backup key, fake the #874 warnings and wait half a year. The buddy pins the key fingerprint at `peer add`, checks each pulled snapshot and alerts through its own mail. Open: the fingerprint is likely forgeable, so a master key or an offline-key restore drill from the buddy copy |
 | #965 | Encryption at rest for guest disks: status and priority | H | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): a question on #928 (ADR-051, Proposed v0.7, no release yet) and whether an interim per-guest encrypted data volume (key on the mothership) would be accepted for modules holding personal data. **Needs a decision** |
 | #966 | Certificates for non-HTTP modules without a DNS credential on the module's VM | M | M | **Opened 2026-11-22** (@AndreasJe, from his mail module): the DNS-provider key sits on the dmz VM for DNS-01. ca-manager already keeps provider credentials on the mothership, runs ACME on the firewall and delivers/renews certificates to guests (`cert deliver`); missing is a named public certificate (`acme` gets only an environment's wildcard) delivered to a guest. Fits ADR-043 |
 
