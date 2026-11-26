@@ -1,0 +1,42 @@
+{
+  "description": "The template Stack manager's classes in the Environment CMDB (ADR-054 D13). Format: cmdb-controller's metamodel/*.json. Class names start with the Stack. foundation.module is the foundation-manager's, declared here as a stub so an item can refer to its module before the foundation-manager is installed.",
+  "classes": {
+    "template.item": {
+      "parent": "object",
+      "label": "Item",
+      "description": "One item a template module holds: a name and its value.",
+      "desiredRecord": true,
+      "expiry": "2d",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "key": 1,
+          "description": "<instance>/<item>"
+        },
+        "value": {
+          "type": "string",
+          "required": false,
+          "description": "Its value in the module."
+        }
+      }
+    },
+    "foundation.module": {
+      "stub": {
+        "owner": "foundation"
+      }
+    }
+  },
+  "relations": {
+    "part-of": {
+      "description": "The module an item is held by.",
+      "cardinality": "n:1",
+      "ends": [
+        [
+          "template.item",
+          "foundation.module"
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "Template Stack manager: copy this directory to write one. It manages the internal configuration of its Stack's running modules from the Environment's env-control.",
+  "kind": "application",
+  "version": "0.1.0",
+  "stack": "template",
+  "status": "Development",
+  "node": "env-control",
+  "vmname": "env-control",
+  "dependsOn": [
+    "env-control:stackHost"
+  ],
+  "provides": [],
+  "stackManager": {
+    "component": "template-manager",
+    "role": "manager",
+    "manages": [
+      "template-app"
+    ]
+  }
+}

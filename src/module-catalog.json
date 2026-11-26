@@ -215,6 +215,11 @@
       "stack": "template"
     },
     {
+      "moduleName": "template-manager",
+      "moduleJson": "src/misc/00-Template-stack-manager/template-manager.json",
+      "stack": "template"
+    },
+    {
       "moduleName": "deconz",
       "moduleJson": "src/home/deconz/deconz.json",
       "vmid": 213,
