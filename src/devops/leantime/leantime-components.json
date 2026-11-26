@@ -1,0 +1,244 @@
+{
+ "schema": 1,
+ "components": {
+  "leantime/apk:libxml2": {
+   "use": "libxml2 in the Leantime image (Alpine) is loaded by php and php-fpm for PHP's XML extensions. Neither Leantime's code nor its vendor libraries call XInclude (DOMDocument::xinclude); checked in the running 3.17.0 container.",
+   "reason": "not-used",
+   "versions": "2.*",
+   "cves": {
+    "CVE-2026-86144": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "The flaw is in XInclude processing (parse flags not propagated). No code in the Leantime image calls DOMDocument::xinclude or xmlXIncludeProcess, so the path is never run.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    }
+   },
+   "basis": {
+    "CVE-2026-86144": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00186
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-26",
+   "reviewBy": "2027-02-24"
+  },
+  "leantime/composer:jmespath.php": {
+   "use": "jmespath.php in the Leantime image is used only by the AWS SDK (S3 file storage, off: LEAN_USE_S3 unset, uploads stay on the VM disk). The SDK evaluates its own built-in expressions through JmesPath\\Env, which picks CompilerRuntime only when JP_PHP_COMPILE is set; it is not.",
+   "reason": "feature-disabled",
+   "versions": "2.*",
+   "cves": {
+    "CVE-2026-54133": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "The flaw needs CompilerRuntime with an attacker-controlled expression. Leantime never calls JMESPath itself; the AWS SDK (S3 off here) passes only its own expressions, and JP_PHP_COMPILE is unset in the container, so the AST runtime is used.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    }
+   },
+   "basis": {
+    "CVE-2026-54133": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00441
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-26",
+   "reviewBy": "2027-02-24"
+  },
+  "leantime/composer:lightsaml": {
+   "use": "lightsaml in the Leantime image is pulled in by socialiteproviders/saml2, which only Leantime's AdvancedAuth plugin registers. TAPPaaS signs in with Authentik over OIDC, and the plugins directory (/var/lib/leantime/plugins) is empty.",
+   "reason": "not-used",
+   "versions": "4.*",
+   "cves": {
+    "CVE-2026-63182": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "No SAML response is ever parsed: Leantime core registers no SAML driver (only the AdvancedAuth plugin does, and no plugin is installed), and TAPPaaS sign-in is OIDC with Authentik.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    }
+   },
+   "basis": {
+    "CVE-2026-63182": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.00247
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-26",
+   "reviewBy": "2027-02-24"
+  },
+  "leantime/composer:yaml": {
+   "use": "symfony/yaml in the Leantime image parses only YAML files on disk: the blueprint and content-template definitions shipped in the image, and library roots a plugin registers (none installed). No request body or user field is parsed as YAML.",
+   "reason": "admin-input-only",
+   "versions": "v7.4.13",
+   "cves": {
+    "CVE-2026-109413": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Deep nesting only crashes a parser fed untrusted YAML. Leantime parses only its own template files in the image (and roots of admin-installed plugins, none here); no user input reaches the parser.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    }
+   },
+   "basis": {
+    "CVE-2026-109413": {
+     "severity": "high",
+     "epss": 0.00395
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-26",
+   "reviewBy": "2027-02-24"
+  },
+  "leantime/nix:libxslt": {
+   "use": "libxslt on the leantime VM is linked only by nginx (nix-store referrers: nginx alone), for nginx's built-in xslt filter; the leantime nginx configuration has no xslt_stylesheet directive.",
+   "reason": "not-used",
+   "versions": "1.*",
+   "cves": {
+    "CVE-2025-7425": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "libxslt is only linked into nginx's xslt filter, and the leantime nginx.conf has no xslt_stylesheet directive, so no XSLT is ever run.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    }
+   },
+   "basis": {
+    "CVE-2025-7425": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:H/PR:N/UI:N/S:C/C:N/I:H/A:H",
+     "epss": 0.00444
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-26",
+   "reviewBy": "2027-02-24"
+  },
+  "leantime/nix:openssl": {
+   "use": "openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate.",
+   "reason": "not-used",
+   "versions": "4.*",
+   "cves": {
+    "CVE-2026-107493": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-107494": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-107496": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-121482": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-124709": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-84786": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-88823": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-95691": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-95692": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-11-26"
+    }
+   },
+   "basis": {
+    "CVE-2026-107493": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H",
+     "epss": 0.0015
+    },
+    "CVE-2026-107494": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00388
+    },
+    "CVE-2026-107496": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00399
+    },
+    "CVE-2026-121482": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00359
+    },
+    "CVE-2026-124709": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00674
+    },
+    "CVE-2026-84786": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.0023
+    },
+    "CVE-2026-88823": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+     "epss": 0.00267
+    },
+    "CVE-2026-95691": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H",
+     "epss": 0.00285
+    },
+    "CVE-2026-95692": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+     "epss": 0.00449
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-11-26",
+   "reviewBy": "2027-02-24"
+  }
+ }
+}

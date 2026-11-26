@@ -1,0 +1,197 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-26",
+    "component": {
+      "type": "application",
+      "name": "leantime",
+      "description": "TAPPaaS module leantime: generated from leantime-components.json; do not edit."
+    }
+  },
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-86144",
+      "affects": [
+        {
+          "ref": "pkg:apk/alpine/libxml2@2.13.9-r2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/apk:libxml2. libxml2 in the Leantime image (Alpine) is loaded by php and php-fpm for PHP's XML extensions. Neither Leantime's code nor its vendor libraries call XInclude (DOMDocument::xinclude); checked in the running 3.17.0 container. The flaw is in XInclude processing (parse flags not propagated). No code in the Leantime image calls DOMDocument::xinclude or xmlXIncludeProcess, so the path is never run. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-54133",
+      "affects": [
+        {
+          "ref": "pkg:composer/mtdowling/jmespath.php@2.8.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/composer:jmespath.php. jmespath.php in the Leantime image is used only by the AWS SDK (S3 file storage, off: LEAN_USE_S3 unset, uploads stay on the VM disk). The SDK evaluates its own built-in expressions through JmesPath\\Env, which picks CompilerRuntime only when JP_PHP_COMPILE is set; it is not. The flaw needs CompilerRuntime with an attacker-controlled expression. Leantime never calls JMESPath itself; the AWS SDK (S3 off here) passes only its own expressions, and JP_PHP_COMPILE is unset in the container, so the AST runtime is used. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-63182",
+      "affects": [
+        {
+          "ref": "pkg:composer/litesaml/lightsaml@4.5.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/composer:lightsaml. lightsaml in the Leantime image is pulled in by socialiteproviders/saml2, which only Leantime's AdvancedAuth plugin registers. TAPPaaS signs in with Authentik over OIDC, and the plugins directory (/var/lib/leantime/plugins) is empty. No SAML response is ever parsed: Leantime core registers no SAML driver (only the AdvancedAuth plugin does, and no plugin is installed), and TAPPaaS sign-in is OIDC with Authentik. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-109413",
+      "affects": [
+        {
+          "ref": "pkg:composer/symfony/yaml@v7.4.13"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/composer:yaml. symfony/yaml in the Leantime image parses only YAML files on disk: the blueprint and content-template definitions shipped in the image, and library roots a plugin registers (none installed). No request body or user field is parsed as YAML. Deep nesting only crashes a parser fed untrusted YAML. Leantime parses only its own template files in the image (and roots of admin-installed plugins, none here); no user input reaches the parser. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2025-7425",
+      "affects": [
+        {
+          "ref": "pkg:nix/libxslt@1.1.45"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:libxslt. libxslt on the leantime VM is linked only by nginx (nix-store referrers: nginx alone), for nginx's built-in xslt filter; the leantime nginx configuration has no xslt_stylesheet directive. libxslt is only linked into nginx's xslt filter, and the leantime nginx.conf has no xslt_stylesheet directive, so no XSLT is ever run. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-107493",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-107494",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-107496",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-121482",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-124709",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-84786",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-88823",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-95691",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-95692",
+      "affects": [
+        {
+          "ref": "pkg:nix/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/nix:openssl. openssl 4.x on the leantime VM is linked only by nginx (nix-store referrers: nginx alone). That nginx serves plain HTTP on :80 behind Caddy and proxies to http://127.0.0.1:8080, with no ssl listener or certificate. nginx is openssl 4's only user on the VM and has no TLS listener and an http:// upstream: no TLS or QUIC handshake, CMS/PKCS#7, DANE, PEM X509_INFO stack read or AES-GCM-SIV call is ever made. Decided by larsrossen 2026-11-26; review by 2027-02-24.",
+        "justification": "code_not_reachable"
+      }
+    }
+  ]
+}
