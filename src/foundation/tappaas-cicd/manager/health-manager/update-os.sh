@@ -122,12 +122,17 @@ run_quiet() {
     # failed nixos-rebuild surfaced only as a generic exit code — the actual
     # stderr that identifies which step exploded was lost (issue #309 ask 1).
     local _log
-    _log="$(mktemp /tmp/tappaas-update-os.XXXXXX.log)"
+    _log="$(mktemp "${TMPDIR:-/tmp}/tappaas-update-os.XXXXXX.log")"
     set +e
     run_logged "${desc}" "${_log}" "$@"
     rc=$?
     set -e
     if [[ "${rc}" -ne 0 ]]; then
+        # A step that printed nothing leaves nothing worth keeping.
+        if [[ ! -s "${_log}" ]]; then
+            rm -f "${_log}"
+            die "${desc} failed (exit ${rc}) and printed nothing"
+        fi
         error "${desc} failed (exit ${rc}) — last 20 lines of output:"
         tail -n 20 "${_log}" | sed 's/^/    /' >&2
         warn "Full output of the failed step saved to ${_log}"
@@ -364,7 +369,8 @@ detect_os_type() {
 }
 
 # run_quiet without the die(): returns the real exit code so the caller can
-# classify it. Leaves the saved log path in RUN_QUIET_LOG.
+# classify it. Leaves the saved log path in RUN_QUIET_LOG (empty when the step
+# printed nothing: no file is kept then).
 #   run_quiet_rc <description> <command> [args...]
 RUN_QUIET_LOG=""
 # A rebuild's ssh must be able to NOTICE a dead connection (#720).
@@ -388,11 +394,19 @@ UPDATE_OS_UNCHANGED=0
 run_quiet_rc() {
     local desc="$1" rc
     shift
-    RUN_QUIET_LOG="$(mktemp /tmp/tappaas-update-os.XXXXXX.log)"
+    RUN_QUIET_LOG="$(mktemp "${TMPDIR:-/tmp}/tappaas-update-os.XXXXXX.log")"
     set +e
     run_logged "${desc}" "${RUN_QUIET_LOG}" "$@"
     rc=$?
     set -e
+    if [[ "${rc}" -ne 0 && ! -s "${RUN_QUIET_LOG}" ]]; then
+        # Nothing printed, nothing to keep: an empty log in /tmp per failed
+        # step added up to hundreds of files (a test's failing stubs, every run).
+        error "${desc} failed (exit ${rc}) and printed nothing"
+        rm -f "${RUN_QUIET_LOG}"
+        RUN_QUIET_LOG=""
+        return "${rc}"
+    fi
     if [[ "${rc}" -ne 0 ]]; then
         error "${desc} failed (exit ${rc}) — last 20 lines of output:"
         tail -n 20 "${RUN_QUIET_LOG}" | sed 's/^/    /' >&2
