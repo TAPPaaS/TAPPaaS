@@ -130,21 +130,34 @@ its own, on `env-control`, holding that Environment only.
   and history in the site console's CI panel. It reads the Environment CMDB with the reader token
   (`/api/v1/cmdb/*`) and changes nothing.
 
-## The foundation-manager and its peer (designed, ADR-054 D14)
+## The foundation-manager and its peer (built, ADR-054 D14)
 
-The foundation as one more Stack: a Stack manager on `env-control` whose model is
-`foundation.module`, `foundation.user` and `foundation.role`, and whose every verb is a call to the
-**foundation peer**, a REST API on the mothership.
+The foundation as one more Stack: [`foundation-manager`](../foundation-manager/README.md), a Stack
+manager module of the foundation stack on `env-control`, whose model is `foundation.module`,
+`foundation.user` and `foundation.role`, and whose every verb is a call to the **foundation peer**.
 
-- The peer knows the caller by mutual TLS: a short-lived client certificate from the site CA,
-  issued to `env-control-<environment>` at install, renewed by the nightly run, naming its
-  Environment. It never takes the Environment from the request.
-- It answers only for that Environment: its modules; the users who are members of its own groups;
-  its roles. Its administrators may create users in the owning organization and manage membership
-  of the Environment's groups, never a user of another Environment.
-- Changes go through the foundation's own managers and are recorded in the site's Activity and
-  CMDB. Module status and performance come from the site console's own read code, scoped to the
-  Environment.
+- **The peer** is a second listener of the site console on the mothership (its mgmt address, port
+  9443), with routes of its own: the Environment, its modules, its users, its roles, and the user
+  changes. It is not the console's API behind a filter. Module status comes from the console's own
+  reads (the Modules page's summaries), scoped to the Environment.
+- **Who calls** is known by mutual TLS. The peer takes only client certificates of the site's internal
+  CA; the certificate's DNS name must be an `env-control` instance of the site's config, and the
+  Environment is that instance's record's, never the request's. `env-control:stackHost` issues
+  `env-control-<environment>`'s certificate for 30 days when the foundation-manager is installed
+  (`ca-manager cert issue --days 30`), delivers it into the manager's `peer/` (its group only), and
+  removes it with the manager (`ca-manager cert remove`); the mothership's update renews it and puts
+  it there again. The peer's own certificate is `foundation-peer`, issued by the same update.
+- **What it answers** for that Environment only: its modules; the members of its own groups (a group
+  belongs to an Environment by the `environment` field in its record, and `environment-manager add`
+  makes `<environment>-admins` and `<environment>-users`); its groups and their roles. A user who is
+  also in a group that is not the Environment's is shown by name only.
+- **What it changes**: a new user in its groups; someone in or out of its groups; a user who is only
+  its own, changed or removed. Each is a job of identity-manager on the mothership, with its own
+  validation, recorded in the site's Activity as `env:<environment>`.
+- **The network**: `env-control` declares an egress rule to `tappaas-cicd` on 9443.
 
 No Stack manager, the foundation-manager included, holds a credential for the mothership: a
 compromised `env-control` can do what its Environment's administrators may, and no more.
+
+Not yet: the Environment Console's own pages for module status and performance; the name of the
+administrator who asked, carried from the Environment Console to the site's Activity.

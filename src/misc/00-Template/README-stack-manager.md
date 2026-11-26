@@ -40,7 +40,9 @@ A Stack manager is a module of kind `application` that runs on `env-control`:
   characters), its folder `/var/lib/tappaas/stack/<component>/`, and `~tappaas/config/<stack>/`.
 - `manages` lists the modules it may be handed a credential for. A module never lists its managers,
   so a manager released later can manage modules that already exist.
-- Its `stack` is not `foundation`: the foundation's managers run on the mothership.
+- Its `stack` is not `foundation`: the foundation's managers run on the mothership. The one
+  exception is the foundation-manager, the foundation's own Stack manager, which reaches them
+  through the foundation peer.
 
 It is released in a repository like any module: a free one in the forge's `TAPPaaS` organisation,
 a paid one in `TAPPaaSBiz` (token only). Install and update follow that repository's rhythm.
@@ -146,6 +148,5 @@ The model is versioned with the manager. A new version may add or loosen fields,
 - `test.sh` passes on `env-control`: its descriptor is there and it answers as its own user.
 
 _Built today: the module, the delivery, the credentials, the verbs, the Environment Console, the
-Environment CMDB that `report` sends to with its viewer in the console, and the sweep that runs
-`report --discover` and `drift --json` nightly and after each install. The foundation-manager is
-designed (ADR-054 D14) and not built yet._
+Environment CMDB with its viewer, the sweep, and the foundation-manager with its peer
+([`../../foundation/foundation-manager/`](../../foundation/foundation-manager/README.md))._
