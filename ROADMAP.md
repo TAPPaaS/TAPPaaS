@@ -118,8 +118,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
 | 5 | G5.2 Test coverage & conventions | H | L | – | – | 5 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
-| 4 | G4.4 Storage & physical devices | H | L | 5 | – | 4 |
+| 4 | G4.4 Storage & physical devices | H | L | 5 | – | 3 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
+| 4 | G4.6 Backup operations & buddy health | M | M | – | – | 4 |
 | 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 6 | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
@@ -372,14 +373,13 @@ Placement and resources for a site of several nodes: guests placed and rebalance
 
 New capabilities with low upgrade risk.
 
-### G4.4 Storage & physical devices — Ease H · Risk L · released: 5 · open: 4
+### G4.4 Storage & physical devices — Ease H · Risk L · released: 5 · open: 3
 
 Shared storage as a managed part of a site: the rest of the NFS service, NFS over TLS included.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #772 | ADR-029 NFS: remaining work packages from #766 | M | L | Export backup, NAS servers, storage zone, LXC consumers, quota health, `show`/`purge`. **2026-10-05:** ADR-029 v0.8 (shares by name, pending mounts, `subdir`) built, smoke-tested |
-| #863 | backup: spin down the tankb/tankc backup disks when idle | L | L | **Opened 2026-10-20:** the backup pools' spinning disks run 24/7 for about 30 minutes of writes a night; nothing sets a standby timer |
 | #864 | cluster: check SSD wear, and place the boot and Loki disks on purpose | M | L | **Opened 2026-10-20:** the PVE boot disk writes more than the VM pool (about 100 GB a day measured on hrossen) and nothing watches wear. ADR-042's disk CIs give wear a home |
 | #771 | NFS over TLS for `pvehost:nfs` | H | M | ADR-029 v0.7: OpenZFS `sharenfs` cannot carry `xprtsec` |
 
@@ -391,6 +391,17 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 |---|-------|:-:|:-:|------|
 | #486 | ADR-015 community-health files | L | L | |
 | #359 | legal/processor ADR | M | L | |
+
+### G4.6 Backup operations & buddy health — Ease M · Risk M · open: 4
+
+The backup server's own housekeeping and the weekly window it runs in: garbage collection and re-verify weekly instead of every night, the backup disks idle in between, deferred reboots and node kernel reboots in a planned weekly run, and a buddy that pulls a site's backups owning its copy and telling that site's operator when something goes wrong. Related backup rows stay where they are: the buddy tunnel and the outside heartbeat (#796, #776) in G5.1, the key pinning (#961) in G1.6.
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| #987 | backup: garbage collection weekly, prune daily, and keep GC out of the pull window | L | L | **Opened 2026-11-26:** on hrossen GC takes 50–145 min a night for about 5.5 GB back and runs into the 04:00 pull; weekly does a seventh of the work. Also decide how often re-verify runs (85–90 min a night since the rasmus pull) |
+| #863 | backup: spin down the tankb/tankc backup disks when idle | L | L | **Opened 2026-10-20:** the backup pools' spinning disks run 24/7 for about 30 minutes of writes a night; nothing sets a standby timer. Fewer heavy nights (#987) give the disks idle time |
+| #989 | backup: the pulling buddy reports its copy's health to the source operator | M | L | **Opened 2026-11-26:** no read or audit grant on a buddy's copy (a pinhole a 0-day could use); the puller prunes, and mails both operators on a failed sync or prune, a bad verify, or a copy older than `maxAge`. Alert rule for failed PBS tasks; the pulse reports down only after two consecutive failed polls |
+| #988 | update-tappaas: a weekly maintenance window for deferred reboots and node kernel reboots | M | H | **Opened 2026-11-26:** `maintenanceWindow` in `site.json`: deferred guest reboots, nodes with a kernel gap rebooted one at a time, the weekly backup jobs, an alert window over it; the mothership never reboots itself |
 
 ## Wave 3 — stability & correctness
 
