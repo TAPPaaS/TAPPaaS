@@ -1378,6 +1378,7 @@ in
     8090  # node-provisioner (above)
     9095  # tappaas-alert-receiver: Grafana's alert webhook (#126)
     9097  # tappaas-console (ADR-034): the console filters its peers itself
+    9443  # the foundation peer (ADR-054 D14): the console's mutual-TLS listener for Environments' env-control; it admits only their client certificates
   ];
   networking.firewall.allowedUDPPorts = [ 69 ];
 
