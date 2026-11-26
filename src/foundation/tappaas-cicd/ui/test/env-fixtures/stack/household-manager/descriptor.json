@@ -1,1 +1,1 @@
-{"descriptor":1,"component":"household-manager","role":"manager","module":"household-manager","stack":"home","version":"0.1.0","repository":"TAPPaaS/household-manager","bin":"bin/household-manager"}
+{"descriptor":1,"component":"household-manager","role":"manager","module":"household-manager","stack":"home","version":"0.1.0","repository":"TAPPaaS/household-manager","bin":"bin/household-manager","cmdbModel":"cmdb-model.json"}

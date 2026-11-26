@@ -101,7 +101,7 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
   const webDir = process.env.CONSOLE_WEB_DIR ?? join(__dirname, "..", "..", "..", "web", "dist");
   // The Environment CMDB on this VM (ADR-054 D13), read with the reader token;
   // its sweep's outcome is in the console's own state directory.
-  const cmdb = new EnvCmdbReads(new Cmdb({ url: o.cmdbUrl, tokenFile: o.cmdbTokenFile, timeoutMs: 10_000 }), join(o.stateDir, "sweep"));
+  const cmdb = new EnvCmdbReads(new Cmdb({ url: o.cmdbUrl, tokenFile: o.cmdbTokenFile, timeoutMs: 10_000 }), join(o.stateDir, "sweep"), Date.now, o.stackDir);
   server = new EnvConsoleServer({ environment: o.environment, access, version, log, webDir, cmdb }, jobs);
   const srv = server;
   // The stack directory is the registry: scanned at start and whenever a

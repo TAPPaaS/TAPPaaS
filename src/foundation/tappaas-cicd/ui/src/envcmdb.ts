@@ -3,12 +3,14 @@
 // token. A generic viewer: the model is the Stack managers' data, so nothing
 // here knows a class. The classes by Stack, the objects of a class, one
 // object's record and history (the site console's CI panel shaping, cipanel.ts),
-// and the last sweep of the managers. Reads only; a change is a manager's verb.
+// the objects and relations as a graph for the browser, with the relations
+// each manager's model declares, and the last sweep of the managers. Reads
+// only; a change is a manager's verb.
 
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { CiHistoryRow, CiRecord, ciHistory, ciRecord } from "./cipanel";
-import { Cmdb, CmdbClassRow, CmdbHealth, CmdbObject } from "./cmdb";
+import { Cmdb, CmdbClassRow, CmdbHealth, CmdbObject, CmdbRelationRow } from "./cmdb";
 
 type Obj = Record<string, unknown>;
 
@@ -61,6 +63,37 @@ export interface EnvSweep {
   managers: EnvSweepManager[];
 }
 
+export interface EnvGraphObject {
+  id: string;
+  class: string;
+  name: string;
+  displayName: string | null;
+  placeholder: boolean;
+}
+
+export interface EnvGraphRelation {
+  id: string;
+  type: string;
+  from: string; // an object's id
+  to: string;
+}
+
+// A relation a Stack manager's model declares: its type between two classes.
+export interface EnvDeclared {
+  type: string;
+  from: string; // a class
+  to: string;
+  description: string | null;
+  cardinality: string | null;
+  manager: string;
+}
+
+export interface EnvGraph {
+  objects: EnvGraphObject[];
+  relations: EnvGraphRelation[];
+  declared: EnvDeclared[];
+}
+
 const isPlaceholder = (o: CmdbObject): boolean => o.attributes?.placeholder === true || o.attributes?.placeholder === "true";
 
 /** The classes by Stack, with who owns each and how many objects it has. The
@@ -94,6 +127,41 @@ export function envObjects(objects: CmdbObject[], cls: string): EnvObjectRow[] {
     .filter((o) => o.class === cls)
     .map((o) => ({ id: o.id, name: o.name, displayName: o.displayName ?? null, placeholder: isPlaceholder(o), created: o.created ?? null }))
     .sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || a.name.localeCompare(b.name));
+}
+
+/** Every live object and relation, for the browser. A relation whose end is
+ *  not among the objects (ended between the two reads) is left out. */
+export function envGraph(objects: CmdbObject[], relations: CmdbRelationRow[], declared: EnvDeclared[]): EnvGraph {
+  const objs = objects.map((o) => ({ id: o.id, class: o.class, name: o.name, displayName: o.displayName ?? null, placeholder: isPlaceholder(o) }));
+  const ids = new Set(objs.map((o) => o.id));
+  const rels = relations
+    .filter((r) => ids.has(r.from?.id) && ids.has(r.to?.id))
+    .map((r) => ({ id: String(r.id), type: r.type, from: r.from.id, to: r.to.id }));
+  return { objects: objs, relations: rels, declared };
+}
+
+/** The relations the installed Stack managers' models declare, from each
+ *  manager's descriptor.json and the cmdb-model.json it names. A manager whose
+ *  files cannot be read declares nothing here. */
+export function readDeclared(stackDir: string | null): EnvDeclared[] {
+  if (!stackDir || !existsSync(stackDir)) return [];
+  const out: EnvDeclared[] = [];
+  for (const comp of readdirSync(stackDir).sort()) {
+    try {
+      const d = JSON.parse(readFileSync(join(stackDir, comp, "descriptor.json"), "utf8")) as Obj;
+      if (typeof d.cmdbModel !== "string" || d.cmdbModel.includes("..")) continue;
+      const m = JSON.parse(readFileSync(join(stackDir, comp, d.cmdbModel), "utf8")) as Obj;
+      for (const [type, r] of Object.entries((m.relations ?? {}) as Record<string, Obj>)) {
+        for (const e of Array.isArray(r.ends) ? (r.ends as unknown[]) : []) {
+          if (!Array.isArray(e) || typeof e[0] !== "string" || typeof e[1] !== "string") continue;
+          out.push({ type, from: e[0], to: e[1], description: typeof r.description === "string" ? r.description : null, cardinality: typeof r.cardinality === "string" ? r.cardinality : null, manager: String(d.component ?? comp) });
+        }
+      }
+    } catch {
+      // not a manager's directory, or its model unreadable: nothing declared
+    }
+  }
+  return out;
 }
 
 /** The last sweep, from the files env-stack-sweep writes. A manager's file
@@ -135,6 +203,7 @@ export class EnvCmdbReads {
     private readonly cmdb: Cmdb,
     private readonly sweepDir: string,
     private readonly now: () => number = Date.now,
+    private readonly stackDir: string | null = null,
   ) {}
 
   async overview(): Promise<EnvCmdbOverview> {
@@ -144,6 +213,11 @@ export class EnvCmdbReads {
 
   async objects(cls: string): Promise<EnvObjectRow[]> {
     return envObjects(await this.cmdb.query({ class: cls }), cls);
+  }
+
+  async graph(): Promise<EnvGraph> {
+    const [objects, relations] = await Promise.all([this.cmdb.query({}), this.cmdb.relations({})]);
+    return envGraph(objects, relations, readDeclared(this.stackDir));
   }
 
   async record(id: string): Promise<CiRecord> {

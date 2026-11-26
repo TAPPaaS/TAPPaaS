@@ -15,6 +15,7 @@
 //   …    /api/v1/jobs          as the site console (jobroutes.ts)
 //   GET  /api/v1/cmdb                    the Environment CMDB: its classes by Stack, who owns each, the models left out
 //   GET  /api/v1/cmdb/objects?class=<c>  the objects of a class
+//   GET  /api/v1/cmdb/graph              every object and relation, and the relations the models declare (the browser)
 //   GET  /api/v1/cmdb/ci/<id>[/history]  one object's record (attributes, relations, events), its history
 //   GET  /api/v1/cmdb/sweep              the managers' last sweep: report --discover and drift (ADR-054 D13)
 
@@ -142,6 +143,7 @@ export class EnvConsoleServer {
     };
     if (sub === undefined && depth === 1) return answer(() => c!.overview());
     if (sub === "sweep" && depth === 2) return answer(() => c!.sweep());
+    if (sub === "graph" && depth === 2) return answer(() => c!.graph());
     if (sub === "objects" && depth === 2) {
       const cls = url.searchParams.get("class") ?? "";
       if (!ENV_CLASS.test(cls)) return sendJson(res, 400, { error: "cmdb/objects?class=<stack>.<class>" });
@@ -151,7 +153,7 @@ export class EnvConsoleServer {
       if (!OBJECT_ID.test(id)) return sendJson(res, 400, { error: "not an object id" });
       return answer(() => (depth === 3 ? c!.record(id) : c!.history(id)));
     }
-    return sendJson(res, 404, { error: "cmdb | cmdb/objects?class= | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep" });
+    return sendJson(res, 404, { error: "cmdb | cmdb/objects?class= | cmdb/graph | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep" });
   }
 
   environmentDoc(): Record<string, unknown> {

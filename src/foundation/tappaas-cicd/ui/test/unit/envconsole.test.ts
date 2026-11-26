@@ -16,8 +16,9 @@ import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/sta
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
-import { EnvCmdbReads, envObjects, envOverview, readSweep } from "../../src/envcmdb";
-import { Cmdb, CmdbObject } from "../../src/cmdb";
+import { EnvCmdbReads, envGraph, envObjects, envOverview, readDeclared, readSweep } from "../../src/envcmdb";
+import { BIG_GROUP, browseOfPath, browsePath, ego, expand, fold, missingLine, missingTitle, startOf, treeOf } from "../../web/src/envcmdbgraph";
+import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import { classCounts, classOfPath, classOwner, classPath, sweepLine } from "../../web/src/envcmdbview";
 
 // What a real Stack manager answers to --help --json: its HelpSpec, rendered.
@@ -198,6 +199,7 @@ async function main(): Promise<void> {
     query: async (q: { class?: string }) => objs.filter((o) => !q.class || o.class === q.class),
     show: async (id: string) => ({ id, class: "home.library", name: "Films", attributes: { folders: { value: ["/m"], source: "hm", since: "2026-11-26T01:30:30Z" } }, drift: null, relations: [] }),
     history: async () => ({ attributes: [], relations: [], changes: [] }),
+    relations: async () => [{ id: 1, type: "part-of", from: { id: objs[0].id, class: "home.library", name: "Films" }, to: { id: objs[2].id, class: "foundation.module", name: "jellyfin" } }],
   } as unknown as Cmdb;
   const cmdbSrv = new EnvConsoleServer({ environment: "ectest", access, version: "test", log: () => undefined, cmdb: new EnvCmdbReads(fakeCmdb, sw) }, jobs);
   const ccall = async (url: string) => {
@@ -219,6 +221,9 @@ async function main(): Promise<void> {
   check(cc.status === 400, "…an id that is not an id is refused");
   cc = await ccall("/api/v1/cmdb/sweep");
   check(cc.status === 200 && (cc.json().data as { failed: string[] }).failed[0] === "bad", "GET /cmdb/sweep: the managers' last sweep");
+  cc = await ccall("/api/v1/cmdb/graph");
+  const gd = cc.json().data as { objects: unknown[]; relations: { type: string }[]; declared: unknown[] };
+  check(cc.status === 200 && gd.objects.length === 3 && gd.relations[0].type === "part-of" && gd.declared.length === 0, "GET /cmdb/graph: every object and relation, no models without a stack directory");
   cc = await call("GET", "/api/v1/cmdb", admin);
   check(cc.status === 200 && /no Environment CMDB/.test(cc.json().error ?? ""), "a console without a CMDB says so in the envelope");
 
@@ -229,6 +234,66 @@ async function main(): Promise<void> {
   check(classOwner({ owner: "hm", stack: "home" }) === "from hm" && /productivity stack's: its manager is not installed/.test(classOwner({ owner: null, stack: "productivity" })), "who a class is from, or whose manager is missing");
   check(sweepLine({ component: "hm", time: null, report: { rc: 0, output: "reported 2\n" }, drift: { rc: 0, items: [] } }) === "reported 2 · no drift", "a manager's sweep in a line");
   check(/^report failed: refused · 1 difference/.test(sweepLine({ component: "hm", time: null, report: { rc: 1, output: "refused" }, drift: { rc: 0, items: [{}] } })), "…a failed report says why");
+
+  // ── the CMDB browser (the graph, its ego view, the tree) ────────────
+  {
+    const O = (n: number, cls: string, name: string, ph = false): CmdbObject => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, class: cls, name, attributes: ph ? { placeholder: true } : {} });
+    const mod = O(1, "foundation.module", "immich");
+    const anna = O(2, "foundation.user", "anna");
+    const fam = O(3, "foundation.role", "demo-family");
+    const acct = O(4, "home.account", "immich/anna");
+    const guests = Array.from({ length: BIG_GROUP + 2 }, (_, i) => O(10 + i, "home.account", `immich/guest${i}`));
+    const objects = [mod, anna, fam, acct, ...guests];
+    let rid = 0;
+    const R = (type: string, a: CmdbObject, b: CmdbObject): CmdbRelationRow => ({ id: ++rid, type, from: { id: a.id, class: a.class, name: a.name }, to: { id: b.id, class: b.class, name: b.name } });
+    const rels = [R("part-of", acct, mod), R("held-by", acct, anna), R("member-of", anna, fam), ...guests.map((x) => R("part-of", x, mod)), { id: 99, type: "part-of", from: { id: "gone", class: "x", name: "x" }, to: { id: mod.id, class: mod.class, name: mod.name } }];
+    // The models, as the stack directory holds them.
+    const sd = join(dir, "browse-stack");
+    mkdirSync(join(sd, "household-manager"), { recursive: true });
+    writeFileSync(join(sd, "household-manager", "descriptor.json"), JSON.stringify({ descriptor: 1, component: "household-manager", cmdbModel: "cmdb-model.json" }));
+    writeFileSync(join(sd, "household-manager", "cmdb-model.json"), JSON.stringify({ relations: { "part-of": { cardinality: "n:1", ends: [["home.account", "foundation.module"]] }, "held-by": { description: "Whose account it is.", ends: [["home.account", "foundation.user"]] } } }));
+    mkdirSync(join(sd, "broken"));
+    writeFileSync(join(sd, "broken", "descriptor.json"), "{");
+    const declared = readDeclared(sd);
+    check(declared.length === 2 && declared[1].type === "held-by" && declared[1].manager === "household-manager" && declared[1].description === "Whose account it is.", "browser: the relations the installed models declare; a broken manager's left out");
+    check(readDeclared(null).length === 0 && readDeclared(join(dir, "nowhere")).length === 0, "…none without a stack directory");
+    const g = envGraph(objects, rels, declared);
+    check(g.relations.length === rels.length - 1 && g.objects.length === objects.length, "browser graph: a relation whose end is gone is left out");
+    check(startOf(g, null) === mod.id && startOf(g, anna.id) === anna.id && startOf(g, "nope") === mod.id, "…it opens on the object asked for, else the one with most relations");
+
+    const e0 = ego(g, mod.id, [], new Set());
+    const pill = e0.cards.find((c) => c.kind === "group");
+    check(!!pill && pill.group!.count === BIG_GROUP + 3 && pill.group!.type === "part-of" && pill.group!.dir === "in", "ego: a group bigger than the fold size stands as one pill, with its count");
+    check(e0.cards.filter((c) => c.kind === "object").length === 1, "…and none of its members on show");
+    check(e0.lines.some((l) => l.source === pill!.id && l.target === mod.id && l.label === "part-of"), "…its line runs as the relation does, member to module");
+    const e1 = ego(g, mod.id, [], new Set([pill!.group!.key]));
+    check(e1.cards.filter((c) => c.kind === "object").length === BIG_GROUP + 4, "ego: an opened pill spreads its members");
+    check(e1.lines.filter((l) => l.target === pill!.id).length === BIG_GROUP + 3 && !e1.lines.some((l) => l.source === acct.id && l.target === mod.id), "…which hang off the pill, not the module");
+
+    const ea = ego(g, acct.id, [], new Set());
+    check(ea.cards.some((c) => c.id === anna.id && c.plus) && ea.cards.some((c) => c.id === mod.id && c.plus), "ego: a neighbour with more beyond it has a +");
+    check(!ea.cards.some((c) => c.kind === "missing"), "…an account held by someone misses no declared relation");
+    const a1 = expand([], anna.id, acct.id);
+    const eb = ego(g, acct.id, a1, new Set());
+    check(eb.cards.some((c) => c.id === fam.id) && eb.cards.find((c) => c.id === anna.id)!.minus === true, "ego: + opens one more hop, and the opened card folds with −");
+    const a2 = expand(a1, fam.id, anna.id);
+    check(fold(a2, anna.id).length === 0 && fold(a2, fam.id).length === 1 && expand(a1, anna.id, acct.id) === a1, "…a fold takes the hops opened from it too");
+
+    const eg = ego(g, guests[0].id, [], new Set());
+    const miss = eg.cards.find((c) => c.kind === "missing");
+    check(!!miss && miss.missing!.type === "held-by" && miss.missing!.classes.join() === "foundation.user" && !miss.missing!.none, "ego: a relation the model declares and the object lacks stands dashed beside it");
+    check(!ego(g, mod.id, [], new Set()).cards.some((c) => c.kind === "missing"), "…asked of the relation's from-end only: a module need not have every kind of account");
+    check(eg.lines.some((l) => l.dashed && l.source === guests[0].id && l.target === miss!.id), "…its line dashed, as the relation would run");
+    check(missingLine(miss!.missing!, () => "User") === "held-by: none recorded" && missingLine({ ...miss!.missing!, none: true }, () => "User") === "none: no User in this environment", "…in words: none recorded, or none of that kind at all");
+    check(missingTitle({ type: "granted-to", classes: ["foundation.role", "foundation.user"], none: false, description: null, manager: "pm" }, (c) => (c === "foundation.role" ? "Group" : "User")) === "Group or User", "…a type with two ends names both");
+    check(ego(g, "nope", [], new Set()).cards.length === 0, "ego: an object that is not there shows nothing");
+
+    const t = treeOf(g, new Map([["home.account", "Account"]]), "");
+    check(t.map((x) => x.stack).join() === "foundation,home" && t[1].classes[0].label === "Account" && t[1].classes[0].objects.length === BIG_GROUP + 3, "tree: the Stacks, their classes by label, the objects");
+    check(treeOf(g, new Map(), "anna").flatMap((x) => x.classes.flatMap((c) => c.objects.map((o) => o.name))).join() === "anna,immich/anna", "…a filter keeps the objects whose name has the text");
+    check(browsePath(null) === "/cmdb/browse" && browseOfPath(browsePath(mod.id))?.id === mod.id && browseOfPath("/cmdb/browse")?.id === null && browseOfPath("/cmdb/home/library") === null, "the browser's route, with the object in it");
+    void fam;
+  }
 
   // ── the command line ────────────────────────────────────────────────
   const o = parseEnvironment(["--name", "ectest", "--group", "ectest-admins", "--firewall", "10.2.97.1"], {});

@@ -750,6 +750,12 @@ button.mod-tile:hover { background: var(--info-bg); }
 @media (max-width: var(--bp-sm)) { .faceplate-examples { grid-column: 1; } }
 .table tr.row-used td:first-child, .table tr.row-used td:first-child button { font-weight: 700; }
 
+/* the Environment CMDB browser: the Health view's layout, cards by kind */
+.gcard.ecb-centre { border-color: var(--accent); border-left: 4px solid var(--accent); }
+.gcard.ecb-missing { background: var(--gray-100); border-style: dashed; color: var(--muted); }
+.gcard.ecb-placeholder { background: var(--gray-100); }
+.ecb-head { margin: 0; }
+
 /* the Health view (ADR-041 D5) */
 .health-view { display: flex; gap: var(--sp-12); height: calc(100vh - 215px); min-height: 480px; }
 .health-side { width: 290px; flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 10px var(--sp-12); overflow: auto; }

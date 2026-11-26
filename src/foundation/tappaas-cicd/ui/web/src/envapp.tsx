@@ -6,7 +6,7 @@
 // Environment CMDB (envcmdb.tsx), and the jobs they ran. Nothing of the site.
 
 import { useRead } from "./api";
-import { EnvCmdb, EnvCmdbClass, classOfPath } from "./envcmdb";
+import { EnvCmdb, EnvCmdbBrowse, EnvCmdbClass, browseOfPath, classOfPath } from "./envcmdb";
 import { JobList } from "./jobs";
 import { OperateButton } from "./operate";
 import { JobSummary, Me, Manifest, ManifestVerb } from "./types";
@@ -119,8 +119,9 @@ function active(path: string, to: string): boolean {
 export function EnvApp({ env }: { env: EnvDoc }) {
   const path = usePath();
   const me = useRead<Me>("me", 300_000).env?.data ?? null;
-  const cls = classOfPath(path);
-  const page = path === "/activity" ? <EnvActivity /> : path === "/" ? <StackManagers /> : path === "/cmdb" ? <EnvCmdb /> : cls ? <EnvCmdbClass cls={cls} /> : (
+  const browse = browseOfPath(path);
+  const cls = browse ? null : classOfPath(path);
+  const page = path === "/activity" ? <EnvActivity /> : path === "/" ? <StackManagers /> : path === "/cmdb" ? <EnvCmdb /> : browse ? <EnvCmdbBrowse id={browse.id} /> : cls ? <EnvCmdbClass cls={cls} /> : (
     <div className="page">
       <h1>Not found</h1>
       <p className="muted">No such page.</p>
