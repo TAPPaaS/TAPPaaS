@@ -313,6 +313,13 @@ main() {
     local -A par_pid=()
     if [[ "${OPT_RUNTIME_ONLY}" -eq 1 && "${OPT_DEEP}" -ne 1 && "${TAPPAAS_TEST_SERIAL:-0}" != 1 ]]; then
         par_dir="$(mktemp -d "${TMPDIR:-/tmp}/test-module.XXXXXX")"
+        # At most TAPPAAS_TEST_JOBS checks at once (default 4, 1–8): each one
+        # may read the whole firewall filter, and a module with fifteen
+        # dependencies starting them all together ran the firewall API into
+        # its timeout.
+        local par_max="${TAPPAAS_TEST_JOBS:-4}"
+        [[ "${par_max}" =~ ^[1-8]$ ]] || par_max=4
+        par_slot() { while [[ "$(jobs -rp | wc -l)" -ge "${par_max}" ]]; do wait -n 2>/dev/null || true; done; }
         # shellcheck disable=SC2064  # par_dir is fixed from here on
         trap "rm -rf -- '${par_dir}'" EXIT
         if [[ -n "${dep_lines}" ]]; then
@@ -328,6 +335,7 @@ main() {
                 [[ -x "${_pt}" ]] || continue
                 # `|| _r=$?`: the subshell inherits set -e, and a check that
                 # fails must still leave its exit code (2 = fatal) behind.
+                par_slot
                 ( _r=0; "${_pt}" "${module}" > "${par_dir}/dep.${_pi}.out" 2>&1 || _r=$?
                   echo "${_r}" > "${par_dir}/dep.${_pi}.rc" ) &
                 par_pid["dep.${_pi}"]=$!
@@ -337,6 +345,7 @@ main() {
         if _md=$(get_module_dir "${module}" 2>/dev/null); then
             ensure_scripts_executable "${_md}"
             if [[ -x "${_md}/test.sh" ]]; then
+                par_slot
                 ( _r=0; cd "${_md}" && ./test.sh "${module}" > "${par_dir}/module.out" 2>&1 || _r=$?
                   echo "${_r}" > "${par_dir}/module.rc" ) &
                 par_pid["module"]=$!

@@ -39,13 +39,14 @@ cat > "${WORK}/bin/rules-manager" <<'STUB'
 #!/usr/bin/env bash
 for a in "$@"; do
     [[ "$a" == "expected-pinholes" ]] && { printf '%s\n' "${EXPECTED_JSON}"; exit 0; }
+    [[ "$a" == "list-rules" && -n "${LIST_FAIL:-}" ]] && { echo "${LIST_FAIL}" >&2; exit 1; }
     [[ "$a" == "list-rules" ]]       && { printf '%s\n' "${LIVE_RULES}"; exit 0; }
 done
 exit 2
 STUB
 chmod +x "${WORK}/bin/rules-manager"
 PATH="${WORK}/bin:${PATH}"
-export EXPECTED_JSON LIVE_RULES
+export EXPECTED_JSON LIVE_RULES LIST_FAIL
 
 # ── A rule is due and present ─────────────────────────────────────────
 EXPECTED_JSON='{"consumer":"ui","rules":["tappaas-svcdep:ui:web:api:80"],"skipped":[]}'
@@ -103,6 +104,17 @@ LIVE_RULES='  tappaas-svcdep:ui:ssdp:api:1900/UDP | SSDP  (seq=10101, iface=opt1
 check_service_pinholes ui api:ssdp >/dev/null 2>&1 \
     && pass "a UDP rule matches on the canonical '/UDP' form" \
     || fail "a UDP rule did not match its canonical form"
+
+# ── The firewall read fails: a failed read, not MISSING ───────────────
+EXPECTED_JSON='{"consumer":"ui","rules":["tappaas-svcdep:ui:web:api:80"],"skipped":[]}'
+LIST_FAIL="Got timeout calling 'GET => /api/firewall/filter/get' (The read operation timed out)"
+rc=0; out="$(check_service_pinholes ui api:web 2>&1)" || rc=$?
+[[ "${rc}" -eq 2 ]] && pass "a failed firewall read returns 2 (could not ask)" || fail "a failed read returned ${rc}: ${out}"
+grep -q "MISSING" <<<"${out}" && fail "a failed read was reported as MISSING: ${out}" \
+    || pass "…and is never reported as MISSING"
+grep -q "could not read the firewall rules — Got timeout calling" <<<"${out}" \
+    && pass "…and says why" || fail "the failed read hides its cause: ${out}"
+LIST_FAIL=""
 
 # ── rules-manager cannot answer ───────────────────────────────────────
 # Unknown state is not a pass: the caller must be able to tell this apart.

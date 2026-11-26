@@ -489,6 +489,37 @@ class TestMachineSelfAlias(unittest.TestCase):
         self.assertEqual(list(t.content), ["nas.srvWork.internal"])
 
 
+class TestListRulesOneRead(unittest.TestCase):
+    """list-rules reads the filter configuration once, not once per prefix.
+
+    Each read fetches the whole filter; many service tests reading side by side
+    timed out at the firewall API.
+    """
+
+    def _rule(self, desc):
+        return MagicMock(uuid=desc, description=desc)
+
+    def _mgr(self, *descs):
+        mgr = _make_manager()
+        mgr._fw = MagicMock()
+        mgr._fw.list_rules.return_value = [self._rule(d) for d in descs]
+        return mgr
+
+    def test_all_managed_rules_from_one_read(self):
+        mgr = self._mgr("tappaas-module:a:egress:home:443", "tappaas-svcdep:b:logs:loki:3100",
+                        "Default allow LAN", "tappaas-ipbl:block")
+        got = [r.description for r in mgr.list_rules()]
+        self.assertEqual(sorted(got), ["tappaas-module:a:egress:home:443", "tappaas-svcdep:b:logs:loki:3100"])
+        self.assertEqual(mgr._fw.list_rules.call_count, 1)
+
+    def test_one_modules_rules_from_one_read(self):
+        mgr = self._mgr("tappaas-module:a:egress:home:443", "tappaas-svcdep:a:logs:loki:3100",
+                        "tappaas-module:ab:egress:home:443", "tappaas-svcdep:b:logs:loki:3100")
+        got = [r.description for r in mgr.list_rules(module_name="a")]
+        self.assertEqual(sorted(got), ["tappaas-module:a:egress:home:443", "tappaas-svcdep:a:logs:loki:3100"])
+        self.assertEqual(mgr._fw.list_rules.call_count, 1)
+
+
 class TestAliasOrphan(unittest.TestCase):
     """An alias is in use only when a rule names it whole (review D11)."""
 

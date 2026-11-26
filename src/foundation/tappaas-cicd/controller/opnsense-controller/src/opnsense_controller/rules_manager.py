@@ -949,15 +949,7 @@ class RulesManager:
         """
         if module_name:
             return self._list_owned_rules(module_name)
-        rules: list[FirewallRuleInfo] = []
-        seen: set[str] = set()
-        for prefix in MODULE_RULE_PREFIXES:
-            for r in self.fw.list_rules(search_pattern=f"{prefix}:"):
-                key = getattr(r, "uuid", None) or r.description
-                if key in seen:
-                    continue
-                seen.add(key)
-                rules.append(r)
+        rules = self._rules_matching(f"{p}:" for p in MODULE_RULE_PREFIXES)
         if not orphans:
             return rules
         known = set(discover_modules(self.modules_dir))
@@ -965,17 +957,27 @@ class RulesManager:
 
     def _list_owned_rules(self, module_name: str) -> list[FirewallRuleInfo]:
         """Return every rule (manual + auto-pinhole) owned by ``module_name``."""
+        return self._rules_matching(f"{p}:{module_name}:" for p in MODULE_RULE_PREFIXES)
+
+    def _rules_matching(self, patterns) -> list[FirewallRuleInfo]:
+        """The rules whose description holds any of ``patterns``, from ONE read.
+
+        Each firewall read fetches the whole filter configuration, so a read per
+        prefix doubled the load; many service tests reading at once timed out.
+        Matching is the firewall manager's own: case-insensitive substring.
+        """
+        pats = [p.lower() for p in patterns]
         rules: list[FirewallRuleInfo] = []
         seen: set[str] = set()
-        for prefix in MODULE_RULE_PREFIXES:
-            for r in self.fw.list_rules(
-                search_pattern=f"{prefix}:{module_name}:"
-            ):
-                key = getattr(r, "uuid", None) or r.description
-                if key in seen:
-                    continue
-                seen.add(key)
-                rules.append(r)
+        for r in self.fw.list_rules():
+            desc = (r.description or "").lower()
+            if not any(p in desc for p in pats):
+                continue
+            key = getattr(r, "uuid", None) or r.description
+            if key in seen:
+                continue
+            seen.add(key)
+            rules.append(r)
         return rules
 
     def verify_rules(self, module_name: str, deep: bool = False) -> VerifyResult:
@@ -2758,17 +2760,11 @@ class RulesManager:
         exclude_prefixes = tuple(
             f"{p}:{exclude_module}:" for p in MODULE_RULE_PREFIXES
         )
-        seen: set[str] = set()
-        for prefix in MODULE_RULE_PREFIXES:
-            for r in self.fw.list_rules(search_pattern=f"{prefix}:"):
-                key = getattr(r, "uuid", None) or r.description
-                if key in seen:
-                    continue
-                seen.add(key)
-                if r.description.startswith(exclude_prefixes):
-                    continue
-                if alias_name in _net_names(r.source_net) | _net_names(r.destination_net):
-                    return False
+        for r in self._rules_matching(f"{p}:" for p in MODULE_RULE_PREFIXES):
+            if r.description.startswith(exclude_prefixes):
+                continue
+            if alias_name in _net_names(r.source_net) | _net_names(r.destination_net):
+                return False
         return True
 
     def _revert(self, revision) -> None:

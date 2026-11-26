@@ -1280,12 +1280,21 @@ pinhole_expectation() {
 # Returns: 0 all present (or none due), 1 one or more missing, 2 could not ask.
 check_service_pinholes() {
     local consumer="$1" coordinate="$2"
-    local expectation live kind value missing=0
+    local expectation live kind value missing=0 errf why
 
     expectation="$(pinhole_expectation "${consumer}" "${coordinate}")" || return 2
 
     # One firewall round-trip for every port of this service, not one per port.
-    live="$(rules-manager list-rules --no-ssl-verify 2>/dev/null)" || live=""
+    # A read that fails is reported as one, with its cause: comparing against an
+    # empty answer would call every due pinhole MISSING and blame the rules.
+    errf="$(mktemp "${TMPDIR:-/tmp}/pinholes.XXXXXX")"
+    if ! live="$(rules-manager list-rules --no-ssl-verify 2>"${errf}")"; then
+        why="$(grep -v '^[[:space:]]*$' "${errf}" | tail -3)"
+        rm -f "${errf}"
+        error "  Pinholes (${consumer} → ${coordinate}): could not read the firewall rules${why:+ — ${why//$'\n'/; }}"
+        return 2
+    fi
+    rm -f "${errf}"
 
     while read -r kind value; do
         [[ -n "${kind}" ]] || continue
