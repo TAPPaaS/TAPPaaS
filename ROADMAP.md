@@ -112,9 +112,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 4 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 2 | 15 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 3 | 15 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
-| 6 | G6.3 Data model | M | M | 9 | – | 2 |
+| 6 | G6.3 Data model | M | M | 9 | 1 | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
 | 5 | G5.2 Test coverage & conventions | H | L | – | – | 5 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
@@ -126,7 +126,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | 1 | 1 |
-| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 2 | 7 |
+| 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 3 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 8 |
 
@@ -284,7 +284,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 2 · open: 15
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 3 · open: 15
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -307,6 +307,7 @@ The links a site stands on: node uplinks bonded under `lan`, switch ports and tr
 | Community#36 | unifi-os: install leaves controller auto-upgrade on and unmanaged | L | L | **Opened 2026-11-23** (@ErikDaniel007): `install.sh` never sets `mgmt.auto_upgrade` (it was true on his install); the plugin cannot read settings or firmware (capabilities `vlans, lag, park, ap`). Fix: set it false at install and test it; then `settings`/`firmware` capabilities for #962/#963 |
 | ✅ #982 | health: a module that is not backed up on purpose is reported critical | L | L | **Closed 2026-11-25** (`9c1cd096a`): `backup-manager modify --enabled false --reason …`; with a reason health passes it as "not backed up on purpose". Proven on hrossen with deconz-test |
 | ✅ #983 | health: a suspended module still counts in HostSilent, probes, DNS targets and CVE scans | M | L | **Closed 2026-11-25** (`e534029ba`): suspended modules leave HostSilent, the route probes and the CVE scan; suspend/resume re-apply the alert rules. Alert rules proven on hrossen against a config copy; dns-no-target is not caused by suspension |
+| ✅ #986 | switch-manager interrogate fails: jq argument list too long | L | L | **Closed 2026-11-26** (`bf8f774b3`): the controller's state reaches jq as a file, not one argument (128 KiB cap). Unit test with a 1.2 MiB state; not live-tested (no UniFi controller on hrossen) |
 
 ### G6.2 User interface & physical view — Ease H · Risk L · released: 8 · open: 2
 
@@ -317,7 +318,7 @@ A general TAPPaaS user experience, starting with a physical view of the site: no
 | #885 | console: agents act through the identity gate | M | M | **Opened 2026-10-26** from #839 P4: a service identity per agent in Authentik, a group limiting its jobs, every job recorded under its name. Builds on #142 |
 | #887 | console: a status page and badges for the site's users | M | L | **Opened 2026-10-26** from #839 P4: `status.<domain>` with each published app up or down, and badges; needs gated `proxyRoutes` |
 
-### G6.3 Data model — Ease M · Risk M · released: 9 · open: 2
+### G6.3 Data model — Ease M · Risk M · released: 9 · done for 2.6: 1 · open: 2
 
 The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DATAMODEL.md): every JSON, which field names which object, and the places where the model says one thing twice, fixed or parked. Where a thing is becomes two things, a location and a placement (ADR-036). Linked to G6.2: the console's Physical view draws what this group models.
 
@@ -325,6 +326,7 @@ The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DA
 |---|-------|:-:|:-:|------|
 | #866 | Data model: parked simplifications (backup cascade, module placement, `module:service`) | – | – | **Parked** (operator, 2026-10-23): findings 5–7 of `src/DATAMODEL.md`, recorded so they are not lost |
 | #906 | Asset lifecycle and CMDB: the actual state of the site (assets, nodes, guests, modules, zones, environments, people) in a CMDB along the IT4IT backbone; an asset from procured to disposed, whether or not it is a node, switch or device at the time; ports and Wi-Fi on the asset; an asset-manager beside or replacing position-manager | H | M | **Opened 2026-10-29.** ADR-040 **Accepted v1.0 2026-10-29**; mostly built and live-tested on hrossen (cmdb-controller on PostgreSQL, asset-manager, the sweep, the console's Assets and Physical views); alerts carry no CI id yet: assets as resources beside the CIs, an asset reused and a CI never; a module is a node of its kind with software in it; a class hierarchy with inheritance, cmdb-controller a 24/7 API with the CLI in front, the metamodel as data in PostgreSQL, OpenTelemetry identity on every CI; build cmdb-controller, borrow IT4IT, UCMDB, CIM, NetBox models; event management a later ADR |
+| ✅ #985 | compose-fields: the same field in two modules fails the compose | L | M | **Closed 2026-11-26** (`0120c2590`): two modules may define the same field when only example and description differ (Community `devices` in sonos and reolink); a real clash still fails and names the field and both files, and the schema-cache warning prints that reason. Proven against Community main offline |
 
 ## Wave 5 — enterprise scale and tests
 
@@ -472,7 +474,7 @@ A site update that spends its time on what changed: NixOS builds only when a gue
 
 Changes to live firewall and DNS behaviour on every installation. Restrictive defaults get harder to introduce the longer users rely on permissive ones, so they come early; every change shows its dry-run diff before `--apply`.
 
-### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 2 · open: 7
+### G2.1 Firewall exposure & rule order — Ease M · Risk H · released: 28 · done for 2.6: 3 · open: 7
 
 Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and anti-spoofing rules, pinholes that nothing shadows, IPv6 in every zone policy, a reviewed tier model and rule creation, a rules manager that reports overlaps, covered pinholes and rule order, IP blocklists from `site.json`, a module's egress narrower than its zone's, and CrowdSec's community list as an opt-in. The NetBird rules are low priority until the NetBird decision.
 
@@ -487,6 +489,7 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | #973 | network:nat: two modules can forward the same WAN port without a warning | L | M | **Opened 2026-11-24** (from the #964 discussion): forwards are matched by module description only, so a second module on the same port and interface is added silently and never matches; also a natRule on 80/443 would take the WAN traffic from Caddy. Fix: refuse a held port at install/update naming its owner, refuse 80/443 on the WAN, and flag it in `module-manager validate`. Needed before a second mail server |
 | ✅ #975 | backup: an external PBS does not trust the site CA, so metrics fail | L | L | **Closed 2026-11-25** (`f5ab0c987`): a PBS TAPPaaS manages gets the site CA before its metric server is set; an external PBS is skipped with a message; the checks name an untrusted certificate. hrossen (PBS on a node): backup update and its logging:metrics check pass; a PBS on a separate machine not tested |
 | ✅ #971 | Site CA never reaches a container without SSH, so its journal client cannot push | L | L | **Closed 2026-11-24** (`ad28a7c61`): the site CAs go onto a container through its node before the journal client; proven on hrossen (vllm-amd trusts Loki's certificate) |
+| ✅ #984 | network:proxy test reports an attached access list as missing | L | L | **Closed 2026-11-26** (`cc57d2917`): the test finds the access list in a handler's flags wherever it stands (`[http1 acl:…]`); only the test was wrong, the route was restricted. Unit-tested; not live-tested |
 
 ### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 2 · open: 2
 
@@ -527,7 +530,7 @@ someone deciding whether to upgrade. The release-train boundary turns it into th
 summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- next-release summary -->
-Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups. Live moves now check CPU vendor and address width; a guest started outside the platform can be resumed; a module can mark its backup as off on purpose; suspended modules no longer raise host-silent alerts or failed probes.
+Inside DNS no longer answers every name under a wildcard domain with the proxy: each published name has its own record and everything else comes from public DNS, so mail and other non-HTTP services work by their public name from inside, and SPF/DKIM/DNS-01 lookups work on site VMs. Containers without SSH now get the site CAs, so their logs reach Loki. A guest whose backup is turned off now leaves the PBS backup job at the next reconcile, keeping its backups. Live moves now check CPU vendor and address width; a guest started outside the platform can be resumed; a module can mark its backup as off on purpose; suspended modules no longer raise host-silent alerts or failed probes. Two modules may now share a field such as `devices`, and switch-manager reads large UniFi sites.
 <!-- /next-release summary -->
 
 ## Release 2.5 — staging 2026-11-24 · production at the next boundary
