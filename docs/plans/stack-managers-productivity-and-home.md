@@ -5,7 +5,7 @@
 | **Status** | Draft v0.2: decisions 1, 3, 4 and 5 answered by the operator (2026-11-26); 2, 6, 7 and 8 stand on their recommendation until answered |
 | **Date** | 2026-11-26 |
 | **Builds on** | ADR-054 (Stack Control Planes in Environments) v0.29: env-control, Stack managers, the Environment CMDB, the foundation-manager and its peer, all on main and live-tested; the home stack manager design note v0.2 (`docs/plans/home-stack-manager.md`, branch `docs/home-stack-manager`), which this note extends |
-| **Code** | none yet |
+| **Code** | productivity-manager v0.1 built (§9), offline-tested; home not started |
 
 Two Stacks get their managers. **Productivity**: shares in Nextcloud, for a person, a group or the
 whole Environment, with quotas and what they use. **Home**: sharing pictures (Immich) and films
@@ -231,12 +231,42 @@ them, no remote streaming, a small picture quota, Home Assistant as user from ho
 | 7 | Repositories | `TAPPaaS/productivity-manager` and `TAPPaaS/household-manager`, each with its controllers inside; a controller moves to a shared library repository once a second Stack needs it | names only |
 | 8 | This note becomes an ADR (the controller/manager split and the people model are decisions for every Stack) | yes, ADR-055 once §7 is answered | stays a plan |
 
+## 9. As built: productivity-manager v0.1 (2026-11-26, offline)
+
+- **Repository** `~/src/productivity-manager` (to become `TAPPaaS/productivity-manager` on the
+  forge): `src/module-catalog.json`, `src/collaboration/productivity-manager/`. Stack
+  `collaboration` (Nextcloud's), so its classes are `collaboration.*` and its config is
+  `~tappaas/config/collaboration/`.
+- **One component**: `src/nextcloud.ts` (the controller: team folders, groups, storage, app config
+  over Nextcloud's APIs, behind a `Nextcloud` interface), `src/model.ts` (desired state, the people
+  from the Environment CMDB, a pure planner scoped to what a verb touches, adopt, the report),
+  `src/main.ts` (the verbs).
+- **Verbs**: `status`, `report`, `drift`, `adopt`, `reconcile`; `space list|add|grant|revoke|quota|release`;
+  `storage list|quota|default`; `usage`; `sharing show|set`. A space is given through Nextcloud
+  groups: the Environment's groups mirrored with the foundation's members, a person through
+  `space-<name>`; a group that is not the foundation's is never changed. A space is released, not
+  deleted: its files are never removed by the manager.
+- **The report** names each space's grants in full (`complete`), so a revoked grant is closed; a
+  person's storage is `<instance>/<user>` (object names share one key space with the people).
+- **In TAPPaaS** (branch `feat/stack-productivity`): the foundation-manager's `group add|remove`
+  through the peer (decision 1) and its report after every change; nextcloud's `stackCredential` and
+  `stack-credential.sh` (a `stack-<manager>` admin account with one app password).
+- **Tested offline**: `test/offline.sh`, 23 checks, against a real Environment CMDB holding the
+  foundation's people and a fake Nextcloud (`test/fake-nextcloud.js`); the peer's unit test (40) and
+  the foundation-manager's offline test (19).
+- **Not yet**: §4's shares list and revoke, `offboard`, alerts, usage over time; the groups claim
+  (decision 4), so the manager keeps the groups in Nextcloud for now; the live test.
+
 ## 8. To confirm before code
 
 From the applications' pinned versions, not from memory:
 
-- `groupfolders`: quota, size and ACL through its API on the pinned Nextcloud; how it counts
-  versions and trash.
+- `groupfolders` (read from its `FolderController`): the routes are `/folders`, `/folders/{id}/quota`,
+  `/folders/{id}/groups[/{group}]`; to confirm on Nextcloud 35: their prefix (built as
+  `/index.php/apps/groupfolders/…`), and whether `#[PasswordConfirmationRequired]` lets an app
+  password through (if not, the controller uses `occ groupfolders:*` over SSH instead).
+- `nextcloud-occ` passing `NC_PASS` to `user:add` and `user:auth-tokens:add --password-from-env`
+  (the credential hook depends on it).
 - `user_oidc`: its provisioning endpoint, and what happens to a pre-created account at first sign-in.
 - Immich: creating a user by e-mail that OAuth then links (v0.2 read its `auth.service.ts`).
 - SSO-Auth for Jellyfin: folder role mappings with the pinned plugin, and a groups claim of
