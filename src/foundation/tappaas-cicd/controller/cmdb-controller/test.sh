@@ -847,6 +847,20 @@ check "…and the placeholder for the other Stack's workspace is kept" "1" "$(PG
 check "…and its old token no longer writes" "401" "$(eapi "${HT}" -o /dev/null -w '%{http_code}' -X POST -d '{"objects":[]}' "http://127.0.0.1:${EPORT}/v1/report")"
 check "the site's config sweep and rescan are not an Environment CMDB's" "404 404" \
     "$(eapi "${R}" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${EPORT}/v1/sweep") $(eapi "${R}" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${EPORT}/v1/rescan")"
+check "its health says when it started (the sweep waits for one started after the newest model)" "true" \
+    "$(eapi "${R}" "http://127.0.0.1:${EPORT}/v1/health" | jq -r '.data.started // "" | test("^20[0-9][0-9]-")')"
+# An installed manager is updated with a new model, written in place: the
+# service stops, to start again with it (its unit restarts it).
+sleep 1
+cat >"${E}/stack/greedy/cmdb-model.json" <<'JSON'
+{ "classes": { "home.library": { "fields": {} }, "home.shelf": { "fields": {} } } }
+JSON
+for _ in $(seq 1 150); do kill -0 "${ENV_PID}" 2>/dev/null || break; sleep 0.1; done
+check "a model changed in place stops the service" "gone 1" \
+    "$(kill -0 "${ENV_PID}" 2>/dev/null && echo up || echo gone) $(grep -c 'cmdb-model.json changed: restarting' "${E}/svc.log")"
+wait "${ENV_PID}" 2>/dev/null
+envsvc
+check "…and started again it has the model's new class" "1" "$(PGDATABASE=cmdbenv psql -qtAX -c "SELECT count(*) FROM class WHERE name = 'home.shelf'")"
 kill "${ENV_PID}" 2>/dev/null; wait "${ENV_PID}" 2>/dev/null
 
 echo "== the template Stack manager reports to it, with its token (ADR-054 D13) =="

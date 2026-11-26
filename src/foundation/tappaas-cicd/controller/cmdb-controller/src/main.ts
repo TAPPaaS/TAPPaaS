@@ -106,6 +106,26 @@ export function stackModelSources(dir: string): StackModelSource[] {
   return out;
 }
 
+/** What an Environment CMDB starts again for: the stack folder and the tokens
+ *  (a manager installed or removed), and each manager's own folder, descriptor
+ *  and model (a manager updated with a model that changed). */
+export function watchedPaths(stack: string, tokens: string): string[] {
+  const out = [stack, tokens];
+  if (existsSync(stack)) {
+    for (const c of readdirSync(stack).sort()) {
+      const d = join(stack, c);
+      try {
+        if (!statSync(d).isDirectory()) continue;
+      } catch {
+        continue;
+      }
+      out.push(d, join(d, "descriptor.json"));
+    }
+  }
+  for (const m of stackModelSources(stack)) out.push(m.file);
+  return [...new Set(out)];
+}
+
 /** One token per component, the file named after it. */
 export function componentTokens(dir: string): Map<string, string> {
   const out = new Map<string, string>(); // token → component
@@ -205,9 +225,9 @@ async function serve(): Promise<void> {
   }
   if (writers) {
     log(`Environment CMDB: ${writers.byToken.size} component token(s); models of ${[...new Set(owners!.values())].join(", ") || "no component yet"}`);
-    // A manager installed or removed changes the models and the tokens: start
-    // again with them (the unit restarts the service).
-    for (const d of [stackDir(), tokensDir()]) {
+    // A manager installed, updated or removed changes the models and the
+    // tokens: start again with them (the unit restarts the service).
+    for (const d of watchedPaths(stackDir(), tokensDir())) {
       watchFile(d, { interval: 5000, persistent: false }, (cur, prev) => {
         if (cur.mtimeMs !== prev.mtimeMs) {
           log(`${d} changed: restarting for the new models and tokens`);

@@ -114,6 +114,10 @@ export class Api {
   private heartbeat: unknown = null;
   private readonly sweeper: Sweep;
 
+  // When this process loaded its models: an Environment's sweep waits for a
+  // CMDB started after the newest model it is about to report against.
+  private readonly started = new Date().toISOString();
+
   constructor(private readonly o: ServeOptions) {
     o.store.onChange((e) => this.publish(e));
     this.sweeper = new Sweep(o.store, { configDir: o.configDir, log: o.log });
@@ -178,7 +182,7 @@ export class Api {
     const [, what, ref, sub] = parts;
 
     if (method === "GET" && what === "health" && !ref) {
-      return send(res, 200, { ok: true, data: { schema: 5, ...(await s.counts()), ...(this.o.writers ? { environment: true, models: [...new Set(this.o.writers.owners.values())].sort(), owners: Object.fromEntries(this.o.writers.owners), modelProblems: this.o.modelProblems ?? [] } : {}) } });
+      return send(res, 200, { ok: true, data: { schema: 5, ...(await s.counts()), ...(this.o.writers ? { environment: true, started: this.started, models: [...new Set(this.o.writers.owners.values())].sort(), owners: Object.fromEntries(this.o.writers.owners), modelProblems: this.o.modelProblems ?? [] } : {}) } });
     }
     if (method === "POST" && what === "report" && !ref) {
       const body = await readBody(req);

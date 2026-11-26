@@ -178,13 +178,21 @@
       started=$(date -u +%Y-%m-%dT%H:%M:%SZ) failed=()
       # A manager just delivered restarts the CMDB for its model: wait (up to a
       # minute) until its health names every manager that ships a model, taken
-      # or left out, so no report lands on a CMDB that does not know its classes.
+      # or left out, and it started after the newest model was put here, so no
+      # report lands on a CMDB that does not know its classes.
       want=$(for d in /var/lib/tappaas/stack/*/descriptor.json; do [ -f "$d" ] && jq -r 'select(.cmdbModel) | .component' "$d"; done | sort -u)
+      newest=$(stat -c %Y /var/lib/tappaas/stack/*/descriptor.json /var/lib/tappaas/stack/*/cmdb-model.json 2>/dev/null | sort -n | tail -1) || newest=""
       for _ in $(seq 1 30); do
         h=$(printf 'Authorization: Bearer %s' "$(cat /var/lib/env-cmdb/reader-token 2>/dev/null)" \
               | curl -s -m 5 -H @- http://127.0.0.1:9098/v1/health) || h=""
         got=$(jq -r '[.data.models[]?, (.data.modelProblems[]? | .component)] | .[]' <<<"$h" 2>/dev/null | sort -u) || got=""
-        [ -n "$h" ] && [ -z "$(comm -23 <(echo "$want") <(echo "$got"))" ] && break
+        since=$(jq -r '.data.started // empty' <<<"$h" 2>/dev/null) || since=""
+        fresh=1
+        if [ -n "$since" ] && [ -n "$newest" ]; then
+          at=$(date -d "$since" +%s 2>/dev/null) || at=0
+          [ "$at" -gt "$newest" ] || fresh=0
+        fi
+        [ -n "$h" ] && [ "$fresh" = 1 ] && [ -z "$(comm -23 <(echo "$want") <(echo "$got"))" ] && break
         sleep 2
       done
       for desc in /var/lib/tappaas/stack/*/descriptor.json; do
