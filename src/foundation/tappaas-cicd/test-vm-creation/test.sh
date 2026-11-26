@@ -154,11 +154,13 @@ fi
 echo "Logs: ${LOG_DIR}/"
 echo ""
 
-# Run each test case
-for test_entry in "${TESTS[@]}"; do
+# run_case <entry> — one case: install, test, and its line for the report. The
+# last line it prints is "<install status> <test status>", for the caller.
+run_case() {
+    local test_entry="$1" TEST_NAME TEST_TYPE TEST_SCRIPT INSTALL_LOG TEST_LOG
+    local INSTALL_STATUS TEST_STATUS UNAVAIL_REASON PASS_COUNT FAIL_COUNT _ob_vmid _ob_node
     IFS=':' read -r TEST_NAME TEST_TYPE TEST_SCRIPT <<< "$test_entry"
 
-    echo -n "[$TEST_NAME] "
 
     INSTALL_LOG="${LOG_DIR}/${TIMESTAMP}_${TEST_NAME}_install.log"
     TEST_LOG="${LOG_DIR}/${TIMESTAMP}_${TEST_NAME}_test.log"
@@ -175,9 +177,8 @@ for test_entry in "${TESTS[@]}"; do
             INSTALL_STATUS="unavailable"
             TEST_STATUS="unavailable"
             echo -e "${YELLOW}UNAVAILABLE${NC} (${UNAVAIL_REASON})"
-            INSTALL_RESULTS+=("$INSTALL_STATUS")
-            TEST_RESULTS+=("$TEST_STATUS")
-            continue
+            echo "${INSTALL_STATUS} ${TEST_STATUS}"
+            return 0
         fi
     fi
 
@@ -215,7 +216,7 @@ for test_entry in "${TESTS[@]}"; do
 
         # Wait a bit for VM to be fully ready if we just installed
         if [ "$INSTALL_STATUS" = "pass" ]; then
-            sleep 30
+            sleep "${TAPPAAS_VM_READY_WAIT:-30}"
         fi
 
         if ./${TEST_SCRIPT} "$TEST_NAME" > "$TEST_LOG" 2>&1; then
@@ -235,9 +236,39 @@ for test_entry in "${TESTS[@]}"; do
         TEST_STATUS="skipped"
         echo -e "${RED}SKIPPED${NC} (install failed)"
     fi
+    echo "${INSTALL_STATUS} ${TEST_STATUS}"
+}
 
-    INSTALL_RESULTS+=("$INSTALL_STATUS")
-    TEST_RESULTS+=("$TEST_STATUS")
+# The cases run side by side, TAPPAAS_DEEP_VM_CONCURRENCY at a time (default 3):
+# each is its own guest with its own name and VMID, and most of an install is
+# waiting on Proxmox and the guest — seven in a row took 25 minutes. Installs
+# that share a provider (rules, DNS, proxy) take its lock, as a parallel site
+# update does. Each case's line is buffered and reported in the suite's order.
+# 1 runs them one after another, as before.
+VM_CONCURRENCY="${TAPPAAS_DEEP_VM_CONCURRENCY:-3}"
+[[ "${VM_CONCURRENCY}" =~ ^[1-9][0-9]*$ ]] || VM_CONCURRENCY=3
+(( VM_CONCURRENCY > 1 )) && export TAPPAAS_PROVIDER_LOCKS=1
+CASE_DIR="$(mktemp -d)"
+trap 'rm -rf "${CASE_DIR}"' EXIT
+(( VM_CONCURRENCY > 1 && ${#TESTS[@]} > 1 )) && echo "Running ${VM_CONCURRENCY} at a time; each line appears when its case is done."
+for idx in "${!TESTS[@]}"; do
+    if (( VM_CONCURRENCY > 1 )); then
+        while (( $(jobs -rp | wc -l) >= VM_CONCURRENCY )); do wait -n || true; done
+        run_case "${TESTS[$idx]}" > "${CASE_DIR}/${idx}" 2>&1 &
+    else
+        run_case "${TESTS[$idx]}" > "${CASE_DIR}/${idx}" 2>&1
+    fi
+done
+wait
+for idx in "${!TESTS[@]}"; do
+    IFS=':' read -r TEST_NAME _ _ <<< "${TESTS[$idx]}"
+    _out="$(cat "${CASE_DIR}/${idx}" 2>/dev/null)"
+    _status="$(tail -n 1 <<< "${_out}")"
+    read -r _inst _tst <<< "${_status}"
+    [[ "${_inst}" =~ ^(pass|fail|skipped|unavailable)$ ]] || { _inst=fail; _tst=skipped; }
+    echo -e "[${TEST_NAME}] $(sed '$d' <<< "${_out}" | tr -d '\n')"
+    INSTALL_RESULTS+=("${_inst}")
+    TEST_RESULTS+=("${_tst:-skipped}")
 done
 
 echo ""
