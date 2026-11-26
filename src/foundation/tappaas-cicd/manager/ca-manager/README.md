@@ -24,7 +24,7 @@ sign nothing outside its names. A domain an existing domain CA covers gets no CA
 ```
 ca-manager init [--check]
 ca-manager domain add <domain> [--check]
-ca-manager cert issue <name> --dns <n>[,<n>…] [--check]
+ca-manager cert issue <name> --dns <n>[,<n>…] [--days D] [--check]
 ca-manager cert renew [<name>] [--within <days>] [--force] [--check]
 ca-manager wildcard <environment> --domain <domain> [--check]
 ca-manager cert deliver <name> --host <h> --dir <d> --as <file> --group <g> [--reload <unit>,…]
@@ -37,7 +37,10 @@ ca-manager validate
 
 `cert issue` picks the one CA whose constraint covers every name; internal and domain names go in
 separate certificates. Certificates last a year, and `cert renew` renews what expires within 60
-days. `wildcard` serves an environment in `dnsMode: local`: its domain's CA (made if no CA covers the
+days. `--days D` gives one a shorter life, which its record keeps: a renewal reissues it for as
+long, once a third of it is left (a 30-day certificate with 10 days to go). Every certificate is
+good for server and client authentication; `env-control-<environment>`'s 30-day client
+certificate is how the foundation peer knows an Environment. `wildcard` serves an environment in `dnsMode: local`: its domain's CA (made if no CA covers the
 domain), a wildcard for `*.<domain>` and `<domain>`, both put into the firewall's trust store
 through `trust-manager` (the CA without its key), and the wildcard's refid written to
 `config/cert-refids.json` for Caddy. `environment-manager reconcile` calls it. A renewed wildcard is

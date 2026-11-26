@@ -73,6 +73,10 @@ const cert = (notAfter: string) => ({ ca: "internal", names: ["a.internal"], fin
 check(daysLeft("2026-12-03T00:00:00Z", t) === 30, "days left");
 check(dueForRenewal(cert("2026-12-31T00:00:00Z"), t) && !dueForRenewal(cert("2027-06-01T00:00:00Z"), t), "due 60 days before expiry, not before");
 check(dueForRenewal(cert("2026-10-01T00:00:00Z"), t), "an expired certificate is due");
+// A shorter life (`cert issue --days`, a peer's client certificate): renewed when a third is left.
+const short = { ...cert("2026-11-12T00:00:00Z"), days: 30 };
+check(dueForRenewal(short, t) && !dueForRenewal({ ...short, notAfter: "2026-11-20T00:00:00Z" }, t), "a 30-day certificate is due with 9 days left, not with 17");
+check(!dueForRenewal(short, t, 5), "…an explicit --within still decides");
 
 // ── D2: the extension, and the record read back ──
 check(constraintExt(["my-org.tld"]) === "nameConstraints=critical,permitted;DNS:my-org.tld", "the name constraint is critical and permits the tree");

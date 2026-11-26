@@ -28,6 +28,10 @@ export interface CertRecord {
   notBefore: string;
   notAfter: string;
   issued: string;
+  // Its lifetime when shorter than CERT_DAYS (`cert issue --days`): a client
+  // certificate that names who holds it, renewed often (ADR-054 D14). A renewal
+  // keeps it.
+  days?: number;
   // A certificate the firewall serves (a domain CA's wildcard): its name in the
   // trust store and the refid Caddy binds (D7).
   trust?: string;
@@ -224,8 +228,15 @@ export function daysLeft(notAfter: string, now: Date): number {
   return Math.floor((Date.parse(notAfter) - now.getTime()) / 86_400_000);
 }
 
-export function dueForRenewal(cert: CertRecord, now: Date, within = RENEW_DAYS): boolean {
-  return daysLeft(cert.notAfter, now) <= within;
+// How close to expiry a certificate is renewed: RENEW_DAYS, or a third of a
+// shorter lifetime (a 30-day certificate with 10 days left), unless told.
+export function renewWithin(cert: CertRecord, within?: number): number {
+  if (within !== undefined) return within;
+  return cert.days ? Math.max(1, Math.ceil(cert.days / 3)) : RENEW_DAYS;
+}
+
+export function dueForRenewal(cert: CertRecord, now: Date, within?: number): boolean {
+  return daysLeft(cert.notAfter, now) <= renewWithin(cert, within);
 }
 
 // The name constraint as openssl's -addext takes it.

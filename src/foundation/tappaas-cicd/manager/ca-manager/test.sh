@@ -84,6 +84,19 @@ fp="$(jq -r '.certificates.logging.fingerprint' "${FIX}/cfg/certificates.json")"
 CA cert renew logging --force >/dev/null 2>&1 && [[ "$(jq -r '.certificates.logging.fingerprint' "${FIX}/cfg/certificates.json")" != "${fp}" ]] && ok "cert renew --force: a new certificate" || bad "cert renew --force"
 vfy "${K}/ca/internal.pem" "${K}/certs/logging.pem" logging.mgmt.internal && ok "…which verifies" || bad "…renewed verify"
 
+# A short-lived client certificate (ADR-054 D14): its lifetime recorded, kept by a renewal.
+CA cert issue env-control-lab --dns env-control-lab.lab.internal --days 30 >/dev/null 2>&1 && [[ "$(jq -r '.certificates["env-control-lab"].days' "${FIX}/cfg/certificates.json")" == 30 ]] \
+    && ok "cert issue --days 30: the lifetime is recorded" || bad "cert issue --days"
+end="$(run_ts "openssl x509 -in '${K}/certs/env-control-lab.pem' -noout -enddate" 2>/dev/null | cut -d= -f2)"
+left=$(( ( $(date -d "${end}" +%s 2>/dev/null || date -j -f '%b %e %T %Y %Z' "${end}" +%s) - $(date +%s) ) / 86400 ))
+[[ ${left} -ge 29 && ${left} -le 30 ]] && ok "…and the certificate lasts 30 days (${left} left)" || bad "…it lasts ${left} days, not 30"
+run_ts "openssl x509 -in '${K}/certs/env-control-lab.pem' -noout -ext extendedKeyUsage" 2>/dev/null | grep -c 'TLS Web Client Authentication' >/dev/null && ok "…and is good for client authentication" || bad "…no clientAuth"
+CA_MANAGER_NOW="$(date -u -d '+15 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+15d +%Y-%m-%dT%H:%M:%SZ)" CA cert renew env-control-lab --check 2>&1 | grep -c 'would renew' >/dev/null \
+    && bad "cert renew: a 30-day certificate is not due with 15 days left" || ok "cert renew: a 30-day certificate is not due with 15 days left"
+CA_MANAGER_NOW="$(date -u -d '+21 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+21d +%Y-%m-%dT%H:%M:%SZ)" CA cert renew env-control-lab 2>&1 | grep -c 'renewed env-control-lab' >/dev/null \
+    && [[ "$(jq -r '.certificates["env-control-lab"].days' "${FIX}/cfg/certificates.json")" == 30 ]] && ok "…with 9 left it is, and the renewal keeps its 30 days" || bad "…not renewed at 9 days left, or the lifetime was lost"
+CA cert issue x2 --dns x2.mgmt.internal --days 400 >/dev/null 2>&1 && bad "cert issue --days: more than the default refused" || ok "cert issue --days: more than the default refused"
+
 # ── wildcard: an environment's domain CA and wildcard, onto the firewall ──
 # trust-manager and ssh are stand-ins: the store is a directory of files.
 mkdir -p "${FIX}/bin" "${FIX}/fw"

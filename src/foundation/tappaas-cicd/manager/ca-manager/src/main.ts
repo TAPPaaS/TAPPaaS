@@ -86,10 +86,11 @@ export const HELP: HelpSpec = {
         "an existing domain CA already covers needs none, and is told so.",
     },
     {
-      usage: "cert issue <name> --dns <n>[,<n>…] [--if-absent] [--check]",
+      usage: "cert issue <name> --dns <n>[,<n>…] [--days D] [--if-absent] [--check]",
       name: "cert issue",
       options: [
         ["--dns N", "The names, comma-separated (a wildcard is *.<domain>)."],
+        ["--days D", `Its lifetime, shorter than the default ${CERT_DAYS} days; a renewal keeps it and comes when a third of it is left.`],
         ["--if-absent", "A certificate of that name for the same names is left as it is (a module's update calls this every time)."],
         ["--check", "Say which CA would sign it; change nothing."],
       ],
@@ -165,7 +166,7 @@ export const HELP: HelpSpec = {
       usage: "cert renew [<name>] [--within <days>] [--force] [--check]",
       name: "cert renew",
       options: [
-        ["--within D", `Renew what expires within D days (default ${RENEW_DAYS}).`],
+        ["--within D", `Renew what expires within D days (default ${RENEW_DAYS}, or a third of a shorter lifetime).`],
         ["--force", "Renew now, whatever its expiry."],
         ["--check", "List what it would renew; change nothing."],
       ],
@@ -249,11 +250,11 @@ function createCa(store: Store, doc: CaDoc, id: string, scope: "internal" | "dom
   return store.writeBundle(doc, replace);
 }
 
-function signCert(store: Store, doc: CaDoc, name: string, names: string[], ca: string): CertRecord {
+function signCert(store: Store, doc: CaDoc, name: string, names: string[], ca: string, days: number = CERT_DAYS): CertRecord {
   store.ensureKeyDir();
-  const pem = issue(store.caKey(ca), store.caCert(ca), store.certKey(name), store.certChain(name), names, CERT_DAYS);
+  const pem = issue(store.caKey(ca), store.caCert(ca), store.certKey(name), store.certChain(name), names, days);
   const ci = certInfo(pem);
-  const rec: CertRecord = { ca, names, fingerprint: ci.fingerprint, notBefore: ci.notBefore, notAfter: ci.notAfter, issued: stamp() };
+  const rec: CertRecord = { ca, names, fingerprint: ci.fingerprint, notBefore: ci.notBefore, notAfter: ci.notAfter, issued: stamp(), ...(days !== CERT_DAYS ? { days } : {}) };
   doc.certificates[name] = rec;
   store.save(doc);
   return rec;
@@ -307,7 +308,7 @@ function domainAdd(store: Store, domain: string, check: boolean, rebuild: boolea
   return 0;
 }
 
-function certIssue(store: Store, name: string, names: string[], check: boolean, ifAbsent = false): number {
+function certIssue(store: Store, name: string, names: string[], check: boolean, ifAbsent = false, days: number = CERT_DAYS): number {
   if (!CERT_NAME.test(name)) die(`${name}: a certificate's name is lower-case letters, digits, dots and dashes`);
   const doc = store.load();
   const had = doc.certificates[name];
@@ -320,10 +321,10 @@ function certIssue(store: Store, name: string, names: string[], check: boolean, 
   if (problem) die(problem);
   const ca = signerFor(doc, names)!;
   if (check || simulating()) {
-    info(`would sign ${name} (${names.join(", ")}) by ${ca}, for ${CERT_DAYS} days`);
+    info(`would sign ${name} (${names.join(", ")}) by ${ca}, for ${days} days`);
     return 0;
   }
-  const rec = signCert(store, doc, name, names, ca);
+  const rec = signCert(store, doc, name, names, ca, days);
   info(`${GN}✓${CL} ${name}: ${names.join(", ")}, signed by ${ca}, until ${rec.notAfter.slice(0, 10)}`);
   return 0;
 }
@@ -568,13 +569,13 @@ function certDeliver(store: Store, name: string, d: Delivery, check: boolean): n
   return 0;
 }
 
-function certRenew(store: Store, only: string | undefined, within: number, force: boolean, check: boolean): number {
+function certRenew(store: Store, only: string | undefined, within: number | undefined, force: boolean, check: boolean): number {
   const doc = store.load();
   if (only && !doc.certificates[only]) die(`no certificate ${only} (ca-manager status)`);
   const t = now();
   const due = Object.entries(doc.certificates).filter(([n, c]) => (!only || n === only) && (force || dueForRenewal(c, t, within)));
   if (due.length === 0) {
-    info(`${GN}✓${CL} nothing to renew: no certificate expires within ${within} days`);
+    info(`${GN}✓${CL} nothing to renew: no certificate is within ${within === undefined ? `its renewal window (${RENEW_DAYS} days, or a third of a shorter life)` : `${within} days`} of expiry`);
     return 0;
   }
   let failed = 0;
@@ -590,7 +591,7 @@ function certRenew(store: Store, only: string | undefined, within: number, force
       continue;
     }
     const keep = { trust: c.trust, refid: c.refid, deliveries: c.deliveries };
-    const rec = Object.assign(signCert(store, doc, n, c.names, ca), keep);
+    const rec = Object.assign(signCert(store, doc, n, c.names, ca, c.days ?? CERT_DAYS), keep);
     store.save(doc);
     info(`${GN}✓${CL} renewed ${n}, until ${rec.notAfter.slice(0, 10)}`);
     for (const d of c.deliveries ?? []) {
@@ -704,10 +705,13 @@ export function run(argv: string[]): number {
     return changed(domainAdd(store, domain, check, !args.includes("--no-rebuild")), "domain add");
   }
   if (args[0] === "cert" && args[1] === "issue") {
-    const [name] = positional(args, 2, ["--dns"]);
+    const [name] = positional(args, 2, ["--dns", "--days"]);
     const dns = opt(args, "--dns");
-    if (!name || !dns) die("cert issue <name> --dns <n>[,<n>…]");
-    return changed(certIssue(store, name, dns.split(",").map((s) => s.trim()).filter(Boolean), check, args.includes("--if-absent")), "cert issue");
+    if (!name || !dns) die("cert issue <name> --dns <n>[,<n>…] [--days D]");
+    const d = opt(args, "--days");
+    const days = d === undefined ? CERT_DAYS : Number(d);
+    if (!Number.isInteger(days) || days < 1 || days > CERT_DAYS) die(`--days ${d}: a whole number of days, 1 to ${CERT_DAYS}`);
+    return changed(certIssue(store, name, dns.split(",").map((s) => s.trim()).filter(Boolean), check, args.includes("--if-absent"), days), "cert issue");
   }
   if (args[0] === "wildcard") {
     const [env] = positional(args, 1, ["--domain"]);
@@ -775,8 +779,8 @@ export function run(argv: string[]): number {
   if (args[0] === "cert" && args[1] === "renew") {
     const [name] = positional(args, 2, ["--within"]);
     const w = opt(args, "--within");
-    const within = w === undefined ? RENEW_DAYS : Number(w);
-    if (!Number.isInteger(within) || within < 0) die("--within <days>: a whole number of days");
+    const within = w === undefined ? undefined : Number(w);
+    if (within !== undefined && (!Number.isInteger(within) || within < 0)) die("--within <days>: a whole number of days");
     return changed(certRenew(store, name, within, args.includes("--force"), check), "cert renew");
   }
   die(`unknown verb '${args.slice(0, 2).join(" ")}' — see 'ca-manager --help'`);
