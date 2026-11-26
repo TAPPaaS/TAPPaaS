@@ -76,7 +76,7 @@
   "leantime/composer:yaml": {
    "use": "symfony/yaml in the Leantime image parses only YAML files on disk: the blueprint and content-template definitions shipped in the image, and library roots a plugin registers (none installed). No request body or user field is parsed as YAML.",
    "reason": "admin-input-only",
-   "versions": "v7.4.13",
+   "versions": "7.*",
    "cves": {
     "CVE-2026-109413": {
      "level": "none",
