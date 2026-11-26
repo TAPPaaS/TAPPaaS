@@ -1,6 +1,6 @@
 # The Environment Console, by relations
 
-Status: design v0.1, 2026-11-26. Follows ADR-054 (D7 the console, D13 the Environment CMDB).
+Status: v0.2, built 2026-11-26 (offline and in fixture mode; section 6 says where it differs). Follows ADR-054 (D7 the console, D13 the Environment CMDB).
 
 The Environment Console today lists each Stack manager's verbs and, apart from that, shows the
 Environment CMDB. An administrator does not think in verbs. They think in people, applications and
@@ -238,3 +238,34 @@ Two pieces that meet at the model files (sections 2 and 3):
    that follow section 2.
 
 Then one merge, one web dist, a deploy to `rossen` and a live check.
+
+## 6. As built (2026-11-26)
+
+Built as sections 2 to 4 describe, with these differences:
+
+- **A profile is named `profile/<name>`.** Object names share one key space, so a profile `guest`
+  would collide with a user `guest`. It carries `displayName` and the attribute `profile` (its plain
+  name), and its two operations fill from `{attributes.profile}`.
+- **`home.account.application` is the application** (`jellyfin`, `immich`, `hass`), not the instance
+  name, so an operation's `where` holds whatever the instance is called. `part-of` names the instance.
+- **A space open to everyone has no `granted-to`**: only its attribute `everyone` says so.
+- **`member-of` is now closed when someone leaves a group** but stays in another.
+
+What the Environment cannot see:
+
+- `access: everyone` means every user of the site, not only this Environment's.
+- A module gated only on groups outside the Environment reports `access: groups` and no `may-use`.
+  Its page says only groups outside this environment may sign in.
+- Jellyfin counts a user with no library list as allowed in every library, and so does `open-to`.
+
+Known gaps, for a next step:
+
+- A form's fields show the verb's own names (`<profile>`, `group:G|user:U|everyone`). An operation
+  cannot yet offer the Environment's objects to choose from, or name a field in plain words.
+- `home password` reads a password the console cannot pass on yet: shown disabled, with the reason.
+- The lines of the graph do not show read or write on a grant.
+- The module page has no Performance, Config or Backup.
+
+The console reads `GET /api/v1/cmdb/model` (classes, relations, operations per manager) and
+`GET /api/v1/cmdb/graph` (objects with their attributes, relations). `GET /api/v1/cmdb` and
+`/cmdb/objects` are gone, so the server and the web app deploy together.
