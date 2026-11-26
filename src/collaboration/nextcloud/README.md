@@ -50,8 +50,9 @@ For installation steps see [INSTALL.md](./INSTALL.md).
 
 Nextcloud offers a Stack manager of its Environment (the productivity-manager) a credential
 (`stackCredential`, `stack-credential.sh`): a dedicated account `stack-<manager>` in the `admin`
-group with one app password, handed straight to the manager's `credentials/` on `env-control` and
-kept nowhere else. Removing the manager, or Nextcloud, deletes the account and with it the app
-password. Through it the manager keeps the Environment's team folders (spaces), quotas, groups and
+group, its login handed straight to the manager's `credentials/` on `env-control` and kept nowhere
+else. Its login password, not an app password: Nextcloud asks an administrator's change for a
+password confirmation, which a request with an app password cannot give. Removing the manager, or
+Nextcloud, deletes the account. Through it the manager keeps the Environment's team folders (spaces), quotas, groups and
 sharing policy as its desired state; Nextcloud's own administration (apps, upgrades, storage)
 stays this module's.
