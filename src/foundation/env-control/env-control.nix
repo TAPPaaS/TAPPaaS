@@ -165,7 +165,7 @@
   systemd.services.env-stack-sweep = {
     description = "Sweep the Stack managers: report --discover, then drift";
     after = [ "env-cmdb.service" ];
-    path = [ "/run/wrappers" pkgs.jq pkgs.coreutils pkgs.findutils ];
+    path = [ "/run/wrappers" pkgs.jq pkgs.coreutils pkgs.findutils pkgs.curl ];
     serviceConfig = {
       Type = "oneshot";
       User = "env-console";
@@ -176,6 +176,17 @@
       out=/var/lib/tappaas/env-console/sweep
       mkdir -p "$out"
       started=$(date -u +%Y-%m-%dT%H:%M:%SZ) failed=()
+      # A manager just delivered restarts the CMDB for its model: wait (up to a
+      # minute) until its health names every manager that ships a model, taken
+      # or left out, so no report lands on a CMDB that does not know its classes.
+      want=$(for d in /var/lib/tappaas/stack/*/descriptor.json; do [ -f "$d" ] && jq -r 'select(.cmdbModel) | .component' "$d"; done | sort -u)
+      for _ in $(seq 1 30); do
+        h=$(printf 'Authorization: Bearer %s' "$(cat /var/lib/env-cmdb/reader-token 2>/dev/null)" \
+              | curl -s -m 5 -H @- http://127.0.0.1:9098/v1/health) || h=""
+        got=$(jq -r '[.data.models[]?, (.data.modelProblems[]? | .component)] | .[]' <<<"$h" 2>/dev/null | sort -u) || got=""
+        [ -n "$h" ] && [ -z "$(comm -23 <(echo "$want") <(echo "$got"))" ] && break
+        sleep 2
+      done
       for desc in /var/lib/tappaas/stack/*/descriptor.json; do
         [ -f "$desc" ] || continue
         c=$(jq -r '.component // ""' "$desc")

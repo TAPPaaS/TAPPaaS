@@ -37,7 +37,8 @@ done
     || fail "Stack managers of another environment are placed on ${VMNAME}:${_others}"
 
 # The Environment Console (ADR-054 D7): running as env-console, when deployed.
-if [[ "$(remote "test -e /var/lib/tappaas/env-console/current && echo yes")" == "yes" ]]; then
+# (the console's directory is env-console's, 0750: tappaas looks through sudo)
+if [[ "$(remote "sudo test -e /var/lib/tappaas/env-console/current && echo yes")" == "yes" ]]; then
     [[ "$(remote "systemctl is-active tappaas-env-console")" == "active" ]] \
         && pass "the Environment Console runs" || fail "the Environment Console is not running (journalctl -u tappaas-env-console)"
     [[ "$(remote "systemctl show -p User --value tappaas-env-console")" == "env-console" ]] \
