@@ -155,10 +155,13 @@ export function attributeRows(cls: EnvModelClass | undefined, o: Pick<EnvGraphOb
   return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: fieldWords(f.name), value: showValue(o.attributes[f.name]), description: f.description }));
 }
 
-/** A module's access, in words. */
-export function accessWords(access: unknown): string {
+/** A module's access, in words, knowing how many of this environment's
+ *  groups it admits (may-use). Gated on groups outside the environment only
+ *  (site roles, another environment's groups), nobody here is recorded: that
+ *  is not "nobody may use it". */
+export function accessWords(access: unknown, groupsHere = 0): string {
   if (access === "everyone") return "every user of the site may sign in";
-  if (access === "groups") return "only the groups that may use it can sign in";
+  if (access === "groups") return groupsHere > 0 ? "only the groups it admits may sign in; of this environment's groups, these" : "only groups outside this environment may sign in: who is in them cannot be seen from here";
   if (access === "none") return "it has no sign-in of its own";
   return "not reported";
 }

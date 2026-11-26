@@ -1,10 +1,27 @@
 {
-  "description": "The foundation-manager's classes in the Environment CMDB: the Environment's modules, users and groups as the foundation peer answers them. Other Stacks refer to these, never copy them.",
+  "description": "The foundation-manager's classes in the Environment CMDB (ADR-054 D13, D14): the Environment's modules, users and roles as the foundation peer answers them. Other Stacks refer to these, never copy them.",
   "classes": {
+    "foundation.module": {
+      "parent": "object",
+      "label": "Module",
+      "description": "A module installed in this Environment.",
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "The module's instance name." },
+        "module": { "type": "string", "required": false, "description": "Its catalogue name: nextcloud, jellyfin … (a Stack's operation may be offered only on one)." },
+        "kind": { "type": "string", "required": false, "description": "vm, lxc, application …" },
+        "stack": { "type": "string", "required": false, "description": "The Stack it belongs to." },
+        "vmname": { "type": "string", "required": false, "description": "The VM it runs on." },
+        "running": { "type": "string", "required": false, "description": "running, stopped or none." },
+        "health": { "type": "string", "required": false, "description": "pass, warn or fail: its checks, as the site console shows them." },
+        "backup": { "type": "string", "required": false, "description": "Whether its backup covers it." },
+        "access": { "type": "string", "required": false, "description": "Who may sign in: everyone (every user of the site), groups (its gate admits the groups that may-use it) or none (no sign-in of the site's)." }
+      }
+    },
     "foundation.user": {
       "parent": "object",
       "label": "User",
-      "description": "A person in one of the Environment's groups.",
+      "description": "A member of one of this Environment's groups.",
       "expiry": "2d",
       "fields": {
         "name": { "type": "string", "required": true, "key": 1, "description": "Their user name." },
@@ -17,36 +34,31 @@
     "foundation.role": {
       "parent": "object",
       "label": "Group",
-      "description": "One of the Environment's groups.",
+      "description": "One of this Environment's groups, and the roles its members carry.",
       "expiry": "2d",
       "fields": {
         "name": { "type": "string", "required": true, "key": 1, "description": "The group's name: <environment>-admins, <environment>-users …" },
         "displayName": { "type": "string", "required": false, "description": "Its name as people read it." },
         "roles": { "type": "array", "required": false, "description": "The roles its members carry." }
       }
-    },
-    "foundation.module": {
-      "parent": "object",
-      "label": "Module",
-      "description": "A module installed in the Environment.",
-      "expiry": "2d",
-      "fields": {
-        "name": { "type": "string", "required": true, "key": 1, "description": "The module's instance name." },
-        "module": { "type": "string", "required": false, "description": "The module's catalogue name: nextcloud, jellyfin …" },
-        "kind": { "type": "string", "required": false, "description": "vm, lxc, application …" },
-        "running": { "type": "string", "required": false, "description": "running, stopped or none." },
-        "health": { "type": "string", "required": false, "description": "pass, warn or fail: its checks, as the site console shows them." },
-        "backup": { "type": "string", "required": false, "description": "Whether its backup covers it." },
-        "access": { "type": "string", "required": false, "description": "everyone: its sign-in admits every user of the site; groups: it is gated; none: it has no sign-in." },
-        "stack": { "type": "string", "required": false, "description": "The Stack it belongs to." },
-        "vmname": { "type": "string", "required": false, "description": "The VM it runs on." }
-      }
     }
   },
   "relations": {
-    "member-of": { "description": "A user is in one of the Environment's groups.", "cardinality": "n:m", "ends": [["foundation.user", "foundation.role"]] },
-    "may-use": { "description": "The groups a module's sign-in gate admits.", "cardinality": "n:m", "ends": [["foundation.role", "foundation.module"]] },
-    "depends-on": { "description": "A module needs another of this Environment's modules.", "cardinality": "n:m", "ends": [["foundation.module", "foundation.module"]] }
+    "member-of": {
+      "description": "A user is in one of the Environment's groups.",
+      "cardinality": "n:m",
+      "ends": [["foundation.user", "foundation.role"]]
+    },
+    "may-use": {
+      "description": "The Environment's group whose members the module's sign-in admits (its gateGroups). Only the Environment's own groups: a module open to every user says so in its access.",
+      "cardinality": "n:m",
+      "ends": [["foundation.role", "foundation.module"]]
+    },
+    "depends-on": {
+      "description": "A module needs another module of this same Environment (its dependsOn or integratesWith): what stops working when that one is down. The site's own modules are not named.",
+      "cardinality": "n:m",
+      "ends": [["foundation.module", "foundation.module"]]
+    }
   },
   "operations": [
     { "on": "foundation.user", "verb": "user add", "label": "Add a user", "new": true },

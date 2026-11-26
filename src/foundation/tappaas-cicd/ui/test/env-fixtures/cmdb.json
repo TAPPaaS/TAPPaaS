@@ -191,7 +191,7 @@
     "running": "running",
     "health": "pass",
     "backup": "ok",
-    "access": "everyone",
+    "access": "groups",
     "stack": "foundation",
     "vmname": "vaultwarden"
    }
@@ -565,39 +565,41 @@
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000037",
    "class": "home.profile",
-   "name": "adult",
-   "displayName": null,
+   "name": "profile/adult",
+   "displayName": "adult",
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
+    "profile": "adult",
     "default": true,
-    "rating": "any",
-    "pictures": "100 GiB",
-    "home": "user"
+    "films": "any rating, streaming from outside",
+    "home": "user, at home",
+    "pictureQuota": 107374182400
    }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000038",
    "class": "home.profile",
-   "name": "child",
-   "displayName": null,
+   "name": "profile/child",
+   "displayName": "child",
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
+    "profile": "child",
     "default": false,
-    "rating": "12",
-    "pictures": "10 GiB",
-    "home": "none"
+    "films": "up to rating 12, at home only",
+    "home": "none",
+    "pictureQuota": 10737418240
    }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000039",
    "class": "home.profile",
-   "name": "guest",
-   "displayName": null,
+   "name": "profile/guest",
+   "displayName": "guest",
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
+    "profile": "guest",
     "default": false,
-    "rating": "7",
-    "pictures": "none",
+    "films": "up to rating 7, at home only",
     "home": "none"
    }
   },
@@ -1569,7 +1571,7 @@
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000037",
     "class": "home.profile",
-    "name": "adult"
+    "name": "profile/adult"
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000008",
@@ -1587,7 +1589,7 @@
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000037",
     "class": "home.profile",
-    "name": "adult"
+    "name": "profile/adult"
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000009",
@@ -1605,7 +1607,7 @@
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000038",
     "class": "home.profile",
-    "name": "child"
+    "name": "profile/child"
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000010",

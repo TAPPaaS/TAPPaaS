@@ -62,7 +62,7 @@ function Overview({ id, g, model }: { id: string; g: EnvGraph; model: EnvModel |
         ))}
       </Section>
       <Section title="Who may use it">
-        <p>{accessWords(mod.attributes.access)}{mod.attributes.access === "groups" && groups.length === 0 ? "; no group is recorded as admitted" : ""}.</p>
+        <p>{accessWords(mod.attributes.access, groups.length)}{groups.length && mod.attributes.access === "groups" ? ":" : "."}</p>
         {groups.length ? (
           <ul className="env-chips">
             {groups.map((o) => (

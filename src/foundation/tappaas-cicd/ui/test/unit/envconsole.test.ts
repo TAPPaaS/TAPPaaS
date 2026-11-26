@@ -296,7 +296,7 @@ async function main(): Promise<void> {
     const files = readModelFiles(sd);
     check(files.map((f) => f.manager).join() === "foundation-manager,household-manager,productivity-manager", "model files: each installed manager's, a manager without a model (media-indexer) has none");
     const fmf = files[0];
-    check(fmf.own.map((c) => c.name).join() === "foundation.user,foundation.role,foundation.module" && fmf.stubs.length === 0 && fmf.skipped.length === 0, "…its own classes and its stubs");
+    check(fmf.own.map((c) => c.name).join() === "foundation.module,foundation.user,foundation.role" && fmf.stubs.length === 0 && fmf.skipped.length === 0, "…its own classes and its stubs");
     check(files.every((f) => f.skipped.length === 0) && files.reduce((n, f) => n + f.operations.length, 0) === 8 + 12 + 12, "…every operation of design §3, none left out");
     const roleJoin = fmf.operations.find((o) => o.on === "foundation.role" && o.label === "Add a member")!;
     check(roleJoin.verb === "user groups" && roleJoin.values["--join"] === "{name}" && roleJoin.args.length === 0 && !roleJoin.new, "…values by flag, args none");
@@ -363,8 +363,12 @@ async function main(): Promise<void> {
     const fm = M.fillOperation(quota, { name: "x/y", attributes: {} }, null);
     check("missing" in fm && fm.missing === "its user is not recorded", "…an attribute the object lacks: it says which");
     const giveTo = model.operations.find((o) => o.on === "home.profile" && o.label === "Give to someone")!;
-    const fg = M.fillOperation(giveTo, fobj("child"), null);
-    check(!("missing" in fg) && fg.initial["@profile"] === "child" && fg.fixed.length === 0, "fill: a value by @positional");
+    const child = fobj("profile/child");
+    const fg = M.fillOperation(giveTo, child, null);
+    check(!("missing" in fg) && fg.initial["@profile"] === "child" && fg.fixed.length === 0, "fill: a value by @positional, from an attribute (a profile is named profile/<name>)");
+    const mkDefault = model.operations.find((o) => o.on === "home.profile" && o.verb === "profile default")!;
+    const fd = M.fillOperation(mkDefault, child, null);
+    check(!("missing" in fd) && fd.fixed.join() === "child", "…its default from {attributes.profile}, not its object name");
     check(M.fillTemplate("group:{name}", fam) === "group:demo-family" && M.fillTemplate("{attributes.roles}", fam) === null, "fillTemplate: words around the name; a list attribute does not fill a word");
     const addUser = model.operations.find((o) => o.label === "Add a user")!;
     const fn = M.fillOperation(addUser, null, null);
@@ -401,6 +405,9 @@ async function main(): Promise<void> {
     check(M.attributeRows(cls, anna).map((r) => r.label).join() === "display name,email,state" && M.fieldWords("maxParentalRating") === "max parental rating" && M.attributeRows(undefined, { attributes: { b: true, a: [1, 2] } }).map((r) => r.value).join() === "1, 2,yes", "attributes: the fields the model declares, in its order; without a model all, in words");
     check(M.driftRows([{ item: "quota", desired: "50G", actual: null }]).join() === "quota: —, wanted 50G" && M.driftRows({ viewers: { desired: ["anna"], actual: ["anna", "mikkel"] } }).join() === "viewers: anna, mikkel, wanted anna" && M.driftRows(null).length === 0 && M.driftRows("odd").join() === "odd", "drift: items, a map of fields, text, or none");
     check(/every user/.test(M.accessWords("everyone")) && /no sign-in/.test(M.accessWords("none")) && M.accessWords(undefined) === "not reported", "a module's access in words");
+    check(/outside this environment/.test(M.accessWords("groups", 0)) && !/outside/.test(M.accessWords("groups", 2)), "…gated only on groups outside the environment is not read as nobody");
+    const vw = fobj("vaultwarden");
+    check(vw.attributes.access === "groups" && M.related(fg2, vw.id, "may-use", "in").length === 0, "…as the fixture's vaultwarden: access groups, no may-use");
   }
 
   // ── the command line ────────────────────────────────────────────────

@@ -1,28 +1,32 @@
 {
-  "description": "The household-manager's classes in the Environment CMDB: each person's account in Jellyfin, Immich and Home Assistant, Jellyfin's libraries and the household's profiles. People are the foundation's (foundation.user), referred to, never copied.",
+  "description": "The household-manager's classes in the Environment CMDB: each person's account in Jellyfin, Immich and Home Assistant, Jellyfin's libraries and who may watch them, and the household's profiles. People are the foundation's (foundation.user), referred to, never copied.",
   "classes": {
     "home.account": {
       "parent": "object",
       "label": "Account",
-      "description": "A person's account in Jellyfin, Immich or Home Assistant.",
+      "description": "A person's account in one of the household's applications.",
       "expiry": "2d",
       "fields": {
         "name": { "type": "string", "required": true, "key": 1, "description": "<application instance>/<user name>." },
-        "application": { "type": "string", "required": false, "description": "The application instance: jellyfin, immich, hass …" },
-        "person": { "type": "string", "required": false, "description": "The person's name, as the manager's verbs take it." },
+        "application": { "type": "string", "required": false, "description": "The application: jellyfin, immich or hass (part-of names its instance)." },
+        "person": { "type": "string", "required": false, "description": "The user name the account is for: the name the manager's verbs take." },
         "admin": { "type": "boolean", "required": false, "description": "An administrator in Jellyfin (identity's, never changed here)." },
         "maxParentalRating": { "type": "number", "required": false, "description": "Jellyfin: the highest age rating." },
         "remote": { "type": "boolean", "required": false, "description": "Jellyfin: streaming from outside the home." },
+        "bitrateMbit": { "type": "number", "required": false, "description": "Jellyfin: the speed from outside." },
+        "sessions": { "type": "number", "required": false, "description": "Jellyfin: how many at once." },
+        "downloads": { "type": "boolean", "required": false, "description": "Jellyfin: downloading to a device." },
         "quota": { "type": "number", "required": false, "description": "Immich: picture storage in bytes; absent: no limit." },
         "used": { "type": "number", "required": false, "description": "Immich: what is used, in bytes." },
         "access": { "type": "string", "required": false, "description": "Home Assistant: user or admin." },
-        "outside": { "type": "boolean", "required": false, "description": "Home Assistant: may sign in from outside the home." }
+        "outside": { "type": "boolean", "required": false, "description": "Home Assistant: may sign in from outside the home." },
+        "active": { "type": "boolean", "required": false, "description": "Home Assistant: the account is active." }
       }
     },
     "home.library": {
       "parent": "object",
       "label": "Library",
-      "description": "A media library in Jellyfin.",
+      "description": "A Jellyfin library.",
       "desiredRecord": true,
       "expiry": "2d",
       "fields": {
@@ -34,14 +38,15 @@
     "home.profile": {
       "parent": "object",
       "label": "Profile",
-      "description": "adult, child, guest, or one of the household's own.",
+      "description": "One of the household's profiles: adult, child, guest, or one of its own. A person's limits in the three applications at once.",
       "expiry": "2d",
       "fields": {
-        "name": { "type": "string", "required": true, "key": 1, "description": "The profile's name." },
+        "name": { "type": "string", "required": true, "key": 1, "description": "profile/<profile name>: object names share one key space, and a profile must not take a person's name." },
+        "profile": { "type": "string", "required": false, "description": "Its name, as the manager's verbs take it: adult, child, guest …" },
         "default": { "type": "boolean", "required": false, "description": "The profile of people not named." },
-        "rating": { "type": "string", "required": false, "description": "Jellyfin: the highest age rating, or any." },
-        "pictures": { "type": "string", "required": false, "description": "Immich: picture storage." },
-        "home": { "type": "string", "required": false, "description": "Home Assistant: none, user or admin." }
+        "films": { "type": "string", "required": false, "description": "What it sets in Jellyfin, as people read it." },
+        "pictureQuota": { "type": "number", "required": false, "description": "Immich: picture storage in bytes; absent: no limit or not set." },
+        "home": { "type": "string", "required": false, "description": "Home Assistant: none, user or admin, and from where." }
       }
     },
     "foundation.module": { "stub": { "owner": "foundation" } },
@@ -50,8 +55,8 @@
   "relations": {
     "part-of": { "description": "An account or a library is in one application.", "cardinality": "n:1", "ends": [["home.account", "foundation.module"], ["home.library", "foundation.module"]] },
     "held-by": { "description": "Whose account it is.", "cardinality": "n:1", "ends": [["home.account", "foundation.user"]] },
-    "open-to": { "description": "The accounts that may watch a library.", "cardinality": "n:m", "ends": [["home.library", "home.account"]] },
-    "applies-to": { "description": "The profile a person has.", "cardinality": "1:n", "ends": [["home.profile", "foundation.user"]] }
+    "open-to": { "description": "Who may watch a library: the Jellyfin accounts whose policy lets them (all libraries, or this one).", "cardinality": "n:m", "ends": [["home.library", "home.account"]] },
+    "applies-to": { "description": "A person's profile: their own, or the household's default.", "cardinality": "1:n", "ends": [["home.profile", "foundation.user"]] }
   },
   "operations": [
     { "on": "foundation.user", "verb": "profile set", "label": "Profile", "args": ["{name}"] },
@@ -63,8 +68,8 @@
     { "on": "home.account", "where": { "application": "immich" }, "verb": "pictures quota", "label": "Picture storage", "args": ["{attributes.person}"] },
     { "on": "home.account", "where": { "application": "hass" }, "verb": "home access", "label": "Access", "args": ["{attributes.person}"] },
     { "on": "home.account", "where": { "application": "hass" }, "verb": "home password", "label": "Password", "args": ["{attributes.person}"] },
-    { "on": "home.profile", "verb": "profile set", "label": "Give to someone", "values": { "@profile": "{name}" } },
-    { "on": "home.profile", "verb": "profile default", "label": "Make it the default", "args": ["{name}"] },
+    { "on": "home.profile", "verb": "profile set", "label": "Give to someone", "values": { "@profile": "{attributes.profile}" } },
+    { "on": "home.profile", "verb": "profile default", "label": "Make it the default", "args": ["{attributes.profile}"] },
     { "on": "foundation.module", "where": { "module": "jellyfin" }, "verb": "library add", "label": "New library" }
   ]
 }
