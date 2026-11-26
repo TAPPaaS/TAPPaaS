@@ -280,11 +280,15 @@ account `stack-productivity-manager`. `config/nextcloud.json` on hrossen carries
 (the next nextcloud update brings the same). Fixed in the manager after the run: a refused apply
 says what was done and exits 1; `space release` names only a group that exists.
 
-**Decision 9 (open): how a foundation user is matched to a Nextcloud account.** Options: (a) by
-e-mail, which means the foundation-manager reports a shared user's e-mail to the Environment CMDB
-too (D14 shows them "by name only"); (b) through user_oidc's own mapping, computing the hashed id
-from the user's subject at Authentik (the subject would be in `foundation.user`); (c) user_oidc
-set to plain user names for new accounts, existing ones migrated.
+**Decision 9 (operator, 2026-11-26): through the OIDC subject.** As built: TAPPaaS's Nextcloud maps
+the uid from Authentik's `preferred_username` (`nextcloud.nix`), and user_oidc makes the id from it:
+with the provider's `uniqueUid` (sites made before it was set to 0, hrossen among them) the id is
+sha256 of `"<provider id>_0_<user name>"`, otherwise the user name itself (checked against hrossen:
+`lars` is sha256 of `1_0_lars`). So no subject has to travel through the peer: nextcloud's
+`stack-credential.sh` adds the provider id and `uniqueUid` to the credential (`oidc`), and the
+manager turns a foundation user's name into the Nextcloud id when it writes, and an id back into
+the name when it reads; an account that is no one's (a local `admin`) keeps its id. The credential
+on hrossen predates this: a reissue after the next deploy gives it `oidc`.
 
 ## 8. To confirm before code
 
