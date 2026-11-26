@@ -257,16 +257,41 @@ them, no remote streaming, a small picture quota, Home Assistant as user from ho
 - **Not yet**: §4's shares list and revoke, `offboard`, alerts, usage over time; the groups claim
   (decision 4), so the manager keeps the groups in Nextcloud for now; the live test.
 
+### Live test on hrossen's own Nextcloud (2026-11-26, main 2a402c889)
+
+In the Environment `rossen` (Nextcloud 35, groupfolders 23.0.1, user_oidc 8.13.0). The operator
+chose to keep the managers installed afterwards.
+
+| Step | Result |
+|---|---|
+| `tappaas-cicd`'s OS rebuild opens 9443 (837acd4d1) | passed |
+| `environment-manager reconcile rossen --apply --skip-network` makes `rossen-admins` and `rossen-users`, and nothing else | passed |
+| The foundation-manager in `rossen` (its `env-control` made with it) answers through the peer with rossen's 20 modules | passed |
+| The productivity-manager installs; nextcloud's hook issues `stack-productivity-manager` (once `stackCredential` is in the deployed `config/nextcloud.json`) | passed |
+| The reads: team folders, groups, users, app config | passed |
+| A change with the app password | failed: Nextcloud answers 403 "Password confirmation is required" to an admin's change, even through the OCS user and group API; fixed: the hook hands over the account's login password, which Nextcloud takes as a confirmation (proven by hand, then in the hook, 309b6f085) |
+| With the login password: the foundation-manager's `group add rossen-pmtest` and `user groups lars --join`; a space for that group, its quota, `everyone` granted read and revoked, `usage`, `report`, the CMDB viewer | passed |
+| Matching people | **open**: Nextcloud's user ids are user_oidc's hashes of the provider's subject, so `lars` matches no account by name, and the manager reports him as "gets it at the first sign-in" (decision 9) |
+| Teardown: the test folder, its Nextcloud groups and the test group removed; Nextcloud's folders, groups and users and identity's users as before | passed |
+
+Stays installed: `env-control` (rossen) with its firewall rules and certificate, the
+foundation-manager, the productivity-manager, `rossen-admins` and `rossen-users`, and the Nextcloud
+account `stack-productivity-manager`. `config/nextcloud.json` on hrossen carries `stackCredential`
+(the next nextcloud update brings the same). Fixed in the manager after the run: a refused apply
+says what was done and exits 1; `space release` names only a group that exists.
+
+**Decision 9 (open): how a foundation user is matched to a Nextcloud account.** Options: (a) by
+e-mail, which means the foundation-manager reports a shared user's e-mail to the Environment CMDB
+too (D14 shows them "by name only"); (b) through user_oidc's own mapping, computing the hashed id
+from the user's subject at Authentik (the subject would be in `foundation.user`); (c) user_oidc
+set to plain user names for new accounts, existing ones migrated.
+
 ## 8. To confirm before code
 
 From the applications' pinned versions, not from memory:
 
-- `groupfolders` (read from its `FolderController`): the routes are `/folders`, `/folders/{id}/quota`,
-  `/folders/{id}/groups[/{group}]`; to confirm on Nextcloud 35: their prefix (built as
-  `/index.php/apps/groupfolders/…`), and whether `#[PasswordConfirmationRequired]` lets an app
-  password through (if not, the controller uses `occ groupfolders:*` over SSH instead).
-- `nextcloud-occ` passing `NC_PASS` to `user:add` and `user:auth-tokens:add --password-from-env`
-  (the credential hook depends on it).
+- Confirmed on hrossen (Nextcloud 35): groupfolders under `/index.php/apps/groupfolders/…`; an app
+  password cannot confirm a password, the login password can; `nextcloud-occ` passes `NC_PASS`.
 - `user_oidc`: its provisioning endpoint, and what happens to a pre-created account at first sign-in.
 - Immich: creating a user by e-mail that OAuth then links (v0.2 read its `auth.service.ts`).
 - SSO-Auth for Jellyfin: folder role mappings with the pinned plugin, and a groups claim of
