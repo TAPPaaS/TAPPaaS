@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.1, for the operator's review; §7 holds the decisions it needs |
+| **Status** | Draft v0.2: decisions 1, 3, 4 and 5 answered by the operator (2026-11-26); 2, 6, 7 and 8 stand on their recommendation until answered |
 | **Date** | 2026-11-26 |
 | **Builds on** | ADR-054 (Stack Control Planes in Environments) v0.29: env-control, Stack managers, the Environment CMDB, the foundation-manager and its peer, all on main and live-tested; the home stack manager design note v0.2 (`docs/plans/home-stack-manager.md`, branch `docs/home-stack-manager`), which this note extends |
 | **Code** | none yet |
@@ -48,34 +48,35 @@ groups claim carries them. The controllers bridge that, each in the way its appl
 (§3, §5): they create the account ahead of the first sign-in where the application lets them, and
 keep the application's groups in step with the foundation's.
 
-## 2. Controller and manager: who does what
+## 2. Controller and manager: one component per Stack
 
-| | Controller (one per application) | Manager (one per Stack) |
+Decided (operator, 2026-11-26): **one component per Stack**. Each application's controller is a
+library, compiled into its Stack's manager; the manager is the one component on env-control for
+that Stack.
+
+| | Controller (a library per application) | Manager (the Stack's component) |
 |---|---|---|
-| Knows | one application's API | the Stack's intent across its applications |
-| Holds | the application's credential (D5: `stackCredential`, its `stack-credential.sh`) | no credential of any application |
-| State | none of its own | desired state, JSON in `~tappaas/config/<stack>/` (D12) |
-| Writes | the application; its objects to the Environment CMDB (actual state) | desired state only |
-| Verbs | reads, `report --discover`, `apply` | the operator's verbs: plans and `--apply` |
+| Knows | one application's API, in TAPPaaS's terms (§3, §5) | the Stack's intent across its applications |
+| Is | TypeScript modules in the manager's tree (`src/nextcloud/`, `src/immich/` …), with their own tests against recorded API answers | the module on env-control: its user, its folder, its verbs |
+| Holds | nothing: it is called with a credential | every application credential of its Stack (`stackManager.manages` lists the applications; each issues it a credential, D5) |
+| State | none | desired state, JSON in `~tappaas/config/<stack>/` (D12); actual state in the Environment CMDB |
 
-The **manager decides, the controller does**: a manager's `--apply` writes desired state and asks
-the controller to apply it; the controller applies it with its credential and reports what the
-application now holds; the manager's `drift` compares the two. It is the foundation's own split
-(managers own desired state, controllers converge it), and it keeps credentials with the one
-component that needs them.
+A manager's `--apply` writes desired state and applies it through the controller in the same run;
+`report --discover` asks each controller what its application holds; `drift` compares. It is the
+foundation's split (desired state, then convergence) inside one program.
 
-**How the manager asks.** A manager may not run another component (each runs as its own user, and
-the console's sudo rule is the console's). So env-control gets a generic hand-off: a
-`stack-reconcile@<controller>` path unit watches `~tappaas/config/<stack>/.apply/<controller>`,
-which the Stack's managers may touch (group `stack-<stack>`), and runs `<controller> apply` as the
-controller's own user; the manager waits for the controller's report of that run (a sequence number
-in the file) and shows its outcome. The nightly sweep runs every controller's `report --discover`
-as it runs the managers'. (Decision 3, against the other way: the controller as a library compiled
-into the manager, one component holding both the credential and the intent.)
+**What it costs, said plainly.** The manager holds admin-equivalent credentials for each of its
+Stack's applications, so a fault in any of its verbs could reach all of them. It runs as its own
+user, its credentials are its alone (D5), and the Stack's applications are its job anyway; the
+boundary that matters, the foundation, stays behind the peer.
 
-The **Environment Console** shows the managers' verbs (the controllers' are reads and `apply`,
-which the console does not offer as a button), the Environment CMDB's views of what each holds, and
-the usage figures over time from the CMDB's history.
+**Keeping the controllers reusable.** A controller depends on nothing of its manager: it takes a
+credential and answers in its own types. A later Stack that needs Nextcloud (say an AI Stack's
+document store) compiles the same controller into its own manager, from a shared source (decision
+7: a library repository, or a vendored copy pinned by version).
+
+The **Environment Console** shows the managers' verbs, the Environment CMDB's views of what each
+application holds, and the usage figures over time from the CMDB's history.
 
 ## 3. Productivity: `nextcloud-controller`
 
@@ -102,8 +103,9 @@ CMDB. It pre-creates a person's account (`user_oidc`'s provisioning endpoint) wh
 granted to someone who has not signed in yet, so the space is there at their first sign-in.
 
 **Credential.** `stackCredential: api-key`: nextcloud's `stack-credential.sh issue` makes a
-dedicated user `stack-<manager>` in Nextcloud's `admin` group with an app password, and `revoke`
-removes it. Admin-equivalent, dedicated and revocable, as D5 accepts.
+dedicated user `stack-productivity-manager` in Nextcloud's `admin` group with an app password, and
+`revoke` removes it. Admin-equivalent, dedicated and revocable, as D5 accepts. It is the
+productivity-manager's, which calls this controller.
 
 ## 4. Productivity: `productivity-manager`
 
@@ -190,8 +192,9 @@ authenticating proxy in front of HAOS, which the appliance makes awkward.) Home 
 permissions are coarse: administrator or not. Finer control (which areas and devices) is in its
 dashboards, which the controller can make per person but not enforce.
 
-Credential: the hass module's long-lived access token for a dedicated `stack-<manager>` user, made
-by its `stack-credential.sh` through the HAOS supervisor.
+Credential: the hass module's long-lived access token for a dedicated `stack-household-manager`
+user, made by its `stack-credential.sh` through the HAOS supervisor; the household-manager holds it
+with Immich's and Jellyfin's.
 
 ## 6. Home: `household-manager`
 
@@ -219,13 +222,13 @@ them, no remote streaming, a small picture quota, Home Assistant as user from ho
 
 | # | Question | Recommendation | Changes if not |
 |---|---|---|---|
-| 1 | An Environment's administrators may make groups of their own (`<env>-<name>`) through the foundation-manager | yes | group shares only to `<env>-admins` and `<env>-users` |
+| 1 | An Environment's administrators may make groups of their own (`<env>-<name>`) through the foundation-manager | **decided: yes** | — |
 | 2 | "The entire org" in a share is the Environment's `<env>-users` | yes, the Environment, not the organization | org shares span Environments, against D14 |
-| 3 | Controller and manager are separate components; the manager hands off to the controller through a path unit on env-control | yes | one component per Stack holding credential and intent |
-| 4 | A groups claim for a Stack's applications that carries the Environment's groups (needed for Jellyfin, useful for Nextcloud) | yes, a scope mapping per Environment, owned by identity | film sharing by person only; Nextcloud groups kept by the controller alone |
-| 5 | Home Assistant: accounts in HA made by the controller, first password set by the administrator as a secret job | yes | an authenticating proxy in front of HAOS |
+| 3 | Controller and manager: separate components, or one per Stack | **decided: one component per Stack**, controllers as libraries (§2) | — |
+| 4 | A groups claim for a Stack's applications that carries the Environment's groups (needed for Jellyfin, useful for Nextcloud) | **decided: yes**, a scope mapping per Environment, owned by identity | — |
+| 5 | Home Assistant: accounts in HA made by the controller, first password set by the administrator as a secret job | **decided: yes** | — |
 | 6 | Order | productivity first (one application, the controller pattern proven on it), then home | — |
-| 7 | Repositories | `TAPPaaS/productivity-manager`, `TAPPaaS/nextcloud-controller`, `TAPPaaS/household-manager`, one per controller | names only |
+| 7 | Repositories | `TAPPaaS/productivity-manager` and `TAPPaaS/household-manager`, each with its controllers inside; a controller moves to a shared library repository once a second Stack needs it | names only |
 | 8 | This note becomes an ADR (the controller/manager split and the people model are decisions for every Stack) | yes, ADR-055 once §7 is answered | stays a plan |
 
 ## 8. To confirm before code
