@@ -138,8 +138,14 @@ fi
 
 # Compose in the shell: start from the base document and fold each tier file
 # into its .fields. A definition appearing twice is an ERROR — two files
-# claiming one field is the ambiguity this change removes.
+# claiming one field is the ambiguity this change removes. One exception: two
+# modules may declare the same field when the definitions agree on everything
+# but example and description (two device fleets both listing `devices`). The
+# first one read is kept. lib/ts/src/compose-fields.ts applies the same rule.
 merged="$(cat "${BASE}")"
+declare -A origin=()
+while IFS= read -r k; do origin["${k}"]="schemas/module-fields.json"; done \
+    < <(jq -r '.fields // {} | keys[]' <<< "${merged}")
 dupes=""
 for f in "${tier_files[@]}"; do
     [[ -f "$f" ]] || continue
@@ -150,15 +156,23 @@ for f in "${tier_files[@]}"; do
             .value |= with_entries(select(.key as $k | $ck | index($k) | not))
           )
         | with_entries(select((.value | length) > 0))' "$f")"
-    dup="$(jq -r -n --argjson m "${merged}" --argjson a "${add}" '
-        [$a | keys[] as $k | select(($m.fields // {}) | has($k)) | $k] | join(" ")')"
-    [[ -n "${dup}" ]] && dupes+=" ${rel}:${dup}"
-    merged="$(jq -c --argjson a "${add}" '.fields = ((.fields // {}) + $a)' <<< "${merged}")"
+    while IFS= read -r k; do
+        [[ -n "${k}" ]] && dupes+=$'\n'"  ${k}: ${origin[${k}]} and ${rel}"
+    done < <(jq -r -n --argjson m "${merged}" --argjson a "${add}" '
+        def rule: del(.example, .description);
+        $a | to_entries[] | .key as $k
+        | select(($m.fields // {}) | has($k))
+        | select(($m.fields[$k] | rule) != (.value | rule)) | $k')
+    while IFS= read -r k; do
+        [[ -n "${k}" && -z "${origin[${k}]:-}" ]] && origin["${k}"]="${rel}"
+    done < <(jq -r 'keys[]' <<< "${add}")
+    merged="$(jq -c --argjson a "${add}" '(.fields // {}) as $f
+        | .fields = ($f + ($a | with_entries(select(.key as $k | $f | has($k) | not))))' <<< "${merged}")"
 done
 
 if [[ -n "${dupes}" ]]; then
-    echo "compose-fields.sh: field(s) defined in more than one tier —${dupes}" >&2
-    echo "  One definition, one home. Remove the duplicate." >&2
+    echo "compose-fields.sh: field(s) defined differently in two places —${dupes}" >&2
+    echo "  One definition, one home: remove one, or make them agree (only example and description may differ)." >&2
     exit 1
 fi
 

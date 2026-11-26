@@ -19,6 +19,9 @@
 //
 // A field defined in more than one tier is an ERROR, not a merge: two files
 // claiming the same definition is the ambiguity this change exists to remove.
+// One exception: two modules may declare the same field when the definitions
+// agree on everything but their example and description (two device fleets
+// both listing `devices`). The first one read is kept; nothing is ambiguous.
 
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
@@ -53,6 +56,24 @@ const CHANGE_KEYS = new Set([
   "normalize", "sideEffects", "changeNote", "inputs", "adoptWhenAbsentFrom", "applyOnlyDeclared",
 ]);
 
+// The parts of a definition that do not change what a value must be.
+const PROSE_KEYS = new Set(["example", "description"]);
+
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v);
+}
+
+function sameRule(a: unknown, b: unknown): boolean {
+  const strip = (d: unknown): Record<string, unknown> =>
+    Object.fromEntries(Object.entries((d ?? {}) as Record<string, unknown>).filter(([k]) => !PROSE_KEYS.has(k)));
+  return canonical(strip(a)) === canonical(strip(b));
+}
+
 function definitionOf(entry: Record<string, unknown>): Record<string, unknown> | null {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(entry)) {
@@ -82,6 +103,7 @@ export function composeFields(
 
   const add = (name: string, def: Record<string, unknown>, from: string): void => {
     if (name in fields) {
+      if (sameRule(fields[name], def)) return;
       findings.push({
         field: name,
         detail: `defined in two places: ${origin[name]} and ${from} — one definition, one home`,

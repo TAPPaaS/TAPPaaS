@@ -80,6 +80,30 @@ cache="$(tappaas_schema_file)"
 jq -e '.fields.virusScanning' "${cache}" >/dev/null 2>&1 \
     && pass "an edited app-module fields.json reaches the cache" || fail "an edit to the app fields.json was missed"
 
+# A second module defining the same field differently: the cache stays as it
+# was, and the warning gives the composer's reason, the field and both files.
+sleep 1
+mkdir -p "${APP}/src/someone/mail2"
+echo '{}' > "${APP}/src/someone/mail2/mail2.json"
+cat > "${APP}/src/someone/mail2/fields.json" <<'EOF'
+{ "scope": "module", "fields": { "mailQuota": { "description": "Quota.", "type": "integer", "requiredBy": [], "usedBy": ["general"] } } }
+EOF
+jq '.applicationModules += [{ "name": "mail2", "moduleJson": "src/someone/mail2/mail2.json" }]' \
+    "${APP}/src/module-catalog.json" > "${WORK}/c.json" && mv "${WORK}/c.json" "${APP}/src/module-catalog.json"
+why="$(tappaas_schema_file 2>&1 >/dev/null || true)"
+grep -q "could not compose" <<<"${why}" && grep -q "mailQuota: .*mail/fields.json and .*mail2/fields.json" <<<"${why}" \
+    && pass "a clash names the field and both files" || fail "the clash warning lacks the reason: ${why}"
+jq -e '.fields.mailQuota.type == "string"' "${cache}" >/dev/null 2>&1 \
+    && pass "…and the cache keeps its last good schema" || fail "the cache changed on a failed compose"
+
+# The same field again, differing only in description and example: it composes.
+sleep 1
+jq '.fields.mailQuota = {"description": "Quota per mailbox.", "type": "string", "requiredBy": [], "usedBy": ["general"], "example": "2G"}' \
+    "${APP}/src/someone/mail2/fields.json" > "${WORK}/f.json" && mv "${WORK}/f.json" "${APP}/src/someone/mail2/fields.json"
+why="$(tappaas_schema_file 2>&1 >/dev/null || true)"
+[[ -z "${why}" ]] && jq -e '.fields.mailQuota.description == "Per-user quota."' "${cache}" >/dev/null 2>&1 \
+    && pass "the same rule in two modules composes, keeping the first" || fail "an agreeing redefinition did not compose: ${why}"
+
 echo
 echo "schema-cache: ${PASS} passed, ${FAIL} failed"
 [[ "${FAIL}" -eq 0 ]]

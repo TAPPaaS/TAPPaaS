@@ -2371,8 +2371,8 @@ tappaas_schema_file() {
   sources+=("${CONFIG_DIR:-/home/tappaas/config}/site.json")
   newest="$(find "${sources[@]}" -maxdepth 0 -newer "${cache}" -print -quit 2>/dev/null || true)"
   if [[ ! -s "${cache}" || -n "${newest}" ]]; then
-    local tmp; tmp="$(mktemp "${TMPDIR:-/tmp}/module-fields.XXXXXX.json")"
-    if bash "${composer}" "${foundation}" > "${tmp}" 2>/dev/null && [[ -s "${tmp}" ]]; then
+    local tmp why; tmp="$(mktemp "${TMPDIR:-/tmp}/module-fields.XXXXXX.json")"
+    if why="$(bash "${composer}" "${foundation}" 2>&1 > "${tmp}")" && [[ -s "${tmp}" ]]; then
       # No rm before the mv. This used to be a symlink and the rm was there
       # to clear it, but mv replaces a symlink just as happily as a file — all
       # the rm added was a window in which the cache did not exist, and five
@@ -2385,6 +2385,8 @@ tappaas_schema_file() {
       # warn() prints to stdout. A composition that fails here leaves readers on
       # a stale or truncated cache, so it must say so somewhere (#579).
       warn "could not compose the module field schema — using ${cache} as-is" >&2
+      # The composer's own words: which field, and which two files.
+      [[ -n "${why}" ]] && printf '%s\n' "${why}" | sed 's/^/    /' >&2
       rm -f "${tmp}" 2>/dev/null || true
     fi
   fi

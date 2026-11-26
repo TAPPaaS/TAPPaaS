@@ -195,6 +195,58 @@ const KNOWN_UNDEFINED: Record<string, string> = {};
   rmSync(root, { recursive: true, force: true });
 }
 
+// ── two modules declaring the same field ────────────────────────────────
+//
+// Two device fleets may both list `devices`: the definitions agree on the rule
+// and differ only in example (and description), so nothing is ambiguous and the
+// schema composes. A field the two define differently stays an error, naming
+// both files. Both composers must answer the same.
+{
+  const { mkdirSync, writeFileSync } = require("fs") as typeof import("fs");
+  const composer = join(FOUNDATION, "tappaas-cicd", "scripts", "compose-fields.sh");
+  const devices = (example: string, type = "array") => ({
+    description: "The devices of the fleet.", type, requiredBy: [], usedBy: ["general"], default: [],
+    example: [{ name: example }],
+  });
+  const fixture = (secondType: string) => {
+    const root = mkdtempSync(join(tmpdir(), "compose-shared-"));
+    const cfg = join(root, "config");
+    const repo = join(root, "repo");
+    mkdirSync(cfg, { recursive: true });
+    for (const [m, ex, type] of [["sonos", "sonos-livingroom", "array"], ["reolink", "cam-front", secondType]]) {
+      const dir = join(repo, "src", "a", m);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${m}.json`), "{}");
+      writeFileSync(join(dir, "fields.json"), JSON.stringify({ scope: "module", fields: { devices: devices(ex, type) } }));
+    }
+    writeFileSync(join(repo, "src", "module-catalog.json"), JSON.stringify({ applicationModules: [
+      { moduleName: "reolink", moduleJson: "src/a/reolink/reolink.json" },
+      { moduleName: "sonos", moduleJson: "src/a/sonos/sonos.json" },
+    ] }));
+    writeFileSync(join(cfg, "site.json"), JSON.stringify({ repositories: [{ name: "t", path: repo }] }));
+    mkdirSync(join(repo, "src", "foundation", "schemas"), { recursive: true });
+    writeFileSync(join(repo, "src", "foundation", "schemas", "module-fields.json"), JSON.stringify({ fields: {} }));
+    const ts = composeFields(join(repo, "src", "foundation"), cfg);
+    const r = spawnSync("bash", [composer, join(repo, "src", "foundation")], { encoding: "utf8", env: { ...process.env, CONFIG_DIR: cfg } });
+    const sh = { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+    rmSync(root, { recursive: true, force: true });
+    return { ts, sh };
+  };
+
+  const same = fixture("array");
+  check(same.ts.findings.length === 0, "the same field in two modules, differing only in example, composes");
+  check(same.sh.status === 0, `…and the shell composer agrees (rc ${same.sh.status}: ${same.sh.stderr.trim()})`);
+  const shDevices = same.sh.status === 0 ? (JSON.parse(same.sh.stdout) as { fields: Record<string, unknown> }).fields.devices : null;
+  check(JSON.stringify(shDevices) === JSON.stringify((same.ts.schema.fields as Record<string, unknown>).devices),
+    "…both keep the same definition, the first one read");
+
+  const differ = fixture("string");
+  check(differ.ts.findings.some((f) => f.field === "devices" && /reolink/.test(f.detail) && /sonos/.test(f.detail)),
+    "a field defined differently is still an error, naming both files");
+  check(differ.sh.status === 1 && /devices: .*reolink.* and .*sonos/.test(differ.sh.stderr),
+    `…in the shell composer too (rc ${differ.sh.status}: ${differ.sh.stderr.trim()})`);
+}
+
 console.log("");
 console.log(`Results: ${passed} passed, ${failed} failed`);
 rmSync(OWN_TREE, { recursive: true, force: true });
