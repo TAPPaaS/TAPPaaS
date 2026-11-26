@@ -49,7 +49,7 @@ export interface Me {
   email: string | null;
   groups: string[];
   role: Role;
-  via: "gate" | "local" | "setup-token";
+  via: "gate" | "local" | "setup-token" | "peer"; // peer: an Environment's foundation-manager, by its certificate (peer.ts)
   route: "console";
 }
 

@@ -41,6 +41,10 @@ fi
 # Idempotent; the guests trust it from their next rebuild.
 if [[ -x /home/tappaas/bin/ca-manager ]]; then
   /home/tappaas/bin/ca-manager init --no-rebuild >/dev/null 2>&1 || warn "ca-manager init failed — guests keep the trust they have"
+  # The foundation peer's own certificate (ADR-054 D14): the console serves the
+  # Environments' foundation-managers with it on 9443 once it is there.
+  /home/tappaas/bin/ca-manager cert issue foundation-peer --dns tappaas-cicd.mgmt.internal --if-absent >/dev/null 2>&1 \
+    || warn "ca-manager could not issue the foundation peer's certificate — Environments' foundation-managers cannot reach the foundation"
   # Renewal (ADR-043 D9): what expires within 60 days is renewed, and put on the
   # guests and the firewall again.
   /home/tappaas/bin/ca-manager cert renew >/dev/null 2>&1 || warn "ca-manager cert renew reported a failure — ca-manager status"

@@ -80,6 +80,54 @@ else
 fi
 
 echo ""
+echo "== the foundation peer over mutual TLS (ADR-054 D14) =="
+# Real certificates, a real handshake: an internal CA constrained as ca-manager's,
+# the peer's own certificate, an env-control instance's client certificate, and
+# certificates the peer must turn away.
+if command -v openssl >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && [[ -f "${DIST_TEST}/ui/src/peer.js" ]]; then
+    PT="$(mktemp -d)"
+    mkca() {   # <name> <constraint>
+        openssl req -x509 -newkey rsa:2048 -nodes -keyout "${PT}/$1.key" -out "${PT}/$1.pem" -days 2 -subj "/CN=$1" \
+            -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+            -addext "nameConstraints=critical,permitted;DNS:$2" >/dev/null 2>&1
+    }
+    sign() {   # <name> <dns> <ca>
+        openssl req -newkey rsa:2048 -nodes -keyout "${PT}/$1.key" -out "${PT}/$1.csr" -subj "/CN=$2" >/dev/null 2>&1
+        printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth,clientAuth\nkeyUsage=critical,digitalSignature\n' "$2" > "${PT}/$1.ext"
+        openssl x509 -req -in "${PT}/$1.csr" -CA "${PT}/$3.pem" -CAkey "${PT}/$3.key" -CAcreateserial -days 1 -extfile "${PT}/$1.ext" -out "${PT}/$1.pem" >/dev/null 2>&1
+    }
+    mkca internal internal; mkca stranger internal
+    sign peer tappaas-cicd.mgmt.internal internal
+    sign home env-control-home.home.internal internal
+    sign forged env-control-home.home.internal stranger
+    sign other nextcloud.home.internal internal
+    mkdir -p "${PT}/cfg"
+    printf '{"moduleSource":"/x/src/foundation/env-control","environment":"home","zone0":"home"}' > "${PT}/cfg/env-control-home.json"
+    PPORT=$(( 40000 + RANDOM % 20000 ))
+    node -e '
+      const { FoundationPeer } = require(process.argv[1]);
+      const d = process.argv[2];
+      new FoundationPeer({ configDir: d + "/cfg", key: d + "/peer.key", cert: d + "/peer.pem", ca: d + "/internal.pem", log: () => {} }, {
+        identity: async () => ({ group: [{ name: "home-admins", environment: "home" }], user: [{ name: "anna", memberOf: ["home-admins"] }] }),
+        refreshIdentity: async () => {}, modules: async () => ({ rows: [], health: null, backup: null }),
+      }, null).listen("127.0.0.1", Number(process.argv[3]));
+    ' "${DIST_TEST}/ui/src/peer.js" "${PT}" "${PPORT}" &
+    PPID_PEER=$!
+    pc() { curl -s -m 5 --cacert "${PT}/internal.pem" --resolve "tappaas-cicd.mgmt.internal:${PPORT}:127.0.0.1" "$@" "https://tappaas-cicd.mgmt.internal:${PPORT}/api/v1/users"; }
+    for _ in $(seq 1 50); do pc --cert "${PT}/home.pem" --key "${PT}/home.key" -o /dev/null && break; sleep 0.1; done
+    pc --cert "${PT}/home.pem" --key "${PT}/home.key" | grep -c '"anna"' >/dev/null \
+        && ok "peer: an env-control instance's certificate from the internal CA is answered, for its Environment" || bad "peer: the instance's certificate was not answered"
+    pc -o /dev/null && bad "peer: a call without a client certificate got through" || ok "peer: no client certificate, no connection"
+    pc --cert "${PT}/forged.pem" --key "${PT}/forged.key" -o /dev/null && bad "peer: a certificate of another CA got through" || ok "peer: the same name from another CA is turned away in the handshake"
+    [[ "$(pc --cert "${PT}/other.pem" --key "${PT}/other.key" -o /dev/null -w '%{http_code}')" == "403" ]] \
+        && ok "peer: the internal CA's certificate of anything but an env-control instance: 403" || bad "peer: a module's certificate was let in"
+    kill "${PPID_PEER}" 2>/dev/null; wait "${PPID_PEER}" 2>/dev/null
+    rm -rf -- "${PT}"
+else
+    echo "  skip: openssl, curl or the compiled peer is missing"
+fi
+
+echo ""
 echo "== console front end =="
 if [[ -d "${HERE}/web/node_modules" ]]; then
     if (cd "${HERE}/web" && run_ts "npx tsc --noEmit -p tsconfig.json") >/dev/null 2>&1; then

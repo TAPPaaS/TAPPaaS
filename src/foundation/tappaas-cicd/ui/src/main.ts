@@ -21,6 +21,7 @@ import { join } from "path";
 import { AccessConfig, Me, addrMatches, setupState } from "./access";
 import { GateKeys, authentikKeyFetch } from "./gate";
 import { Cmdb } from "./cmdb";
+import { FoundationPeer, IdentityRecords, PEER_PORT } from "./peer";
 import { HealthLive } from "./healthlive";
 import { Jobs, RESTART_MARKER, restartDue, takeRestartMarker } from "./jobs";
 import { KEY_FILE, LiteLLM } from "./litellm";
@@ -400,6 +401,29 @@ async function serve(o: ServeOpts): Promise<number> {
   for (const l of listen) {
     await server.listen(l.host, l.port).catch((e: Error) => die(`listen ${l.host}:${l.port}: ${e.message}`));
     info(`console ${VERSION} listening on ${l.host}:${l.port}`);
+  }
+  // The foundation peer (ADR-054 D14): an Environment's foundation-manager's
+  // way to the foundation, on the mothership's mgmt address, by mutual TLS. It
+  // runs once its certificate is there (ca-manager, from tappaas-cicd's update).
+  const caDir = process.env.TAPPAAS_CA_DIR ?? join(home, ".tappaas-ca");
+  const peerFiles = { key: join(caDir, "certs", "foundation-peer.key"), cert: join(caDir, "certs", "foundation-peer.pem"), ca: join(caDir, "ca", "internal.pem") };
+  const peerHost = process.env.CONSOLE_PEER_LISTEN ?? listen.find((l) => l.host !== "127.0.0.1" && l.host !== "::1")?.host;
+  if (!fx && peerHost && existsSync(peerFiles.key) && existsSync(peerFiles.cert) && existsSync(peerFiles.ca)) {
+    const peer = new FoundationPeer({ configDir: o.configDir, ...peerFiles, log }, {
+      identity: async () => ((await reads.identityRecords.get()).value ?? {}) as IdentityRecords,
+      refreshIdentity: async () => {
+        await reads.identity.refresh();
+        await reads.identityRecords.refresh();
+      },
+      modules: async () => {
+        const [m, h, b] = await Promise.all([reads.modules.get(), reads.health.get(), reads.backup.get()]);
+        return { rows: m.value?.modules ?? [], health: h.value, backup: b.value };
+      },
+    }, jobs);
+    await peer.listen(peerHost, PEER_PORT).then(
+      () => info(`  foundation peer on ${peerHost}:${PEER_PORT} (client certificates of the internal CA)`),
+      (e: Error) => warn(`the foundation peer did not start on ${peerHost}:${PEER_PORT}: ${e.message}`),
+    );
   }
   const s = setupState(access);
   info(`  firewall ${access.firewall.join(", ") || "(unknown)"}; also accepted: ${access.allow.join(", ") || "-"}`);

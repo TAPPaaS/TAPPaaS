@@ -42,7 +42,7 @@ export const MODIFY_SHORTCUTS = {
   location: LOCATION,
   environment: ENVIRONMENT,
   org: { displayName: "--displayName", type: "--type", owner: "--owner", parentOrg: "--parentOrg" },
-  group: { displayName: "--displayName", type: "--type", ownerOrg: "--ownerOrg", roles: "--roles" },
+  group: { displayName: "--displayName", type: "--type", ownerOrg: "--ownerOrg", environment: "--environment", roles: "--roles" },
   user: { displayName: "--displayName", primaryEmail: "--email", state: "--state", roles: "--roles", memberOf: "--groups" },
   role: { displayName: "--displayName", description: "--description" },
 } satisfies Record<string, ShortcutTable>;

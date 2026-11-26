@@ -1,0 +1,131 @@
+// peer.test.ts — the foundation peer (ADR-054 D14): who calls (the env-control
+// instance a client certificate names, from the site's own record), what one
+// Environment sees (its modules, the members of its own groups, a user shared
+// with other groups by name only), and what it may change, each change a site
+// job. The TLS itself is exercised by ui/test.sh with real certificates.
+
+import { mkdtempSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { IncomingMessage, ServerResponse } from "http";
+import { FoundationPeer, IdentityRecords, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
+import { Jobs } from "../../src/jobs";
+import { ModuleRow } from "../../src/model";
+import { check, done } from "./check";
+
+async function main(): Promise<void> {
+  // ── who calls ──────────────────────────────────────────────────────
+  const cfg = mkdtempSync(join(tmpdir(), "peer-"));
+  const conf = (n: string, o: Record<string, unknown>): void => writeFileSync(join(cfg, `${n}.json`), JSON.stringify(o));
+  conf("env-control-home", { moduleSource: "/x/src/foundation/env-control", environment: "home", zone0: "home" });
+  conf("env-control", { moduleSource: "/x/src/foundation/env-control", environment: "rossen", zone0: "srv" });
+  conf("env-control-old", { moduleSource: "/x/src/foundation/env-control", environment: "old", zone0: "old", status: "archived" });
+  conf("env-control-fake", { moduleSource: "/x/src/apps/nextcloud", environment: "home", zone0: "home" });
+  check(JSON.stringify(dnsNamesOf("DNS:env-control-home.home.internal, IP Address:10.0.0.1, DNS:x")) === '["env-control-home.home.internal","x"]', "a certificate's DNS names");
+  check(environmentOfPeer(["env-control-home.home.internal"], cfg) === "home", "an env-control instance's certificate: its Environment, from the site's own record");
+  check(environmentOfPeer(["env-control.srv.internal"], cfg) === "rossen", "…the default Environment's instance too");
+  check(environmentOfPeer(["env-control-home.srv.internal"], cfg) === null, "…not when the name's zone is not the instance's");
+  check(environmentOfPeer(["env-control-old.old.internal"], cfg) === null, "…not an archived instance");
+  check(environmentOfPeer(["env-control-fake.home.internal"], cfg) === null, "…not a module that is no env-control, whatever it is called");
+  check(environmentOfPeer(["nextcloud.home.internal"], cfg) === null && environmentOfPeer(["env-control-gone.x.internal"], cfg) === null, "…not any other certificate, nor an instance the site no longer has");
+
+  // ── what an Environment sees ───────────────────────────────────────
+  const rec: IdentityRecords = {
+    group: [
+      { name: "home-admins", displayName: "Home administrators", environment: "home", roles: ["admin"] },
+      { name: "home-users", environment: "home" },
+      { name: "lab-admins", environment: "lab" },
+      { name: "installer" },
+    ],
+    user: [
+      { name: "anna", displayName: "Anna", primaryEmail: "anna@x.dk", state: "active", memberOf: ["home-users"] },
+      { name: "lars", displayName: "Lars", primaryEmail: "lars@x.dk", memberOf: ["home-admins", "installer"] },
+      { name: "erik", primaryEmail: "erik@x.dk", memberOf: ["lab-admins"] },
+    ],
+  };
+  check(envGroups(rec, "home").map((g) => g.name).join() === "home-admins,home-users", "its groups: those naming it, no other's, no site group");
+  const users = envUsers(rec, "home");
+  check(users.map((u) => u.name).join() === "anna,lars", "its users: the members of its groups");
+  check(users[0].email === "anna@x.dk" && !users[0].shared, "…one who is only its own, in full");
+  check(users[1].shared && users[1].email === undefined && users[1].displayName === undefined && users[1].groups.join() === "home-admins", "…one also in another group: by name only, with only its own groups");
+  const rows = [
+    { name: "jellyfin", kind: "vm", vmname: "jellyfin", environment: "home", stack: "home", running: "running" },
+    { name: "nextcloud-lab", kind: "vm", vmname: "nextcloud-lab", environment: "lab", stack: "productivity", running: "running" },
+  ] as unknown as ModuleRow[];
+  const mods = envModules(rows, "home", null, null);
+  check(mods.length === 1 && mods[0].name === "jellyfin" && mods[0].running === "running", "its modules: its own only, summarised as the site console's Modules page does");
+
+  // ── what it may change ─────────────────────────────────────────────
+  let c = addUser(rec, "home", { name: "bo", displayName: "Bo", email: "bo@x.dk", groups: ["home-users"] });
+  check(c.ok && c.argv.join(" ") === "identity-manager user add bo --displayName Bo --email bo@x.dk --memberOf home-users --state active", "add: a new user, in its groups, through identity-manager");
+  c = addUser(rec, "home", { name: "bo", displayName: "Bo", email: "bo@x.dk", groups: ["installer"] });
+  check(!c.ok && c.status === 403, "add: into a group not its own: refused");
+  c = addUser(rec, "home", { name: "erik", displayName: "E", email: "e@x.dk", groups: ["home-users"] });
+  check(!c.ok && c.status === 409 && /put them in one of home's groups/.test(c.error), "add: an existing user is not made again (put in its group instead)");
+  c = addUser(rec, "home", { name: "Bo Ld", displayName: "x", email: "bad", groups: ["home-users"] });
+  check(!c.ok && c.status === 400, "add: a name that is no user name refused");
+  c = changeGroups(rec, "home", "erik", { add: ["home-users"] });
+  check(c.ok && c.argv.join(" ") === "identity-manager user modify erik --add-memberOf home-users", "groups: any user may be put in its groups");
+  c = changeGroups(rec, "home", "lars", { remove: ["installer"] });
+  check(!c.ok && c.status === 403, "groups: another group is never touched");
+  c = modifyUser(rec, "home", "anna", { email: "a2@x.dk" });
+  check(c.ok && c.argv.join(" ") === "identity-manager user modify anna --email a2@x.dk", "modify: a user who is only its own");
+  c = modifyUser(rec, "home", "lars", { email: "l2@x.dk" });
+  check(!c.ok && c.status === 403, "modify: a user also in other groups is not changed from here");
+  c = modifyUser(rec, "home", "erik", { email: "x@x.dk" });
+  check(!c.ok && c.status === 404, "modify: another Environment's user is not even named");
+  c = removeUser(rec, "home", "anna");
+  check(c.ok && c.argv.join(" ") === "identity-manager user delete anna" && c.confirm === "anna", "remove: a user who is only its own, with the name typed as the jobs ask");
+  c = removeUser(rec, "home", "lars");
+  check(!c.ok && c.status === 409 && /take them out/.test(c.error), "remove: one in other groups too is taken out of its groups instead");
+
+  // ── the routes, a change as a site job ─────────────────────────────
+  const created: { argv: unknown; who: string | null; name: string | null; confirm: unknown }[] = [];
+  const fakeJobs = {
+    create: async (me: { user: string | null; name: string | null }, _s: unknown, req: { argv: unknown; confirm?: unknown }) => {
+      created.push({ argv: req.argv, who: me.user, name: me.name, confirm: req.confirm });
+      return { status: 201, job: { id: "j1" } };
+    },
+    get: () => ({ state: "done", exit: 0 }),
+    output: () => "added",
+  } as unknown as Jobs;
+  let refreshed = 0;
+  const peer = new FoundationPeer(
+    { configDir: cfg, key: "", cert: "", ca: "", log: () => undefined },
+    { identity: async () => rec, refreshIdentity: async () => void refreshed++, modules: async () => ({ rows, health: null, backup: null }) },
+    fakeJobs,
+    async () => undefined,
+  );
+  const call = async (method: string, url: string, env: string | null, body?: unknown, headers: Record<string, string> = {}) => {
+    let out = "";
+    const res = { statusCode: 200, headersSent: false, setHeader: () => undefined, write: () => true, on: () => undefined, end(d?: string) { out = d ?? ""; } };
+    const payload = body === undefined ? "" : JSON.stringify(body);
+    const req = { method, url, headers: { "content-type": "application/json", ...headers }, socket: {}, on: (ev: string, f: (c?: unknown) => void) => { if (ev === "data" && payload) f(Buffer.from(payload)); if (ev === "end") f(); return req; } };
+    await peer.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse, env);
+    return { status: res.statusCode, json: () => JSON.parse(out) as { data?: unknown; error?: string } };
+  };
+  let r = await call("GET", "/api/v1/users", null);
+  check(r.status === 403, "no Environment (no certificate of an env-control instance): refused");
+  r = await call("GET", "/api/versions", "home");
+  check(r.status === 200 && JSON.stringify((r.json().data as { versions: number[] }).versions) === "[1]", "GET /api/versions: the versions it serves");
+  r = await call("GET", "/api/v2/users", "home");
+  check(r.status === 404 && /v1/.test(r.json().error ?? ""), "a version it does not serve: 404, naming those it does");
+  r = await call("GET", "/api/v1/users", "home");
+  check(r.status === 200 && (r.json().data as unknown[]).length === 2, "GET /users: its users");
+  r = await call("GET", "/api/v1/modules", "home");
+  check(r.status === 200 && (r.json().data as { name: string }[])[0].name === "jellyfin", "GET /modules: its modules");
+  r = await call("GET", "/api/v1/environment", "home");
+  check(r.status === 200 && (r.json().data as { name: string }).name === "home", "GET /environment: the certificate's Environment");
+  r = await call("POST", "/api/v1/users", "home", { name: "bo", displayName: "Bo", email: "bo@x.dk", groups: ["home-users"], environment: "lab" }, { "x-tappaas-actor": "erik" });
+  check(r.status === 200 && created.length === 1 && created[0].who === "env:home" && created[0].name === "erik", "POST /users: a site job, recorded as env:home, the administrator who asked as its name");
+  check(refreshed === 1, "…and the identity read is refreshed after it");
+  r = await call("DELETE", "/api/v1/users/anna", "home");
+  check(r.status === 200 && created[1].confirm === "anna", "DELETE /users/<name>: the job gets the typed name");
+  r = await call("POST", "/api/v1/users/lars/groups", "home", { remove: ["installer"] });
+  check(r.status === 403 && created.length === 2, "a refused change never becomes a job");
+  r = await call("PUT", "/api/v1/modules", "home", {});
+  check(r.status === 404, "nothing but users changes");
+  done("peer");
+}
+
+void main();

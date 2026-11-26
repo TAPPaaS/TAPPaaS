@@ -59,5 +59,14 @@
         "{environment}-admins"
       ]
     }
-  }
+  },
+  "egress": [
+    {
+      "to": "tappaas-cicd",
+      "ports": [
+        9443
+      ],
+      "description": "The foundation peer on the mothership: its foundation-manager's only way to the foundation (mutual TLS)"
+    }
+  ]
 }

@@ -80,6 +80,40 @@ declare module "http" {
   export function createServer(handler: (req: IncomingMessage, res: ServerResponse) => void): Server;
 }
 
+// The foundation peer (peer.ts): an HTTPS server that asks for and verifies a
+// client certificate.
+declare module "tls" {
+  import { Socket } from "http";
+  export interface PeerCertificate {
+    subject?: Record<string, string>;
+    subjectaltname?: string;
+  }
+  export interface TLSSocket extends Socket {
+    authorized: boolean;
+    authorizationError?: Error | string;
+    getPeerCertificate(): PeerCertificate;
+  }
+}
+
+declare module "https" {
+  import { IncomingMessage, ServerResponse } from "http";
+  export interface ServerOptions {
+    key: NodeBuffer | string;
+    cert: NodeBuffer | string;
+    ca?: NodeBuffer | string;
+    requestCert?: boolean;
+    rejectUnauthorized?: boolean;
+    minVersion?: string;
+  }
+  export interface Server {
+    listen(port: number, host: string, cb?: () => void): Server;
+    on(event: "error" | "tlsClientError", cb: (e: Error) => void): Server;
+    close(cb?: () => void): void;
+    address(): { address: string; port: number } | string | null;
+  }
+  export function createServer(opts: ServerOptions, handler: (req: IncomingMessage, res: ServerResponse) => void): Server;
+}
+
 // A module's icon (icons.ts): its bytes, compared by content.
 interface NodeBuffer {
   equals(other: NodeBuffer): boolean;
