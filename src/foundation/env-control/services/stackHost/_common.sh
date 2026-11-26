@@ -31,8 +31,11 @@ COMPONENT="$(jq -r '.stackManager.component // ""' <<<"${_cfg}")"
 [[ "${COMPONENT}" =~ ^[a-z][a-z0-9-]{0,31}$ ]] \
     || die "env-control:stackHost: '${COMPONENT}' cannot be a user name on env-control (lowercase, at most 32 characters)"
 STACK="$(jq -r '.stack // ""' <<<"${_cfg}")"
-[[ -n "${STACK}" && "${STACK}" != "foundation" ]] \
-    || die "env-control:stackHost: ${CONSUMER} names no Stack (or the foundation, which has its managers on the mothership)"
+# The foundation's managers run on the mothership; its one Stack manager on
+# env-control is the foundation-manager, which reaches them through the
+# foundation peer (ADR-054 D14).
+[[ -n "${STACK}" && ( "${STACK}" != "foundation" || "${COMPONENT}" == "foundation-manager" ) ]] \
+    || die "env-control:stackHost: ${CONSUMER} names no Stack (or the foundation, which has its managers on the mothership; only the foundation-manager runs here)"
 
 # The host is the consumer's node, which install pointed at this Environment's
 # instance; it must be in the consumer's own Environment (ADR-054 D4).
@@ -51,3 +54,10 @@ STACK_GROUP="stack-${STACK}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o BatchMode=yes)
 vm() { ssh "${SSH_OPTS[@]}" "tappaas@${HOST}" "$@"; }
+
+# The foundation-manager's way to the foundation peer (ADR-054 D14): env-control's
+# client certificate from the site's internal CA, 30 days, renewed and put here
+# again by ca-manager's renewal on every mothership update. In peer/, readable
+# by the manager's group only (ca-manager's delivery makes it root:<group> 0750).
+PEER_CERT="${HOSTVM}"
+PEER_DIR="/var/lib/tappaas/stack/${COMPONENT}/peer"

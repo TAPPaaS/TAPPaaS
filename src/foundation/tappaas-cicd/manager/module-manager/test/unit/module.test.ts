@@ -159,6 +159,18 @@ const CONFIG =
   check(["kind is", "env-control:stackHost", "manages"].every((w) => sm.findings.some((f) => f.module === "hm-vm" && f.severity === "error" && f.message.includes(w))),
     "validate: a Stack manager must be an application on env-control:stackHost that names what it manages");
   check(sm.findings.some((f) => f.module === "badcred" && f.severity === "error" && /api-key or ssh-user/.test(f.message)), "validate: stackCredential.kind is api-key or ssh-user");
+  // ADR-054 D14: the foundation-manager is the foundation's one Stack manager, and names no module.
+  const fm = validateModules(
+    [
+      { name: "foundation-manager", kind: "application", stack: "foundation", scope: "environment", source: "official", dependsOn: ["env-control:stackHost"], stackManager: { component: "foundation-manager", role: "manager", manages: [] } } as unknown as ModuleConfig,
+      { name: "fm-astray", kind: "application", stack: "home", dependsOn: ["env-control:stackHost"], stackManager: { component: "foundation-manager", manages: [] } } as unknown as ModuleConfig,
+      { name: "other-foundation", kind: "application", stack: "foundation", scope: "environment", source: "official", dependsOn: ["env-control:stackHost"], stackManager: { component: "x-manager", manages: ["y"] } } as unknown as ModuleConfig,
+    ],
+    {},
+  );
+  check(!fm.findings.some((f) => f.module === "foundation-manager" && f.severity === "error"), "validate: the foundation-manager, of the foundation stack and managing no module, passes");
+  check(fm.findings.some((f) => f.module === "fm-astray" && f.severity === "error" && /foundation-manager is the foundation's/.test(f.message)), "validate: a foundation-manager of another stack is refused");
+  check(fm.findings.some((f) => f.module === "other-foundation" && f.severity === "error" && /only Stack manager is the foundation-manager/.test(f.message)), "validate: no other Stack manager of the foundation");
   const contra = validateModules([{ name: "mail", stack: "communication", tier: "foundation", source: "community" } as ModuleConfig], {});
   check(
     contra.errors === 0 && contra.findings.some((f) => /is ignored/.test(f.message)),

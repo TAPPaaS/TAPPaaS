@@ -1,0 +1,312 @@
+// main.ts — the foundation-manager (ADR-054 D14): the foundation as one more
+// Stack in an Environment. It runs on its Environment's env-control as its own
+// user, like every Stack manager, and its only way to the foundation is the
+// foundation peer on the mothership: mutual TLS with env-control's client
+// certificate (ca-manager, delivered by stackHost into peer/). The peer decides
+// what this Environment may see and change; nothing here is trusted by it.
+//
+//   status [--json]                         the Environment, and whether the peer answers
+//   report [--discover] [--json]            its modules, users and roles, to the Environment CMDB
+//   drift [--json]                          none: the foundation keeps its desired state on the mothership
+//   module list [--json]                    its modules: state, health, findings
+//   user list [--json]                      the members of its groups
+//   role list [--json]                      its groups and the roles they carry
+//   user add <name> --display-name N --email E --groups G[,G] [--apply]
+//   user groups <name> [--join G[,G]] [--leave G[,G]] [--apply]
+//   user modify <name> [--display-name N] [--email E] [--apply]
+//   user remove <name> [--apply]
+//
+// A change is a plan by default and exits 2 when there is something to do;
+// --apply asks the peer, which makes it a job on the mothership.
+
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
+import { DieError, die, info, warn } from "../../../lib/ts/src/cli";
+import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
+import { captureResult } from "../../../lib/ts/src/exec";
+
+export const COMPONENT = "foundation-manager";
+export const VERSION = "0.1.0";
+export const PEER_API = "v1";
+
+const apply = (what: string): [string, string] => ["--apply", `${what} (default: show what would be done).`];
+export const HELP: HelpSpec = {
+  name: COMPONENT,
+  version: VERSION,
+  tagline: "the foundation of this environment: its modules, its users and its roles, through the foundation peer",
+  verbs: [
+    { usage: "status [--json]", note: "The environment, and whether the foundation answers.", options: [["--json", "Print it as JSON."]] },
+    { usage: "report [--discover] [--json]", note: "Send its modules, users and roles to the Environment CMDB.", options: [["--discover", "Read everything (the same here: the foundation answers in full)."], ["--json", "Print the report instead of sending it."]] },
+    { usage: "drift [--json]", note: "None: the foundation keeps its desired state on the mothership.", options: [["--json", "Print it as JSON."]] },
+    { usage: "module list [--json]", note: "Its modules: kind, VM, state, health and what the checks found.", options: [["--json", "Print them as JSON."]] },
+    { usage: "user list [--json]", note: "The members of its groups. Someone also in a group that is not this environment's is shown by name only.", options: [["--json", "Print them as JSON."]] },
+    { usage: "role list [--json]", note: "Its groups, and the roles they carry.", options: [["--json", "Print them as JSON."]] },
+    { usage: "user add <name> --display-name <name> --email <address> --groups <group>[,<group>] [--apply]", note: "A new user, in this environment's groups.", options: [["--display-name N", "Their name as people read it."], ["--email E", "Their e-mail address."], ["--groups G", "This environment's groups to put them in, comma-separated."], apply("Make them")] },
+    { usage: "user groups <name> [--join <group>[,<group>]] [--leave <group>[,<group>]] [--apply]", note: "Put someone in this environment's groups, or take them out.", options: [["--join G", "Groups to put them in."], ["--leave G", "Groups to take them out of."], apply("Change it")] },
+    { usage: "user modify <name> [--display-name <name>] [--email <address>] [--apply]", note: "Change a user who is only this environment's.", options: [["--display-name N", "Their new name."], ["--email E", "Their new address."], apply("Change it")] },
+    { usage: "user remove <name> [--apply]", note: "Remove a user who is only this environment's; anyone else is taken out of its groups instead.", options: [apply("Remove them")] },
+  ],
+};
+
+// ── where things are, each overridable for tests ────────────────────────
+
+const stackDir = (): string => process.env.FOUNDATION_STACK_DIR ?? join("/var/lib/tappaas/stack", COMPONENT);
+const peerDir = (): string => process.env.FOUNDATION_PEER_DIR ?? join(stackDir(), "peer");
+const peerUrl = (): string => (process.env.FOUNDATION_PEER_URL ?? "https://tappaas-cicd.mgmt.internal:9443").replace(/\/+$/, "");
+
+// ── the peer ────────────────────────────────────────────────────────────
+
+export interface PeerAnswer {
+  status: number;
+  data?: unknown;
+  error?: string;
+}
+
+/** One call to the foundation peer: curl with env-control's client certificate,
+ *  the site's CA from the system's trust (every guest has it). */
+export function callPeer(method: string, path: string, body?: unknown): PeerAnswer {
+  const dir = peerDir();
+  const cert = join(dir, "peer.pem");
+  const key = join(dir, "peer.key");
+  if (!existsSync(cert) || !existsSync(key)) {
+    return { status: 0, error: `no client certificate in ${dir} yet: env-control's update puts it there` };
+  }
+  const args = ["-sS", "--max-time", "60", "--cert", cert, "--key", key, "-X", method, "-H", "Accept: application/json", "-w", "\n%{http_code}"];
+  const ca = join(dir, "ca.pem");
+  if (existsSync(ca)) args.push("--cacert", ca);
+  if (body !== undefined) args.push("-H", "Content-Type: application/json", "--data-binary", JSON.stringify(body));
+  args.push(`${peerUrl()}/api/${PEER_API}/${path}`);
+  const r = captureResult(process.env.FOUNDATION_CURL ?? "curl", args);
+  if (!r.ran) return { status: 0, error: `curl did not run: ${r.stderr}` };
+  const nl = r.stdout.lastIndexOf("\n");
+  const status = Number(r.stdout.slice(nl + 1).trim()) || 0;
+  if (status === 0) return { status: 0, error: `the foundation peer did not answer: ${r.stderr.trim() || `curl exit ${r.rc}`}` };
+  let parsed: { data?: unknown; error?: string } = {};
+  try {
+    parsed = JSON.parse(r.stdout.slice(0, nl)) as { data?: unknown; error?: string };
+  } catch {
+    parsed = { error: r.stdout.slice(0, nl).slice(0, 200) };
+  }
+  return { status, data: parsed.data, error: parsed.error };
+}
+
+function read<T>(path: string): T {
+  const a = callPeer("GET", path);
+  if (a.status !== 200) die(`the foundation peer: GET ${path}: ${a.error ?? `HTTP ${a.status}`}`);
+  return a.data as T;
+}
+
+// ── what the peer answers ───────────────────────────────────────────────
+
+export interface Group {
+  name: string;
+  displayName: string | null;
+  roles: string[];
+}
+export interface User {
+  name: string;
+  groups: string[];
+  shared: boolean;
+  displayName?: string;
+  email?: string;
+  state?: string;
+}
+export interface Module {
+  name: string;
+  kind: string;
+  stack: string | null;
+  vmname: string | null;
+  running: string;
+  health: string;
+  backup: string;
+  findings: { gate: string; status: string; text: string }[];
+}
+
+// The report: foundation.module, foundation.user and foundation.role (its
+// cmdb-model.json), a user member-of the roles (groups) it is in here.
+export function reportOf(modules: Module[], users: User[], roles: Group[]): { objects: unknown[]; relations: unknown[] } {
+  const objects: unknown[] = [];
+  const relations: unknown[] = [];
+  for (const m of modules) {
+    objects.push({ class: "foundation.module", name: m.name, attributes: { kind: m.kind, stack: m.stack, vmname: m.vmname, running: m.running, health: m.health, backup: m.backup } });
+  }
+  for (const g of roles) {
+    objects.push({ class: "foundation.role", name: g.name, attributes: { displayName: g.displayName, roles: g.roles } });
+  }
+  for (const u of users) {
+    const attrs: Record<string, unknown> = { shared: u.shared };
+    if (u.displayName !== undefined) attrs.displayName = u.displayName;
+    if (u.email !== undefined) attrs.email = u.email;
+    if (u.state !== undefined) attrs.state = u.state;
+    objects.push({ class: "foundation.user", name: u.name, attributes: attrs });
+    for (const g of u.groups) relations.push({ type: "member-of", from: { class: "foundation.user", name: u.name }, to: { class: "foundation.role", name: g } });
+  }
+  return { objects, relations };
+}
+
+// ── the changes, as plans ───────────────────────────────────────────────
+
+const opt = (args: string[], name: string): string | undefined => {
+  const i = args.indexOf(name);
+  return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined;
+};
+const csv = (v: string | undefined): string[] => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+export interface Plan {
+  method: string;
+  path: string;
+  body?: Record<string, unknown>;
+  says: string;
+}
+
+/** The request a change verb makes, checked against what the peer answered;
+ *  the peer checks it again when it is applied. */
+export function planOf(args: string[], users: User[], roles: Group[]): Plan {
+  const name = args[2];
+  if (!name || name.startsWith("--")) die(`${args.slice(0, 2).join(" ")} <name>`);
+  const mine = new Set(roles.map((g) => g.name));
+  const foreign = (gs: string[]): void => {
+    const bad = gs.filter((g) => !mine.has(g));
+    if (bad.length) die(`${bad.join(", ")}: not this environment's groups (${[...mine].join(", ") || "it has none"})`);
+  };
+  const u = users.find((x) => x.name === name);
+  switch (args[1]) {
+    case "add": {
+      const displayName = opt(args, "--display-name");
+      const email = opt(args, "--email");
+      const groups = csv(opt(args, "--groups"));
+      if (!displayName || !email || groups.length === 0) die("user add <name> --display-name <name> --email <address> --groups <group>[,<group>]");
+      foreign(groups);
+      if (u) die(`${name} is already one of this environment's users: user groups ${name} --join … instead`);
+      return { method: "POST", path: "users", body: { name, displayName, email, groups }, says: `add ${name} (${displayName}, ${email}) to ${groups.join(", ")}` };
+    }
+    case "groups": {
+      const join = csv(opt(args, "--join"));
+      const leave = csv(opt(args, "--leave"));
+      if (join.length + leave.length === 0) die(`user groups ${name} --join <group> | --leave <group>`);
+      foreign([...join, ...leave]);
+      return { method: "POST", path: `users/${encodeURIComponent(name)}/groups`, body: { add: join, remove: leave }, says: `${join.length ? `put ${name} in ${join.join(", ")}` : ""}${join.length && leave.length ? "; " : ""}${leave.length ? `take ${name} out of ${leave.join(", ")}` : ""}` };
+    }
+    case "modify": {
+      if (!u) die(`${name} is not one of this environment's users`);
+      if (u.shared) die(`${name} is also in groups that are not this environment's: only their membership here is changed from here (user groups)`);
+      const body: Record<string, unknown> = {};
+      const dn = opt(args, "--display-name");
+      const em = opt(args, "--email");
+      if (dn !== undefined) body.displayName = dn;
+      if (em !== undefined) body.email = em;
+      if (Object.keys(body).length === 0) die(`user modify ${name} --display-name <name> | --email <address>`);
+      return { method: "PATCH", path: `users/${encodeURIComponent(name)}`, body, says: `change ${name}: ${Object.entries(body).map(([k, v]) => `${k} ${String(v)}`).join(", ")}` };
+    }
+    case "remove": {
+      if (!u) die(`${name} is not one of this environment's users`);
+      if (u.shared) die(`${name} is also in groups that are not this environment's: user groups ${name} --leave ${u.groups.join(",")} instead`);
+      return { method: "DELETE", path: `users/${encodeURIComponent(name)}`, says: `remove ${name}` };
+    }
+  }
+  return die(`unknown verb: ${args.join(" ")}`);
+}
+
+// ── the verbs ───────────────────────────────────────────────────────────
+
+const table = (rows: string[][]): void => {
+  const w = rows[0]?.map((_, i) => Math.max(...rows.map((r) => (r[i] ?? "").length))) ?? [];
+  for (const r of rows) info(r.map((c, i) => (i === r.length - 1 ? c : c.padEnd(w[i] + 2))).join(""));
+};
+
+export async function run(args: string[]): Promise<number> {
+  if (args.length === 0 || ((args[0] === "--help" || args[0] === "-h") && !args.includes("--json"))) {
+    info(renderHelp(HELP));
+    return 0;
+  }
+  const rc = checkArgs(HELP, args);
+  if (rc !== undefined) return rc;
+  const json = args.includes("--json");
+
+  if (args[0] === "status") {
+    const v = callPeer("GET", "environment");
+    const doc = { component: COMPONENT, peer: peerUrl(), answers: v.status === 200, environment: (v.data as { name?: string } | undefined)?.name ?? null, groups: ((v.data as { groups?: Group[] } | undefined)?.groups ?? []).map((g) => g.name), error: v.status === 200 ? null : v.error ?? `HTTP ${v.status}` };
+    if (json) info(JSON.stringify(doc, null, 2));
+    else if (doc.answers) info(`the foundation answers for ${doc.environment}: groups ${doc.groups.join(", ") || "none yet"}`);
+    else warn(`the foundation peer at ${doc.peer} did not answer: ${doc.error}`);
+    return doc.answers ? 0 : 1;
+  }
+
+  if (args[0] === "drift") {
+    if (json) info(JSON.stringify({ component: COMPONENT, drift: [] }, null, 2));
+    else info("no drift here: the foundation keeps its desired state on the mothership, and checks it there");
+    return 0;
+  }
+
+  if (args[0] === "module" && args[1] === "list") {
+    const ms = read<Module[]>("modules");
+    if (json) info(JSON.stringify(ms, null, 2));
+    else if (ms.length === 0) info("no modules in this environment");
+    else table([["MODULE", "KIND", "STATE", "HEALTH", "BACKUP"], ...ms.map((m) => [m.name, m.kind, m.running, m.health, m.backup])]);
+    return 0;
+  }
+
+  if (args[0] === "role" && args[1] === "list") {
+    const gs = read<Group[]>("roles");
+    if (json) info(JSON.stringify(gs, null, 2));
+    else if (gs.length === 0) info("this environment has no groups yet: environment-manager reconcile --apply makes them");
+    else table([["GROUP", "NAME", "ROLES"], ...gs.map((g) => [g.name, g.displayName ?? "", g.roles.join(", ")])]);
+    return 0;
+  }
+
+  if (args[0] === "user" && args[1] === "list") {
+    const us = read<User[]>("users");
+    if (json) info(JSON.stringify(us, null, 2));
+    else if (us.length === 0) info("no one is in this environment's groups yet");
+    else table([["USER", "NAME", "E-MAIL", "GROUPS"], ...us.map((u) => [u.name, u.shared ? "(also elsewhere)" : (u.displayName ?? ""), u.email ?? "", u.groups.join(", ")])]);
+    return 0;
+  }
+
+  if (args[0] === "report") {
+    const doc = reportOf(read<Module[]>("modules"), read<User[]>("users"), read<Group[]>("roles"));
+    if (json) {
+      info(JSON.stringify(doc, null, 2));
+      return 0;
+    }
+    // The Environment CMDB on env-control, with the token stackHost gave it (D13).
+    const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
+    const tokenFile = join(stackDir(), "credentials", "cmdb-token");
+    try {
+      if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
+      const token = readFileSync(tokenFile, "utf8").trim();
+      const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc }), signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
+      info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
+      return 0;
+    } catch (e) {
+      warn(`the Environment CMDB at ${url} did not take the report (${(e as Error).message}); --json prints it`);
+      return 1;
+    }
+  }
+
+  if (args[0] === "user" && ["add", "groups", "modify", "remove"].includes(args[1])) {
+    const plan = planOf(args, read<User[]>("users"), read<Group[]>("roles"));
+    if (!args.includes("--apply")) {
+      info(`would ${plan.says}`);
+      return 2;
+    }
+    const a = callPeer(plan.method, plan.path, plan.body);
+    const out = (a.data as { output?: string } | undefined)?.output;
+    if (a.status !== 200) die(`the foundation did not ${plan.says}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
+    if (out) info(out.trimEnd());
+    info(`done: ${plan.says} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
+    return 0;
+  }
+
+  return die(`unknown verb: ${args.join(" ")}`);
+}
+
+if (require.main === module) {
+  void run(process.argv.slice(2)).then(
+    (rc) => process.exit(rc),
+    (e: Error) => {
+      if (!(e instanceof DieError)) console.error(`[Error] ${e.message}`);
+      process.exit(1);
+    },
+  );
+}

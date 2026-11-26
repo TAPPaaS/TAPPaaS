@@ -189,8 +189,18 @@ main() {
             || lint_error "${base}: stackManager: a Stack manager is an application module"
         jq -e '(.dependsOn // []) | index("env-control:stackHost") != null' "$TARGET" >/dev/null 2>&1 \
             || lint_error "${base}: stackManager: a Stack manager depends on env-control:stackHost"
-        jq -e '(.stackManager.manages // []) | length > 0 and all(type == "string")' "$TARGET" >/dev/null 2>&1 \
-            || lint_error "${base}: stackManager.manages: name the modules it manages"
+        # The foundation-manager (ADR-054 D14) is the one Stack manager of the
+        # foundation: it holds no module's credential, it reaches the foundation
+        # through the peer. Any other names the modules it manages.
+        if jq -e '.stackManager.component == "foundation-manager"' "$TARGET" >/dev/null 2>&1; then
+            [[ "$stack" == "foundation" ]] \
+                || lint_error "${base}: stackManager: the foundation-manager is the foundation's (stack foundation)"
+        else
+            [[ "$stack" != "foundation" ]] \
+                || lint_error "${base}: stackManager: the foundation's managers run on the mothership; its only Stack manager is the foundation-manager"
+            jq -e '(.stackManager.manages // []) | length > 0 and all(type == "string")' "$TARGET" >/dev/null 2>&1 \
+                || lint_error "${base}: stackManager.manages: name the modules it manages"
+        fi
     fi
 
     # source enum check (the defaulted value is always valid, so this only fires

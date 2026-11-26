@@ -38,4 +38,14 @@ fi
 sudo cat \"\$T\" | sudo install -m 0400 -o '${MGR_USER}' -g '${MGR_USER}' /dev/stdin \"\$C\"" \
     && info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} may report to the Environment CMDB" \
     || warn "  env-control:stackHost: ${COMPONENT} has no Environment CMDB token yet (${HOSTVM}'s OS predates it): the next env-control update gives it one"
+if [[ "${COMPONENT}" == "foundation-manager" ]]; then
+    CA="${TAPPAAS_BIN:-/home/tappaas/bin}/ca-manager"
+    if "${CA}" cert issue "${PEER_CERT}" --dns "${HOST}" --days 30 --if-absent >/dev/null \
+        && "${CA}" cert deliver "${PEER_CERT}" --host "${HOST}" --dir "${PEER_DIR}" --as peer --group "${MGR_USER}" >/dev/null \
+        && vm "sudo install -m 0644 -o root -g '${MGR_USER}' /dev/stdin '${PEER_DIR}/ca.pem'" < "${TAPPAAS_CA_DIR:-/home/tappaas/.tappaas-ca}/ca/internal.pem"; then
+        info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} holds ${HOSTVM}'s certificate for the foundation peer (30 days, renewed with the mothership's updates)"
+    else
+        warn "  env-control:stackHost: ${COMPONENT} has no certificate for the foundation peer yet: it cannot reach the foundation (ca-manager status; reconcile ${CONSUMER} to try again)"
+    fi
+fi
 info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} runs as its own user on ${HOSTVM}, with ${D} and ~tappaas/config/${STACK}"

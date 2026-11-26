@@ -11,4 +11,9 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
 fi
 vm "sudo rm -rf -- '/var/lib/tappaas/stack/${COMPONENT}'; sudo rm -f '/var/lib/env-cmdb/tokens/${COMPONENT}'; sudo rm -f '/nix/var/nix/gcroots/stack-${COMPONENT}'; ! id -u '${MGR_USER}' >/dev/null 2>&1 || sudo userdel '${MGR_USER}'" \
     || warn "  env-control:stackHost: could not remove ${COMPONENT}'s directory or user on ${HOSTVM} — remove them by hand"
+# Its certificate goes too, so no renewal makes it or puts it there again.
+if [[ "${COMPONENT}" == "foundation-manager" ]]; then
+    "${TAPPAAS_BIN:-/home/tappaas/bin}/ca-manager" cert remove "${PEER_CERT}" >/dev/null \
+        || warn "  env-control:stackHost: ${PEER_CERT}'s certificate is still recorded — ca-manager cert remove ${PEER_CERT}"
+fi
 info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} and its user removed from ${HOSTVM}; ~tappaas/config/${STACK} kept"

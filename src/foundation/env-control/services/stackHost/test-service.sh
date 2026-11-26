@@ -20,3 +20,12 @@ if vm "id -u env-cmdb >/dev/null 2>&1" 2>/dev/null; then
         exit 1
     fi
 fi
+# The foundation-manager's certificate for the peer: there, and not readable by tappaas.
+if [[ "${COMPONENT}" == "foundation-manager" ]]; then
+    if vm "sudo test -s '${PEER_DIR}/peer.pem' && sudo test -s '${PEER_DIR}/peer.key' && ! test -r '${PEER_DIR}/peer.key'" 2>/dev/null; then
+        info "  ${GN}✓${CL} env-control:stackHost: ${COMPONENT} holds its certificate for the foundation peer, its key not readable by tappaas"
+    else
+        error "  ✗ env-control:stackHost: ${COMPONENT} has no certificate for the foundation peer, or its key is readable by tappaas (module-manager reconcile ${CONSUMER} --apply)"
+        exit 1
+    fi
+fi

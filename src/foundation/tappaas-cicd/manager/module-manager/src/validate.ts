@@ -101,9 +101,13 @@ export function validateModule(
     const sm = m.stackManager;
     const manages = Array.isArray(sm.manages) ? sm.manages : [];
     if (m.kind !== "application") err(`stackManager: a Stack manager is an application module (kind is '${m.kind ?? "-"}')`);
-    if (m.stack === "foundation") err(`stackManager: the foundation's managers run on the mothership; a Stack manager belongs to another stack`);
+    // The foundation-manager (ADR-054 D14) is the foundation's one Stack manager:
+    // it holds no module's credential, it reaches the foundation through the peer.
+    const foundationManager = sm.component === "foundation-manager";
+    if (foundationManager && m.stack !== "foundation") err(`stackManager: the foundation-manager is the foundation's (stack foundation)`);
+    if (!foundationManager && m.stack === "foundation") err(`stackManager: the foundation's managers run on the mothership; its only Stack manager is the foundation-manager`);
     if (!(m.dependsOn ?? []).includes("env-control:stackHost")) err(`stackManager: a Stack manager depends on env-control:stackHost`);
-    if (manages.length === 0 || !manages.every((x) => typeof x === "string" && x !== "")) {
+    if (!foundationManager && (manages.length === 0 || !manages.every((x) => typeof x === "string" && x !== ""))) {
       err(`stackManager.manages: name the modules it manages (a non-empty list of module names)`);
     }
     if (sm.role != null && sm.role !== "manager" && sm.role !== "controller") err(`stackManager.role: '${sm.role}' is not manager or controller`);

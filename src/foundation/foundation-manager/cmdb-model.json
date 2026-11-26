@@ -1,0 +1,51 @@
+{
+  "description": "The foundation-manager's classes in the Environment CMDB (ADR-054 D13, D14): the Environment's modules, users and roles as the foundation peer answers them. Other Stacks refer to these, never copy them.",
+  "classes": {
+    "foundation.module": {
+      "parent": "object",
+      "label": "Module",
+      "description": "A module installed in this Environment.",
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "The module's instance name." },
+        "kind": { "type": "string", "required": false, "description": "vm, lxc, application …" },
+        "stack": { "type": "string", "required": false, "description": "The Stack it belongs to." },
+        "vmname": { "type": "string", "required": false, "description": "The VM it runs on." },
+        "running": { "type": "string", "required": false, "description": "running, stopped or none." },
+        "health": { "type": "string", "required": false, "description": "pass, warn or fail: its checks, as the site console shows them." },
+        "backup": { "type": "string", "required": false, "description": "Whether its backup covers it." }
+      }
+    },
+    "foundation.user": {
+      "parent": "object",
+      "label": "User",
+      "description": "A member of one of this Environment's groups.",
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "Their user name." },
+        "displayName": { "type": "string", "required": false, "description": "Their name; absent for someone also in other groups." },
+        "email": { "type": "string", "required": false, "description": "Their address; absent for someone also in other groups." },
+        "state": { "type": "string", "required": false, "description": "active, suspended …" },
+        "shared": { "type": "boolean", "required": false, "description": "Also in a group that is not this Environment's: changed from here only in their membership." }
+      }
+    },
+    "foundation.role": {
+      "parent": "object",
+      "label": "Role",
+      "description": "One of this Environment's groups, and the roles its members carry.",
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "The group's name: <environment>-admins, <environment>-users …" },
+        "displayName": { "type": "string", "required": false, "description": "Its name as people read it." },
+        "roles": { "type": "array", "required": false, "description": "The roles its members carry." }
+      }
+    }
+  },
+  "relations": {
+    "member-of": {
+      "description": "A user is in one of the Environment's groups.",
+      "cardinality": "n:m",
+      "ends": [["foundation.user", "foundation.role"]]
+    }
+  }
+}
