@@ -414,6 +414,9 @@ h3 { font-size: .85rem; margin: 1rem 0 .4rem; color: var(--muted); text-transfor
 .form-row > small { grid-column: 2; }
 .form-row input, .form-row select, .form-row textarea { font: inherit; font-size: 13px; padding: 5px var(--sp-8); border: 1px solid var(--line); border-radius: var(--radius-control); width: 100%; box-sizing: border-box; }
 .form-check { display: flex; gap: var(--sp-8); align-items: baseline; font-size: 13px; }
+/* Several of the offered values (stepform.tsx MultiPick): a checkbox each, then the typed ones. */
+.form-pick { display: grid; gap: var(--sp-4); min-width: 0; }
+.form-row .form-pick input[type=checkbox] { width: auto; }
 .disruptions { border: 1px solid var(--line-caution); background: var(--surface-caution); border-radius: var(--radius-control); padding: 6px 10px; }
 .disruptions legend { font-size: 12px; color: var(--warn-ink); padding: 0 var(--sp-4); }
 .options { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; margin: var(--sp-8) 0; display: grid; gap: var(--sp-8); }
@@ -765,6 +768,7 @@ button.mod-tile:hover { background: var(--info-bg); }
 .env-opgroup { margin-bottom: var(--sp-8); }
 .envop-blocked { display: inline-flex; flex-direction: column; gap: var(--sp-4); max-width: 100%; }
 .envop-blocked small { max-width: 280px; }
+.env-opwhy { margin: var(--sp-4) 0 0; }
 .env-verb .stack-verb-text { flex: 1 1 12rem; }
 .env-hint { margin: var(--sp-24) var(--sp-16); }
 .gcard.env-box { background: var(--slate-100-a85); border-style: dashed; }

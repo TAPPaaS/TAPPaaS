@@ -11,13 +11,12 @@ import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
 import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, classCounts, classOwner, driftItemLine, listOf, managerVerbs, modelGraph, newOperations, objectPath, pageOf, plural, sweepLine } from "./envmodel";
-import { OperationButton, VerbButton, useManifests } from "./envoperate";
+import { Operations, ReadOnlyLine, VerbButton, useManifests } from "./envoperate";
 import { Link, KV, ReadState, Section, since, when } from "./ui";
 
 type Picked = { kind: "class"; name: string } | { kind: "manager"; id: string } | null;
 
 function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvModel; graph: EnvGraph | null; back: () => void }) {
-  const { byName, read } = useManifests();
   const objects = graph ? listOf(graph, c.name, "") : [];
   const page = pageOf(c.name, model.declared);
   const ops = newOperations(model.operations, [c.name]);
@@ -27,13 +26,7 @@ function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvMode
       <h2>{c.label ?? c.name}</h2>
       <p className="muted small">{classOwner(c)} · {classCounts(c)}</p>
       {c.description ? <p>{c.description}</p> : null}
-      {ops.length ? (
-        <div className="toolbar env-ops">
-          {ops.map((op) => (
-            <OperationButton key={`${op.manager} ${op.verb} ${op.label}`} op={op} object={null} manifests={byName} read={read} />
-          ))}
-        </div>
-      ) : null}
+      <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={graph} model={model} />
       <h3>{plural(c.label ?? c.name)}</h3>
       {graph && objects.length === 0 ? <p className="muted">None recorded.</p> : null}
       <ul className="ht-list">
@@ -89,7 +82,7 @@ function ManagerView({ id, env, model, back }: { id: string; env: EnvDoc | null;
         </>
       ) : null}
       <h3>For the whole manager</h3>
-      {!manifest ? <p className="muted">{m.component} has not said what it can do yet.</p> : verbs.length === 0 ? <p className="muted">Everything it offers is on an object.</p> : null}
+      {!manifest ? <p className="muted">{m.component} has not said what it can do yet.</p> : verbs.length === 0 ? <p className="muted">Everything it offers is on an object.</p> : <ReadOnlyLine />}
       <ul className="stack-modules">
         {verbs.map((v) => (
           <li key={v.verb} className="stack-verb env-verb">

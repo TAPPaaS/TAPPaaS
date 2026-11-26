@@ -93,6 +93,25 @@ export interface EnvOperation {
   values: Record<string, string>; // other values from the object, by flag or @positional
   where: Record<string, string>; // offered only on objects whose attributes match
   new: boolean; // makes a new object of the class: offered on the list
+  fields: Record<string, EnvField>; // its form's fields in words, and what to pick from (design §7), by flag or @positional
+}
+
+// Where a field's values come from: the objects of a class (design §7).
+export interface EnvFieldSource {
+  class: string;
+  value: string; // what an object puts in the field: {name}, {attributes.<field>}, words around them
+  related: string | null; // only objects joined to the object the operation is opened on by this relation, either way
+  where: Record<string, string>; // only objects whose attributes match
+}
+
+// A field of an operation's form, as the manager names it.
+export interface EnvField {
+  label: string | null; // its name in words, in place of the verb's own
+  hint: string | null; // an example or a short explanation under it
+  choose: EnvFieldSource[];
+  also: Record<string, string>; // fixed values offered beside the objects, each with its words
+  multiple: boolean; // several may be picked, joined with commas
+  free: boolean; // a value that is not offered may be typed too
 }
 
 export interface EnvModel {
@@ -112,7 +131,7 @@ export interface ModelFile {
   stubs: string[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
-  skipped: string[]; // operations left out, and why
+  skipped: string[]; // operations (or their fields) left out, and why
 }
 
 const isPlaceholder = (o: CmdbObject): boolean => o.attributes?.placeholder === true || o.attributes?.placeholder === "true";
@@ -120,6 +139,7 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const stackOf = (cls: string): string => (cls.includes(".") ? cls.slice(0, cls.indexOf(".")) : cls);
 
 const VERB = /^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*){0,3}$/;
+const RELATION = /^[a-z][a-z0-9-]{0,63}$/;
 const VALUE_KEY = /^(--[a-z0-9][a-z0-9-]*|@[A-Za-z0-9|:_-]+)$/;
 // A template's only placeholders: the object's name, one of its attributes.
 const TEMPLATE_HOLE = /\{([^{}]*)\}/g;
@@ -130,9 +150,69 @@ function templateError(t: string): string | null {
   return null;
 }
 
+const isMap = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** A `where`: attribute to value, each value as words; or why not. */
+function parseWhere(raw: unknown, at: string): Record<string, string> | string {
+  if (raw === undefined) return {};
+  if (!isMap(raw)) return `${at} is not an object`;
+  const where: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!["string", "number", "boolean"].includes(typeof v)) return `${at}.${k} is not a value`;
+    where[k] = String(v);
+  }
+  return where;
+}
+
+/** One entry of an operation's `fields` (design §7), checked: the field, or
+ *  why it was left out. `isNew`: the operation makes a new object, so there
+ *  is nothing for `related` to start from. */
+export function parseField(raw: unknown, isNew = false): EnvField | string {
+  if (!isMap(raw)) return "not an object";
+  const text = (k: "label" | "hint", max: number): string | null | false => {
+    if (raw[k] === undefined) return null;
+    const t = str(raw[k])?.trim();
+    return t && t.length <= max ? t : false;
+  };
+  const label = text("label", 60);
+  if (label === false) return "label is not a short text";
+  const hint = text("hint", 160);
+  if (hint === false) return "hint is not a short text";
+  const choose: EnvFieldSource[] = [];
+  if (raw.choose !== undefined) {
+    if (!Array.isArray(raw.choose)) return "choose is not a list";
+    for (const [i, c] of raw.choose.entries()) {
+      const at = `choose ${i + 1}`;
+      if (!isMap(c)) return `${at} is not an object`;
+      const cls = str(c.class);
+      if (!cls || !ENV_CLASS.test(cls) || !cls.includes(".")) return `${at}: class ${JSON.stringify(c.class ?? null)} is not a class`;
+      const value = c.value === undefined ? "{name}" : str(c.value);
+      if (value === null || value === "") return `${at}: value is not a word`;
+      const e = templateError(value);
+      if (e) return `${at}: ${e}`;
+      if (c.related !== undefined && (typeof c.related !== "string" || !RELATION.test(c.related))) return `${at}: related ${JSON.stringify(c.related)} is not a relation`;
+      if (c.related !== undefined && isNew) return `${at}: a new object is joined to nothing yet (related)`;
+      const where = parseWhere(c.where, `${at}: where`);
+      if (typeof where === "string") return where;
+      choose.push({ class: cls, value, related: typeof c.related === "string" ? c.related : null, where });
+    }
+  }
+  const also: Record<string, string> = {};
+  if (raw.also !== undefined) {
+    if (!isMap(raw.also)) return "also is not an object";
+    for (const [k, v] of Object.entries(raw.also)) {
+      if (!k.trim() || typeof v !== "string" || !v.trim()) return `also.${k} is not a value with its words`;
+      also[k] = v.trim();
+    }
+  }
+  for (const k of ["multiple", "free"] as const) if (raw[k] !== undefined && typeof raw[k] !== "boolean") return `${k} is not true or false`;
+  return { label, hint, choose, also, multiple: raw.multiple === true, free: raw.free === true };
+}
+
 /** One entry of a model's `operations`, checked: the operation, or why it
- *  was left out. */
-export function parseOperation(manager: string, raw: unknown): EnvOperation | string {
+ *  was left out. A malformed field leaves the operation in, without that
+ *  field's words: why goes to `notes`. */
+export function parseOperation(manager: string, raw: unknown, notes: string[] = []): EnvOperation | string {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "not an object";
   const r = raw as Obj;
   const on = str(r.on);
@@ -154,14 +234,8 @@ export function parseOperation(manager: string, raw: unknown): EnvOperation | st
       values[k] = v;
     }
   }
-  const where: Record<string, string> = {};
-  if (r.where !== undefined) {
-    if (!r.where || typeof r.where !== "object" || Array.isArray(r.where)) return `${verb} on ${on}: where is not an object`;
-    for (const [k, v] of Object.entries(r.where as Obj)) {
-      if (!["string", "number", "boolean"].includes(typeof v)) return `${verb} on ${on}: where.${k} is not a value`;
-      where[k] = String(v);
-    }
-  }
+  const where = parseWhere(r.where, "where");
+  if (typeof where === "string") return `${verb} on ${on}: ${where}`;
   if (r.new !== undefined && typeof r.new !== "boolean") return `${verb} on ${on}: new is not true or false`;
   const isNew = r.new === true;
   for (const t of [...args, ...Object.values(values)]) {
@@ -169,7 +243,14 @@ export function parseOperation(manager: string, raw: unknown): EnvOperation | st
     if (e) return `${verb} on ${on}: ${e}`;
     if (isNew && t.includes("{")) return `${verb} on ${on}: a new object has nothing to fill ${t} from`;
   }
-  return { manager, on, verb, label, args, values, where, new: isNew };
+  const fields: Record<string, EnvField> = {};
+  if (r.fields !== undefined && !isMap(r.fields)) notes.push(`${label} (${verb} on ${on}): fields is not an object, left out`);
+  for (const [k, fv] of Object.entries(isMap(r.fields) ? r.fields : {})) {
+    const f = VALUE_KEY.test(k) ? parseField(fv, isNew) : "not a flag or @positional";
+    if (typeof f === "string") notes.push(`${label} (${verb} on ${on}): field ${k} left out: ${f}`);
+    else fields[k] = f;
+  }
+  return { manager, on, verb, label, args, values, where, new: isNew, fields };
 }
 
 /** Each installed manager's model, from its descriptor.json and the
@@ -214,9 +295,11 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
       }
     }
     for (const [i, raw] of (Array.isArray(m.operations) ? (m.operations as unknown[]) : []).entries()) {
-      const op = parseOperation(manager, raw);
+      const notes: string[] = [];
+      const op = parseOperation(manager, raw, notes);
       if (typeof op === "string") f.skipped.push(`operation ${i + 1} left out: ${op}`);
       else f.operations.push(op);
+      f.skipped.push(...notes.map((n) => `operation ${i + 1}, ${n}`));
     }
     out.push(f);
   }

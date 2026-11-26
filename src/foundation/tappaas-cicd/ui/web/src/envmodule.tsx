@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
 import { EnvModel, EnvSweep, GROUP, MODULE, accessWords, attributeRows, classLabel, driftItemLine, driftOfModule, holdingsOf, jobsOfModule, objectPath, operationsOn, pageOf, plural, related } from "./envmodel";
-import { OperationButton, useManifests } from "./envoperate";
+import { Operations } from "./envoperate";
 import { JobList } from "./jobs";
 import { CiRecord, JobSummary } from "./types";
 import { Badge, Dot, KV, Link, ReadState, Section, levelOf, since, when } from "./ui";
@@ -88,7 +88,6 @@ function Overview({ id, g, model }: { id: string; g: EnvGraph; model: EnvModel |
 }
 
 function Operate({ id, g, model }: { id: string; g: EnvGraph; model: EnvModel | null }) {
-  const { byName, read } = useManifests();
   const mod = g.objects.find((o) => o.id === id)!;
   const groups = model ? operationsOn(model.operations, mod) : [];
   return (
@@ -98,15 +97,7 @@ function Operate({ id, g, model }: { id: string; g: EnvGraph; model: EnvModel | 
           <p className="muted">No Stack manager offers anything on {mod.name}.</p>
         </Section>
       ) : null}
-      {groups.map((grp) => (
-        <Section key={grp.manager} title={grp.manager}>
-          <div className="toolbar env-ops">
-            {grp.ops.map((op) => (
-              <OperationButton key={`${op.verb} ${op.label}`} op={op} object={mod} manifests={byName} read={read} />
-            ))}
-          </div>
-        </Section>
-      ))}
+      <Operations groups={groups} object={mod} g={g} model={model} wrap={(manager, body) => <Section title={manager}>{body}</Section>} />
     </>
   );
 }

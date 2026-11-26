@@ -320,3 +320,26 @@ names an object of the Environment:
 
 Also in this step: a sign-in that may only read is told so once, at the top of an object's
 operations, not under every button.
+
+### As built (2026-11-26)
+
+Built as above, checked offline and in fixture mode. Where it differs:
+
+- **A labelled field shows only its own words.** A field with a `label` and no `hint` hides the
+  verb's own help, which mostly repeated the new label; where that help said more ("They may read,
+  not change."), it became the field's `hint`.
+- **Fields keep the verb's order**, not the order of `fields`. Every field named in `fields` loses
+  the verb's `<arg>` placeholder.
+- **Add a member and Remove a member still show the verb's other list** (take out of, add to), with
+  every group: an operation cannot hide a field of its verb yet.
+- **`related` starts from the object the operation is opened on**, either way; on a `new` operation
+  it is refused as malformed. A malformed field is left out and listed with the model's problems;
+  the operation stays, the field shows as before.
+- **Take access away always offers Everyone**: `also` is fixed, so a space not open to everyone
+  offers it too, and the manager answers that nothing changes.
+- **Several values** are a checkbox each (`stepform.tsx`, `Step.multiple`), joined with commas; the
+  site console's forms do not use it. A positional shows its `descriptions["@name"]` under it.
+- **One reason, said once**: a reason every operation of an object shares (a sign-in that may only
+  read) stands once above them, one a manager's operations share under its name, the rest beside
+  the button. The Environment Console admits only its administrators, so fixture mode cannot show a
+  read-only sign-in: the unit tests cover it.

@@ -30,6 +30,25 @@ export interface EnvOperation {
   values: Record<string, string>;
   where: Record<string, string>;
   new: boolean;
+  fields: Record<string, EnvField>; // by flag or "@positional" (design §7)
+}
+
+// Where a field's values come from (envcmdb.ts EnvFieldSource).
+export interface EnvFieldSource {
+  class: string;
+  value: string;
+  related: string | null;
+  where: Record<string, string>;
+}
+
+// A field of an operation's form, as the manager names it (envcmdb.ts EnvField).
+export interface EnvField {
+  label: string | null;
+  hint: string | null;
+  choose: EnvFieldSource[];
+  also: Record<string, string>;
+  multiple: boolean;
+  free: boolean;
 }
 
 export interface EnvModel {
@@ -319,6 +338,103 @@ export function fillOperation(op: EnvOperation, o: Fillable | null, verb: Manife
   return { fixed, initial };
 }
 
+// ── a form that picks (design §7) ─────────────────────────────────────
+
+/** What an operation's `fields` put in its form (stepform.tsx Step): each
+ *  field's words, the values to pick and their words, and why a field has
+ *  nothing to pick from. */
+export interface FieldForm {
+  labels: Record<string, string>;
+  choices: Record<string, string[]>; // only these
+  suggest: Record<string, string[]>; // these, or typed
+  suggestNotes: Record<string, Record<string, string>>; // a value's words, by field then value
+  placeholders: Record<string, string>; // "": the verb's own <arg> is not shown
+  descriptions: Record<string, string>; // the hint, or why nothing is offered
+  multiple: string[]; // several may be picked, joined with commas
+}
+
+/** "groups or users": classes in words. */
+function classesWords(model: EnvModel | null | undefined, classes: string[]): string {
+  return [...new Set(classes)].map((c) => plural(classLabel(model, c)).toLowerCase()).join(" or ");
+}
+
+/** The values a field offers, in order: each source's objects by their
+ *  label, then the fixed ones; and, when there are none, why. A choice says
+ *  its kind ("Family · Group") where the sources are of several classes. */
+export function fieldChoices(
+  f: EnvField,
+  opened: { id: string; name: string; displayName?: string | null } | null,
+  g: Pick<EnvGraph, "objects" | "relations"> | null,
+  model: EnvModel | null | undefined,
+): { values: { value: string; label: string }[]; none: string | null } {
+  const mixed = new Set(f.choose.map((s) => s.class)).size > 1;
+  const seen = new Set<string>();
+  const out: { value: string; label: string }[] = [];
+  const add = (value: string, label: string): void => {
+    if (seen.has(value)) return;
+    seen.add(value);
+    out.push({ value, label });
+  };
+  let any = 0; // objects of the sources' classes at all
+  let unjoined = false; // objects there were, but none joined to the opened one
+  for (const s of f.choose) {
+    const all = (g?.objects ?? []).filter((o) => o.class === s.class && !o.placeholder);
+    any += all.length;
+    let objs = all.filter((o) => Object.entries(s.where).every(([k, v]) => o.attributes[k] !== undefined && o.attributes[k] !== null && String(o.attributes[k]) === v));
+    if (s.related) {
+      const ids = new Set(
+        (g?.relations ?? [])
+          .filter((r) => r.type === s.related && opened && (r.from === opened.id || r.to === opened.id))
+          .map((r) => (r.from === opened!.id ? r.to : r.from)),
+      );
+      const before = objs.length;
+      objs = objs.filter((o) => ids.has(o.id));
+      if (before > 0 && objs.length === 0) unjoined = true;
+    }
+    for (const o of [...objs].sort((a, b) => objectLabel(a).localeCompare(objectLabel(b)))) {
+      const v = fillTemplate(s.value, o);
+      if (v !== null && v !== "") add(v, mixed ? `${objectLabel(o)} · ${classLabel(model, o.class)}` : objectLabel(o));
+    }
+  }
+  for (const [v, words] of Object.entries(f.also)) add(v, words);
+  if (out.length || !f.choose.length) return { values: out, none: null };
+  const what = classesWords(model, f.choose.map((s) => s.class));
+  const why = any === 0 ? `No ${what} yet.` : unjoined && opened ? `No ${what} joined to ${objectLabel({ name: opened.name, displayName: opened.displayName ?? null })}.` : `No ${what} that fit.`;
+  return { values: out, none: f.free ? `${why} Type one in.` : why };
+}
+
+/** An operation's `fields` as its form's words and choices, from the
+ *  Environment's objects, for the object it is opened on (null: a `new`
+ *  operation, on the list). A value the form opens with is always among
+ *  those offered, so a list never hides it. */
+export function fieldForm(
+  op: Pick<EnvOperation, "fields">,
+  opened: { id: string; name: string; displayName?: string | null } | null,
+  g: Pick<EnvGraph, "objects" | "relations"> | null,
+  model: EnvModel | null | undefined,
+  initial: Values = {},
+): FieldForm {
+  const form: FieldForm = { labels: {}, choices: {}, suggest: {}, suggestNotes: {}, placeholders: {}, descriptions: {}, multiple: [] };
+  for (const [key, f] of Object.entries(op.fields ?? {})) {
+    if (f.label) form.labels[key] = f.label;
+    form.placeholders[key] = "";
+    if (f.multiple) form.multiple.push(key);
+    const offers = f.choose.length > 0 || Object.keys(f.also).length > 0;
+    const { values, none } = offers ? fieldChoices(f, opened, g, model) : { values: [], none: null };
+    // A field in the manager's words shows only those: its hint (or why it
+    // offers nothing), never the verb's own help beside the new label.
+    const text = [none, f.hint].filter(Boolean).join(" ");
+    if (text || f.label) form.descriptions[key] = text;
+    if (!offers) continue;
+    const start = initial[key];
+    const given = (Array.isArray(start) ? start : typeof start === "string" ? start.split(",") : []).map((x) => x.trim()).filter(Boolean);
+    for (const v of given) if (!values.some((x) => x.value === v)) values.push({ value: v, label: v });
+    (f.free ? form.suggest : form.choices)[key] = values.map((x) => x.value);
+    form.suggestNotes[key] = Object.fromEntries(values.map((x) => [x.value, x.label]));
+  }
+  return form;
+}
+
 /** Why an operation cannot be offered as a button, or null: the manager does
  *  not declare its verb, or the verb reads a password from stdin, which the
  *  console cannot pass on. */
@@ -326,6 +442,25 @@ export function operationBlocked(op: EnvOperation, verb: ManifestVerb | null | u
   if (!verb) return manifestsRead ? `${op.manager} does not offer this (no ${op.verb} among its verbs)` : null;
   if (verb.preview.kind === "none" && /stdin/i.test(verb.preview.touches)) return "it asks for a password, which the console cannot pass on yet: run it on env-control";
   return null;
+}
+
+/** Why an operation's button cannot run on this object, or null: the
+ *  sign-in may only read; the verb is not offered or reads a password; the
+ *  object lacks what the operation fills in. */
+export function operationReason(op: EnvOperation, object: Fillable | null, verb: ManifestVerb | null | undefined, manifestsRead: boolean, mayOperate: boolean): string | null {
+  if (!mayOperate) return "your sign-in may only read";
+  const blocked = operationBlocked(op, verb, manifestsRead);
+  if (blocked) return blocked;
+  const filled = fillOperation(op, object, verb ?? null);
+  return "missing" in filled ? filled.missing : null;
+}
+
+/** A reason that holds for every one of a list of operations, said once
+ *  above them, not under each button: null when one of them can run or
+ *  their reasons differ. */
+export function sharedReason(reasons: (string | null)[]): string | null {
+  if (reasons.length === 0 || reasons[0] === null) return null;
+  return reasons.every((r) => r === reasons[0]) ? reasons[0] : null;
 }
 
 // ── the pages and their routes ────────────────────────────────────────

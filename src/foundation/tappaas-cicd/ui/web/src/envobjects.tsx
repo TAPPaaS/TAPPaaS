@@ -15,7 +15,7 @@ import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
 import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
 import { EnvModel, EnvPage, GROUP, MODULE, USER, attributeRows, classLabel, detailsPath, driftRows, listOf, listPath, newOperations, objectPath, operationsOn, plural } from "./envmodel";
-import { OperationButton, useManifests } from "./envoperate";
+import { Operations } from "./envoperate";
 import { CiRecord } from "./types";
 import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, since } from "./ui";
 
@@ -109,19 +109,12 @@ function ObjectGraph({ g, centre, page, model }: { g: EnvGraph; centre: string; 
 
 function ObjectList({ page, g, model }: { page: EnvPage; g: EnvGraph | null; model: EnvModel | null }) {
   const [text, setText] = useState("");
-  const { byName, read } = useManifests();
   const classes = LISTS[page];
   const ops = model ? newOperations(model.operations, classes) : [];
   return (
     <div className="env-view">
       <input className="ht-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={page === "users" ? "Find a user or a group" : "Find a module"} aria-label={page === "users" ? "find a user or a group" : "find a module"} />
-      {ops.length ? (
-        <div className="toolbar env-ops">
-          {ops.map((op) => (
-            <OperationButton key={`${op.manager} ${op.verb} ${op.label}`} op={op} object={null} manifests={byName} read={read} />
-          ))}
-        </div>
-      ) : null}
+      <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={g} model={model} />
       {g
         ? classes.map((cls) => {
             const rows = listOf(g, cls, text);
@@ -148,8 +141,7 @@ function ObjectList({ page, g, model }: { page: EnvPage; g: EnvGraph | null; mod
   );
 }
 
-function ObjectView({ page, o, model, record }: { page: EnvPage; o: EnvGraphObject; model: EnvModel | null; record: () => void }) {
-  const { byName, read } = useManifests();
+function ObjectView({ page, o, g, model, record }: { page: EnvPage; o: EnvGraphObject; g: EnvGraph | null; model: EnvModel | null; record: () => void }) {
   const rec = useRead<CiRecord>(`cmdb/ci/${encodeURIComponent(o.id)}`, 60_000);
   const cls = model?.classes.find((c) => c.name === o.class);
   const rows = attributeRows(cls, o);
@@ -187,16 +179,7 @@ function ObjectView({ page, o, model, record }: { page: EnvPage; o: EnvGraphObje
       ) : null}
       <h3>Operations</h3>
       {model && groups.length === 0 ? <p className="muted small">No Stack manager offers anything on this {classLabel(model, o.class).toLowerCase()}.</p> : null}
-      {groups.map((grp) => (
-        <div key={grp.manager} className="env-opgroup">
-          <div className="muted small">{grp.manager}</div>
-          <div className="toolbar env-ops">
-            {grp.ops.map((op) => (
-              <OperationButton key={`${op.verb} ${op.label}`} op={op} object={o} manifests={byName} read={read} />
-            ))}
-          </div>
-        </div>
-      ))}
+      <Operations groups={groups} object={o} g={g} model={model} />
       <h3>Record</h3>
       <p className="small">
         <button className="hlink" onClick={record}>Its full record and history</button>
@@ -229,7 +212,7 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
         </p>
       ) : null}
       <div className="health-view env-split">
-        <div className="health-side env-side">{shown ? <ObjectView page={page} o={shown} model={model} record={() => setPanel(shown.id)} /> : <ObjectList page={page} g={g} model={model} />}</div>
+        <div className="health-side env-side">{shown ? <ObjectView page={page} o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList page={page} g={g} model={model} />}</div>
         <div className="health-centre">
           {shown && g ? <ObjectGraph key={shown.id} g={g} centre={shown.id} page={page} model={model} /> : g ? <p className="muted env-hint">Pick {page === "users" ? "a user or a group" : "a module"} to see what it is joined to.</p> : null}
         </div>

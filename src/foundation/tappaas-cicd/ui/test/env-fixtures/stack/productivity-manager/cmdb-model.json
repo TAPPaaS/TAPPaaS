@@ -144,7 +144,29 @@
       "label": "Give access",
       "args": [
         "{name}"
-      ]
+      ],
+      "fields": {
+        "@group:G|user:U|everyone": {
+          "label": "Who",
+          "choose": [
+            {
+              "class": "foundation.role",
+              "value": "group:{name}"
+            },
+            {
+              "class": "foundation.user",
+              "value": "user:{name}"
+            }
+          ],
+          "also": {
+            "everyone": "Everyone"
+          }
+        },
+        "--read-only": {
+          "label": "Read only",
+          "hint": "They may read, not change."
+        }
+      }
     },
     {
       "on": "collaboration.space",
@@ -152,7 +174,27 @@
       "label": "Take access away",
       "args": [
         "{name}"
-      ]
+      ],
+      "fields": {
+        "@group:G|user:U|everyone": {
+          "label": "Who",
+          "choose": [
+            {
+              "class": "foundation.role",
+              "value": "group:{name}",
+              "related": "granted-to"
+            },
+            {
+              "class": "foundation.user",
+              "value": "user:{name}",
+              "related": "granted-to"
+            }
+          ],
+          "also": {
+            "everyone": "Everyone"
+          }
+        }
+      }
     },
     {
       "on": "collaboration.space",
@@ -160,7 +202,17 @@
       "label": "Size limit",
       "args": [
         "{name}"
-      ]
+      ],
+      "fields": {
+        "@size|none": {
+          "label": "Size limit",
+          "hint": "For example 50G, or none for no limit.",
+          "also": {
+            "none": "No limit"
+          },
+          "free": true
+        }
+      }
     },
     {
       "on": "collaboration.space",
@@ -176,7 +228,17 @@
       "label": "Size limit",
       "args": [
         "{attributes.user}"
-      ]
+      ],
+      "fields": {
+        "@size|none": {
+          "label": "Size limit",
+          "hint": "For example 50G, or none for no limit.",
+          "also": {
+            "none": "No limit"
+          },
+          "free": true
+        }
+      }
     },
     {
       "on": "foundation.user",
@@ -184,7 +246,17 @@
       "label": "Storage limit",
       "args": [
         "{name}"
-      ]
+      ],
+      "fields": {
+        "@size|none": {
+          "label": "Storage limit",
+          "hint": "For example 50G, or none for no limit.",
+          "also": {
+            "none": "No limit"
+          },
+          "free": true
+        }
+      }
     },
     {
       "on": "foundation.user",
@@ -192,6 +264,36 @@
       "label": "New shared space",
       "values": {
         "--for": "user:{name}"
+      },
+      "fields": {
+        "@name": {
+          "label": "Name of the space",
+          "hint": "As people will see it, for example Family photos."
+        },
+        "--for": {
+          "label": "For",
+          "choose": [
+            {
+              "class": "foundation.role",
+              "value": "group:{name}"
+            },
+            {
+              "class": "foundation.user",
+              "value": "user:{name}"
+            }
+          ],
+          "also": {
+            "everyone": "Everyone"
+          }
+        },
+        "--read-only": {
+          "label": "Read only",
+          "hint": "They may read, not change."
+        },
+        "--quota": {
+          "label": "Size limit",
+          "hint": "For example 50G; leave it empty for no limit."
+        }
       }
     },
     {
@@ -200,6 +302,36 @@
       "label": "New shared space",
       "values": {
         "--for": "group:{name}"
+      },
+      "fields": {
+        "@name": {
+          "label": "Name of the space",
+          "hint": "As people will see it, for example Family photos."
+        },
+        "--for": {
+          "label": "For",
+          "choose": [
+            {
+              "class": "foundation.role",
+              "value": "group:{name}"
+            },
+            {
+              "class": "foundation.user",
+              "value": "user:{name}"
+            }
+          ],
+          "also": {
+            "everyone": "Everyone"
+          }
+        },
+        "--read-only": {
+          "label": "Read only",
+          "hint": "They may read, not change."
+        },
+        "--quota": {
+          "label": "Size limit",
+          "hint": "For example 50G; leave it empty for no limit."
+        }
       }
     },
     {
@@ -208,7 +340,37 @@
         "module": "nextcloud"
       },
       "verb": "space add",
-      "label": "New shared space"
+      "label": "New shared space",
+      "fields": {
+        "@name": {
+          "label": "Name of the space",
+          "hint": "As people will see it, for example Family photos."
+        },
+        "--for": {
+          "label": "For",
+          "choose": [
+            {
+              "class": "foundation.role",
+              "value": "group:{name}"
+            },
+            {
+              "class": "foundation.user",
+              "value": "user:{name}"
+            }
+          ],
+          "also": {
+            "everyone": "Everyone"
+          }
+        },
+        "--read-only": {
+          "label": "Read only",
+          "hint": "They may read, not change."
+        },
+        "--quota": {
+          "label": "Size limit",
+          "hint": "For example 50G; leave it empty for no limit."
+        }
+      }
     },
     {
       "on": "foundation.module",
@@ -216,7 +378,31 @@
         "module": "nextcloud"
       },
       "verb": "sharing set",
-      "label": "Sharing policy"
+      "label": "Sharing policy",
+      "fields": {
+        "--links": {
+          "label": "Public links",
+          "also": {
+            "on": "On",
+            "off": "Off"
+          }
+        },
+        "--password": {
+          "label": "Password on a public link",
+          "also": {
+            "required": "Required",
+            "optional": "Optional"
+          }
+        },
+        "--expire-days": {
+          "label": "Longest a public link lives",
+          "hint": "In days, for example 30, or never.",
+          "also": {
+            "never": "Never"
+          },
+          "free": true
+        }
+      }
     },
     {
       "on": "foundation.module",
@@ -224,7 +410,17 @@
         "module": "nextcloud"
       },
       "verb": "storage default",
-      "label": "Default storage limit"
+      "label": "Default storage limit",
+      "fields": {
+        "@size|none": {
+          "label": "Default storage limit",
+          "hint": "What each person may store unless they have a limit of their own. For example 50G, or none for no limit.",
+          "also": {
+            "none": "No limit"
+          },
+          "free": true
+        }
+      }
     },
     {
       "on": "foundation.module",

@@ -17,8 +17,9 @@ export interface Step extends ArgvStep {
   choices?: Record<string, string[]>; // offered values, by "@name" or flag
   suggest?: Record<string, string[]>; // values offered beside free text, by "@name" or flag
   suggestNotes?: Record<string, Record<string, string>>; // a suggested or offered value's note, by "@name" or flag, then value
+  multiple?: string[]; // of the fields with choices or suggestions, those where several may be picked: one value, joined with commas
   labels?: Record<string, string>;
-  descriptions?: Record<string, ReactNode>; // an option's text in the wizard's words, in place of the verb's help, by flag
+  descriptions?: Record<string, ReactNode>; // an option's text in the wizard's words, in place of the verb's help, by flag (by "@name": under a positional)
   placeholders?: Record<string, string>; // an example in place of the help's <arg>, by "@name" or flag
   kinds?: Record<string, FieldKind>; // a calendar in place of text, by "@name" or flag (an arg of <date> is one already)
   asides?: Record<string, ReactNode>; // shown under an option's input, by "@name" or flag (a link to add what the dropdown lacks)
@@ -66,6 +67,26 @@ function DateField({ kind, hint, value, set }: { kind: FieldKind; hint?: string;
   return <input type={hint && !focused && !value ? "text" : "date"} placeholder={hint} min={kind === "future-date" ? tomorrow(new Date()) : undefined} value={value} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onClick={open} onChange={(e) => set(e.target.value)} />;
 }
 
+// Several of the offered values, one checkbox each, kept as one value joined
+// with commas (a verb's --groups a,b). `free`: others may be typed beside them.
+function MultiPick({ offered, notes, free, value, set }: { offered: string[]; notes?: Record<string, string>; free: boolean; value: string; set: (v: string) => void }) {
+  const parts = value.split(",").map((x) => x.trim()).filter(Boolean);
+  const picked = parts.filter((p) => offered.includes(p));
+  const typed = parts.filter((p) => !offered.includes(p));
+  const join = (ps: string[], t: string[]) => set([...ps, ...t].join(","));
+  return (
+    <div className="form-pick">
+      {offered.map((c) => (
+        <label key={c} className="form-check">
+          <input type="checkbox" checked={picked.includes(c)} onChange={(e) => join(e.target.checked ? offered.filter((x) => x === c || picked.includes(x)) : picked.filter((x) => x !== c), typed)} />
+          <span>{notes?.[c] ?? c}</span>
+        </label>
+      ))}
+      {free ? <input type="text" placeholder={offered.length ? "others, separated by commas" : "separated by commas"} value={typed.join(",")} onChange={(e) => join(picked, e.target.value.split(","))} /> : null}
+    </div>
+  );
+}
+
 // part: "all" is the positionals, the options and the disruptions. A step with
 // a form of its own (fields.tsx: the name rows, then the fields) shows "bottom"
 // below it: the verb's options that are not fields under "Options", then the
@@ -78,6 +99,9 @@ function VerbForm({ step, verb, values, set, part = "all" }: { step: Step; verb:
     const arg = step.placeholders?.[key] ?? placeholderOf(arg0);
     const v = values[key];
     const kind = fieldKind(step.kinds, key, arg0);
+    if (step.multiple?.includes(key) && (offered || step.suggest?.[key])) {
+      return <MultiPick offered={offered ?? step.suggest![key]} notes={step.suggestNotes?.[key]} free={!offered} value={typeof v === "string" ? v : Array.isArray(v) ? v.join(",") : ""} set={(x) => set({ ...values, [key]: x })} />;
+    }
     if (offered) {
       return (
         <select value={typeof v === "string" ? v : ""} onChange={(e) => set({ ...values, [key]: e.target.value })}>
@@ -111,14 +135,19 @@ function VerbForm({ step, verb, values, set, part = "all" }: { step: Step; verb:
     return <input type="text" placeholder={arg ?? ""} value={typeof v === "string" ? v : ""} onChange={(e) => set({ ...values, [key]: e.target.value })} />;
   };
   const top = part === "all";
+  // A field of several checkboxes is a group of them, not one label's control.
+  // (A call, not a component: a component made here would be new each render,
+  // and the field typed in would lose its focus.)
+  const row = (k: string, children: ReactNode) =>
+    step.multiple?.includes(k) ? <div key={k} className="form-row" role="group" aria-label={label(k, k)}>{children}</div> : <label key={k} className="form-row">{children}</label>;
   const optionRows = opts.map((o) =>
     o.takesValue ? (
-      <label key={o.flag} className="form-row">
+      row(o.flag, <>
         <span className="mono">{label(o.flag, o.flag)}</span>
         {field(o.flag, o.arg, o.choices, o.repeatable)}
         {(step.descriptions?.[o.flag] ?? o.description) ? <small className="muted">{step.descriptions?.[o.flag] ?? o.description}</small> : null}
         {step.asides?.[o.flag] ? <small>{step.asides[o.flag]}</small> : null}
-      </label>
+      </>)
     ) : (
       <label key={o.flag} className="form-check">
         <input type="checkbox" checked={values[o.flag] === true} onChange={(e) => set({ ...values, [o.flag]: e.target.checked })} />
@@ -129,10 +158,11 @@ function VerbForm({ step, verb, values, set, part = "all" }: { step: Step; verb:
   return (
     <div className="form">
       {top && pos.map((p) => (
-        <label key={p.name} className="form-row">
+        row(`@${p.name}`, <>
           <span>{label(`@${p.name}`, p.name)}{p.optional ? "" : " *"}</span>
           {field(`@${p.name}`, `<${p.name}>`, null, false)}
-        </label>
+          {step.descriptions?.[`@${p.name}`] ? <small className="muted">{step.descriptions[`@${p.name}`]}</small> : null}
+        </>)
       ))}
       {part === "all" ? optionRows : null}
       {part === "bottom" && optionRows.length ? (

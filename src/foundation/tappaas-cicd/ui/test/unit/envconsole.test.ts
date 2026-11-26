@@ -16,7 +16,8 @@ import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/sta
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
-import { EnvCmdbReads, envGraph, envModel, parseOperation, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
+import { EnvCmdbReads, envGraph, envModel, parseField, parseOperation, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
+import { buildArgv } from "../../web/src/argv";
 import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
@@ -375,6 +376,93 @@ async function main(): Promise<void> {
     check(!("missing" in fn) && fn.fixed.length === 0 && Object.keys(fn.initial).length === 0, "fill: a new object starts with an empty form");
     const pw = { ...verb("--x", false), preview: { kind: "none" as const, touches: "sets a password, read from stdin" } };
     check(M.operationBlocked(addUser, null, true) !== null && M.operationBlocked(addUser, null, false) === null && /password/.test(M.operationBlocked(addUser, pw, true) ?? "") && M.operationBlocked(addUser, verb("--x", false), true) === null, "blocked: a verb the manager does not declare (once read), one that reads a password from stdin");
+
+    // ── forms that pick (design §7) ──────────────────────────────────
+    // The fields, as the server reads them.
+    const pf = (raw: unknown, isNew = false): string => {
+      const r = parseField(raw, isNew);
+      return typeof r === "string" ? r : "";
+    };
+    const good = parseField({ label: " Who ", hint: "for example 50G", choose: [{ class: "foundation.role", value: "group:{name}", related: "granted-to", where: { kind: "team" } }, { class: "foundation.user" }], also: { everyone: "Everyone" }, multiple: true, free: false });
+    check(typeof good !== "string" && good.label === "Who" && good.hint === "for example 50G" && good.choose[0].related === "granted-to" && good.choose[0].where.kind === "team" && good.choose[1].value === "{name}" && good.choose[1].related === null && good.also.everyone === "Everyone" && good.multiple && !good.free, "field: label, hint, choose (class, value defaulting to {name}, related, where), also, multiple, free");
+    check(/label/.test(pf({ label: 3 })) && /hint/.test(pf({ hint: "" })) && /choose is not a list/.test(pf({ choose: { class: "a.b" } })) && /is not a class/.test(pf({ choose: [{ class: "User" }] })), "…a label or hint that is no text, a choose that is no list, a class that is none: left out");
+    check(/neither \{name\}/.test(pf({ choose: [{ class: "a.b", value: "{id}" }] })) && /is not a relation/.test(pf({ choose: [{ class: "a.b", related: "Member Of" }] })) && /joined to nothing/.test(pf({ choose: [{ class: "a.b", related: "member-of" }] }, true)), "…a value that names neither the name nor an attribute; a relation that is none; related on a new object");
+    check(/where\.k/.test(pf({ choose: [{ class: "a.b", where: { k: {} } }] })) && /also\.x/.test(pf({ also: { x: 1 } })) && /multiple/.test(pf({ multiple: "yes" })) && /not an object/.test(pf([])), "…a where, an also or a flag of the wrong kind");
+    const notes: string[] = [];
+    const withBad = parseOperation("pm", { on: "a.b", verb: "space grant", label: "Give", fields: { "@who": { label: "Who" }, "--x": { choose: "a.b" }, "who": { label: "W" } } }, notes);
+    check(typeof withBad !== "string" && Object.keys(withBad.fields).join() === "@who" && notes.length === 2 && notes.some((n) => /field --x left out: choose/.test(n)) && notes.some((n) => /field who left out: not a flag/.test(n)), "a malformed field: the operation kept, the field left out, said why");
+    writeFileSync(join(mdir, "pm", "m.json"), JSON.stringify({ classes: { "a.b": { label: "B" } }, operations: [{ on: "a.b", verb: "x", label: "X", fields: { "--y": { also: [] } } }] }));
+    const bf2 = readModelFiles(mdir)[0];
+    check(bf2.operations.length === 1 && Object.keys(bf2.operations[0].fields).length === 0 && /operation 1, X \(x on a\.b\): field --y left out: also/.test(bf2.skipped[0] ?? ""), "…listed with the model's problems, no crash");
+    check(Object.keys(addUser.fields).join() === "@name,--display-name,--email,--groups" && model.operations.every((op) => Object.values(op.fields).every((f) => f.label)), "the managers' models: every field of every operation has its words");
+
+    // What a form offers, from the fixture graph.
+    const gx = envGraph(fx.objects, fx.relations, []);
+    const op = (on: string, label: string): M.EnvOperation => model.operations.find((o) => o.on === on && o.label === label)!;
+    const opened = (name: string) => fobj(name);
+    const ffor = (on: string, label: string, name: string | null, g = gx) => {
+      const o = op(on, label);
+      const at = name ? opened(name) : null;
+      const filled = M.fillOperation(o, at, null);
+      return { f: M.fieldForm(o, at, g, model, "missing" in filled ? {} : filled.initial), initial: "missing" in filled ? {} : filled.initial };
+    };
+    const prof = ffor(M.USER, "Profile", "anna").f;
+    check(prof.labels["@profile"] === "Profile" && prof.choices["@profile"].join() === "adult,child,guest" && prof.suggestNotes["@profile"].child === "child" && prof.placeholders["@profile"] === "", "class: Profile on a person picks from the profiles, by their value template ({attributes.profile}); the verb's <profile> is not shown");
+    const au = ffor(M.USER, "Add a user", null).f;
+    check(au.choices["--groups"].join() === "demo-admins,demo-family,demo-users" && au.suggestNotes["--groups"]["demo-family"] === "Family" && au.multiple.join() === "--groups" && au.labels["--groups"] === "Groups", "multiple: Add a user picks several groups, each by its name people read");
+    check(au.descriptions["@name"] === "The name they sign in with, in small letters, for example anna." && au.labels["--display-name"] === "Full name" && !("@name" in au.choices) && !("@name" in au.suggest), "hint: under the field; a field with nothing to pick stays a text box");
+    check(au.descriptions["--groups"] === "" && !("--x" in M.fieldForm({ fields: { "--x": { label: null, hint: null, choose: [], also: {}, multiple: false, free: false } } }, null, gx, model).descriptions), "…a labelled field without a hint hides the verb's own help; an unlabelled one keeps it");
+    const ug = ffor(M.USER, "Groups", "mikkel").f;
+    check(ug.choices["--join"].length === 3 && ug.choices["--leave"].join() === "demo-family,demo-users" && ug.multiple.join() === "--join,--leave", "related: take out of offers only the groups the person is in (member-of, from the person)");
+    const rmm = ffor(M.GROUP, "Remove a member", "demo-family");
+    check(rmm.f.choices["@name"].join() === "anna,mikkel,sofie" && rmm.f.suggestNotes["@name"].anna === "Anna Holm" && rmm.f.choices["--leave"].includes("demo-family"), "…either way: remove a member offers the people in the group (member-of, to the group)");
+    const addm = ffor(M.GROUP, "Add a member", "demo-family").f;
+    check(addm.suggest["@name"].join() === "anna,mikkel,oma,sofie" && !("@name" in addm.choices), "free: add a member offers the users, and a name may be typed");
+    const ga = ffor("collaboration.space", "Give access", "Family photos").f;
+    const who = "@group:G|user:U|everyone";
+    check(ga.labels[who] === "Who" && ga.choices[who][0] === "group:demo-admins" && ga.choices[who].includes("user:sofie") && ga.choices[who][ga.choices[who].length - 1] === "everyone", "value template and also: groups as group:<name>, users as user:<name>, then Everyone");
+    check(ga.suggestNotes[who]["group:demo-family"] === "Family · Group" && ga.suggestNotes[who]["user:anna"] === "Anna Holm · User" && ga.suggestNotes[who].everyone === "Everyone", "…sources mixed: each choice says its kind; a fixed value its words");
+    const ta = ffor("collaboration.space", "Take access away", "Board papers").f;
+    check(ta.choices[who].join() === "user:anna,user:mikkel,everyone", "related, two sources: take access away offers those the space is granted to, or everyone");
+    const sq = ffor("collaboration.space", "Size limit", "Family photos").f;
+    check(sq.suggest["@size|none"].join() === "none" && sq.suggestNotes["@size|none"].none === "No limit" && /50G/.test(sq.descriptions["@size|none"]), "fixed values with a free one: a size, or No limit, with a hint");
+    const ha = ffor(M.USER, "Home Assistant access", "anna").f;
+    check(ha.choices["@none|user|admin"].join() === "none,user,admin" && ha.suggestNotes["@none|user|admin"].admin === "Administrator" && ha.labels["--outside"] === "Also from outside the home", "fixed values only: a list, each in words");
+    const ns = ffor(M.GROUP, "New shared space", "demo-family");
+    check(ns.initial["--for"] === "group:demo-family" && ns.f.choices["--for"].includes("group:demo-family"), "the value the form opens with is among those offered");
+    const kept = M.fieldForm(op(M.USER, "New shared space"), opened("anna"), gx, model, { "--for": "user:ghost" });
+    check(kept.choices["--for"].includes("user:ghost") && kept.suggestNotes["--for"]["user:ghost"] === "user:ghost", "…even one the graph does not have");
+    const wf: M.EnvField = { label: "Module", hint: null, choose: [{ class: M.MODULE, value: "{name}", related: null, where: { access: "groups" } }], also: {}, multiple: false, free: false };
+    check(M.fieldChoices(wf, null, gx, model).values.map((v) => v.value).join() === "hass,immich,jellyfin,vaultwarden", "where: only objects whose attributes match");
+    check(M.fieldChoices({ ...wf, choose: [{ ...wf.choose[0], where: { access: "nobody" } }] }, null, gx, model).none === "No modules that fit.", "…none fits: it says so");
+
+    // A field with nothing to choose from says so, and why.
+    const noRel = { ...gx, relations: [] };
+    const empty = ffor(M.GROUP, "Remove a member", "demo-admins", noRel as typeof gx).f;
+    check(empty.choices["@name"].length === 0 && empty.descriptions["@name"] === "No users joined to Administrators.", "nothing to choose: no one joined to the group");
+    const noObj = { objects: [], relations: [] };
+    const none2 = ffor(M.USER, "Add a user", null, noObj as unknown as typeof gx).f;
+    check(none2.choices["--groups"].length === 0 && none2.descriptions["--groups"] === "No groups yet.", "…no groups in the environment yet");
+    const none3 = ffor(M.GROUP, "Add a member", "demo-family", { ...gx, objects: gx.objects.filter((o) => o.class !== M.USER), relations: [] }).f;
+    check(none3.suggest["@name"].length === 0 && none3.descriptions["@name"] === "No users yet. Type one in.", "…a free field: one may still be typed");
+    check(M.fieldChoices({ ...wf, choose: [{ class: M.USER, value: "{attributes.nope}", related: null, where: {} }] }, null, gx, model).values.length === 0, "an object that cannot fill the value template is not offered");
+
+    // Picked values make the command.
+    const man = (m: string) => JSON.parse(readFileSync(join(sd, m, "manifest.json"), "utf8")) as { verbs: ManifestVerb[] };
+    const hv = (m: string, v: string) => man(m).verbs.find((x) => x.verb === v)!;
+    const fa = M.fillOperation(op(M.USER, "Profile"), anna, hv("household-manager", "profile set")) as { fixed: string[]; initial: Record<string, string> };
+    check(buildArgv({ bin: "household-manager", fixed: fa.fixed }, hv("household-manager", "profile set"), { ...fa.initial, "@profile": "child" }).join(" ") === "household-manager profile set anna child", "argv: a profile picked for a person");
+    check(buildArgv({ bin: "foundation-manager", fixed: ["mikkel"] }, hv("foundation-manager", "user groups"), { "--join": "demo-admins,demo-users", "--leave": "demo-family" }).join(" ") === "foundation-manager user groups mikkel --join demo-admins,demo-users --leave demo-family", "…several groups picked, joined with commas");
+    const fsp = M.fillOperation(op(M.GROUP, "New shared space"), fam, hv("productivity-manager", "space add")) as { fixed: string[]; initial: Record<string, string> };
+    check(buildArgv({ bin: "productivity-manager", fixed: fsp.fixed }, hv("productivity-manager", "space add"), { ...fsp.initial, "@name": "Holidays", "--for": "user:anna" }).join(" ") === "productivity-manager space add Holidays --for user:anna", "…a space for a person picked in place of the group it opened with");
+
+    // One reason for all of an object's operations is said once.
+    const onAnnaOps = M.operationsOn(model.operations, anna).flatMap((x) => x.ops);
+    const ro = onAnnaOps.map((o) => M.operationReason(o, anna, null, false, false));
+    check(M.sharedReason(ro) === "your sign-in may only read", "a sign-in that may only read: one reason for every operation, said once");
+    const rw = onAnnaOps.map((o) => M.operationReason(o, anna, null, false, true));
+    check(M.sharedReason(rw) === null && M.sharedReason([]) === null && M.sharedReason(["a", "b"]) === null && M.sharedReason(["a", null]) === null, "…none when one can run, when they differ, or for no operations");
+    check(M.operationReason(quota, { name: "x/y", attributes: {} }, null, false, true) === "its user is not recorded", "…the object's own lack, beside its button");
 
     // The routes.
     check(M.envRoute("/").page === "stacks" && M.envRoute("/activity").page === "activity" && M.envRoute("/nope").page === "none", "routes: Stacks, Activity, not found");

@@ -59,17 +59,57 @@
     "applies-to": { "description": "A person's profile: their own, or the household's default.", "cardinality": "1:n", "ends": [["home.profile", "foundation.user"]] }
   },
   "operations": [
-    { "on": "foundation.user", "verb": "profile set", "label": "Profile", "args": ["{name}"] },
-    { "on": "foundation.user", "verb": "films limit", "label": "Film limits", "args": ["{name}"] },
-    { "on": "foundation.user", "verb": "pictures quota", "label": "Picture storage", "args": ["{name}"] },
-    { "on": "foundation.user", "verb": "home access", "label": "Home Assistant access", "args": ["{name}"] },
+    { "on": "foundation.user", "verb": "profile set", "label": "Profile", "args": ["{name}"],
+      "fields": {
+        "@profile": { "label": "Profile", "choose": [{ "class": "home.profile", "value": "{attributes.profile}" }] }
+      } },
+    { "on": "foundation.user", "verb": "films limit", "label": "Film limits", "args": ["{name}"],
+      "fields": {
+        "--rating": { "label": "Highest age rating", "hint": "An age, for example 12, or any.", "also": { "any": "Any" }, "free": true },
+        "--remote": { "label": "Streaming from outside the home", "also": { "on": "Allowed", "off": "Not allowed" } },
+        "--bitrate": { "label": "Speed from outside the home", "hint": "In Mbit/s, for example 8, or any.", "also": { "any": "Any" }, "free": true },
+        "--sessions": { "label": "Streams at once", "hint": "A number, or any.", "also": { "any": "Any" }, "free": true },
+        "--downloads": { "label": "Downloading to a device", "also": { "on": "Allowed", "off": "Not allowed" } }
+      } },
+    { "on": "foundation.user", "verb": "pictures quota", "label": "Picture storage", "args": ["{name}"],
+      "fields": {
+        "@size|none": { "label": "Picture storage", "hint": "For example 50G, or none for no limit.", "also": { "none": "No limit" }, "free": true }
+      } },
+    { "on": "foundation.user", "verb": "home access", "label": "Home Assistant access", "args": ["{name}"],
+      "fields": {
+        "@none|user|admin": { "label": "Access", "also": { "none": "None", "user": "User", "admin": "Administrator" } },
+        "--outside": { "label": "Also from outside the home", "hint": "Without it, only at home." }
+      } },
     { "on": "foundation.user", "verb": "home password", "label": "Home Assistant password", "args": ["{name}"] },
-    { "on": "home.account", "where": { "application": "jellyfin" }, "verb": "films limit", "label": "Film limits", "args": ["{attributes.person}"] },
-    { "on": "home.account", "where": { "application": "immich" }, "verb": "pictures quota", "label": "Picture storage", "args": ["{attributes.person}"] },
-    { "on": "home.account", "where": { "application": "hass" }, "verb": "home access", "label": "Access", "args": ["{attributes.person}"] },
+    { "on": "home.account", "where": { "application": "jellyfin" }, "verb": "films limit", "label": "Film limits", "args": ["{attributes.person}"],
+      "fields": {
+        "--rating": { "label": "Highest age rating", "hint": "An age, for example 12, or any.", "also": { "any": "Any" }, "free": true },
+        "--remote": { "label": "Streaming from outside the home", "also": { "on": "Allowed", "off": "Not allowed" } },
+        "--bitrate": { "label": "Speed from outside the home", "hint": "In Mbit/s, for example 8, or any.", "also": { "any": "Any" }, "free": true },
+        "--sessions": { "label": "Streams at once", "hint": "A number, or any.", "also": { "any": "Any" }, "free": true },
+        "--downloads": { "label": "Downloading to a device", "also": { "on": "Allowed", "off": "Not allowed" } }
+      } },
+    { "on": "home.account", "where": { "application": "immich" }, "verb": "pictures quota", "label": "Picture storage", "args": ["{attributes.person}"],
+      "fields": {
+        "@size|none": { "label": "Picture storage", "hint": "For example 50G, or none for no limit.", "also": { "none": "No limit" }, "free": true }
+      } },
+    { "on": "home.account", "where": { "application": "hass" }, "verb": "home access", "label": "Access", "args": ["{attributes.person}"],
+      "fields": {
+        "@none|user|admin": { "label": "Access", "also": { "none": "None", "user": "User", "admin": "Administrator" } },
+        "--outside": { "label": "Also from outside the home", "hint": "Without it, only at home." }
+      } },
     { "on": "home.account", "where": { "application": "hass" }, "verb": "home password", "label": "Password", "args": ["{attributes.person}"] },
-    { "on": "home.profile", "verb": "profile set", "label": "Give to someone", "values": { "@profile": "{attributes.profile}" } },
+    { "on": "home.profile", "verb": "profile set", "label": "Give to someone", "values": { "@profile": "{attributes.profile}" },
+      "fields": {
+        "@person": { "label": "Person", "choose": [{ "class": "foundation.user" }] },
+        "@profile": { "label": "Profile", "choose": [{ "class": "home.profile", "value": "{attributes.profile}" }] }
+      } },
     { "on": "home.profile", "verb": "profile default", "label": "Make it the default", "args": ["{attributes.profile}"] },
-    { "on": "foundation.module", "where": { "module": "jellyfin" }, "verb": "library add", "label": "New library" }
+    { "on": "foundation.module", "where": { "module": "jellyfin" }, "verb": "library add", "label": "New library",
+      "fields": {
+        "@name": { "label": "Name", "hint": "As people will see it, for example Films." },
+        "--type": { "label": "What it holds", "also": { "movies": "Films", "tvshows": "Series", "music": "Music", "mixed": "Mixed" } },
+        "--path": { "label": "Folders", "hint": "On the media share, for example /media/films; several separated by commas." }
+      } }
   ]
 }
