@@ -5,7 +5,7 @@
 | **Status** | Draft v0.2: decisions 1, 3, 4 and 5 answered by the operator (2026-11-26); 2, 6, 7 and 8 stand on their recommendation until answered |
 | **Date** | 2026-11-26 |
 | **Builds on** | ADR-054 (Stack Control Planes in Environments) v0.29: env-control, Stack managers, the Environment CMDB, the foundation-manager and its peer, all on main and live-tested; the home stack manager design note v0.2 (`docs/plans/home-stack-manager.md`, branch `docs/home-stack-manager`), which this note extends |
-| **Code** | productivity-manager v0.1 built and live on hrossen (§9); household-manager v0.1 built, offline-tested (§10) |
+| **Code** | productivity-manager v0.1 and household-manager v0.1 built and installed on hrossen (§9, §10) |
 
 Two Stacks get their managers. **Productivity**: shares in Nextcloud, for a person, a group or the
 whole Environment, with quotas and what they use. **Home**: sharing pictures (Immich) and films
@@ -317,8 +317,18 @@ on hrossen predates this: a reissue after the next deploy gives it `oidc`.
   user, and an administrator's key can neither see nor share another person's; it needs a
   credential per person (decision 10, open). Film sharing by group waits for the groups claim
   (decision 4, identity's).
-- **Not yet**: the live test (the three hooks are written from the applications' source and
-  docs, not yet run against them).
+- **Live test on hrossen** (2026-11-26, main a44aa0c12, Environment `rossen`): the Jellyfin and
+  Immich hooks issue on the real applications; the reads (Jellyfin's library and accounts, Immich's
+  accounts matched by storage label: `admin`, `jonna`, `lars`); `adopt` as a plan; Lars's Immich
+  quota set to 500G and back with the scoped key; Lars is an administrator in Jellyfin, so the
+  manager planned nothing for him there; `drift` empty; `report`. Teardown: Jellyfin's users and
+  policies, Immich's users and quotas and Lars's groups as before. Stays installed (no default
+  profile, no desired state: it changes nobody), with its keys `stack:household-manager` in
+  Jellyfin and Immich; its source in `~/stack-modules/household-manager` until its forge
+  repository exists. Not tested: Home Assistant, which hrossen does not run.
+- **Found by it, fixed**: the foundation-manager's report left a person who had left the
+  Environment's groups live in the Environment CMDB; its report, and the productivity-manager's,
+  now end what is gone, as the household-manager's does.
 
 ## 8. To confirm before code
 
