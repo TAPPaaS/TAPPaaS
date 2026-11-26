@@ -269,3 +269,54 @@ Known gaps, for a next step:
 The console reads `GET /api/v1/cmdb/model` (classes, relations, operations per manager) and
 `GET /api/v1/cmdb/graph` (objects with their attributes, relations). `GET /api/v1/cmdb` and
 `/cmdb/objects` are gone, so the server and the web app deploy together.
+
+## 7. Forms that pick (design, 2026-11-26)
+
+Section 6 left the forms raw: a field shows the verb's own name and the administrator types the
+value. An administrator should pick a person, a group or a profile from what the Environment has,
+and read each field in plain words.
+
+An operation gains `fields`, by flag or by `@<positional>` as the manager's manifest names it:
+
+```json
+{ "on": "foundation.user", "verb": "profile set", "label": "Profile", "args": ["{name}"],
+  "fields": {
+    "@profile": { "label": "Profile", "choose": [ { "class": "home.profile", "value": "{attributes.profile}" } ] }
+  } }
+```
+
+| Key | Meaning |
+|---|---|
+| `label` | The field's name in plain words, in place of the verb's own |
+| `hint` | A short example or explanation under the field ("for example 50G, or none") |
+| `choose` | Where the values to pick come from: one or more sources, each a `class` of the Environment CMDB |
+| `choose[].value` | What an object puts in the field. Default `{name}`; `{attributes.<field>}` and fixed text around them (`group:{name}`) as in `args` |
+| `choose[].related` | Only objects joined to the object the operation was opened on by this relation (the groups a person is in, for "take out of") |
+| `choose[].where` | Only objects whose attributes match |
+| `also` | Fixed values offered beside the objects, each with its words (`"everyone": "Everyone"`) |
+| `multiple` | Several may be picked; they are joined with commas |
+| `free` | The administrator may also type a value that is not offered (someone the Environment does not know yet) |
+
+A choice shows the object's label and, where sources are mixed, its kind ("Family · Group"). A field
+with nothing to choose from says so and why ("No groups yet"). A malformed `fields` entry is left out
+and listed with the other model problems; the field then shows as before.
+
+Every operation of section 3 gets a `label` on each field it shows, and `choose` wherever the value
+names an object of the Environment:
+
+| Operation | Field | Picks from |
+|---|---|---|
+| Add a user | groups | Groups, several |
+| Groups (on a user) | add to | Groups, several |
+| Groups (on a user) | take out of | the Groups the person is in, several |
+| Add a member (on a group) | person | Users, or typed |
+| Remove a member (on a group) | person | the Users in the group |
+| New shared space | for | Groups and Users, or Everyone |
+| Give access (on a space) | who | Groups and Users, or Everyone |
+| Take access away (on a space) | who | the Groups and Users the space is granted to, or Everyone |
+| Profile (on a user) | profile | Profiles |
+| Give to someone (on a profile) | person | Users |
+| Storage limit, Film limits, Picture storage, Home Assistant access | their values | fixed values from the verb, with labels and hints |
+
+Also in this step: a sign-in that may only read is told so once, at the top of an object's
+operations, not under every button.
