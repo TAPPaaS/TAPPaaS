@@ -38,9 +38,19 @@ case "${verb}" in
       nextcloud-occ group:adduser admin ${account} >/dev/null
     '" || { echo "could not make ${account} on ${host}" >&2; exit 1; }
     basic="$(printf '%s:%s' "${account}" "${pass}" | base64 | tr -d '\n')"
-    jq -cn --arg i "${inst}" --arg u "http://${host}" --arg v "Basic ${basic}" --arg a "${account}" \
+    # How a person's Nextcloud id follows from their Authentik user name: user_oidc
+    # uses the provider "authentik" and its uniqueUid (fixed when the provider was
+    # made: 0, the user name itself; 1, sha256 of "<provider id>_0_<user name>").
+    oidc="null"
+    pid="$(on_vm "sudo nextcloud-occ user_oidc:provider --output=json" 2>/dev/null \
+      | jq -r '.[]? | select(.identifier == "authentik") | .id' 2>/dev/null || true)"
+    if [[ "${pid}" =~ ^[0-9]+$ ]]; then
+      uu="$(on_vm "sudo nextcloud-occ config:app:get user_oidc provider-${pid}-uniqueUid" 2>/dev/null | tr -d '[:space:]' || true)"
+      oidc="$(jq -cn --argjson p "${pid}" --arg u "${uu:-1}" '{provider: $p, uniqueUid: ($u == "1")}')"
+    fi
+    jq -cn --arg i "${inst}" --arg u "http://${host}" --arg v "Basic ${basic}" --arg a "${account}" --argjson o "${oidc}" \
       '{credential: 1, instance: $i, module: "nextcloud", kind: "api-key", url: $u,
-        header: "Authorization", value: $v, account: $a, contract: "nextcloud-admin/1"}'
+        header: "Authorization", value: $v, account: $a, contract: "nextcloud-admin/1", oidc: $o}'
     ;;
   revoke)
     on_vm "sudo nextcloud-occ user:delete ${account} >/dev/null 2>&1 || true" \
