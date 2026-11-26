@@ -1,0 +1,1 @@
+{"component":"productivity-manager","time":"2026-11-26T01:30:25Z","report":{"rc":0,"output":"reported 6 object(s) to the Environment CMDB"},"drift":{"rc":0,"items":[{"instance":"nextcloud","item":"Board papers/quota","desired":"50G","actual":"none"},{"instance":"nextcloud","item":"sharing/expire-days","desired":30,"actual":"never"}]}}

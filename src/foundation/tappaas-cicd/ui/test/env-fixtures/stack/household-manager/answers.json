@@ -1,0 +1,13 @@
+{
+  "status": { "read": "jellyfin: 3 libraries (Films, Series, Kids), 3 people\nimmich: 10 accounts, quotas: anna 200 GiB, mikkel 50 GiB\nhass: 2 people" },
+  "report": { "read": "reported 21 object(s) to the Environment CMDB" },
+  "drift": { "read": "jellyfin Films/viewers: wanted anna, is anna,mikkel" },
+  "person list": { "read": "PERSON  PROFILE  FILMS      PICTURES  HOME\nanna    adult    any        200 GiB   admin\nmikkel   adult    any        50 GiB    user\nsofie   child    rating 12  10 GiB    none" },
+  "profile list": { "read": "adult (default): films any, pictures 100 GiB, home user\nchild: films rating 12, no streaming from outside, pictures 10 GiB\nguest: films rating 7, pictures none" },
+  "library list": { "read": "Films   movies   /media/films, /media/films-4k\nSeries  tvshows  /media/series\nKids    movies   /media/kids" },
+  "profile set": { "preview": "would give {0} the profile {1}: their limits in Jellyfin, Immich and Home Assistant follow it", "apply": "{0} now has the profile {1}; reported to the Environment CMDB" },
+  "films limit": { "preview": "would set {0}'s film limits: {args}", "apply": "set {0}'s film limits; reported to the Environment CMDB" },
+  "pictures quota": { "preview": "would set {0}'s picture storage to {1}", "apply": "set {0}'s picture storage to {1}; reported to the Environment CMDB" },
+  "home access": { "preview": "would give {0} {1} access to Home Assistant", "apply": "{0} now has {1} access to Home Assistant; reported to the Environment CMDB" },
+  "library add": { "preview": "would add the library {0} to Jellyfin: {args}", "apply": "added the library {0}; reported to the Environment CMDB" }
+}

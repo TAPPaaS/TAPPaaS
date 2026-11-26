@@ -1,6 +1,7 @@
 // cmdb-fixture.js — an Environment CMDB's read API from cmdb.json, for
 // env-fixture-server.sh (development only): /v1/health, /v1/classes,
-// /v1/query, /v1/relations, /v1/objects/<id>[/history]. Any bearer token is taken.
+// /v1/query, /v1/relations, /v1/objects/<id>[/history]; an object's drift from
+// cmdb.json's drift. Any bearer token is taken.
 //   node cmdb-fixture.js <port>
 const http = require("http");
 const fs = require("fs");
@@ -29,12 +30,15 @@ http.createServer((req, res) => {
       const o = d.objects.find((x) => x.id === p[2]);
       if (!o) return no(res, 404, `no object ${p[2]}`);
       if (p[3] === "history") return ok(res, d.history[o.id] ?? { id: o.id, attributes: [], relations: [], changes: [] });
-      const s = d.show[o.id] ?? { attributes: { name: { value: o.name, source: o.class.split(".")[0], since: o.created } } };
+      // Its attributes as the CMDB shows them: each with its source and since.
+      const source = d.health.owners?.[o.class] ?? o.class.split(".")[0];
+      const attributes = Object.fromEntries(Object.entries({ name: o.name, ...o.attributes }).map(([k, v]) => [k, { value: v, source, since: o.created }]));
+      const s = d.show[o.id] ?? { attributes };
       // Its relations both ways, from the relations list.
       const relations = rels
         .filter((r) => r.from.id === o.id || r.to.id === o.id)
         .map((r) => ({ id: r.id, type: r.type, direction: r.from.id === o.id ? "out" : "in", other: r.from.id === o.id ? r.to : r.from, source: r.source, since: r.since }));
-      return ok(res, { id: o.id, class: o.class, ancestors: [o.class, "object"], name: o.name, displayName: o.displayName ?? null, drift: null, ...s, relations });
+      return ok(res, { id: o.id, class: o.class, ancestors: [o.class, "object"], name: o.name, displayName: o.displayName ?? null, drift: d.drift?.[o.id] ?? null, ...s, relations });
     }
     return no(res, 404, `no ${u.pathname}`);
   });

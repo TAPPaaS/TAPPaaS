@@ -1,0 +1,12 @@
+{
+  "status": { "read": "environment demo: the foundation peer answers (7 modules, 4 users, 3 groups)" },
+  "report": { "read": "reported 14 object(s) to the Environment CMDB" },
+  "drift": { "read": "no drift here: the foundation keeps its desired state on the mothership, and checks it there" },
+  "module list": { "read": "MODULE       KIND  STATE    HEALTH  BACKUP\njellyfin     vm    running  pass    ok\nimmich       vm    running  warn    ok\nnextcloud    vm    running  pass    ok\nhass         vm    running  fail    missing\nvaultwarden  lxc   running  pass    ok\npostgres     lxc   running  pass    ok" },
+  "user list": { "read": "USER    NAME            GROUPS\nanna    Anna Holm       demo-admins, demo-users, demo-family\nmikkel  Mikkel Holm     demo-users, demo-family\nsofie   Sofie Holm      demo-family\noma     (other groups)  demo-users" },
+  "role list": { "read": "GROUP        ROLES\ndemo-admins  administrator\ndemo-users   user\ndemo-family  family" },
+  "user add": { "preview": "would add {0} to the foundation, in {args}", "apply": "added {0}; reported to the Environment CMDB" },
+  "user groups": { "preview": "would change {0}'s groups: {args}", "apply": "changed {0}'s groups; reported to the Environment CMDB" },
+  "user remove": { "preview": "would remove {0} (only this environment's: their account goes)", "apply": "removed {0}; reported to the Environment CMDB" },
+  "group remove": { "preview": "would remove the group {0} (no one is in it)", "apply": "removed the group {0}; reported to the Environment CMDB" }
+}

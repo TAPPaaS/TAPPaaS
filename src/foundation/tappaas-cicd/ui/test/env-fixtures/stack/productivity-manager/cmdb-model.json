@@ -1,0 +1,53 @@
+{
+  "description": "The productivity-manager's classes in the Environment CMDB: Nextcloud's shared spaces and each person's own storage. People, groups and modules are the foundation's, referred to, never copied.",
+  "classes": {
+    "collaboration.space": {
+      "parent": "object",
+      "label": "Shared space",
+      "description": "A team folder in Nextcloud.",
+      "desiredRecord": true,
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "The space's name." },
+        "quota": { "type": "string", "required": false, "description": "Its size limit; absent: none." },
+        "size": { "type": "string", "required": false, "description": "What it uses." },
+        "everyone": { "type": "string", "required": false, "description": "read or write when every user of the site has it." },
+        "managed": { "type": "boolean", "required": false, "description": "Kept as wanted by the productivity-manager." }
+      }
+    },
+    "collaboration.storage": {
+      "parent": "object",
+      "label": "Personal storage",
+      "description": "A person's own files in Nextcloud.",
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "<nextcloud instance>/<user name>." },
+        "user": { "type": "string", "required": false, "description": "Whose storage it is: their user name." },
+        "quota": { "type": "string", "required": false, "description": "Their limit; absent: the default." },
+        "used": { "type": "string", "required": false, "description": "What they use." }
+      }
+    },
+    "foundation.module": { "stub": { "owner": "foundation" } },
+    "foundation.user": { "stub": { "owner": "foundation" } },
+    "foundation.role": { "stub": { "owner": "foundation" } }
+  },
+  "relations": {
+    "part-of": { "description": "A space or a person's storage is in one Nextcloud.", "cardinality": "n:1", "ends": [["collaboration.space", "foundation.module"], ["collaboration.storage", "foundation.module"]] },
+    "granted-to": { "description": "Who has a space: a group or a person, to read or to write.", "cardinality": "n:m", "ends": [["collaboration.space", "foundation.role"], ["collaboration.space", "foundation.user"]] },
+    "owned-by": { "description": "Whose storage it is.", "cardinality": "n:1", "ends": [["collaboration.storage", "foundation.user"]] }
+  },
+  "operations": [
+    { "on": "collaboration.space", "verb": "space grant", "label": "Give access", "args": ["{name}"] },
+    { "on": "collaboration.space", "verb": "space revoke", "label": "Take access away", "args": ["{name}"] },
+    { "on": "collaboration.space", "verb": "space quota", "label": "Size limit", "args": ["{name}"] },
+    { "on": "collaboration.space", "verb": "space release", "label": "Stop managing", "args": ["{name}"] },
+    { "on": "collaboration.storage", "verb": "storage quota", "label": "Size limit", "args": ["{attributes.user}"] },
+    { "on": "foundation.user", "verb": "storage quota", "label": "Storage limit", "args": ["{name}"] },
+    { "on": "foundation.user", "verb": "space add", "label": "New shared space", "values": { "--for": "user:{name}" } },
+    { "on": "foundation.role", "verb": "space add", "label": "New shared space", "values": { "--for": "group:{name}" } },
+    { "on": "foundation.module", "where": { "module": "nextcloud" }, "verb": "space add", "label": "New shared space" },
+    { "on": "foundation.module", "where": { "module": "nextcloud" }, "verb": "sharing set", "label": "Sharing policy" },
+    { "on": "foundation.module", "where": { "module": "nextcloud" }, "verb": "storage default", "label": "Default storage limit" },
+    { "on": "foundation.module", "where": { "module": "nextcloud" }, "verb": "usage", "label": "What is used" }
+  ]
+}

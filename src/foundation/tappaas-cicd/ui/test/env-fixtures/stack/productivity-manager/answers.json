@@ -1,0 +1,14 @@
+{
+  "status": { "read": "nextcloud: 3 spaces, 2 people with storage; 1 difference from what is wanted" },
+  "report": { "read": "reported 5 object(s) to the Environment CMDB" },
+  "drift": { "read": "Board papers: quota is none, wanted 50G" },
+  "space list": { "read": "SPACE          FOR                QUOTA  USED\nFamily photos  group:demo-family  200G   61G\nBoard papers   user:anna          none   2G" },
+  "storage list": { "read": "USER    QUOTA  USED\nanna    100G   38G\nmikkel  50G    49G" },
+  "usage": { "read": "Family photos  61G of 200G\nmikkel         49G of 50G (near the limit)\nanna           38G of 100G\nBoard papers   2G" },
+  "sharing show": { "read": "public links on · password required · expire after 30 days" },
+  "space add": { "preview": "would make the shared space {0}: {args}", "apply": "made the shared space {0}; reported to the Environment CMDB" },
+  "space grant": { "preview": "would give {1} access to {0}", "apply": "gave {1} access to {0}; reported to the Environment CMDB" },
+  "space revoke": { "preview": "would take {1}'s access to {0} away", "apply": "took {1}'s access to {0} away; reported to the Environment CMDB" },
+  "space quota": { "preview": "would set {0}'s size limit to {1}", "apply": "set {0}'s size limit to {1}; reported to the Environment CMDB" },
+  "storage quota": { "preview": "would set {0}'s storage limit to {1} (uses 38G now)", "apply": "set {0}'s storage limit to {1}; reported to the Environment CMDB" }
+}

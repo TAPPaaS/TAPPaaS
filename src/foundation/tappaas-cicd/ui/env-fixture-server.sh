@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # env-fixture-server.sh — an Environment Console (ADR-054 D7) on this machine,
-# for looking at its pages without an env-control: two fixture Stack managers
-# in a stack directory of their own, their verbs run directly (no sudo), the
+# for looking at its pages without an env-control: the fixture Stack managers
+# (foundation, productivity, household, and one without an executable) in a
+# stack directory of their own, their verbs run directly (no sudo), the
 # sign-in X-Console-Actor (default: admin). Development only.
 #
 #   env-fixture-server.sh [--port 9098]
@@ -24,6 +25,7 @@ STATE="/tmp/tappaas-env-console-fixtures-${PORT}"
 rm -rf -- "${STATE}"
 mkdir -p "${STATE}/stack"
 cp -R "${HERE}/test/env-fixtures/stack/." "${STATE}/stack/"
+for _bin in "${STATE}"/stack/*/bin; do cp "${HERE}/test/env-fixtures/fixture-manager.js" "${_bin}/"; done
 chmod +x "${STATE}"/stack/*/bin/*
 # The Environment CMDB's read API and the last sweep, from fixtures.
 cp -R "${HERE}/test/env-fixtures/sweep" "${STATE}/sweep"

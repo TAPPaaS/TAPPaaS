@@ -11,49 +11,55 @@
    "name": "foundation.module",
    "parent": "object",
    "label": "Module",
-   "description": "A module installed in this Environment."
+   "description": "A module installed in the Environment."
   },
   {
    "name": "foundation.user",
    "parent": "object",
    "label": "User",
-   "description": "A member of one of this Environment's groups."
+   "description": "A person in one of the Environment's groups."
   },
   {
    "name": "foundation.role",
    "parent": "object",
    "label": "Group",
-   "description": "One of this Environment's groups."
+   "description": "One of the Environment's groups."
   },
   {
    "name": "collaboration.space",
    "parent": "object",
-   "label": "Shared folder",
-   "description": "A Nextcloud team folder: who has it, its quota and use."
+   "label": "Shared space",
+   "description": "A team folder in Nextcloud."
   },
   {
    "name": "collaboration.storage",
    "parent": "object",
-   "label": "Own storage",
-   "description": "A person's own files in Nextcloud: quota and use."
+   "label": "Personal storage",
+   "description": "A person's own files in Nextcloud."
   },
   {
    "name": "home.account",
    "parent": "object",
    "label": "Account",
-   "description": "A person's account in a home application."
+   "description": "A person's account in Jellyfin, Immich or Home Assistant."
   },
   {
    "name": "home.library",
    "parent": "object",
    "label": "Library",
-   "description": "A media library in Jellyfin: its folders and who may watch it."
+   "description": "A media library in Jellyfin."
+  },
+  {
+   "name": "home.profile",
+   "parent": "object",
+   "label": "Profile",
+   "description": "adult, child, guest, or one of the household's own."
   }
  ],
  "health": {
-  "classes": 8,
-  "objects": 33,
-  "changes": 14,
+  "classes": 9,
+  "objects": 40,
+  "changes": 31,
   "environment": true,
   "models": [
    "foundation-manager",
@@ -67,7 +73,8 @@
    "collaboration.space": "productivity-manager",
    "collaboration.storage": "productivity-manager",
    "home.account": "household-manager",
-   "home.library": "household-manager"
+   "home.library": "household-manager",
+   "home.profile": "household-manager"
   },
   "modelProblems": [
    {
@@ -83,7 +90,13 @@
    "name": "jellyfin/Films",
    "displayName": "Films",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "type": "movies",
+    "paths": [
+     "/media/films",
+     "/media/films-4k"
+    ]
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000002",
@@ -91,7 +104,12 @@
    "name": "jellyfin/Series",
    "displayName": "Series",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "type": "tvshows",
+    "paths": [
+     "/media/series"
+    ]
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000003",
@@ -99,7 +117,16 @@
    "name": "jellyfin",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "module": "jellyfin",
+    "kind": "vm",
+    "running": "running",
+    "health": "pass",
+    "backup": "ok",
+    "access": "groups",
+    "stack": "home",
+    "vmname": "jellyfin"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000004",
@@ -107,7 +134,16 @@
    "name": "immich",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "module": "immich",
+    "kind": "vm",
+    "running": "running",
+    "health": "warn",
+    "backup": "ok",
+    "access": "groups",
+    "stack": "home",
+    "vmname": "immich"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000005",
@@ -115,7 +151,16 @@
    "name": "nextcloud",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "module": "nextcloud",
+    "kind": "vm",
+    "running": "running",
+    "health": "pass",
+    "backup": "ok",
+    "access": "everyone",
+    "stack": "collaboration",
+    "vmname": "nextcloud"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000006",
@@ -123,7 +168,16 @@
    "name": "hass",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "module": "hass",
+    "kind": "vm",
+    "running": "running",
+    "health": "fail",
+    "backup": "missing",
+    "access": "groups",
+    "stack": "home",
+    "vmname": "hass"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000007",
@@ -131,55 +185,91 @@
    "name": "vaultwarden",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "module": "vaultwarden",
+    "kind": "lxc",
+    "running": "running",
+    "health": "pass",
+    "backup": "ok",
+    "access": "everyone",
+    "stack": "foundation",
+    "vmname": "vaultwarden"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000008",
    "class": "foundation.user",
    "name": "anna",
-   "displayName": null,
+   "displayName": "Anna Holm",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "displayName": "Anna Holm",
+    "email": "anna@holm.example",
+    "state": "active"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000009",
    "class": "foundation.user",
    "name": "mikkel",
-   "displayName": null,
+   "displayName": "Mikkel Holm",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "displayName": "Mikkel Holm",
+    "email": "mikkel@holm.example",
+    "state": "active"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000010",
    "class": "foundation.user",
    "name": "sofie",
-   "displayName": null,
+   "displayName": "Sofie Holm",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "displayName": "Sofie Holm",
+    "email": "sofie@holm.example",
+    "state": "active"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000011",
    "class": "foundation.role",
    "name": "demo-admins",
-   "displayName": null,
+   "displayName": "Administrators",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "displayName": "Administrators",
+    "roles": [
+     "administrator"
+    ]
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000012",
    "class": "foundation.role",
    "name": "demo-users",
-   "displayName": null,
+   "displayName": "Users",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "displayName": "Users",
+    "roles": [
+     "user"
+    ]
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000013",
    "class": "foundation.role",
    "name": "demo-family",
-   "displayName": null,
+   "displayName": "Family",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "displayName": "Family",
+    "roles": [
+     "family"
+    ]
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000014",
@@ -187,7 +277,11 @@
    "name": "jellyfin/anna",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "jellyfin",
+    "person": "anna",
+    "remote": true
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000015",
@@ -195,7 +289,11 @@
    "name": "jellyfin/mikkel",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "jellyfin",
+    "person": "mikkel",
+    "remote": true
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000016",
@@ -203,7 +301,12 @@
    "name": "jellyfin/sofie",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "jellyfin",
+    "person": "sofie",
+    "maxParentalRating": 12,
+    "remote": false
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000017",
@@ -211,7 +314,12 @@
    "name": "immich/anna",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "anna",
+    "quota": 214748364800,
+    "used": 96636764160
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000018",
@@ -219,7 +327,12 @@
    "name": "immich/mikkel",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "mikkel",
+    "quota": 53687091200,
+    "used": 51539607552
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000019",
@@ -227,7 +340,12 @@
    "name": "immich/sofie",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "sofie",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000020",
@@ -235,7 +353,12 @@
    "name": "hass/anna",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "hass",
+    "person": "anna",
+    "access": "admin",
+    "outside": true
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000021",
@@ -243,7 +366,12 @@
    "name": "hass/mikkel",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "hass",
+    "person": "mikkel",
+    "access": "user",
+    "outside": false
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000022",
@@ -251,7 +379,12 @@
    "name": "immich/guest1",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest1",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000023",
@@ -259,7 +392,12 @@
    "name": "immich/guest2",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest2",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000024",
@@ -267,7 +405,12 @@
    "name": "immich/guest3",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest3",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000025",
@@ -275,7 +418,12 @@
    "name": "immich/guest4",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest4",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000026",
@@ -283,7 +431,12 @@
    "name": "immich/guest5",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest5",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000027",
@@ -291,7 +444,12 @@
    "name": "immich/guest6",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest6",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000028",
@@ -299,7 +457,12 @@
    "name": "immich/guest7",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "application": "immich",
+    "person": "guest7",
+    "quota": 10737418240,
+    "used": 1073741824
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000029",
@@ -307,7 +470,11 @@
    "name": "Family photos",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "quota": "200G",
+    "size": "61G",
+    "managed": true
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000030",
@@ -315,23 +482,34 @@
    "name": "Board papers",
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "size": "2G",
+    "managed": true
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000031",
    "class": "collaboration.storage",
    "name": "nextcloud/anna",
-   "displayName": null,
+   "displayName": "anna",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "user": "anna",
+    "quota": "100G",
+    "used": "38G"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000032",
    "class": "collaboration.storage",
    "name": "nextcloud/mikkel",
-   "displayName": null,
+   "displayName": "mikkel",
    "created": "2026-11-20T09:12:00Z",
-   "attributes": {}
+   "attributes": {
+    "user": "mikkel",
+    "quota": "50G",
+    "used": "49G"
+   }
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000033",
@@ -341,6 +519,98 @@
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
     "placeholder": true
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000034",
+   "class": "foundation.module",
+   "name": "postgres",
+   "displayName": null,
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "module": "postgres",
+    "kind": "lxc",
+    "running": "running",
+    "health": "pass",
+    "backup": "ok",
+    "access": "none",
+    "stack": "collaboration",
+    "vmname": "postgres"
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000035",
+   "class": "foundation.user",
+   "name": "oma",
+   "displayName": null,
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "state": "active",
+    "shared": true
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000036",
+   "class": "home.library",
+   "name": "jellyfin/Kids",
+   "displayName": "Kids",
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "type": "movies",
+    "paths": [
+     "/media/kids"
+    ]
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000037",
+   "class": "home.profile",
+   "name": "adult",
+   "displayName": null,
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "default": true,
+    "rating": "any",
+    "pictures": "100 GiB",
+    "home": "user"
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000038",
+   "class": "home.profile",
+   "name": "child",
+   "displayName": null,
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "default": false,
+    "rating": "12",
+    "pictures": "10 GiB",
+    "home": "none"
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000039",
+   "class": "home.profile",
+   "name": "guest",
+   "displayName": null,
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "default": false,
+    "rating": "7",
+    "pictures": "none",
+    "home": "none"
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000040",
+   "class": "collaboration.space",
+   "name": "Recipes",
+   "displayName": null,
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "size": "1G",
+    "managed": true,
+    "everyone": "read"
    }
   }
  ],
@@ -359,14 +629,6 @@
      ],
      "source": "household-manager",
      "since": "2026-11-24T01:31:02Z"
-    },
-    "viewers": {
-     "value": [
-      "anna",
-      "mikkel"
-     ],
-     "source": "household-manager",
-     "since": "2026-11-21T18:40:00Z"
     }
    },
    "relations": [
@@ -451,7 +713,7 @@
     "name": "demo-admins"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "foundation-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
@@ -469,7 +731,7 @@
     "name": "demo-users"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "foundation-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
@@ -487,7 +749,7 @@
     "name": "demo-family"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "foundation-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
@@ -505,7 +767,7 @@
     "name": "demo-users"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "foundation-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
@@ -523,7 +785,7 @@
     "name": "demo-family"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "foundation-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
@@ -541,12 +803,174 @@
     "name": "demo-family"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "foundation-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
    "id": 7,
+   "type": "member-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000035",
+    "class": "foundation.user",
+    "name": "oma"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000012",
+    "class": "foundation.role",
+    "name": "demo-users"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 8,
+   "type": "may-use",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000013",
+    "class": "foundation.role",
+    "name": "demo-family"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000003",
+    "class": "foundation.module",
+    "name": "jellyfin"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 9,
+   "type": "may-use",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000013",
+    "class": "foundation.role",
+    "name": "demo-family"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000004",
+    "class": "foundation.module",
+    "name": "immich"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 10,
+   "type": "may-use",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000013",
+    "class": "foundation.role",
+    "name": "demo-family"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000006",
+    "class": "foundation.module",
+    "name": "hass"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 11,
+   "type": "may-use",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000011",
+    "class": "foundation.role",
+    "name": "demo-admins"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000006",
+    "class": "foundation.module",
+    "name": "hass"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 12,
+   "type": "may-use",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000011",
+    "class": "foundation.role",
+    "name": "demo-admins"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000004",
+    "class": "foundation.module",
+    "name": "immich"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 13,
+   "type": "depends-on",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000005",
+    "class": "foundation.module",
+    "name": "nextcloud"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000034",
+    "class": "foundation.module",
+    "name": "postgres"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 14,
+   "type": "depends-on",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000004",
+    "class": "foundation.module",
+    "name": "immich"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000034",
+    "class": "foundation.module",
+    "name": "postgres"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 15,
+   "type": "depends-on",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000007",
+    "class": "foundation.module",
+    "name": "vaultwarden"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000034",
+    "class": "foundation.module",
+    "name": "postgres"
+   },
+   "attributes": {},
+   "source": "foundation-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 16,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000001",
@@ -559,12 +983,12 @@
     "name": "jellyfin"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 8,
+   "id": 17,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000002",
@@ -577,187 +1001,25 @@
     "name": "jellyfin"
    },
    "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 9,
-   "type": "part-of",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000014",
-    "class": "home.account",
-    "name": "jellyfin/anna"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000003",
-    "class": "foundation.module",
-    "name": "jellyfin"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 10,
-   "type": "held-by",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000014",
-    "class": "home.account",
-    "name": "jellyfin/anna"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000008",
-    "class": "foundation.user",
-    "name": "anna"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 11,
-   "type": "part-of",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000015",
-    "class": "home.account",
-    "name": "jellyfin/mikkel"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000003",
-    "class": "foundation.module",
-    "name": "jellyfin"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 12,
-   "type": "held-by",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000015",
-    "class": "home.account",
-    "name": "jellyfin/mikkel"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000009",
-    "class": "foundation.user",
-    "name": "mikkel"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 13,
-   "type": "part-of",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000016",
-    "class": "home.account",
-    "name": "jellyfin/sofie"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000003",
-    "class": "foundation.module",
-    "name": "jellyfin"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 14,
-   "type": "held-by",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000016",
-    "class": "home.account",
-    "name": "jellyfin/sofie"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000010",
-    "class": "foundation.user",
-    "name": "sofie"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 15,
-   "type": "part-of",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000017",
-    "class": "home.account",
-    "name": "immich/anna"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000004",
-    "class": "foundation.module",
-    "name": "immich"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 16,
-   "type": "held-by",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000017",
-    "class": "home.account",
-    "name": "immich/anna"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000008",
-    "class": "foundation.user",
-    "name": "anna"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 17,
-   "type": "part-of",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000018",
-    "class": "home.account",
-    "name": "immich/mikkel"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000004",
-    "class": "foundation.module",
-    "name": "immich"
-   },
-   "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
    "id": 18,
-   "type": "held-by",
+   "type": "part-of",
    "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000018",
-    "class": "home.account",
-    "name": "immich/mikkel"
+    "id": "6d2f0a1e-0000-4000-8000-000000000036",
+    "class": "home.library",
+    "name": "jellyfin/Kids"
    },
    "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000009",
-    "class": "foundation.user",
-    "name": "mikkel"
+    "id": "6d2f0a1e-0000-4000-8000-000000000003",
+    "class": "foundation.module",
+    "name": "jellyfin"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
@@ -765,6 +1027,186 @@
    "id": 19,
    "type": "part-of",
    "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000014",
+    "class": "home.account",
+    "name": "jellyfin/anna"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000003",
+    "class": "foundation.module",
+    "name": "jellyfin"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 20,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000014",
+    "class": "home.account",
+    "name": "jellyfin/anna"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 21,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000015",
+    "class": "home.account",
+    "name": "jellyfin/mikkel"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000003",
+    "class": "foundation.module",
+    "name": "jellyfin"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 22,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000015",
+    "class": "home.account",
+    "name": "jellyfin/mikkel"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000009",
+    "class": "foundation.user",
+    "name": "mikkel"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 23,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000016",
+    "class": "home.account",
+    "name": "jellyfin/sofie"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000003",
+    "class": "foundation.module",
+    "name": "jellyfin"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 24,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000016",
+    "class": "home.account",
+    "name": "jellyfin/sofie"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000010",
+    "class": "foundation.user",
+    "name": "sofie"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 25,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000017",
+    "class": "home.account",
+    "name": "immich/anna"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000004",
+    "class": "foundation.module",
+    "name": "immich"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 26,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000017",
+    "class": "home.account",
+    "name": "immich/anna"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 27,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000018",
+    "class": "home.account",
+    "name": "immich/mikkel"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000004",
+    "class": "foundation.module",
+    "name": "immich"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 28,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000018",
+    "class": "home.account",
+    "name": "immich/mikkel"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000009",
+    "class": "foundation.user",
+    "name": "mikkel"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 29,
+   "type": "part-of",
+   "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000019",
     "class": "home.account",
     "name": "immich/sofie"
@@ -775,12 +1217,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 20,
+   "id": 30,
    "type": "held-by",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000019",
@@ -793,12 +1235,12 @@
     "name": "sofie"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 21,
+   "id": 31,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000020",
@@ -811,12 +1253,12 @@
     "name": "hass"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 22,
+   "id": 32,
    "type": "held-by",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000020",
@@ -829,12 +1271,12 @@
     "name": "anna"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 23,
+   "id": 33,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000021",
@@ -847,12 +1289,12 @@
     "name": "hass"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 24,
+   "id": 34,
    "type": "held-by",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000021",
@@ -865,12 +1307,12 @@
     "name": "mikkel"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 25,
+   "id": 35,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000022",
@@ -883,12 +1325,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 26,
+   "id": 36,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000023",
@@ -901,12 +1343,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 27,
+   "id": 37,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000024",
@@ -919,12 +1361,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 28,
+   "id": 38,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000025",
@@ -937,12 +1379,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 29,
+   "id": 39,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000026",
@@ -955,12 +1397,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 30,
+   "id": 40,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000027",
@@ -973,12 +1415,12 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 31,
+   "id": 41,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000028",
@@ -991,12 +1433,192 @@
     "name": "immich"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "household-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 32,
+   "id": 42,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000001",
+    "class": "home.library",
+    "name": "jellyfin/Films"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000014",
+    "class": "home.account",
+    "name": "jellyfin/anna"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 43,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000001",
+    "class": "home.library",
+    "name": "jellyfin/Films"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000015",
+    "class": "home.account",
+    "name": "jellyfin/mikkel"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 44,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000002",
+    "class": "home.library",
+    "name": "jellyfin/Series"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000014",
+    "class": "home.account",
+    "name": "jellyfin/anna"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 45,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000002",
+    "class": "home.library",
+    "name": "jellyfin/Series"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000015",
+    "class": "home.account",
+    "name": "jellyfin/mikkel"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 46,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000002",
+    "class": "home.library",
+    "name": "jellyfin/Series"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000016",
+    "class": "home.account",
+    "name": "jellyfin/sofie"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 47,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000036",
+    "class": "home.library",
+    "name": "jellyfin/Kids"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000016",
+    "class": "home.account",
+    "name": "jellyfin/sofie"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 48,
+   "type": "open-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000036",
+    "class": "home.library",
+    "name": "jellyfin/Kids"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000014",
+    "class": "home.account",
+    "name": "jellyfin/anna"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 49,
+   "type": "applies-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000037",
+    "class": "home.profile",
+    "name": "adult"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 50,
+   "type": "applies-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000037",
+    "class": "home.profile",
+    "name": "adult"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000009",
+    "class": "foundation.user",
+    "name": "mikkel"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 51,
+   "type": "applies-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000038",
+    "class": "home.profile",
+    "name": "child"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000010",
+    "class": "foundation.user",
+    "name": "sofie"
+   },
+   "attributes": {},
+   "source": "household-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 52,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000029",
@@ -1009,30 +1631,12 @@
     "name": "nextcloud"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "productivity-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 33,
-   "type": "granted-to",
-   "from": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000029",
-    "class": "collaboration.space",
-    "name": "Family photos"
-   },
-   "to": {
-    "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
-    "name": "demo-family"
-   },
-   "attributes": {},
-   "source": "fixture",
-   "since": "2026-11-20T09:12:00Z",
-   "until": null
-  },
-  {
-   "id": 34,
+   "id": 53,
    "type": "part-of",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000030",
@@ -1045,12 +1649,108 @@
     "name": "nextcloud"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "productivity-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 35,
+   "id": 54,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000040",
+    "class": "collaboration.space",
+    "name": "Recipes"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000005",
+    "class": "foundation.module",
+    "name": "nextcloud"
+   },
+   "attributes": {},
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 55,
+   "type": "granted-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000029",
+    "class": "collaboration.space",
+    "name": "Family photos"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000013",
+    "class": "foundation.role",
+    "name": "demo-family"
+   },
+   "attributes": {
+    "access": "write"
+   },
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 56,
+   "type": "granted-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000030",
+    "class": "collaboration.space",
+    "name": "Board papers"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {
+    "access": "write"
+   },
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 57,
+   "type": "granted-to",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000030",
+    "class": "collaboration.space",
+    "name": "Board papers"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000009",
+    "class": "foundation.user",
+    "name": "mikkel"
+   },
+   "attributes": {
+    "access": "read"
+   },
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 58,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000031",
+    "class": "collaboration.storage",
+    "name": "nextcloud/anna"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000005",
+    "class": "foundation.module",
+    "name": "nextcloud"
+   },
+   "attributes": {},
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 59,
    "type": "owned-by",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000031",
@@ -1063,12 +1763,30 @@
     "name": "anna"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "productivity-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   },
   {
-   "id": 36,
+   "id": 60,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000032",
+    "class": "collaboration.storage",
+    "name": "nextcloud/mikkel"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000005",
+    "class": "foundation.module",
+    "name": "nextcloud"
+   },
+   "attributes": {},
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 61,
    "type": "owned-by",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000032",
@@ -1081,9 +1799,30 @@
     "name": "mikkel"
    },
    "attributes": {},
-   "source": "fixture",
+   "source": "productivity-manager",
    "since": "2026-11-20T09:12:00Z",
    "until": null
   }
- ]
+ ],
+ "drift": {
+  "6d2f0a1e-0000-4000-8000-000000000030": [
+   {
+    "item": "quota",
+    "desired": "50G",
+    "actual": null
+   }
+  ],
+  "6d2f0a1e-0000-4000-8000-000000000001": [
+   {
+    "item": "viewers",
+    "desired": [
+     "anna"
+    ],
+    "actual": [
+     "anna",
+     "mikkel"
+    ]
+   }
+  ]
+ }
 }
