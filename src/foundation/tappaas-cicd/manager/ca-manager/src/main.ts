@@ -40,7 +40,7 @@ import { Store, certInfo } from "./store";
 import { EnvDomain, buildCaReport } from "./cmdbreport";
 import { printOrSend, reportChange } from "../../../lib/ts/src/cmdb-reporter";
 import { readdirSync } from "fs";
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, unlinkSync } from "fs";
 import { hostname } from "os";
 import { spawnGuarded } from "../../../lib/ts/src/exec";
 
@@ -161,6 +161,12 @@ export const HELP: HelpSpec = {
         "For an environment in dnsMode wildcard: a Let's Encrypt wildcard for *.<domain> and <domain>,\n" +
         "through os-acme-client on the firewall, with the domain's provider. Its refid goes to\n" +
         "config/cert-refids.json; routes on an older certificate move to it. The firewall renews it.",
+    },
+    {
+      usage: "cert remove <name> [--check]",
+      name: "cert remove",
+      options: [["--check", "Say what it would remove; change nothing."]],
+      details: "Forgets a certificate and its key, so no renewal makes it again (an Environment's client\ncertificate when its foundation-manager goes). One the firewall serves is refused.",
     },
     {
       usage: "cert renew [<name>] [--within <days>] [--force] [--check]",
@@ -569,6 +575,36 @@ function certDeliver(store: Store, name: string, d: Delivery, check: boolean): n
   return 0;
 }
 
+// `cert remove <name>`: a certificate no longer needed (an Environment's
+// client certificate, when its foundation-manager or the Environment goes) is
+// forgotten with its key, so no renewal makes it or puts it anywhere again.
+// One the firewall serves is not removed here: its routes would lose it.
+function certRemove(store: Store, name: string, check: boolean): number {
+  const doc = store.load();
+  const c = doc.certificates[name];
+  if (!c) {
+    info(`${GN}✓${CL} no certificate ${name}: nothing to remove`);
+    return 0;
+  }
+  if (c.trust || c.refid) die(`${name} is on the firewall (${c.trust ?? c.refid}): its routes use it, so it is not removed here`);
+  const where = (c.deliveries ?? []).map((d) => d.host);
+  if (check || simulating()) {
+    info(`would forget ${name} (${c.names.join(", ")}) and its key${where.length ? `; it stays on ${where.join(", ")} until removed there` : ""}`);
+    return 0;
+  }
+  delete doc.certificates[name];
+  store.save(doc);
+  for (const f of [store.certKey(name), store.certChain(name)]) {
+    try {
+      unlinkSync(f);
+    } catch {
+      /* already gone */
+    }
+  }
+  info(`${GN}✓${CL} removed ${name} and its key${where.length ? ` (it was put on ${where.join(", ")})` : ""}`);
+  return 0;
+}
+
 function certRenew(store: Store, only: string | undefined, within: number | undefined, force: boolean, check: boolean): number {
   const doc = store.load();
   if (only && !doc.certificates[only]) die(`no certificate ${only} (ca-manager status)`);
@@ -757,6 +793,11 @@ export function run(argv: string[]): number {
     if (!name || !host || !dir || !as || !group) die("cert deliver <name> --host <h> --dir <d> --as <file> --group <g> [--reload <unit>,…]");
     const reload = (opt(args, "--reload") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     return changed(certDeliver(store, name, { host, dir, as, group, reload }, check), "cert deliver");
+  }
+  if (args[0] === "cert" && args[1] === "remove") {
+    const [name] = positional(args, 2, []);
+    if (!name) die("cert remove <name>");
+    return changed(certRemove(store, name, check), "cert remove");
   }
   if (args[0] === "cert" && args[1] === "to-firewall") {
     const [name] = positional(args, 2, []);

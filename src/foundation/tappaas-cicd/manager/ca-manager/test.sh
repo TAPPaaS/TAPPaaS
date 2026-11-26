@@ -96,6 +96,10 @@ CA_MANAGER_NOW="$(date -u -d '+15 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date 
 CA_MANAGER_NOW="$(date -u -d '+21 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+21d +%Y-%m-%dT%H:%M:%SZ)" CA cert renew env-control-lab 2>&1 | grep -c 'renewed env-control-lab' >/dev/null \
     && [[ "$(jq -r '.certificates["env-control-lab"].days' "${FIX}/cfg/certificates.json")" == 30 ]] && ok "…with 9 left it is, and the renewal keeps its 30 days" || bad "…not renewed at 9 days left, or the lifetime was lost"
 CA cert issue x2 --dns x2.mgmt.internal --days 400 >/dev/null 2>&1 && bad "cert issue --days: more than the default refused" || ok "cert issue --days: more than the default refused"
+CA cert remove env-control-lab --check 2>&1 | grep -c 'would forget env-control-lab' >/dev/null && [[ -f "${K}/certs/env-control-lab.key" ]] && ok "cert remove --check: says so, keeps it" || bad "cert remove --check"
+CA cert remove env-control-lab >/dev/null 2>&1 && [[ "$(jq -r '.certificates["env-control-lab"] // "gone"' "${FIX}/cfg/certificates.json")" == gone && ! -e "${K}/certs/env-control-lab.key" && ! -e "${K}/certs/env-control-lab.pem" ]] \
+    && ok "cert remove: the record and its key are gone, so no renewal makes it again" || bad "cert remove: something left"
+CA cert remove env-control-lab 2>&1 | grep -c 'nothing to remove' >/dev/null && ok "cert remove: a second time is nothing to do" || bad "cert remove: not idempotent"
 
 # ── wildcard: an environment's domain CA and wildcard, onto the firewall ──
 # trust-manager and ssh are stand-ins: the store is a directory of files.

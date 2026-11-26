@@ -26,6 +26,7 @@ ca-manager init [--check]
 ca-manager domain add <domain> [--check]
 ca-manager cert issue <name> --dns <n>[,<n>…] [--days D] [--check]
 ca-manager cert renew [<name>] [--within <days>] [--force] [--check]
+ca-manager cert remove <name> [--check]
 ca-manager wildcard <environment> --domain <domain> [--check]
 ca-manager cert deliver <name> --host <h> --dir <d> --as <file> --group <g> [--reload <unit>,…]
 ca-manager provider add <name> --type <t> [--domain <d>,…] < credential
@@ -58,6 +59,10 @@ it. `acme-setup.sh` is a shim over these for one release, and migration 0029 mak
 root:<group>, and records where; `cert renew` puts a renewed one there again and reloads the
 units named. The mothership's pre-update runs `cert renew` on every update. Logging is the first
 module to use it (#787).
+
+`cert remove` forgets a certificate and its key, so no renewal makes it or delivers it again: an
+Environment's client certificate goes this way with its foundation-manager. A certificate the
+firewall serves is refused.
 
 `validate` checks the record against the files: fingerprints, key modes, and that the bundle
 holds exactly the recorded CAs.
