@@ -1,0 +1,240 @@
+# The Environment Console, by relations
+
+Status: design v0.1, 2026-11-26. Follows ADR-054 (D7 the console, D13 the Environment CMDB).
+
+The Environment Console today lists each Stack manager's verbs and, apart from that, shows the
+Environment CMDB. An administrator does not think in verbs. They think in people, applications and
+what joins them: who is in which group, who has which account, who can open which folder or library.
+This design makes those relations the console, and puts each operation on the object it changes.
+
+## 1. What changes
+
+| Today | After |
+|---|---|
+| **Stack managers**: a list of verbs per manager | **Stacks**: the model as a graph. The classes each installed manager manages and the relations between them. |
+| **CMDB**: classes, objects, a browser | **Users** and **Modules**: two ways into the same graph. Every operation is grounded in a person or in a module. |
+| A verb is run from the manager's list | A verb is run from the object it acts on, in a small view beside the graph |
+| No module page | **Details** on a module: a full page, as the site console has for a module |
+| **Activity** | Unchanged |
+
+Operations run exactly as on the site console: the shared operate components, a preview first, then
+apply, each a job in Activity.
+
+## 2. The model an administrator needs
+
+The classes and relations below are the target. *New* marks what the managers do not report today.
+
+### Foundation (foundation-manager)
+
+| Class | Label | What it is |
+|---|---|---|
+| `foundation.user` | User | A person in one of the Environment's groups |
+| `foundation.role` | Group | One of the Environment's groups |
+| `foundation.module` | Module | A module installed in the Environment |
+
+| Relation | From → to | Answers |
+|---|---|---|
+| `member-of` | User → Group | Who is in this group? Which groups is this person in? |
+| `may-use` *new* | Group → Module | Who may open this module? (the groups its sign-in gate admits) |
+| `depends-on` *new* | Module → Module | What stops working if this module is down? (only modules of this Environment) |
+
+New attributes on `foundation.module`: `module` (the module's catalogue name, so a manager can say
+"on a Nextcloud"), `access` (`everyone` when its sign-in admits every user of the site, `groups` when
+it is gated, `none` when it has no sign-in).
+
+### Collaboration (productivity-manager)
+
+| Class | Label | What it is |
+|---|---|---|
+| `collaboration.space` | Shared space | A team folder in Nextcloud |
+| `collaboration.storage` | Personal storage | A person's own files in Nextcloud |
+
+| Relation | From → to | Answers |
+|---|---|---|
+| `part-of` | Space → Module, Storage → Module *new end* | Which Nextcloud holds it? |
+| `granted-to` | Space → Group, Space → User | Who has this space? What can this person or group open? The relation carries `access` (`read` or `write`). |
+| `owned-by` | Storage → User | Whose storage is it? |
+
+New attribute on `collaboration.storage`: `user`. A space open to everyone says so in its attribute
+`everyone` (`read`, `write` or absent): "everyone" is not an object.
+
+### Home (household-manager)
+
+| Class | Label | What it is |
+|---|---|---|
+| `home.account` | Account | A person's account in Jellyfin, Immich or Home Assistant |
+| `home.library` | Library | A media library in Jellyfin |
+| `home.profile` *new* | Profile | adult, child, guest, or one of the household's own |
+
+| Relation | From → to | Answers |
+|---|---|---|
+| `part-of` | Account → Module, Library → Module | Which application is it in? |
+| `held-by` | Account → User | Whose account is it? An account nobody holds stands out. |
+| `open-to` *new* | Library → Account | Who may watch this library? What may this account watch? |
+| `applies-to` *new* | Profile → User | Which profile does this person have? Who has this profile? |
+
+`home.account` already carries `application`; it also carries `person` (the name the manager's verbs
+take).
+
+### What one object then shows
+
+- **A person**: their groups; through them, the modules they may use and the spaces they have; their
+  accounts, each in its application; their storage; their profile.
+- **A module**: its accounts, libraries, spaces and storage; the groups that may use it; the modules
+  it needs.
+
+### Left for later
+
+- Immich's sharing between people (albums, partners): open in the managers' design, decision 10.
+- Public links out of a space or a person's storage.
+- Opening or closing one library for one person: `open-to` shows it, no verb changes it yet.
+
+## 3. Operations on objects
+
+A manager says which of its verbs act on which class, in its `cmdb-model.json`, beside `classes` and
+`relations` (the CMDB reads only those two; the console reads this one):
+
+```json
+"operations": [
+  { "on": "foundation.user", "verb": "user groups", "label": "Groups", "args": ["{name}"] },
+  { "on": "foundation.user", "verb": "user add", "label": "Add a user", "new": true },
+  { "on": "foundation.role", "verb": "space add", "label": "New shared space", "values": { "--for": "group:{name}" } },
+  { "on": "foundation.module", "where": { "module": "jellyfin" }, "verb": "library add", "label": "New library" }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `on` | The class the operation is offered on. It may be another Stack's class (a household verb on a User). |
+| `verb` | The manager's verb, as its manifest names it |
+| `label` | The button's words |
+| `args` | The verb's leading positionals, fixed from the object. `{name}` is the object's name, `{attributes.<field>}` one of its attributes. |
+| `values` | Other values filled in from the object, by flag or by `@<positional>`; the administrator can still change them |
+| `where` | Offered only on objects whose attributes match |
+| `new` | The operation makes a new object of the class: offered on the list, not on an object |
+
+A verb no operation names belongs to the manager as a whole (status, drift, reconcile, adopt, report,
+the lists): the Stacks page offers it on the manager.
+
+### The operations
+
+**foundation-manager**
+
+| On | Verb | Label | Filled in |
+|---|---|---|---|
+| User (new) | `user add` | Add a user | |
+| User | `user groups` | Groups | args `{name}` |
+| User | `user modify` | Change | args `{name}` |
+| User | `user remove` | Remove | args `{name}` |
+| Group (new) | `group add` | Add a group | |
+| Group | `user groups` | Add a member | values `--join {name}` |
+| Group | `user groups` | Remove a member | values `--leave {name}` |
+| Group | `group remove` | Remove | args `{name}` |
+
+**productivity-manager**
+
+| On | Verb | Label | Filled in |
+|---|---|---|---|
+| Space | `space grant` | Give access | args `{name}` |
+| Space | `space revoke` | Take access away | args `{name}` |
+| Space | `space quota` | Size limit | args `{name}` |
+| Space | `space release` | Stop managing | args `{name}` |
+| Storage | `storage quota` | Size limit | args `{attributes.user}` |
+| User | `storage quota` | Storage limit | args `{name}` |
+| User | `space add` | New shared space | values `--for user:{name}` |
+| Group | `space add` | New shared space | values `--for group:{name}` |
+| Module, `module` = nextcloud | `space add` | New shared space | |
+| Module, `module` = nextcloud | `sharing set` | Sharing policy | |
+| Module, `module` = nextcloud | `storage default` | Default storage limit | |
+| Module, `module` = nextcloud | `usage` | What is used | |
+
+**household-manager**
+
+| On | Verb | Label | Filled in |
+|---|---|---|---|
+| User | `profile set` | Profile | args `{name}` |
+| User | `films limit` | Film limits | args `{name}` |
+| User | `pictures quota` | Picture storage | args `{name}` |
+| User | `home access` | Home Assistant access | args `{name}` |
+| User | `home password` | Home Assistant password | args `{name}` |
+| Account, `application` = jellyfin | `films limit` | Film limits | args `{attributes.person}` |
+| Account, `application` = immich | `pictures quota` | Picture storage | args `{attributes.person}` |
+| Account, `application` = hass | `home access` | Access | args `{attributes.person}` |
+| Account, `application` = hass | `home password` | Password | args `{attributes.person}` |
+| Profile | `profile set` | Give to someone | values `@profile {name}` |
+| Profile | `profile default` | Make it the default | args `{name}` |
+| Module, `module` = jellyfin | `library add` | New library | |
+
+Every change verb reports to the Environment CMDB once it has applied, as the foundation-manager
+does, so the graph shows the change without waiting for the sweep.
+
+## 4. The pages
+
+### Stacks (`/`)
+
+The model as a graph: one box per installed manager holding its classes, a line per declared
+relation with its name, between boxes where a relation crosses Stacks. A class card shows its label
+and how many objects it has. Selecting a class or a manager opens the view on the left:
+
+- **A class**: what it is, whose it is, its objects (each opens its graph), the `new` operations.
+- **A manager**: its version and repository, its last sweep (report and drift), and the verbs no
+  operation names.
+
+Under the graph: the models left out and why, as today.
+
+### Users (`/users`, `/users/<object id>`)
+
+On the left the list: users, then groups, with a search box, and **Add a user** and **Add a group**.
+Picking one shows the graph with it in the middle, and the left turns into that object's view, with
+a link back to the list.
+
+### Modules (`/modules`, `/modules/<object id>`)
+
+The same, with the Environment's modules in the list, each with its health.
+
+### The graph
+
+The browser built on 2026-11-26 (`envcmdbgraph.ts`): the object in the middle, its neighbours by
+relation, groups folded into pills, `+` and `−` for one more hop, dashed cards for a relation the
+model declares and nobody records. Clicking a card puts it in the middle and opens its view; the
+browser's back button returns.
+
+### An object's view (left, small)
+
+- its name and class;
+- its data: the attributes that matter, drift if it has any;
+- **Operations**: one button per operation the managers offer on it, grouped by manager, each run
+  with the shared operate components. A sign-in that may only read sees the buttons disabled, with
+  the reason;
+- **Record**: the full CMDB record and history, in the CI panel;
+- on a module: **Details**.
+
+### A module's page (`/modules/<name>/details`)
+
+As the site console's module page, with what an Environment can know today:
+
+| Tab | Holds |
+|---|---|
+| Overview | State, health, backup and what the checks found; what it holds, by class, each a link into the graph; who may use it |
+| Operate | Every operation offered on it, by manager |
+| Drift | What the managers' last sweep found different from what is wanted, for this module |
+| Activity | The Environment's jobs that name it |
+
+Performance, Config and Backup need more from the site through the foundation peer: a later step.
+
+### Routes that go
+
+`/cmdb`, `/cmdb/<stack>/<class>` and `/cmdb/browse` are replaced; `/cmdb/browse/<id>` redirects to
+the object's graph.
+
+## 5. Building it
+
+Two pieces that meet at the model files (sections 2 and 3):
+
+1. **The managers**: the three `cmdb-model.json` files, the reports that fill the new relations and
+   attributes, the foundation peer's part (`may-use`, `depends-on`, `module`, `access`), a report
+   after each change.
+2. **The console**: the model read, the three pages, the object's view, the module's page, fixtures
+   that follow section 2.
+
+Then one merge, one web dist, a deploy to `rossen` and a live check.
