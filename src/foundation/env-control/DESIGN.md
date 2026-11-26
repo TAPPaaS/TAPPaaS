@@ -117,10 +117,15 @@ its own, on `env-control`, holding that Environment only.
 - **Placeholders** stand in for objects another Stack has not reported yet, and merge into the
   real ones when it does; one still referred to is not retired.
 
+- **Discovery, then drift.** The Environment's sweep (`env-stack-sweep`, nightly at 01:30 and
+  right after a manager is delivered) runs each manager's `report --discover` (what is there, from
+  the first install) and `drift --json` (once it has desired state), as the manager's own user. It
+  runs as `env-console`, which may already run the managers' binaries, so it needs no right of its
+  own. Each manager's outcome is in `/var/lib/tappaas/env-console/sweep/<component>.json`, and
+  `sweep.json` says when it ran and which managers failed.
+
 Designed, not built yet:
 
-- **Discovery, then drift.** The Environment's sweep runs each manager's `report --discover`
-  (what is there, from the first install) and `drift --json` (once it has desired state).
 - **A generic viewer** in the Environment Console: classes, objects, an object's attributes,
   relations and history.
 

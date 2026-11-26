@@ -146,6 +146,6 @@ The model is versioned with the manager. A new version may add or loosen fields,
 - `test.sh` passes on `env-control`: its descriptor is there and it answers as its own user.
 
 _Built today: the module, the delivery, the credentials, the verbs, the Environment Console and the
-Environment CMDB that `report` sends to. The sweep that runs `report` and `drift` by itself, the
-console's CMDB viewer and the foundation-manager are designed (ADR-054 D13, D14) and not built
-yet._
+Environment CMDB that `report` sends to, and the sweep that runs `report --discover` and
+`drift --json` nightly and after each install. The console's CMDB viewer and the foundation-manager
+are designed (ADR-054 D13, D14) and not built yet._

@@ -57,6 +57,15 @@ if [[ "$(remote "test -e /var/lib/env-cmdb/current && echo yes")" == "yes" ]]; t
     [[ -z "${_p}" ]] && pass "every Stack manager's model fits" || fail "a model was left out: ${_p}"
     [[ -z "$(remote "ss -Hltn 'sport = :9098'" | grep -v '127.0.0.1:9098')" ]] \
         && pass "it listens on loopback only" || fail "port 9098 is open beyond loopback"
+    # The Environment's sweep: each manager's report --discover and drift --json.
+    [[ "$(remote "systemctl is-active env-stack-sweep.timer")" == "active" ]] \
+        && pass "the Stack managers' sweep is on its timer" || fail "env-stack-sweep.timer is not active"
+    _s="$(remote "sudo cat /var/lib/tappaas/env-console/sweep/sweep.json")"
+    if [[ -n "${_s}" ]]; then
+        [[ "$(jq -r '.failed | length' <<<"${_s}")" == "0" ]] \
+            && pass "the last sweep ($(jq -r .ended <<<"${_s}")) reached every Stack manager" \
+            || fail "the last sweep failed for: $(jq -r '.failed | join(", ")' <<<"${_s}") (/var/lib/tappaas/env-console/sweep/<component>.json)"
+    fi
 fi
 
 echo "Results: ${PASSED} passed, ${FAILED} failed"

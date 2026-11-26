@@ -77,5 +77,9 @@ printf '%s\\n' '${desc}' > '${d}/descriptor.json.new' && mv '${d}/descriptor.jso
         scp -q -o BatchMode=yes "${dir}/cmdb-model.json" "tappaas@${host}:${d}/cmdb-model.json" \
             || { error "  could not put ${comp}'s CMDB model on ${host}"; return 1; }
     fi
+    # Discovery from the first install (ADR-054 D13): the Environment's sweep
+    # runs now, in the background, not only at night.
+    ssh -o BatchMode=yes "tappaas@${host}" "sudo systemctl start --no-block env-stack-sweep.service" 2>/dev/null \
+        || warn "  ${host%%.*} has no sweep yet: ${comp} reports to the Environment CMDB after env-control's next update"
     info "  ${GN}✓${CL} ${comp} ${version} is on ${host%%.*}"
 }

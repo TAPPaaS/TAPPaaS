@@ -154,6 +154,61 @@
     };
   };
 
+  # The Environment's sweep (ADR-054 D13): each Stack manager's
+  # `report --discover` (what its modules hold, into the Environment CMDB) and
+  # `drift --json` (its desired state against that), nightly before the update
+  # window and right after a manager is delivered (stack-deploy.sh starts it).
+  # Run as env-console, which may already run the managers' own binaries, each
+  # as its manager's user (sudo, above): the sweep needs no right of its own.
+  # Each manager's outcome goes to /var/lib/tappaas/env-console/sweep/, which
+  # the console shows; sweep.json says when it ran and what failed.
+  systemd.services.env-stack-sweep = {
+    description = "Sweep the Stack managers: report --discover, then drift";
+    after = [ "env-cmdb.service" ];
+    path = [ "/run/wrappers" pkgs.jq pkgs.coreutils pkgs.findutils ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "env-console";
+      Group = "env-console";
+      TimeoutStartSec = "2h";
+    };
+    script = ''
+      out=/var/lib/tappaas/env-console/sweep
+      mkdir -p "$out"
+      started=$(date -u +%Y-%m-%dT%H:%M:%SZ) failed=()
+      for desc in /var/lib/tappaas/stack/*/descriptor.json; do
+        [ -f "$desc" ] || continue
+        c=$(jq -r '.component // ""' "$desc")
+        bin="/var/lib/tappaas/stack/$c/bin/$c"
+        [ -n "$c" ] && [ -x "$bin" ] || continue
+        # A manager's verbs, as the console runs them: as its own user, never a shell.
+        # (the unit's shell has set -e: a failing verb is recorded, not the end of the sweep)
+        rep=$(timeout 30m sudo -n -u "$c" -- "$bin" report --discover 2>&1) && rrc=0 || rrc=$?
+        dri=$(timeout 30m sudo -n -u "$c" -- "$bin" drift --json 2>/dev/null) && drc=0 || drc=$?
+        jq -n --arg c "$c" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson rrc "$rrc" --arg rep "$rep" \
+              --argjson drc "$drc" --arg dri "$dri" \
+          '{component: $c, time: $t,
+            report: {rc: $rrc, output: ($rep | .[-4000:])},
+            drift: {rc: $drc, items: (try ($dri | fromjson | .drift) catch null)}}' \
+          > "$out/$c.json.new" && mv "$out/$c.json.new" "$out/$c.json"
+        [ "$rrc" -eq 0 ] && [ "$drc" -eq 0 ] || failed+=("$c")
+      done
+      # The outcome of a manager that is gone goes with it.
+      for f in "$out"/*.json; do
+        [ -f "$f" ] || continue
+        b=$(basename "$f" .json)
+        [ "$b" = sweep ] || [ -d "/var/lib/tappaas/stack/$b" ] || rm -f "$f"
+      done
+      jq -n --arg s "$started" --arg e "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --args '{started: $s, ended: $e, failed: $ARGS.positional}' "''${failed[@]}" \
+        > "$out/sweep.json.new" && mv "$out/sweep.json.new" "$out/sweep.json"
+      [ ''${#failed[@]} -eq 0 ] || { echo "the sweep failed for: ''${failed[*]}" >&2; exit 1; }
+    '';
+  };
+  systemd.timers.env-stack-sweep = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnCalendar = "*-*-* 01:30:00"; RandomizedDelaySec = "20m"; Persistent = true; };
+  };
+
   # Where Stack managers live (D7) and keep their state (D12). The tappaas user
   # is the baseline's, and its group is `users`: there is no group tappaas.
   # Each manager runs as a user of its own (stackHost makes it), so ~tappaas
