@@ -1366,6 +1366,29 @@ ensure_persistent_host_keys() {
     fi
 }
 
+# guest_apt <vm_ip> <desc> <remote command> — an apt step on a Debian guest,
+# tried again when ssh itself failed (exit 255: the connection was refused or
+# reset). A guest that has just booted can still restart its sshd as cloud-init
+# finishes; three test VMs booting at once on one node made that a reset on the
+# first apt-get. apt-get update/upgrade/install are safe to run again. Any other
+# exit is apt's own answer and stops the update at once.
+guest_apt() {
+    local vm_ip="$1" desc="$2" cmd="$3" try rc=0
+    for try in 1 2 3; do
+        rc=0
+        if [[ "${OPT_DEBUG:-0}" -eq 1 ]]; then
+            tappaas_ssh_guest "tappaas@${vm_ip}" "${cmd}" || rc=$?
+        else
+            run_quiet_rc "${desc}" tappaas_ssh_guest "tappaas@${vm_ip}" "${cmd}" || rc=$?
+        fi
+        (( rc == 0 )) && return 0
+        (( rc == 255 && try < 3 )) || break
+        warn "  ${desc}: the ssh connection to ${vm_ip} failed (exit 255) — trying again in ${GUEST_APT_RETRY_WAIT:-15} s"
+        sleep "${GUEST_APT_RETRY_WAIT:-15}"
+    done
+    die "${desc} failed (exit ${rc})"
+}
+
 # Update Debian/Ubuntu VM
 update_debian() {
     local vm_ip="$1"
@@ -1381,18 +1404,10 @@ update_debian() {
     ensure_persistent_host_keys "${vm_ip}"
 
     info "Updating package lists..."
-    if [[ "${OPT_DEBUG:-0}" -eq 1 ]]; then
-        tappaas_ssh_guest "tappaas@${vm_ip}" "sudo apt-get update" || die "apt-get update failed"
-    else
-        run_quiet "apt-get update" tappaas_ssh_guest "tappaas@${vm_ip}" "sudo apt-get update"
-    fi
+    guest_apt "${vm_ip}" "apt-get update" "sudo apt-get update"
 
     info "Upgrading packages..."
-    if [[ "${OPT_DEBUG:-0}" -eq 1 ]]; then
-        tappaas_ssh_guest "tappaas@${vm_ip}" "sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y" || die "apt-get upgrade failed"
-    else
-        run_quiet "apt-get upgrade" tappaas_ssh_guest "tappaas@${vm_ip}" "sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y"
-    fi
+    guest_apt "${vm_ip}" "apt-get upgrade" "sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y"
 
     # The site's time and locale, converged rather than declared (#472). A Debian
     # guest has no baseline to import, so the sweep is what keeps it true.
@@ -1403,11 +1418,7 @@ update_debian() {
     fi
 
     info "Installing/updating QEMU guest agent..."
-    if [[ "${OPT_DEBUG:-0}" -eq 1 ]]; then
-        tappaas_ssh_guest "tappaas@${vm_ip}" "sudo apt-get install -y qemu-guest-agent && sudo systemctl enable --now qemu-guest-agent" || die "qemu-guest-agent install failed"
-    else
-        run_quiet "qemu-guest-agent install" tappaas_ssh_guest "tappaas@${vm_ip}" "sudo apt-get install -y qemu-guest-agent && sudo systemctl enable --now qemu-guest-agent"
-    fi
+    guest_apt "${vm_ip}" "qemu-guest-agent install" "sudo apt-get install -y qemu-guest-agent && sudo systemctl enable --now qemu-guest-agent"
 }
 
 # Fix DHCP hostname registration
