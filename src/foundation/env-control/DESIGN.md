@@ -1,0 +1,125 @@
+# env-control — design
+
+How an Environment's control plane is put together. What it is for is in
+[README.md](README.md); how to write a Stack manager that runs on it is in
+[README-stack-manager.md](../../misc/00-Template/README-stack-manager.md).
+
+Marked **built** where it runs today, **designed** where the decision is made and the code is
+not written yet.
+
+## The VM (built)
+
+A NixOS VM per Environment, from the module `env-control` (`env-control.nix`, VMID block 160).
+
+- **One per Environment, in its zone.** A foundation module that declares
+  `"scope": "environment"`: still official-only and deleted only with `--force`, but installed once
+  per Environment instead of once per site. Its instance is `env-control-<environment>`, and
+  `env-control` in the default Environment. `mgmt` has none: the mothership is its control plane.
+- **Installed with the first Stack manager.** A module that depends on `env-control:stackHost`
+  makes module-manager install that Environment's `env-control` first, and point the module's
+  `node` and `vmname` at it. Removing the last Stack manager leaves it; `environment-manager
+  delete` removes it with the Environment.
+- **Updated by the nightly run** like every module. Its update also brings the Environment
+  Console's newest build.
+- **Network.** SSH from the mothership; port 9097 for the Environment Console, reached through the
+  proxy; logs shipped to logging through `network:rules`.
+
+## Users and folders (built)
+
+| Who | What it is | May |
+|---|---|---|
+| `tappaas` | the baseline user, which the mothership reaches over SSH | sudo (it is the foundation's) |
+| `<component>` | one system user per Stack manager, made by `stackHost` when the manager is installed and removed with it; in `stack-<stack>` and `stack-managers` | read its own credentials; write its Stack's config |
+| `env-console` | the Environment Console's user | run `/var/lib/tappaas/stack/*/bin/*`, and only as a member of `stack-managers` (sudo) |
+
+No Stack manager runs as `tappaas`: that user has sudo, so a manager running as it would be root.
+`env-control`'s test checks it.
+
+| Path | Owner, mode | Holds |
+|---|---|---|
+| `/var/lib/tappaas/stack/<component>/` | `tappaas`, 0755 | the manager's `bin/`, `descriptor.json`, `cmdb-model.json` |
+| `/var/lib/tappaas/stack/<component>/credentials/` | `<component>`, 0700 | the credentials its modules issued for it, one file per module instance |
+| `~tappaas/config/<stack>/` | `tappaas:stack-<stack>`, 2770 | the Stack's config and desired state, shared by its managers |
+| `~tappaas`, `~tappaas/config` | 0711 | passed through, not listed |
+| `/var/lib/tappaas/env-console/` | `env-console`, 0750 | the console's Activity, settings and gate key |
+
+Deleting a manager removes its folder, its credentials, its user and its store root, and keeps
+`~tappaas/config/<stack>/`, so a reinstall finds the desired state it left.
+
+## Delivery (built)
+
+A Stack manager is built on the mothership with tappaas-cicd's TypeScript builder (`lib.tsComponent`,
+the nixpkgs the release pins: `build_ts_component`), signed with the site's Nix key (ADR-033 D8),
+copied to `env-control` with `nix copy`, and linked into its folder (`stack-deploy.sh`,
+`stack_component_deploy`). `env-control` takes nothing unsigned. The Environment Console's own build
+travels the same way (`stack_store_copy`). A store root per component keeps the build from being
+collected; it goes with the component.
+
+## Credentials (built)
+
+A module that a Stack manager may manage declares `stackCredential` and ships `stack-credential.sh`
+([README-stack-credential.md](../../misc/00-Template/README-stack-credential.md)). module-manager,
+on the mothership:
+
+1. when a Stack manager is installed, runs the hook of each module it `manages` in the same
+   Environment, and when such a module is installed later, for each manager already there;
+2. pipes what `issue` prints straight to the manager's `credentials/<instance>.json` on
+   `env-control`, written as the manager's own user with umask 077: no copy on the mothership;
+3. on deleting either, runs `revoke` at the module and removes the file.
+
+`stack-credentials.sh reissue <env-control instance>` hands every manager its credentials again,
+after `env-control` is rebuilt; its install does it by itself.
+
+Not yet: the firewall rule from `env-control` to a module in another zone (a module that names its
+own `zone0`, such as `dmz`).
+
+## The Environment Console (built)
+
+The site console's code (`console environment`), as `tappaas-env-console.service`, run as
+`env-console` with the settings env-control's update writes: the Environment, its administrators'
+group `<environment>-admins`, and the proxy whose sign-in headers it believes.
+
+- It finds the Stack managers in `/var/lib/tappaas/stack/*/descriptor.json`, offers the verbs each
+  declares in `--help --json`, and runs each as `sudo -n -u <component> -- <bin> …`.
+- Every change is a job with its preview, recorded in its Activity, as on the site console.
+- It is published at `console.<environment domain>` (`console-<environment>.<domain>` in the
+  default Environment) through the proxy and the identity gate, for `<environment>-admins` only. The
+  gate's key is read from Authentik on the mothership and handed to the console's file; `env-control`
+  holds no Authentik credentials.
+
+Not yet: the public route needs a public DNS record for its name; MFA on the route.
+
+## The Environment CMDB (designed, ADR-054 D13)
+
+The cmdb-controller with its store, on `env-control`, holding that Environment only.
+
+- **No model of its own.** Only the root `object` is built in. Each Stack manager brings its
+  classes in `cmdb-model.json` (cmdb-controller's metamodel format, class names prefixed by the
+  Stack); the CMDB reads the models of the components in the stack folder and reloads when it
+  changes. A class another Stack owns is refused; a stub (`"stub": {"owner": "<stack>"}`) stands in
+  for another Stack's class until its manager installs.
+- **Discovery, then drift.** The Environment's sweep runs each manager's `report --discover`
+  (what is there, from the first install) and `drift --json` (once it has desired state).
+- **Placeholders** stand in for objects another Stack has not reported yet, and merge into the
+  real ones when it does; one still referred to is not retired.
+- **A generic viewer** in the Environment Console: classes, objects, an object's attributes,
+  relations and history.
+
+## The foundation-manager and its peer (designed, ADR-054 D14)
+
+The foundation as one more Stack: a Stack manager on `env-control` whose model is
+`foundation.module`, `foundation.user` and `foundation.role`, and whose every verb is a call to the
+**foundation peer**, a REST API on the mothership.
+
+- The peer knows the caller by mutual TLS: a short-lived client certificate from the site CA,
+  issued to `env-control-<environment>` at install, renewed by the nightly run, naming its
+  Environment. It never takes the Environment from the request.
+- It answers only for that Environment: its modules; the users who are members of its own groups;
+  its roles. Its administrators may create users in the owning organization and manage membership
+  of the Environment's groups, never a user of another Environment.
+- Changes go through the foundation's own managers and are recorded in the site's Activity and
+  CMDB. Module status and performance come from the site console's own read code, scoped to the
+  Environment.
+
+No Stack manager, the foundation-manager included, holds a credential for the mothership: a
+compromised `env-control` can do what its Environment's administrators may, and no more.
