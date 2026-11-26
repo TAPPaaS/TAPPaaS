@@ -21,10 +21,10 @@ Everything below is the operator's, or needs the operator's yes.
    | Secret | Value |
    |---|---|
    | `forge_train_token` | a token of a CI account with write to `TAPPaaS/TAPPaaS` (`rel/*`, `sub/*`) |
-   | `forge_publish_token` | a token with write to `TAPPaaSBiz/production` and tags on `TAPPaaS/TAPPaaS` |
+   | `forge_publish_token` | a token with write to `TAPPaaSBiz/TAPPaaS` and tags on `TAPPaaS/TAPPaaS` |
    | `codeberg_publish_token` | a Codeberg token that can push `stable`, tags and `design` to `TAPPaaS/TAPPaaS` |
    | `public_remote` | `https://codeberg.org/TAPPaaS/TAPPaaS.git` |
-   | `subscriber_remote` | `https://forgejo.tappaas.org/TAPPaaSBiz/production.git` |
+   | `subscriber_remote` | `https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS.git` |
    | `woodpecker_token`, `docs_pipeline_url` | for `docs-trigger-forge.yml` |
 
    Crons: `publish` every 15 minutes, `embargo-port` daily. Both read only the forge until
@@ -70,7 +70,7 @@ The boundary runs from the forge as before; with lines open it:
 - moves `staging` off `sub/2.5` to the new cut `v2.6`;
 - opens the 2.6 lines and retires the 2.4 lines once their tips are signed;
 - `publish` then sends Codeberg `stable` = 2.5 with its tags (`v2.5`, `v2.5.1`, …), and
-  `production` in `TAPPaaSBiz/production` the newest `v2.5.N+sK`.
+  `production` in `TAPPaaSBiz/TAPPaaS` the newest `v2.5.N+sK`.
 
 A subscriber on `v2.4.0+s1` moves to `v2.5.N+sK` by the verifier's cross-line rule: every patch it
 had is in the 2.5 line.

@@ -29,7 +29,7 @@ SECRETS_DIR="${TAPPAAS_SECRETS_DIR:-/home/tappaas/secrets}"
 BIN_DIR="${TAPPAAS_BIN_DIR:-/home/tappaas/bin}"
 SUB_FILE="${SECRETS_DIR}/subscription.json"
 DEFAULT_HOST="forgejo.tappaas.org"
-SUB_REPO_PATH="TAPPaaSBiz/production"
+SUB_REPO_PATH="TAPPaaSBiz/TAPPaaS"
 PUBLIC_URL="https://codeberg.org/TAPPaaS/TAPPaaS"
 SITE_MANAGER="${SITE_MANAGER_BIN:-site-manager}"
 

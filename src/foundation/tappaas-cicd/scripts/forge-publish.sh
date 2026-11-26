@@ -22,7 +22,7 @@
 #
 # Remotes (git URLs; credentials come from git's own configuration):
 #   PUBLIC_REMOTE      Codeberg's TAPPaaS/TAPPaaS        (publish, design)
-#   SUBSCRIBER_REMOTE  the forge's TAPPaaSBiz/production (publish)
+#   SUBSCRIBER_REMOTE  the forge's TAPPaaSBiz/TAPPaaS (publish)
 # Either may be unset: that half is skipped and says so.
 #
 # Exit: 0 published or nothing to do · 1 refused · 2 usage

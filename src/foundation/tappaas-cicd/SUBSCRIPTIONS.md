@@ -7,7 +7,7 @@ any release is: by the release signatures, not by where it came from.
 
 | | Public line (`stable`) | Subscriber lines (`production`, `staging`) |
 |---|---|---|
-| Repository | `https://codeberg.org/TAPPaaS/TAPPaaS` | `https://forgejo.tappaas.org/TAPPaaSBiz/production` |
+| Repository | `https://codeberg.org/TAPPaaS/TAPPaaS` | `https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS` |
 | Branch | `stable` | `production`; or `staging` for a site that runs the next release, patched, two weeks ahead |
 | Releases | `vX.Y`, `vX.Y.N` | the same, plus `vX.Y.N+sK` (K patches still under embargo) |
 | Access | anyone | one account and token per site |

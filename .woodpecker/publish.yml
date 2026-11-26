@@ -1,5 +1,5 @@
 # What leaves the forge (ADR-048 D6, D10): Codeberg gets public stable and its
-# release tags, TAPPaaSBiz/production the newest subscriber tag of the release
+# release tags, TAPPaaSBiz/TAPPaaS the newest subscriber tag of the release
 # in production. On a cron on this forge's Woodpecker (every 15 minutes), not on
 # the tag or branch event: those build from the tagged commit, and a release
 # line's tree is the release, which may predate this file. A run compares the

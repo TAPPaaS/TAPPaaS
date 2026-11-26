@@ -357,7 +357,7 @@ export const HELP: HelpSpec = {
       options: [
         ["--user <account>", "The forge account the token was issued to (needed the first time)."],
         ["--host <h>", "The TAPPaaS forge (default forgejo.tappaas.org)."],
-        ["--repo <org/name>", "What the token reads (default TAPPaaSBiz/production; a staging site: TAPPaaS/TAPPaaS)."],
+        ["--repo <org/name>", "What the token reads (default TAPPaaSBiz/TAPPaaS; a staging site: TAPPaaS/TAPPaaS)."],
         ["--branch <b>", "The branch to follow with --switch (default stable; a staging site: staging)."],
         ["--switch", "Also point the TAPPaaS repository at the subscriber line."],
         ["--no-check", "Do not ask the forge whether it accepts the token."],

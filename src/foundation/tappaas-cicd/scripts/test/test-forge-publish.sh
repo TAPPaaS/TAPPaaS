@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-forge-publish.sh — what leaves the forge (ADR-048 D6, D10), on throwaway
-# repositories standing in for the forge, Codeberg and TAPPaaSBiz/production.
+# repositories standing in for the forge, Codeberg and TAPPaaSBiz/TAPPaaS.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRAIN="${HERE}/../tappaas-train.sh"; PUB="${HERE}/../forge-publish.sh"

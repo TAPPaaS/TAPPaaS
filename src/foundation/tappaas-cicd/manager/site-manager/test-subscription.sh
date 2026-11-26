@@ -28,7 +28,7 @@ perm="$(stat -c %a "${TAPPAAS_SECRETS_DIR}/subscription.json" 2>/dev/null || sta
 [[ "$(git config --global --get credential.https://forge.example.helper)" == "${TMP}/bin/subscription.sh credential" ]] \
     && ok "the helper is registered for the forge's host" || bad "helper not registered"
 [[ "${out}" != *tok-secret* ]] && ok "set never prints the token" || bad "set printed the token"
-grep -q "repository modify TAPPaaS --url https://forge.example/TAPPaaSBiz/production" <<<"${out}" && ok "set says how to switch" || bad "no switch hint"
+grep -q "repository modify TAPPaaS --url https://forge.example/TAPPaaSBiz/TAPPaaS" <<<"${out}" && ok "set says how to switch" || bad "no switch hint"
 
 ans="$(printf 'protocol=https\nhost=forge.example\n\n' | "${SUB}" credential get)"
 [[ "${ans}" == $'username=site-hr\npassword=tok-secret-1234' ]] && ok "the helper answers for the forge" || bad "helper answer: ${ans}"
@@ -43,7 +43,7 @@ grep -q "site-hr@forge.example" <<<"${out}" && grep -q "…1234" <<<"${out}" && 
 
 echo "tok-2" | "${SUB}" set --host forge.example --no-check --switch >/dev/null 2>&1
 [[ "$(jq -r .user "${TAPPAAS_SECRETS_DIR}/subscription.json")" == site-hr ]] && ok "a renewal keeps the account" || bad "renewal lost the user"
-grep -q "repository modify TAPPaaS --url https://forge.example/TAPPaaSBiz/production --branch production" "${TMP_LOG}" \
+grep -q "repository modify TAPPaaS --url https://forge.example/TAPPaaSBiz/TAPPaaS --branch production" "${TMP_LOG}" \
     && ok "--switch points TAPPaaS at the subscriber line" || bad "switch: $(cat "${TMP_LOG}")"
 [[ "$(git config --global --get-all credential.https://forge.example.helper | wc -l | tr -d ' ')" == 1 ]] && ok "the helper is registered once" || bad "helper duplicated"
 

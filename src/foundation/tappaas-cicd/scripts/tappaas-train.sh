@@ -1281,7 +1281,7 @@ promote_ref() {
 # ── promotion with patch lines (ADR-048 D3 "At a boundary") ──────────
 # The release leaving staging has two lines. Public production (this forge's
 # stable, and from it Codeberg's) moves to its rel tip; subscriber production
-# reads its sub tip from TAPPaaSBiz/production, which the forge's publish job
+# reads its sub tip from TAPPaaSBiz/TAPPaaS, which the forge's publish job
 # fills from the signed tags. Neither is a fast-forward of the line before it:
 # the verifier's cross-line rule is what lets a site follow.
 
