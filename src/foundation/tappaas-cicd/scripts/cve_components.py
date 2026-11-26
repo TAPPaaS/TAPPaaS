@@ -98,7 +98,8 @@ def purl_parts(purl):
 
 
 def major(version):
-    v = re.sub(r"^\d+:", "", version or "")
+    # An epoch (Debian 1:2.3) and a leading v (composer v7.4.13) are not the major.
+    v = re.sub(r"^[vV](?=\d)", "", re.sub(r"^\d+:", "", version or ""))
     m = re.match(r"^(\d+)", v)
     return m.group(1) if m else ""
 
