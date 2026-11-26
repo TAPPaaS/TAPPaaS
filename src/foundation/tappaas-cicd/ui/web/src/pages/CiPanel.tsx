@@ -99,7 +99,7 @@ export function CiPanel({ start, close, back, embedded, only }: { start: CiRef; 
   const o = rec.env?.data ?? null;
   const id = o && (!("id" in here) || o.id === here.id) ? o.id : null;
   const hist = useRead<CiHistoryRow[]>(id ? `cmdb/ci/${encodeURIComponent(id)}/history` : null, 60_000);
-  const trace = useRead<CiTraceStep[]>(id ? `cmdb/ci/${encodeURIComponent(id)}/trace` : null, 300_000);
+  const trace = useRead<CiTraceStep[]>(id && shows("trace") ? `cmdb/ci/${encodeURIComponent(id)}/trace` : null, 300_000);
   const rows = hist.env?.data ?? [];
   const steps = trace.env?.data ?? [];
   const out = (o?.relations ?? []).filter((x) => x.direction === "out");

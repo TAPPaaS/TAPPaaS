@@ -124,10 +124,11 @@ its own, on `env-control`, holding that Environment only.
   own. Each manager's outcome is in `/var/lib/tappaas/env-console/sweep/<component>.json`, and
   `sweep.json` says when it ran and which managers failed.
 
-Designed, not built yet:
-
-- **A generic viewer** in the Environment Console: classes, objects, an object's attributes,
-  relations and history.
+- **A generic viewer** in the Environment Console (CMDB in its menu): the classes by Stack with
+  the manager that owns each and how many objects it has, the models left out and why, and the
+  last sweep; a class's objects (`/cmdb/<stack>/<class>`), and an object's attributes, relations
+  and history in the site console's CI panel. It reads the Environment CMDB with the reader token
+  (`/api/v1/cmdb/*`) and changes nothing.
 
 ## The foundation-manager and its peer (designed, ADR-054 D14)
 

@@ -145,7 +145,7 @@ The model is versioned with the manager. A new version may add or loosen fields,
 - `report --json` gives objects of its own classes; `drift` is empty right after `adopt`.
 - `test.sh` passes on `env-control`: its descriptor is there and it answers as its own user.
 
-_Built today: the module, the delivery, the credentials, the verbs, the Environment Console and the
-Environment CMDB that `report` sends to, and the sweep that runs `report --discover` and
-`drift --json` nightly and after each install. The console's CMDB viewer and the foundation-manager
-are designed (ADR-054 D13, D14) and not built yet._
+_Built today: the module, the delivery, the credentials, the verbs, the Environment Console, the
+Environment CMDB that `report` sends to with its viewer in the console, and the sweep that runs
+`report --discover` and `drift --json` nightly and after each install. The foundation-manager is
+designed (ADR-054 D14) and not built yet._

@@ -104,6 +104,16 @@ export interface CmdbRelationQuery {
   limit?: number;
 }
 
+export interface CmdbHealth {
+  classes: number;
+  objects: number;
+  changes: number;
+  environment?: boolean;
+  models?: string[];
+  owners?: Record<string, string>; // class → the Stack manager whose model declares it
+  modelProblems?: { component: string; error: string }[];
+}
+
 export interface CmdbClassRow {
   name: string;
   parent: string | null;
@@ -197,6 +207,12 @@ export class Cmdb {
   // unique: the controller answers 409 with the candidates otherwise.
   find(name: string, cls?: string): Promise<CmdbShow> {
     return this.request("GET", `/v1/objects/${encodeURIComponent(name)}${cls ? `?class=${encodeURIComponent(cls)}` : ""}`);
+  }
+
+  // GET /v1/health: its counts; an Environment CMDB adds its models, which
+  // manager owns each class, and the models it left out (ADR-054 D13).
+  health(): Promise<CmdbHealth> {
+    return this.request("GET", "/v1/health");
   }
 
   history(id: string): Promise<CmdbHistory> {

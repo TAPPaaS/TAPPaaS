@@ -25,7 +25,14 @@ rm -rf -- "${STATE}"
 mkdir -p "${STATE}/stack"
 cp -R "${HERE}/test/env-fixtures/stack/." "${STATE}/stack/"
 chmod +x "${STATE}"/stack/*/bin/*
-export CONSOLE_RUNNER=fixtures CONSOLE_STATE_DIR="${STATE}"
+# The Environment CMDB's read API and the last sweep, from fixtures.
+cp -R "${HERE}/test/env-fixtures/sweep" "${STATE}/sweep"
+CPORT=$(( PORT + 1000 ))
+echo fixture-reader-token >"${STATE}/cmdb-token"
+node "${HERE}/test/env-fixtures/cmdb-fixture.js" "${CPORT}" &
+CMDB_PID=$!
+trap 'kill "${CMDB_PID}" 2>/dev/null' EXIT
+export CONSOLE_RUNNER=fixtures CONSOLE_STATE_DIR="${STATE}" CONSOLE_CMDB_URL="http://127.0.0.1:${CPORT}" CONSOLE_CMDB_TOKEN_FILE="${STATE}/cmdb-token"
 echo "http://127.0.0.1:${PORT}/  (Environment Console fixtures, stack ${STATE}/stack)"
-exec node "${MAIN}" environment --name demo --group demo-admins --firewall 127.0.0.2 \
+node "${MAIN}" environment --name demo --group demo-admins --firewall 127.0.0.2 \
     --listen "127.0.0.1:${PORT}" --stack-dir "${STATE}/stack" --state-dir "${STATE}" --gate-key-file "${STATE}/none.json"

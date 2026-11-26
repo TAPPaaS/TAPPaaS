@@ -44,6 +44,7 @@ sudo ln -sfn '${store}' /var/lib/tappaas/env-console/current
 sudo nix-store --add-root /nix/var/nix/gcroots/tappaas-env-console -r '${store}' >/dev/null
 printf '%s\\n' 'CONSOLE_ENVIRONMENT=${ENVIRONMENT}' 'CONSOLE_GROUP=${group}' 'CONSOLE_FIREWALL=${gw}' \\
     'CONSOLE_STATE_DIR=/var/lib/tappaas/env-console' 'CONSOLE_GATE_KEY_FILE=/var/lib/tappaas/env-console/gate-key.json' \\
+    'CONSOLE_CMDB_TOKEN_FILE=/var/lib/env-cmdb/reader-token' \\
     | sudo install -m 0640 -o root -g env-console /dev/stdin /var/lib/tappaas/env-console/env" \
         || { warn "  could not link the console or write its settings on ${VMNAME}"; return 0; }
     # The gate's key for console.<domain>: read from Authentik here, passed

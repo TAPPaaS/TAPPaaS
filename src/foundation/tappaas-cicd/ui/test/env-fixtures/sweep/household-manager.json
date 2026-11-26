@@ -1,0 +1,1 @@
+{"component":"household-manager","time":"2026-11-26T01:30:41Z","report":{"rc":0,"output":"reported 4 object(s) to the Environment CMDB"},"drift":{"rc":0,"items":[{"instance":"jellyfin","item":"Films/viewers","desired":"anna","actual":"anna,mikkel"}]}}

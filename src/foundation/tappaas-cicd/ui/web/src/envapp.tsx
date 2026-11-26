@@ -2,10 +2,11 @@
 // shown when the server answers GET /environment (envserver.ts), which only an
 // Environment Console does. Two pages: the Stack managers installed in this
 // environment with the verbs each declares, every one a flow of the shared
-// operate components (a read runs at once, a change previews first), and the
-// jobs they ran. Nothing of the site.
+// operate components (a read runs at once, a change previews first), the
+// Environment CMDB (envcmdb.tsx), and the jobs they ran. Nothing of the site.
 
 import { useRead } from "./api";
+import { EnvCmdb, EnvCmdbClass, classOfPath } from "./envcmdb";
 import { JobList } from "./jobs";
 import { OperateButton } from "./operate";
 import { JobSummary, Me, Manifest, ManifestVerb } from "./types";
@@ -31,6 +32,7 @@ export interface EnvDoc {
 
 const NAV: { to: string; label: string }[] = [
   { to: "/", label: "Stack managers" },
+  { to: "/cmdb", label: "CMDB" },
   { to: "/activity", label: "Activity" },
 ];
 
@@ -117,7 +119,8 @@ function active(path: string, to: string): boolean {
 export function EnvApp({ env }: { env: EnvDoc }) {
   const path = usePath();
   const me = useRead<Me>("me", 300_000).env?.data ?? null;
-  const page = path === "/activity" ? <EnvActivity /> : path === "/" ? <StackManagers /> : (
+  const cls = classOfPath(path);
+  const page = path === "/activity" ? <EnvActivity /> : path === "/" ? <StackManagers /> : path === "/cmdb" ? <EnvCmdb /> : cls ? <EnvCmdbClass cls={cls} /> : (
     <div className="page">
       <h1>Not found</h1>
       <p className="muted">No such page.</p>

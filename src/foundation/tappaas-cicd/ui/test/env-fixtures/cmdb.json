@@ -1,0 +1,191 @@
+{
+  "classes": [
+    {
+      "name": "object",
+      "parent": null
+    },
+    {
+      "name": "home.library",
+      "parent": "object",
+      "label": "Library",
+      "description": "A media library in Jellyfin: its folders and who may watch it."
+    },
+    {
+      "name": "home.person",
+      "parent": "object",
+      "label": "Person",
+      "description": "Someone in the household, and what they may see."
+    },
+    {
+      "name": "foundation.module",
+      "parent": "object"
+    },
+    {
+      "name": "productivity.workspace",
+      "parent": "object"
+    }
+  ],
+  "health": {
+    "classes": 5,
+    "objects": 6,
+    "changes": 14,
+    "environment": true,
+    "models": [
+      "household-manager"
+    ],
+    "owners": {
+      "home.library": "household-manager",
+      "home.person": "household-manager"
+    },
+    "modelProblems": [
+      {
+        "component": "media-indexer",
+        "error": "home.library is household-manager's: a model may declare only classes of its own Stack that no earlier manager owns"
+      }
+    ]
+  },
+  "objects": [
+    {
+      "id": "6d2f0a1e-0000-4000-8000-000000000001",
+      "class": "home.library",
+      "name": "jellyfin/Films",
+      "displayName": "Films",
+      "created": "2026-11-20T09:12:00Z",
+      "attributes": {}
+    },
+    {
+      "id": "6d2f0a1e-0000-4000-8000-000000000002",
+      "class": "home.library",
+      "name": "jellyfin/Series",
+      "displayName": "Series",
+      "created": "2026-11-20T09:12:00Z",
+      "attributes": {}
+    },
+    {
+      "id": "6d2f0a1e-0000-4000-8000-000000000003",
+      "class": "home.person",
+      "name": "anna",
+      "displayName": "Anna",
+      "created": "2026-11-21T18:40:00Z",
+      "attributes": {}
+    },
+    {
+      "id": "6d2f0a1e-0000-4000-8000-000000000004",
+      "class": "home.person",
+      "name": "mikkel",
+      "displayName": "Mikkel",
+      "created": "2026-11-21T18:40:00Z",
+      "attributes": {}
+    },
+    {
+      "id": "6d2f0a1e-0000-4000-8000-000000000005",
+      "class": "foundation.module",
+      "name": "jellyfin",
+      "created": "2026-11-20T09:12:00Z",
+      "attributes": {
+        "placeholder": true
+      }
+    },
+    {
+      "id": "6d2f0a1e-0000-4000-8000-000000000006",
+      "class": "productivity.workspace",
+      "name": "family",
+      "created": "2026-11-22T07:00:00Z",
+      "attributes": {
+        "placeholder": true
+      }
+    }
+  ],
+  "show": {
+    "6d2f0a1e-0000-4000-8000-000000000001": {
+      "attributes": {
+        "name": {
+          "value": "jellyfin/Films",
+          "source": "household-manager",
+          "since": "2026-11-20T09:12:00Z"
+        },
+        "folders": {
+          "value": [
+            "/media/films",
+            "/media/films-4k"
+          ],
+          "source": "household-manager",
+          "since": "2026-11-24T01:31:02Z"
+        },
+        "viewers": {
+          "value": [
+            "anna",
+            "mikkel"
+          ],
+          "source": "household-manager",
+          "since": "2026-11-21T18:40:00Z"
+        }
+      },
+      "relations": [
+        {
+          "id": 11,
+          "type": "part-of",
+          "direction": "out",
+          "other": {
+            "id": "6d2f0a1e-0000-4000-8000-000000000005",
+            "class": "foundation.module",
+            "name": "jellyfin"
+          },
+          "source": "household-manager",
+          "since": "2026-11-20T09:12:00Z"
+        },
+        {
+          "id": 12,
+          "type": "shares-with",
+          "direction": "out",
+          "other": {
+            "id": "6d2f0a1e-0000-4000-8000-000000000006",
+            "class": "productivity.workspace",
+            "name": "family"
+          },
+          "source": "household-manager",
+          "since": "2026-11-22T07:00:00Z"
+        }
+      ]
+    }
+  },
+  "history": {
+    "6d2f0a1e-0000-4000-8000-000000000001": {
+      "attributes": [
+        {
+          "name": "folders",
+          "value": [
+            "/media/films"
+          ],
+          "source": "household-manager",
+          "from": "2026-11-20T09:12:00Z",
+          "to": "2026-11-24T01:31:02Z"
+        },
+        {
+          "name": "folders",
+          "value": [
+            "/media/films",
+            "/media/films-4k"
+          ],
+          "source": "household-manager",
+          "from": "2026-11-24T01:31:02Z",
+          "to": null
+        }
+      ],
+      "relations": [],
+      "changes": [
+        {
+          "id": 3,
+          "kind": "observation",
+          "source": "household-manager",
+          "job": null,
+          "verb": null,
+          "actor": null,
+          "time": "2026-11-24T01:31:02Z",
+          "drift": false
+        }
+      ],
+      "id": "6d2f0a1e-0000-4000-8000-000000000001"
+    }
+  }
+}

@@ -13,6 +13,10 @@
 //   GET  /api/v1/manifests     the verbs those managers declare
 //   GET  /api/v1/activity      the jobs, newest first
 //   …    /api/v1/jobs          as the site console (jobroutes.ts)
+//   GET  /api/v1/cmdb                    the Environment CMDB: its classes by Stack, who owns each, the models left out
+//   GET  /api/v1/cmdb/objects?class=<c>  the objects of a class
+//   GET  /api/v1/cmdb/ci/<id>[/history]  one object's record (attributes, relations, events), its history
+//   GET  /api/v1/cmdb/sweep              the managers' last sweep: report --discover and drift (ADR-054 D13)
 
 import { createServer, IncomingMessage, Server, ServerResponse } from "http";
 import { AccessConfig, Me, SetupState, decide, normalizeAddr, peerAllowed, routeHost, addrMatches } from "./access";
@@ -22,6 +26,7 @@ import { Manifests } from "./manifest";
 import { StackScan } from "./stack";
 import { securityHeaders, sendJson, serveStatic } from "./httputil";
 import { existsSync } from "fs";
+import { ENV_CLASS, EnvCmdbReads, OBJECT_ID } from "./envcmdb";
 import { join } from "path";
 
 export interface EnvServerConfig {
@@ -30,6 +35,7 @@ export interface EnvServerConfig {
   version: string;
   log: (line: string) => void;
   webDir?: string | null; // the built front end (the site console's, which knows it is in an Environment Console); absent: the plain page
+  cmdb?: EnvCmdbReads | null; // the Environment CMDB on this VM; absent: its pages say there is none
 }
 
 // An Environment Console has no setup of its own: the gate is proven before it
@@ -113,9 +119,39 @@ export class EnvConsoleServer {
       }
       case "activity":
         return sendJson(res, 200, { data: { jobs: this.jobs?.list() ?? [] }, at: new Date().toISOString() });
+      case "cmdb":
+        return this.cmdbApi(a, b, parts[3], parts.length, url, res);
       default:
         return sendJson(res, 404, { error: `no /api/v1/${head ?? ""} in an Environment Console` });
     }
+  }
+
+  // The Environment CMDB, read for its pages. A CMDB that does not answer is
+  // said in the envelope's error, as on the site console: the page shows why.
+  private async cmdbApi(sub: string | undefined, id: string | undefined, tail: string | undefined, depth: number, url: URL, res: ServerResponse): Promise<void> {
+    const c = this.cfg.cmdb;
+    const answer = (p: () => Promise<unknown> | unknown): Promise<void> => {
+      const at = new Date().toISOString();
+      if (!c) return Promise.resolve(sendJson(res, 200, { data: null, at, error: "this Environment Console has no Environment CMDB" }));
+      return Promise.resolve()
+        .then(p)
+        .then(
+          (data) => sendJson(res, 200, { data, at, error: null }),
+          (e: Error) => sendJson(res, 200, { data: null, at, error: e.message }),
+        );
+    };
+    if (sub === undefined && depth === 1) return answer(() => c!.overview());
+    if (sub === "sweep" && depth === 2) return answer(() => c!.sweep());
+    if (sub === "objects" && depth === 2) {
+      const cls = url.searchParams.get("class") ?? "";
+      if (!ENV_CLASS.test(cls)) return sendJson(res, 400, { error: "cmdb/objects?class=<stack>.<class>" });
+      return answer(() => c!.objects(cls));
+    }
+    if (sub === "ci" && id && (depth === 3 || (depth === 4 && tail === "history"))) {
+      if (!OBJECT_ID.test(id)) return sendJson(res, 400, { error: "not an object id" });
+      return answer(() => (depth === 3 ? c!.record(id) : c!.history(id)));
+    }
+    return sendJson(res, 404, { error: "cmdb | cmdb/objects?class= | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep" });
   }
 
   environmentDoc(): Record<string, unknown> {

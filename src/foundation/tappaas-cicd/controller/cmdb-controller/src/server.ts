@@ -178,7 +178,7 @@ export class Api {
     const [, what, ref, sub] = parts;
 
     if (method === "GET" && what === "health" && !ref) {
-      return send(res, 200, { ok: true, data: { schema: 5, ...(await s.counts()), ...(this.o.writers ? { environment: true, models: [...new Set(this.o.writers.owners.values())].sort(), modelProblems: this.o.modelProblems ?? [] } : {}) } });
+      return send(res, 200, { ok: true, data: { schema: 5, ...(await s.counts()), ...(this.o.writers ? { environment: true, models: [...new Set(this.o.writers.owners.values())].sort(), owners: Object.fromEntries(this.o.writers.owners), modelProblems: this.o.modelProblems ?? [] } : {}) } });
     }
     if (method === "POST" && what === "report" && !ref) {
       const body = await readBody(req);

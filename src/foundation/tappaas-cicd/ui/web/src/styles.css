@@ -860,9 +860,9 @@ span.ht-caret { cursor: default; }
 /* A side panel's Details link, and the Assets view (tree, asset page). */
 .details-links { display: flex; gap: var(--sp-8); align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
 .details-links a.btn { text-decoration: none; }
-.assets-view { display: flex; gap: var(--sp-12); align-items: flex-start; }
-.assets-tree { flex: 1; min-width: 0; }
-.assets-view .sidepanel { position: sticky; top: 60px; max-height: calc(100vh - 80px); }
+.assets-view, .cmdb-view { display: flex; gap: var(--sp-12); align-items: flex-start; }
+.assets-tree, .cmdb-list { flex: 1; min-width: 0; }
+.assets-view .sidepanel, .cmdb-view .sidepanel { position: sticky; top: 60px; max-height: calc(100vh - 80px); }
 .atree, .atree ul { list-style: none; margin: 0; padding: 0; }
 .atree ul { padding-left: 18px; border-left: 1px dashed var(--line); margin-left: 6px; }
 .atree li { margin: 2px 0; }
@@ -1046,8 +1046,8 @@ body.dragging-place, body.dragging-place * { cursor: grabbing !important; user-s
 @media (max-width: var(--bp-sm)) {
   .section { overflow-x: auto; }
   .env-cards { grid-template-columns: minmax(0, 1fr); }
-  .zones-view, .assets-view { flex-direction: column; align-items: stretch; }
-  .zones-view .sidepanel, .assets-view .sidepanel { width: auto; max-width: 100%; position: static; max-height: none; }
+  .zones-view, .assets-view, .cmdb-view { flex-direction: column; align-items: stretch; }
+  .zones-view .sidepanel, .assets-view .sidepanel, .cmdb-view .sidepanel { width: auto; max-width: 100%; position: static; max-height: none; }
   .section-aside { min-width: 0; }
   /* A heading with a search box: the box goes under it, the full width. */
   .section-head:has(.search) { flex-wrap: wrap; }

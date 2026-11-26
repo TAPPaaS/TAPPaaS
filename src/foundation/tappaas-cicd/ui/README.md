@@ -819,13 +819,19 @@ new token, from a shell on the mothership.
 The same console, run on an environment's control plane (`env-control`) for that
 environment's administrators (the Authentik group `<environment>-admins`). The web app
 asks `GET /api/v1/environment` when it loads; only an Environment Console answers it, and
-then the app shows two pages instead of the site's:
+then the app shows three pages instead of the site's:
 
 - **Stack managers** — each Stack manager installed in the environment (its Stack, version
   and repository) and every verb its `--help --json` declares, each a flow of the shared
   operate components: a read runs at once, a change previews first and applies on one
   button, a removal needs the name typed. What could not be read (a descriptor without its
   executable) is listed under it.
+- **CMDB** — the Environment CMDB on `env-control` (ADR-054 D13): the classes by Stack, the
+  Stack manager that owns each and how many objects it has, the models left out and why, and
+  the managers' last sweep (`report --discover`, `drift --json`). A class's objects at
+  `/cmdb/<stack>/<class>`; an object opens in the site console's CI panel (attributes,
+  relations, history). It reads with the CMDB's reader token (`CONSOLE_CMDB_TOKEN_FILE`,
+  default `/var/lib/env-cmdb/reader-token`; `src/envcmdb.ts`) and changes nothing.
 - **Activity** — the jobs run in this environment.
 
 The server (`src/envserver.ts`) serves only what is on its own VM: the managers found in
@@ -841,7 +847,7 @@ src/foundation/tappaas-cicd/ui/env-fixture-server.sh --port 9098
 ```
 
 serves it from `test/env-fixtures` (a household manager that answers like a real one, and
-one with no executable), its verbs run directly and the sign-in is `X-Console-Actor`
+one with no executable; a fixture CMDB on the port plus 1000, from `cmdb.json`, and a sweep), its verbs run directly and the sign-in is `X-Console-Actor`
 (default `admin`). Set `CONSOLE_WEB_DIR` to a local `vite build --outDir` to see the pages.
 
 ## Running it

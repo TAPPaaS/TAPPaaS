@@ -16,6 +16,9 @@ import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/sta
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
+import { EnvCmdbReads, envObjects, envOverview, readSweep } from "../../src/envcmdb";
+import { Cmdb, CmdbObject } from "../../src/cmdb";
+import { classCounts, classOfPath, classOwner, classPath, sweepLine } from "../../web/src/envcmdbview";
 
 // What a real Stack manager answers to --help --json: its HelpSpec, rendered.
 const SPEC: HelpSpec = {
@@ -164,9 +167,73 @@ async function main(): Promise<void> {
   c = await call("GET", "/api/v1/activity", admin);
   check(((c.json().data as { jobs: unknown[] }).jobs ?? []).length >= 1, "Activity lists it");
 
+  // ── the Environment CMDB viewer (ADR-054 D13) ───────────────────────
+  const objs: CmdbObject[] = [
+    { id: "00000000-0000-4000-8000-000000000001", class: "home.library", name: "Films", attributes: {} },
+    { id: "00000000-0000-4000-8000-000000000002", class: "home.library", name: "Anna's", attributes: { placeholder: true } },
+    { id: "00000000-0000-4000-8000-000000000003", class: "foundation.module", name: "jellyfin", attributes: { placeholder: true } },
+  ];
+  const health = { classes: 4, objects: 3, changes: 7, environment: true, models: ["hm"], owners: { "home.library": "hm" }, modelProblems: [{ component: "greedy", error: "home.library is hm's" }] };
+  const classRows = [{ name: "object", parent: null }, { name: "home.library", parent: "object", label: "Library" }, { name: "foundation.module", parent: "object" }];
+  const ov = envOverview(classRows, health, objs);
+  check(ov.stacks.map((x) => x.stack).join(",") === "foundation,home" && !ov.stacks.some((x) => x.classes.some((c) => c.name === "object")), "cmdb overview: the classes by Stack, the engine's root left out");
+  const lib = ov.stacks[1].classes[0];
+  check(lib.owner === "hm" && lib.objects === 2 && lib.placeholders === 1 && lib.label === "Library", "…each with the manager that owns it, its objects and placeholders");
+  check(ov.stacks[0].classes[0].owner === null, "…a class no installed manager owns (a stub) has no owner");
+  check(ov.problems.length === 1 && ov.models.join() === "hm", "…the models loaded, and the one left out with why");
+  const rows = envObjects(objs, "home.library");
+  check(rows.map((r) => r.name).join("|") === "Films|Anna's" && rows[1].placeholder, "cmdb objects: those of the class, placeholders last");
+  const sw = join(dir, "sweep");
+  mkdirSync(sw);
+  writeFileSync(join(sw, "sweep.json"), JSON.stringify({ started: "2026-11-26T01:30:00Z", ended: "2026-11-26T01:31:00Z", failed: ["bad"] }));
+  writeFileSync(join(sw, "hm.json"), JSON.stringify({ component: "hm", time: "2026-11-26T01:30:30Z", report: { rc: 0, output: "reported 2" }, drift: { rc: 0, items: [{ instance: "jf", item: "x" }] } }));
+  writeFileSync(join(sw, "broken.json"), "{");
+  const swr = readSweep(sw);
+  check(swr.failed.join() === "bad" && swr.managers.length === 1 && swr.managers[0].drift.items?.length === 1, "cmdb sweep: when it ran, what failed, each manager's report and drift; a broken file left out");
+  check(readSweep(join(dir, "none")).started === null, "…no sweep yet is no sweep, not an error");
+
+  const fakeCmdb = {
+    classes: async () => classRows,
+    health: async () => health,
+    query: async (q: { class?: string }) => objs.filter((o) => !q.class || o.class === q.class),
+    show: async (id: string) => ({ id, class: "home.library", name: "Films", attributes: { folders: { value: ["/m"], source: "hm", since: "2026-11-26T01:30:30Z" } }, drift: null, relations: [] }),
+    history: async () => ({ attributes: [], relations: [], changes: [] }),
+  } as unknown as Cmdb;
+  const cmdbSrv = new EnvConsoleServer({ environment: "ectest", access, version: "test", log: () => undefined, cmdb: new EnvCmdbReads(fakeCmdb, sw) }, jobs);
+  const ccall = async (url: string) => {
+    let out = "";
+    const res = { statusCode: 200, headersSent: false, setHeader: () => undefined, write: () => true, on: () => undefined, end(d?: string) { out = d ?? ""; } };
+    const req = { method: "GET", url, headers: admin, socket: { remoteAddress: "10.2.97.1", destroy: () => undefined }, on: () => undefined };
+    await cmdbSrv.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    return { status: res.statusCode, json: () => JSON.parse(out) as { data?: unknown; error?: string | null } };
+  };
+  let cc = await ccall("/api/v1/cmdb");
+  check(cc.status === 200 && (cc.json().data as { stacks: unknown[] }).stacks.length === 2, "GET /cmdb: the overview");
+  cc = await ccall("/api/v1/cmdb/objects?class=home.library");
+  check(cc.status === 200 && (cc.json().data as unknown[]).length === 2, "GET /cmdb/objects?class=: the objects of a class");
+  cc = await ccall("/api/v1/cmdb/objects?class=Bad%20Class");
+  check(cc.status === 400, "…a class that is not a class name is refused");
+  cc = await ccall("/api/v1/cmdb/ci/00000000-0000-4000-8000-000000000001");
+  check(cc.status === 200 && (cc.json().data as { attributes: { name: string }[] }).attributes.some((x) => x.name === "folders"), "GET /cmdb/ci/<id>: one object's record, as the site console's CI panel");
+  cc = await ccall("/api/v1/cmdb/ci/not-an-id/history");
+  check(cc.status === 400, "…an id that is not an id is refused");
+  cc = await ccall("/api/v1/cmdb/sweep");
+  check(cc.status === 200 && (cc.json().data as { failed: string[] }).failed[0] === "bad", "GET /cmdb/sweep: the managers' last sweep");
+  cc = await call("GET", "/api/v1/cmdb", admin);
+  check(cc.status === 200 && /no Environment CMDB/.test(cc.json().error ?? ""), "a console without a CMDB says so in the envelope");
+
+  // ── the CMDB pages' words and routes ────────────────────────────────
+  check(classPath("home.library") === "/cmdb/home/library" && classOfPath("/cmdb/home/library") === "home.library", "a class's page: /cmdb/<stack>/<class>, no dot the server would take for a file");
+  check(classOfPath("/cmdb") === null && classOfPath("/cmdb/a/b/c") === null, "…and nothing else is a class's page");
+  check(classCounts({ objects: 1, placeholders: 1 }) === "1 object, 1 not reported yet" && classCounts({ objects: 2, placeholders: 0 }) === "2 objects", "a class's counts in words");
+  check(classOwner({ owner: "hm", stack: "home" }) === "from hm" && /productivity stack's: its manager is not installed/.test(classOwner({ owner: null, stack: "productivity" })), "who a class is from, or whose manager is missing");
+  check(sweepLine({ component: "hm", time: null, report: { rc: 0, output: "reported 2\n" }, drift: { rc: 0, items: [] } }) === "reported 2 · no drift", "a manager's sweep in a line");
+  check(/^report failed: refused · 1 difference/.test(sweepLine({ component: "hm", time: null, report: { rc: 1, output: "refused" }, drift: { rc: 0, items: [{}] } })), "…a failed report says why");
+
   // ── the command line ────────────────────────────────────────────────
   const o = parseEnvironment(["--name", "ectest", "--group", "ectest-admins", "--firewall", "10.2.97.1"], {});
   check(o.listen[0].port === 9097 && o.stackDir === "/var/lib/tappaas/stack", "console environment: defaults for listen and the stack directory");
+  check(o.cmdbTokenFile === "/var/lib/env-cmdb/reader-token" && o.cmdbUrl === "http://127.0.0.1:9098", "…and for the Environment CMDB it reads");
   done("envconsole");
 }
 
