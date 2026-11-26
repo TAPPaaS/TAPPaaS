@@ -279,7 +279,8 @@ proxy_acl_verdict() {
     local handler acl want line live
     handler="$(grep -F -- "(${desc})" <<<"${list}" | grep -E '^[[:space:]]*->' | grep -vF -- "(${desc} " | head -1 || true)"
     [[ -n "${handler}" ]] || { printf 'no-handler'; return 0; }
-    acl="$(sed -nE 's/.*\[acl:([^]]+)\].*/\1/p' <<<"${handler}")"
+    # The flag bracket holds every applied setting, e.g. [http1 acl:<list>].
+    acl="$(sed -nE 's/.*\[([^]]* )?acl:([^] ]+)( [^]]*)?\].*/\2/p' <<<"${handler}")"
     if [[ "${expected}" == internet ]]; then
         if [[ -n "${acl}" ]]; then printf 'attached:%s' "${acl}"; else printf 'ok'; fi
         return 0

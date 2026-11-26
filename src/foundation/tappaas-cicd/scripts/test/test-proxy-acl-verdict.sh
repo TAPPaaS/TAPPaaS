@@ -20,17 +20,20 @@ normalize_module_config() { cat; }
 LIST='Domains (3):
   forgejo.example.org                      [enabled]  (TAPPaaS: forgejo)  uuid=1
   nomad.example.org                        [enabled]  (TAPPaaS: nomad)  uuid=2
-Handlers (6):
+Handlers (8):
   -> http://forgejo.srv.internal:3000   [enabled]  (TAPPaaS: forgejo)  uuid=d1
   -> http://nomad.dmz.internal:8080   [enabled]  (TAPPaaS: nomad)  [acl:tappaas-nomad]  uuid=d2
   -> http://jelly.srv.internal:8096   [enabled]  (TAPPaaS: jelly /metrics*)  [acl:tappaas-jelly:home]  uuid=d3
   -> http://jelly.srv.internal:8096   [enabled]  (TAPPaaS: jelly)  uuid=d4
   -> http://gone.srv.internal:80   [enabled]  (TAPPaaS: gone)  [acl:tappaas-gone]  uuid=d5
   -> http://shut.srv.internal:80   [enabled]  (TAPPaaS: shut)  [acl:tappaas-none]  uuid=d6
-Access lists (3):
+  -> https://web.dmz.internal:443   [enabled]  (TAPPaaS: web)  [http1 acl:tappaas-web]  uuid=d7
+  -> https://uos.dmz.internal:443   [enabled]  (TAPPaaS: uos)  [http1]  uuid=d8
+Access lists (4):
   tappaas-nomad                  allow only remote_ip 10.3.10.0/24,10.0.0.0/24,10.255.1.0/24,2a13:e747:a210:31::/64  -> 403  uuid=a1
                                  message: Access to this service is limited to approved networks.
   tappaas-jelly:home             allow only remote_ip 10.3.10.0/24  -> 403  uuid=a2
+  tappaas-web                    allow only remote_ip 10.3.10.0/24  -> 403  uuid=a4
   tappaas-none                   block remote_ip 0.0.0.0/0,::/0  -> 403  uuid=a3'
 
 v() { proxy_acl_verdict "${LIST}" "TAPPaaS: $1" "tappaas-$1" "$2"; }
@@ -46,6 +49,9 @@ ck "the main handler, not a path handle"             "$(v jelly internet)" "ok"
 ck "attached list missing from Caddy"                "$(v gone 10.0.0.0/24)" "missing-list"
 ck "none → tappaas-none attached → ok"               "$(v shut none)" "ok"
 ck "none but its own list attached → wrong-list"     "$(v nomad none)" "wrong-list:tappaas-nomad"
+ck "a list after another flag → ok"                "$(v web 10.3.10.0/24)" "ok"
+ck "another flag but no list → detached"            "$(v uos 10.3.10.0/24)" "detached"
+ck "another flag, no list, internet → ok"           "$(v uos internet)" "ok"
 ck "no handler with that description"                "$(v absent internet)" "no-handler"
 pv() { proxy_acl_verdict "${LIST}" "TAPPaaS: jelly $1" "tappaas-jelly:$2" "$3"; }
 ck "a path handle with its rule's list → ok"         "$(pv '/metrics*' home 10.3.10.0/24)" "ok"
