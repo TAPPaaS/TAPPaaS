@@ -269,6 +269,24 @@ machine_hosted_modules() {
     printf '%s' "${out[*]:-}"
 }
 
+# vmname_shared_by <vmname> <module> — the other live modules whose VM is
+# <vmname> (their `vmname`, else their name), comma-separated; "" when none. An
+# application placed on a host module carries the host's vmname: the build
+# under that name is the host's, not the application's.
+vmname_shared_by() {
+    local vmname="$1" module="$2" f name out=()
+    for f in "${CONFIG_DIR}"/*.json; do
+        [[ -f "${f}" ]] || continue
+        name="$(basename "${f}" .json)"
+        [[ "${name}" == "${module}" ]] && continue
+        jq -e --arg v "${vmname}" --arg n "${name}" \
+            'type == "object" and (.vmname // $n) == $v and ((.status // "") | ascii_downcase) != "archived"' \
+            "${f}" >/dev/null 2>&1 && out+=("${name}")
+    done
+    local IFS=,
+    printf '%s' "${out[*]:-}"
+}
+
 # drop_guest_build <vmname> — the GC roots and staged /etc/nixos that
 # update-os.sh keeps for a guest it builds on the mothership (#774). Best
 # effort: a leftover root only delays the mothership's GC.
@@ -695,8 +713,17 @@ main() {
     # ── Step 5c: The guest's build on the mothership (#774) ──────────
     # update-os.sh roots each NixOS guest's current and previous system here and
     # keeps a copy of its /etc/nixos; with the VM gone they only hold store space.
-    if [[ "${is_machine}" -eq 0 ]]; then
-        drop_guest_build "${vmname}"
+    # Only a module with a VM of its own (a VMID) drops it, and never while another
+    # module still runs on that VM: an application on a host module carries the
+    # host's vmname, and the build is the running host's rollback.
+    if [[ "${is_machine}" -eq 0 && -n "${config_vmid}${target_vmid}" && "${vm_only}" != true ]]; then
+        local _sharers
+        _sharers="$(vmname_shared_by "${vmname}" "${module}")"
+        if [[ -z "${_sharers}" ]]; then
+            drop_guest_build "${vmname}"
+        else
+            info "  ${vmname}'s system build stays on the mothership: it is in use by ${_sharers}"
+        fi
     fi
     # And the record of what its dependency services were last applied from.
     rm -f "${TAPPAAS_RECONCILE_STATE_DIR:-/var/lib/tappaas/reconcile}/${module}.json" 2>/dev/null || true

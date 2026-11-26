@@ -618,6 +618,45 @@ if [[ $del_h2_rc -eq 0 && ! -e "${DWORK}/cfg/hostm.json" ]]; then
 else
     bad "delete: an archived dependant should not block (rc=${del_h2_rc}): ${del_h2##*$'\n'}"
 fi
+
+# Step 5c: the guest's system build on the mothership (update-os.sh's GC roots
+# and staged /etc/nixos) is dropped only with the VM it belongs to. An
+# application on a host module carries the host's vmname: deleting it must
+# leave the running host's build, its rollback, in place.
+GB="${DWORK}/guestbuild"; mkdir -p "${GB}/roots" "${GB}/stage/hostvm"
+touch "${GB}/roots/hostvm.current" "${GB}/roots/hostvm.previous"
+printf '#!/usr/bin/env bash\n[[ "$1" == -n ]] && shift; exec "$@"\n' > "${DWORK}/sbin/sudo"; chmod +x "${DWORK}/sbin/sudo"
+# --remove of a module with a VMID asks pbs-controller about its restore points:
+# never the real one (a devenv may have it on PATH), a stub that records the call.
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/pbs.calls"; echo "{\\"snapshots\\":0}"\n' "${DWORK}" > "${DWORK}/sbin/pbs-controller"; chmod +x "${DWORK}/sbin/pbs-controller"
+printf '%s\n' 'get_node_hostname(){ echo node1; }' 'get_all_node_hostnames(){ :; }' >> "${DWORK}/sbin/common-install-routines.sh"
+printf '%s\n' '{"kind":"vm","stack":"ai","vmid":951,"vmname":"hostvm"}' > "${DWORK}/cfg/hostvm.json"
+printf '%s\n' '{"kind":"application","stack":"ai","node":"hostvm","vmname":"hostvm"}' > "${DWORK}/cfg/appx.json"
+gb_del() { PATH="${DWORK}/sbin:${PATH}" GUEST_BUILD_GCROOTS="${GB}/roots" GUEST_BUILD_STAGE="${GB}/stage" bash "$DSTUB" "$@" 2>&1; }
+del_g="$(gb_del appx --remove --yes)"; del_g_rc=$?
+if [[ $del_g_rc -eq 0 && ! -e "${DWORK}/cfg/appx.json" && -e "${GB}/roots/hostvm.current" && -e "${GB}/roots/hostvm.previous" && -d "${GB}/stage/hostvm" ]]; then
+    ok "delete: an application on a host module leaves the host's system build (its rollback) on the mothership"
+else
+    bad "delete: deleting an application dropped its host's build (rc=${del_g_rc}): $(ls "${GB}/roots" "${GB}/stage" 2>&1 | tr '\n' ' ')"
+fi
+# A second module on the same VM keeps it too, even one with a VMID of its own
+# (a stray config naming the host's VM): the build goes only with its last user.
+printf '%s\n' '{"kind":"application","stack":"ai","node":"hostvm","vmname":"hostvm"}' > "${DWORK}/cfg/appy.json"
+del_g2="$(gb_del hostvm --remove --yes --force)"; del_g2_rc=$?
+if [[ $del_g2_rc -eq 0 && ! -e "${DWORK}/cfg/hostvm.json" && -e "${GB}/roots/hostvm.current" && -d "${GB}/stage/hostvm" ]]; then
+    ok "delete: a VM still named by another module keeps its build"
+else
+    bad "delete: the build of a VM still in use was dropped (rc=${del_g2_rc}): ${del_g2##*$'\n'}"
+fi
+printf '%s\n' '{"kind":"vm","stack":"ai","vmid":951,"vmname":"hostvm"}' > "${DWORK}/cfg/hostvm.json"
+rm -f "${DWORK}/cfg/appy.json"
+del_g3="$(gb_del hostvm --remove --yes --force)"; del_g3_rc=$?
+if [[ $del_g3_rc -eq 0 && ! -e "${GB}/roots/hostvm.current" && ! -e "${GB}/roots/hostvm.previous" && ! -d "${GB}/stage/hostvm" ]]; then
+    ok "delete: a VM module with no other user drops its system build with it"
+else
+    bad "delete: a VM module's own build was not dropped (rc=${del_g3_rc}): ${del_g3##*$'\n'}"
+fi
+rm -f "${DWORK}/sbin/sudo" "${DWORK}/sbin/pbs-controller" "${DWORK}/pbs.calls"
 if [[ "$(cat "${DNS_CALLS}")" == "--no-ssl-verify release hostm mgmt.internal" ]]; then
     ok "delete: the machine's DNS entry is released, guarded (release, never delete)"
 else
