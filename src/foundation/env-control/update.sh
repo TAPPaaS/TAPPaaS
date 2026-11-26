@@ -29,16 +29,12 @@ console_deploy() {
     store="${cb%/bin/console}"
     [[ "${store}" =~ ^/nix/store/[a-z0-9]{32}-[^/]+$ ]] \
         || { warn "  the console is not built on the mothership (~/bin/console): ${VMNAME} has no Environment Console yet"; return 0; }
-    # Signed with the site's Nix key first, as a guest's own system is: the
-    # guest takes nothing else (ADR-033 D8).
-    local _nsk="${TAPPAAS_BIN:-/home/tappaas/bin}/nix-site-key.sh" _err
-    [[ -r "${_nsk}" ]] && . "${_nsk}"
-    if ! declare -F nix_site_key_sign >/dev/null 2>&1 || ! nix_site_key_ensure || ! nix_site_key_sign "${store}"; then
-        warn "  could not sign the console with the site's Nix key: ${VMNAME} gets no Environment Console this time"
-        return 0
-    fi
-    _err="$(nix copy --to "ssh-ng://tappaas@${HOST}" "${store}" 2>&1 >/dev/null)" \
-        || { warn "  could not copy the console to ${VMNAME}: ${_err##*$'\n'}"; return 0; }
+    # Signed with the site's Nix key and copied, as every Stack manager is
+    # (stack-deploy.sh): the guest takes nothing unsigned (ADR-033 D8).
+    . "${TAPPAAS_BIN:-/home/tappaas/bin}/stack-deploy.sh"
+    local _err
+    _err="$(stack_store_copy "${HOST}" "${store}" 2>&1)" \
+        || { warn "  the console was not delivered to ${VMNAME}: ${_err}"; return 0; }
     net="$(jq -r --arg z "${ZONE0NAME}" '.[$z].ip // empty' "${CONFIG_DIR:-/home/tappaas/config}/zones.json" 2>/dev/null)"
     gw="$(awk -F'[./]' 'NF==5 {print $1"."$2"."$3"."($4+1)}' <<<"${net}")"
     [[ -n "${gw}" ]] || { warn "  zone ${ZONE0NAME} has no network in zones.json: the console would believe no sign-in"; return 0; }

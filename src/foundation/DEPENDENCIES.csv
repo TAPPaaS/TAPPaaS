@@ -1,7 +1,7 @@
 File,Location,Direct Dependencies
 # ==========================================================================================
 # TAPPaaS Foundation Layer - Direct Dependencies
-# Generated: 2026-11-25 by src/foundation/generate-dependencies.py — do not edit by hand
+# Generated: 2026-11-26 by src/foundation/generate-dependencies.py — do not edit by hand
 # ==========================================================================================
 # One row per non-test code file (.sh, extensionless bash, .py, .ts/.tsx, .nix); a module's own
 # test.sh is kept. Direct dependencies, semicolon-separated: bash files sourced, TAPPaaS
@@ -131,7 +131,7 @@ report-service.sh,cluster/services/vm/,common-install-routines.sh; vm-net.sh; re
 update-disk.sh,cluster/services/vm/,common-install-routines.sh; resize-disk.sh
 update-net.sh,cluster/services/vm/,common-install-routines.sh; vm-net.sh
 update-node.sh,cluster/services/vm/,common-install-routines.sh; ha-vm-lib.sh; proxmox-controller
-update-service.sh,cluster/services/vm/,common-install-routines.sh; vm-net.sh; converge-lib.sh; module-manager; dns-manager; zones.json
+update-service.sh,cluster/services/vm/,common-install-routines.sh; vm-net.sh; converge-lib.sh; ha-cpu-lib.sh; module-manager; dns-manager; zones.json
 update-storage.sh,cluster/services/vm/,common-install-routines.sh; site-manager; module-manager
 update-thin.sh,cluster/services/vm/,common-install-routines.sh; zfs-thin.sh
 #
@@ -153,7 +153,7 @@ debianhost-lib.sh,debianhost/lib/,module-manager; ssh-key-only.sh
 env-control.nix,env-control/,
 install.sh,env-control/,common-install-routines.sh; update.sh; stack-credentials.sh
 test.sh,env-control/,common-install-routines.sh
-update.sh,env-control/,common-install-routines.sh; zones.json
+update.sh,env-control/,common-install-routines.sh; stack-deploy.sh; zones.json
 #
 # === env-control/services/stackHost ===
 _common.sh,env-control/services/stackHost/,common-install-routines.sh
@@ -489,6 +489,7 @@ service-metrics.sh,tappaas-cicd/lib/,cmdb; tappaas
 simulate-gate.sh,tappaas-cicd/lib/,
 site-locale.sh,tappaas-cicd/lib/,site.json; zones.json
 stack-credentials.sh,tappaas-cicd/lib/,common-install-routines.sh
+stack-deploy.sh,tappaas-cicd/lib/,
 update-schedule.sh,tappaas-cicd/lib/,site-manager
 verify-repo.sh,tappaas-cicd/lib/,
 wlan-lib.sh,tappaas-cicd/lib/,
@@ -718,7 +719,7 @@ rename-instance.sh,tappaas-cicd/manager/module-manager/,common-install-routines.
 resolve-module.sh,tappaas-cicd/manager/module-manager/,module-catalog-lib.sh; site.json
 set-module-field.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; module-manager
 snapshot-vm.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; ha-vm-lib.sh
-suspend-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; ha-vm-lib.sh; module-manager
+suspend-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; ha-vm-lib.sh; tappaas-metrics-target.sh; module-manager
 test.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; convert-json-to-config.sh; module-manager; install-module.sh; dns-manager; resolve-module.sh; update-module.sh; test-validate-module-tier-source.sh; ha-vm-lib.sh; snapshot-vm.sh; delete-module.sh; apply-json-merge.sh; set-module-field.sh; site.json; zones.json; environments/; module-catalog.json
 update-module.sh,tappaas-cicd/manager/module-manager/,common-install-routines.sh; apply-json-merge.sh; health-manager; module-manager; site.json
 update.sh,tappaas-cicd/manager/module-manager/,
@@ -736,7 +737,8 @@ inspect.ts,tappaas-cicd/manager/module-manager/src/,delete-module.sh; zones.json
 location.ts,tappaas-cicd/manager/module-manager/src/,site-manager; site.json
 main.ts,tappaas-cicd/manager/module-manager/src/,rename-instance.sh; set-module-field.sh
 nfs.ts,tappaas-cicd/manager/module-manager/src/,
-reconcile.ts,tappaas-cicd/manager/module-manager/src/,install-module.sh
+reapply.ts,tappaas-cicd/manager/module-manager/src/,site.json; zones.json; network.json
+reconcile.ts,tappaas-cicd/manager/module-manager/src/,install-module.sh; site.json
 report.ts,tappaas-cicd/manager/module-manager/src/,
 resolve.ts,tappaas-cicd/manager/module-manager/src/,
 services.ts,tappaas-cicd/manager/module-manager/src/,
@@ -932,6 +934,7 @@ test.sh,tappaas-cicd/test-vm-creation/rollback-fixture/,common-install-routines.
 #
 # === tappaas-cicd/ui ===
 default.nix,tappaas-cicd/ui/,
+env-fixture-server.sh,tappaas-cicd/ui/,
 fixture-server.sh,tappaas-cicd/ui/,
 install.sh,tappaas-cicd/ui/,component-install-lib.sh
 test.sh,tappaas-cicd/ui/,
@@ -1013,6 +1016,7 @@ columns.ts,tappaas-cicd/ui/web/src/,
 consoletargets.ts,tappaas-cicd/ui/web/src/,site-manager; environment-manager; module-manager; network-manager; ap-manager; backup-manager; identity-manager; asset-manager; site.json; environments/
 details.ts,tappaas-cicd/ui/web/src/,environments/
 diskview.ts,tappaas-cicd/ui/web/src/,
+envapp.tsx,tappaas-cicd/ui/web/src/,
 envcards.ts,tappaas-cicd/ui/web/src/,
 fieldlogic.ts,tappaas-cicd/ui/web/src/,
 fields.tsx,tappaas-cicd/ui/web/src/,
@@ -1133,6 +1137,7 @@ update.sh,tappaas-cicd/update-tappaas/,
 # === tappaas-cicd/update-tappaas/src/update_tappaas ===
 __init__.py,tappaas-cicd/update-tappaas/src/update_tappaas/,
 main.py,tappaas-cicd/update-tappaas/src/update_tappaas/,module-manager; backup-manager; unbound-manager; tappaas-repair-ownership.sh; site-manager; tappaas-self-rebuild.sh; tappaas-collation-reconcile.sh; site.json; zones.json
+scheduler.py,tappaas-cicd/update-tappaas/src/update_tappaas/,
 #
 # === templates ===
 flake.nix,templates/,

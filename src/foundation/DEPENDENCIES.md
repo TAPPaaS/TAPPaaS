@@ -1,23 +1,23 @@
 # TAPPaaS Foundation Layer - Dependency Documentation
 
-Generated: 2026-11-25 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
+Generated: 2026-11-26 by `src/foundation/generate-dependencies.py`, with [PROGRAMS.csv](PROGRAMS.csv) and [DEPENDENCIES.csv](DEPENDENCIES.csv). Do not edit by hand: change the generator and run it again.
 
 What a foundation program is, and what each code file under `src/foundation/` depends on: the bash files it sources, the TAPPaaS programs its code names, and the site config files it reads. Read from the code, so a program called through a variable is missed and a name that only appears in a message counts; the generator's docstring has the exact rules.
 
 ## Summary
 
-174 programs, 931 code files read (444 bash, 383 typescript, 76 python, 28 nix), 1651 direct dependencies.
+175 programs, 936 code files read (446 bash, 385 typescript, 77 python, 28 nix), 1658 direct dependencies.
 
 | Area | Bash | Python | TypeScript | Nix | Files |
 |------|-----:|-------:|-----------:|----:|------:|
-| `tappaas-cicd/ui` | 5 | 0 | 172 | 1 | 178 |
-| `tappaas-cicd/lib` | 35 | 0 | 37 | 1 | 73 |
+| `tappaas-cicd/ui` | 6 | 0 | 173 | 1 | 180 |
+| `tappaas-cicd/lib` | 36 | 0 | 37 | 1 | 74 |
 | `tappaas-cicd/manager/health-manager` | 12 | 0 | 54 | 1 | 67 |
 | `cluster` | 54 | 0 | 0 | 0 | 54 |
 | `tappaas-cicd/controller/opnsense-controller` | 5 | 45 | 0 | 1 | 51 |
 | `tappaas-cicd/scripts` | 34 | 12 | 0 | 0 | 46 |
 | `backup` | 41 | 0 | 0 | 0 | 41 |
-| `tappaas-cicd/manager/module-manager` | 17 | 0 | 17 | 1 | 35 |
+| `tappaas-cicd/manager/module-manager` | 17 | 0 | 18 | 1 | 36 |
 | `tappaas-cicd/manager/site-manager` | 11 | 0 | 22 | 1 | 34 |
 | `network` | 30 | 0 | 2 | 1 | 33 |
 | `tappaas-cicd/manager/network-manager` | 7 | 0 | 22 | 1 | 30 |
@@ -39,8 +39,8 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | `env-control` | 7 | 0 | 0 | 1 | 8 |
 | `tappaas-cicd` | 5 | 0 | 0 | 2 | 7 |
 | `tappaas-cicd/controller/proxmox-controller` | 7 | 0 | 0 | 0 | 7 |
+| `tappaas-cicd/update-tappaas` | 3 | 3 | 0 | 1 | 7 |
 | `pvehost` | 6 | 0 | 0 | 0 | 6 |
-| `tappaas-cicd/update-tappaas` | 3 | 2 | 0 | 1 | 6 |
 | `tappaas-cicd/manager/ap-manager` | 5 | 0 | 0 | 0 | 5 |
 | `tappaas-cicd/manager/switch-manager` | 5 | 0 | 0 | 0 | 5 |
 | `console` | 4 | 0 | 0 | 0 | 4 |
@@ -55,7 +55,7 @@ What a foundation program is, and what each code file under `src/foundation/` de
 
 ## Programs
 
-89 programs, 56 scripts and 29 sourced libraries (PROGRAMS.csv lists each with its source). The front doors are the managers; controllers plug into them; the services run beside them.
+89 programs, 56 scripts and 30 sourced libraries (PROGRAMS.csv lists each with its source). The front doors are the managers; controllers plug into them; the services run beside them.
 
 | Component | Kind | Programs |
 |-----------|------|----------|
@@ -85,9 +85,9 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | File or program | Files that name it | What it is |
 |-----------------|------------------:|------------|
 | `common-install-routines.sh` | 163 | script — tappaas-cicd/lib |
-| `site.json` | 130 | config file |
+| `site.json` | 132 | config file |
 | `module-manager` | 101 | program — manager: module-manager |
-| `zones.json` | 93 | config file |
+| `zones.json` | 94 | config file |
 | `site-manager` | 70 | program — manager: site-manager |
 | `network-manager` | 54 | program — manager: network-manager |
 | `backup-manager` | 52 | program — manager: backup-manager |
@@ -98,8 +98,8 @@ What a foundation program is, and what each code file under `src/foundation/` de
 | `environment-manager` | 26 | program — manager: environment-manager |
 | `dns-manager` | 24 | program — controller: opnsense-controller |
 | `ap-manager` | 24 | program — manager: ap-manager |
+| `network.json` | 23 | config file |
 | `opnsense-controller` | 23 | program — controller: opnsense-controller |
-| `network.json` | 22 | config file |
 | `switch-manager` | 22 | program — manager: switch-manager |
 | `identity-manager` | 22 | program — manager: identity-manager |
 | `component-install-lib.sh` | 22 | script — tappaas-cicd/lib |
@@ -154,7 +154,8 @@ graph LR
     n0 --> n15["site-manager"]
     n0 --> n16["rename-instance.sh"]
     n0 --> n17["set-module-field.sh"]
-    n0 --> n18["network-manager"]
+    n0 --> n18["network.json"]
+    n0 --> n19["network-manager"]
 ```
 
 ### `site-manager` (manager)
