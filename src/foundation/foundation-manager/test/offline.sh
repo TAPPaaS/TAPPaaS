@@ -32,6 +32,14 @@ sign server localhost; sign client env-control-home.home.internal
 mkdir -p "${T}/cfg" "${T}/stack/peer" "${T}/stack/credentials"
 printf '{"moduleSource":"/x/src/foundation/env-control","environment":"home","zone0":"home"}' > "${T}/cfg/env-control-home.json"
 cp "${T}/client.pem" "${T}/stack/peer/peer.pem"; cp "${T}/client.key" "${T}/stack/peer/peer.key"; cp "${T}/ca.pem" "${T}/stack/peer/ca.pem"
+# The site's records of its modules: jellyfin gated on home's users (and a
+# site role home does not see), immich open to every user and integrating with
+# jellyfin and the site's identity, another Environment's nextcloud.
+mod() { printf '%s' "$2" > "${T}/cfg/$1.json"; }
+mod jellyfin '{"moduleSource":"/x/src/home/jellyfin","environment":"home","dependsOn":["cluster:vm","identity:accessControl"],"config":{"identity:accessControl":{"gateGroups":["{environment}-users","admin"]}}}'
+mod immich '{"moduleSource":"/x/src/home/immich","environment":"home","dependsOn":["identity:identity","identity:accessControl"],"integratesWith":["jellyfin:media"]}'
+mod identity '{"moduleSource":"/x/src/foundation/identity","environment":"mgmt"}'
+mod nextcloud-lab '{"moduleSource":"/x/src/apps/nextcloud","environment":"lab","dependsOn":["identity:identity","jellyfin:media"]}'
 
 cat > "${T}/rec.json" <<'JSON'
 { "group": [{ "name": "home-admins", "environment": "home", "roles": ["admin"] }, { "name": "home-users", "environment": "home" }, { "name": "installer" }],
@@ -51,7 +59,7 @@ node -e '
   };
   new FoundationPeer({ configDir: d + "/cfg", key: d + "/server.key", cert: d + "/server.pem", ca: d + "/ca.pem", log: () => {} }, {
     identity: async () => rec(), refreshIdentity: async () => {},
-    modules: async () => ({ rows: [{ name: "jellyfin", kind: "vm", vmname: "jellyfin", environment: "home", stack: "home", running: "running" }], health: null, backup: null }),
+    modules: async () => ({ rows: ["jellyfin:home", "immich:home", "identity:mgmt", "nextcloud-lab:lab"].map((x) => { const [name, environment] = x.split(":"); return { name, kind: "vm", vmname: name, environment, stack: "home", running: "running" }; }), health: null, backup: null }),
   }, jobs).listen("127.0.0.1", Number(process.argv[3]));
 ' "${T}/ui" "${T}" "${PORT}" &
 PEER_PID=$!
@@ -66,7 +74,12 @@ u="$(fm user list --json)"
 fm module list | grep -c '^jellyfin' >/dev/null && ok "module list: its modules" || bad "module list"
 r="$(fm report --json)"
 [[ "$(jq -r '[.objects[] | .class] | unique | join(",")' <<<"${r}")" == "foundation.module,foundation.role,foundation.user" ]] && ok "report: modules, users and roles in its own classes" || bad "report: ${r}"
-[[ "$(jq -r '[.relations[] | "\(.from.name)>\(.to.name)"] | join(",")' <<<"${r}")" == "anna>home-users,lars>home-admins" ]] && ok "…a user member-of only this Environment's groups" || bad "report relations: ${r}"
+[[ "$(jq -r '[.relations[] | select(.type == "member-of") | "\(.from.name)>\(.to.name)"] | join(",")' <<<"${r}")" == "anna>home-users,lars>home-admins" ]] && ok "…a user member-of only this Environment's groups" || bad "report relations: ${r}"
+[[ "$(jq -r '[.objects[] | select(.class == "foundation.module") | "\(.name):\(.attributes.module):\(.attributes.access)"] | join(" ")' <<<"${r}")" == "immich:immich:everyone jellyfin:jellyfin:groups" ]] \
+    && ok "report: its modules only, each with its catalogue name and who may sign in" || bad "report modules: ${r}"
+[[ "$(jq -r '[.relations[] | select(.type != "member-of") | "\(.type) \(.from.name)>\(.to.name)"] | join(",")' <<<"${r}")" == "depends-on immich>jellyfin,may-use home-users>jellyfin" ]] \
+    && ok "…a group may-use the module its gate admits, a module depends-on one of its own Environment (never the site's identity)" || bad "report may-use/depends-on: ${r}"
+[[ "$(jq -r '[.complete[] | .type] | unique | join(",")' <<<"${r}")" == "depends-on,may-use,member-of" ]] && ok "…each relation named in full from its object (complete)" || bad "report complete: ${r}"
 fm drift --json | jq -e '.drift == []' >/dev/null && ok "drift: none here" || bad "drift"
 
 echo "== changes: a plan, then the peer =="
@@ -120,6 +133,13 @@ CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
 jq '(.user[] | select(.name == "anna") | .memberOf) = []' "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
 CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
 [[ "$(users_live)" == "lars" ]] && ok "…someone who left the environment's groups is ended, not left as one of its people" || bad "after anna left: $(users_live)"
+rels_live() { curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" -H 'Content-Type: application/json' -d "{\"type\":\"$1\"}" "http://127.0.0.1:${CP}/v1/relations" | jq -r '[.data[] | "\(.from.name)>\(.to.name)"] | sort | join(",")'; }
+[[ "$(rels_live may-use) $(rels_live depends-on)" == "home-users>jellyfin immich>jellyfin" ]] && ok "the CMDB holds who may use a module and what it depends on" || bad "relations: $(rels_live may-use) $(rels_live depends-on) $(tail -2 "${T}/cmdb.log")"
+# jellyfin is gated on home's admins now, and immich no longer integrates with it.
+mod jellyfin '{"moduleSource":"/x/src/home/jellyfin","environment":"home","dependsOn":["identity:accessControl"],"config":{"identity:accessControl":{"gateGroups":["{environment}-admins"]}}}'
+mod immich '{"moduleSource":"/x/src/home/immich","environment":"home","dependsOn":["identity:identity"]}'
+CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
+[[ "$(rels_live may-use)|$(rels_live depends-on)" == "home-admins>jellyfin|" ]] && ok "…a group no longer admitted, a dependency dropped: closed at the next report" || bad "after the change: $(rels_live may-use)|$(rels_live depends-on)"
 echo "== without its certificate =="
 mv "${T}/stack/peer" "${T}/stack/peer.away"
 out="$(fm status 2>&1)"; rc=$?

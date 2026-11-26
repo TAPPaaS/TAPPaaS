@@ -8,12 +8,14 @@
       "expiry": "2d",
       "fields": {
         "name": { "type": "string", "required": true, "key": 1, "description": "The module's instance name." },
+        "module": { "type": "string", "required": false, "description": "Its catalogue name: nextcloud, jellyfin … (a Stack's operation may be offered only on one)." },
         "kind": { "type": "string", "required": false, "description": "vm, lxc, application …" },
         "stack": { "type": "string", "required": false, "description": "The Stack it belongs to." },
         "vmname": { "type": "string", "required": false, "description": "The VM it runs on." },
         "running": { "type": "string", "required": false, "description": "running, stopped or none." },
         "health": { "type": "string", "required": false, "description": "pass, warn or fail: its checks, as the site console shows them." },
-        "backup": { "type": "string", "required": false, "description": "Whether its backup covers it." }
+        "backup": { "type": "string", "required": false, "description": "Whether its backup covers it." },
+        "access": { "type": "string", "required": false, "description": "Who may sign in: everyone (every user of the site), groups (its gate admits the groups that may-use it) or none (no sign-in of the site's)." }
       }
     },
     "foundation.user": {
@@ -31,7 +33,7 @@
     },
     "foundation.role": {
       "parent": "object",
-      "label": "Role",
+      "label": "Group",
       "description": "One of this Environment's groups, and the roles its members carry.",
       "expiry": "2d",
       "fields": {
@@ -46,6 +48,26 @@
       "description": "A user is in one of the Environment's groups.",
       "cardinality": "n:m",
       "ends": [["foundation.user", "foundation.role"]]
+    },
+    "may-use": {
+      "description": "The Environment's group whose members the module's sign-in admits (its gateGroups). Only the Environment's own groups: a module open to every user says so in its access.",
+      "cardinality": "n:m",
+      "ends": [["foundation.role", "foundation.module"]]
+    },
+    "depends-on": {
+      "description": "A module needs another module of this same Environment (its dependsOn or integratesWith): what stops working when that one is down. The site's own modules are not named.",
+      "cardinality": "n:m",
+      "ends": [["foundation.module", "foundation.module"]]
     }
-  }
+  },
+  "operations": [
+    { "on": "foundation.user", "verb": "user add", "label": "Add a user", "new": true },
+    { "on": "foundation.user", "verb": "user groups", "label": "Groups", "args": ["{name}"] },
+    { "on": "foundation.user", "verb": "user modify", "label": "Change", "args": ["{name}"] },
+    { "on": "foundation.user", "verb": "user remove", "label": "Remove", "args": ["{name}"] },
+    { "on": "foundation.role", "verb": "group add", "label": "Add a group", "new": true },
+    { "on": "foundation.role", "verb": "user groups", "label": "Add a member", "values": { "--join": "{name}" } },
+    { "on": "foundation.role", "verb": "user groups", "label": "Remove a member", "values": { "--leave": "{name}" } },
+    { "on": "foundation.role", "verb": "group remove", "label": "Remove", "args": ["{name}"] }
+  ]
 }

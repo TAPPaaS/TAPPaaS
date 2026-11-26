@@ -6,7 +6,7 @@
 // what this Environment may see and change; nothing here is trusted by it.
 //
 //   status [--json]                         the Environment, and whether the peer answers
-//   report [--discover] [--json]            its modules, users and roles, to the Environment CMDB
+//   report [--discover] [--json]            its modules, users and roles, and who may use what, to the Environment CMDB
 //   drift [--json]                          none: the foundation keeps its desired state on the mothership
 //   module list [--json]                    its modules: state, health, findings
 //   user list [--json]                      the members of its groups
@@ -117,25 +117,52 @@ export interface User {
 }
 export interface Module {
   name: string;
+  module?: string; // its catalogue name (a peer before 2026-11-26 does not say)
   kind: string;
   stack: string | null;
   vmname: string | null;
   running: string;
   health: string;
   backup: string;
+  access?: "everyone" | "groups" | "none";
+  groups?: string[]; // the Environment's groups its sign-in admits
+  dependsOn?: string[]; // the modules of this Environment it depends on
   findings: { gate: string; status: string; text: string }[];
 }
 
+export interface Report {
+  objects: unknown[];
+  relations: unknown[];
+  complete: unknown[];
+}
+
 // The report: foundation.module, foundation.user and foundation.role (its
-// cmdb-model.json), a user member-of the roles (groups) it is in here.
-export function reportOf(modules: Module[], users: User[], roles: Group[]): { objects: unknown[]; relations: unknown[] } {
+// cmdb-model.json); a user member-of the roles (groups) it is in here, a role
+// that may-use a module, a module that depends-on another. A relation only to
+// an object it reports, and each named in full from its object (complete): one
+// that is gone is closed.
+export function reportOf(modules: Module[], users: User[], roles: Group[]): Report {
   const objects: unknown[] = [];
   const relations: unknown[] = [];
+  const complete: unknown[] = [];
+  const moduleNames = new Set(modules.map((m) => m.name));
+  const roleNames = new Set(roles.map((g) => g.name));
+  const mod = (name: string) => ({ class: "foundation.module", name });
+  const role = (name: string) => ({ class: "foundation.role", name });
   for (const m of modules) {
-    objects.push({ class: "foundation.module", name: m.name, attributes: { kind: m.kind, stack: m.stack, vmname: m.vmname, running: m.running, health: m.health, backup: m.backup } });
+    const attrs: Record<string, unknown> = { kind: m.kind, stack: m.stack, vmname: m.vmname, running: m.running, health: m.health, backup: m.backup };
+    if (m.module !== undefined) attrs.module = m.module;
+    if (m.access !== undefined) attrs.access = m.access;
+    objects.push({ class: "foundation.module", name: m.name, attributes: attrs });
+    if (m.dependsOn === undefined) continue;
+    complete.push({ type: "depends-on", from: mod(m.name) });
+    for (const d of m.dependsOn) if (d !== m.name && moduleNames.has(d)) relations.push({ type: "depends-on", from: mod(m.name), to: mod(d) });
   }
   for (const g of roles) {
     objects.push({ class: "foundation.role", name: g.name, attributes: { displayName: g.displayName, roles: g.roles } });
+    // A peer that does not say who may sign in leaves may-use as it is.
+    if (modules.some((m) => m.groups !== undefined)) complete.push({ type: "may-use", from: role(g.name) });
+    for (const m of modules) if (m.groups?.includes(g.name)) relations.push({ type: "may-use", from: role(g.name), to: mod(m.name) });
   }
   for (const u of users) {
     const attrs: Record<string, unknown> = { shared: u.shared };
@@ -143,9 +170,10 @@ export function reportOf(modules: Module[], users: User[], roles: Group[]): { ob
     if (u.email !== undefined) attrs.email = u.email;
     if (u.state !== undefined) attrs.state = u.state;
     objects.push({ class: "foundation.user", name: u.name, attributes: attrs });
-    for (const g of u.groups) relations.push({ type: "member-of", from: { class: "foundation.user", name: u.name }, to: { class: "foundation.role", name: g } });
+    complete.push({ type: "member-of", from: { class: "foundation.user", name: u.name } });
+    for (const g of u.groups) if (roleNames.has(g)) relations.push({ type: "member-of", from: { class: "foundation.user", name: u.name }, to: role(g) });
   }
-  return { objects, relations };
+  return { objects, relations, complete };
 }
 
 // ── the changes, as plans ───────────────────────────────────────────────
@@ -237,7 +265,7 @@ const table = (rows: string[][]): void => {
 };
 
 // The Environment CMDB on env-control, with the token stackHost gave it (D13).
-async function sendReport(doc: { objects: unknown[]; relations: unknown[] }, quiet = false): Promise<boolean> {
+async function sendReport(doc: Report, quiet = false): Promise<boolean> {
   const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
   const tokenFile = join(stackDir(), "credentials", "cmdb-token");
   try {

@@ -10,7 +10,8 @@
 //
 //   GET  /api/v1/versions                 the API versions this peer serves
 //   GET  /api/v1/environment              the Environment, its groups
-//   GET  /api/v1/modules                  its modules: kind, VM, state, health, findings (the console's own reads)
+//   GET  /api/v1/modules                  its modules: kind, VM, state, health, findings (the console's own reads);
+//                                         catalogue name, who may sign in, the modules of its own it depends on
 //   GET  /api/v1/users                    the members of its groups; one also in a group not its own: by name only
 //   GET  /api/v1/roles                    its groups and the roles they carry
 //   POST /api/v1/users                    {name, displayName, email, groups}: a new user, in its groups
@@ -135,21 +136,107 @@ export function envUsers(rec: IdentityRecords, env: string): EnvUser[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export type ModuleAccess = "everyone" | "groups" | "none";
+
 export interface EnvModule {
   name: string;
+  module: string; // its catalogue name: nextcloud, jellyfin …
   kind: string;
   stack: string | null;
   vmname: string | null;
   running: string;
   health: string;
   backup: string;
+  access: ModuleAccess; // everyone: its sign-in admits every user of the site; groups: gated; none: no sign-in of the site's
+  groups: string[]; // the Environment's groups its sign-in admits (access groups); never another's
+  dependsOn: string[]; // the modules of this Environment it depends on or integrates with
   findings: { gate: string; status: string; text: string }[];
 }
 
-/** Its modules, as the site console's Modules page summarises them (badges.ts). */
-export function envModules(rows: ModuleRow[], env: string, health: Parameters<typeof moduleSummaries>[1], backup: Parameters<typeof moduleSummaries>[2]): EnvModule[] {
-  return moduleSummaries(rows.filter((m) => m.environment === env), health, backup)
-    .map((s) => ({ name: s.name, kind: s.kind, stack: s.stack, vmname: s.vmname, running: s.badges.run, health: s.badges.health, backup: s.badges.backup, findings: s.findings.map((f) => ({ gate: f.gate, status: f.status, text: f.text })) }))
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The site's own record of each module (config/<name>.json); one that is
+ *  missing or unreadable is an empty record. */
+export function moduleRecords(configDir: string, names: string[]): Record<string, Rec> {
+  const out: Record<string, Rec> = {};
+  for (const n of names) {
+    try {
+      const c = JSON.parse(readFileSync(join(configDir, `${n}.json`), "utf8")) as unknown;
+      out[n] = isRec(c) ? c : {};
+    } catch {
+      out[n] = {};
+    }
+  }
+  return out;
+}
+
+/** A module's catalogue name: its source directory's, else its own name. */
+export function catalogueNameOf(name: string, rec: Rec | undefined): string {
+  const src = String(rec?.moduleSource ?? rec?.location ?? "").replace(/\/+$/, "");
+  return src ? basename(src) : name;
+}
+
+/** Who may sign in to a module, as identity's services bind it: none without
+ *  identity:accessControl or identity:identity; the groups of gateGroups when
+ *  set (`{environment}` is the module's Environment); every user of the site
+ *  (Authentik's `users`) when not. */
+export function accessOf(rec: Rec, env: string): { access: ModuleAccess; gate: string[] } {
+  const services = [...strs(rec.dependsOn), ...strs(rec.integratesWith)];
+  if (!services.some((s) => s === "identity:accessControl" || s === "identity:identity")) return { access: "none", gate: [] };
+  const cfg = isRec(rec.config) ? rec.config : {};
+  const of = (k: string): string[] => (isRec(cfg[k]) ? strs((cfg[k] as Rec).gateGroups) : []);
+  const gate = [...new Set([...strs(rec.gateGroups), ...of("identity:accessControl"), ...of("identity:identity")].map((g) => g.replace(/\{environment\}/g, env)))];
+  return gate.length ? { access: "groups", gate } : { access: "everyone", gate: [] };
+}
+
+/** The instance a dependency (`<module>:<service>`) means for a module of
+ *  `env`, as module-manager resolves it (resolveProviderModule): the
+ *  Environment's own <module>-<env>, else <module>, else the first instance of
+ *  that catalogue module. */
+export function providerOf(dep: string, env: string, names: Set<string>, catalogueOf: (n: string) => string): string | null {
+  const m = dep.split(":")[0];
+  if (!m) return null;
+  if (names.has(`${m}-${env}`)) return `${m}-${env}`;
+  if (names.has(m)) return m;
+  const alias = m === "network" ? "firewall" : m === "firewall" ? "network" : "";
+  if (alias && names.has(alias)) return alias;
+  return [...names].filter((n) => !n.startsWith(`${m}-`)).sort().find((n) => catalogueOf(n) === m) ?? null;
+}
+
+/** Its modules, as the site console's Modules page summarises them (badges.ts),
+ *  with what the site's records say of each: its catalogue name, who may sign
+ *  in (only the Environment's own groups are named), and the modules of this
+ *  same Environment it depends on or integrates with. */
+export function envModules(rows: ModuleRow[], env: string, health: Parameters<typeof moduleSummaries>[1], backup: Parameters<typeof moduleSummaries>[2], records: Record<string, Rec> = {}, envGroupNames: string[] = []): EnvModule[] {
+  const mine = rows.filter((m) => m.environment === env);
+  const mineNames = new Set(mine.map((m) => m.name));
+  const all = new Set(rows.map((m) => m.name));
+  const catalogueOf = (n: string): string => catalogueNameOf(n, records[n]);
+  const groups = new Set(envGroupNames);
+  return moduleSummaries(mine, health, backup)
+    .map((s) => {
+      const rec = records[s.name] ?? {};
+      const { access, gate } = accessOf(rec, env);
+      const deps = new Set<string>();
+      for (const d of [...strs(rec.dependsOn), ...strs(rec.integratesWith)]) {
+        const p = providerOf(d, env, all, catalogueOf);
+        if (p && p !== s.name && mineNames.has(p)) deps.add(p);
+      }
+      return {
+        name: s.name,
+        module: catalogueOf(s.name),
+        kind: s.kind,
+        stack: s.stack,
+        vmname: s.vmname,
+        running: s.badges.run,
+        health: s.badges.health,
+        backup: s.badges.backup,
+        access,
+        groups: gate.filter((g) => groups.has(g)).sort(),
+        dependsOn: [...deps].sort(),
+        findings: s.findings.map((f) => ({ gate: f.gate, status: f.status, text: f.text })),
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -350,8 +437,9 @@ export class FoundationPeer {
         if (what === "users" && !name) return sendJson(res, 200, { data: envUsers(await this.reads.identity(), env) });
         if (what === "roles" && !name) return sendJson(res, 200, { data: envGroups(await this.reads.identity(), env) });
         if (what === "modules" && !name) {
-          const m = await this.reads.modules();
-          return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup) });
+          const [m, rec] = await Promise.all([this.reads.modules(), this.reads.identity()]);
+          const records = moduleRecords(this.cfg.configDir, m.rows.map((r) => r.name));
+          return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup, records, envGroups(rec, env).map((g) => g.name)) });
         }
         return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles` });
       }

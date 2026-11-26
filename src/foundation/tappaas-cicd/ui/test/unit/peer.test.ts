@@ -54,6 +54,37 @@ async function main(): Promise<void> {
   ] as unknown as ModuleRow[];
   const mods = envModules(rows, "home", null, null);
   check(mods.length === 1 && mods[0].name === "jellyfin" && mods[0].running === "running", "its modules: its own only, summarised as the site console's Modules page does");
+  check(mods[0].module === "jellyfin" && mods[0].access === "none" && mods[0].groups.length === 0 && mods[0].dependsOn.length === 0, "…a module with no record: its own name, no sign-in, no dependencies");
+
+  // ── what the site's records say of each module ─────────────────────
+  const site = [
+    { name: "nextcloud-home", kind: "vm", vmname: "nextcloud-home", environment: "home", stack: "productivity", running: "running" },
+    { name: "postgres-home", kind: "vm", vmname: "postgres-home", environment: "home", stack: "home", running: "running" },
+    { name: "immich", kind: "vm", vmname: "immich", environment: "home", stack: "home", running: "running" },
+    { name: "jellyfin", kind: "vm", vmname: "jellyfin", environment: "home", stack: "home", running: "running" },
+    { name: "env-control-home", kind: "vm", vmname: "env-control-home", environment: "home", stack: "foundation", running: "running" },
+    { name: "redis", kind: "vm", vmname: "redis", environment: "mgmt", stack: "foundation", running: "running" },
+    { name: "identity", kind: "vm", vmname: "identity", environment: "mgmt", stack: "foundation", running: "running" },
+    { name: "nextcloud-lab", kind: "vm", vmname: "nextcloud-lab", environment: "lab", stack: "productivity", running: "running" },
+  ] as unknown as ModuleRow[];
+  const records: Record<string, Record<string, unknown>> = {
+    "nextcloud-home": { moduleSource: "/x/src/apps/nextcloud/", environment: "home", dependsOn: ["cluster:vm", "network:proxy", "identity:identity", "postgres:db", "redis:cache"], integratesWith: ["logging:logs", "jellyfin:media"] },
+    "postgres-home": { moduleSource: "/x/src/apps/postgres", environment: "home", dependsOn: ["cluster:vm"] },
+    immich: { moduleSource: "/x/src/home/immich", environment: "home", dependsOn: ["identity:accessControl", "postgres:db"], config: { "identity:accessControl": { gateGroups: ["{environment}-users", "admin", "lab-admins"] } } },
+    jellyfin: { moduleSource: "/x/src/home/jellyfin", environment: "home", dependsOn: ["identity:accessControl"], config: { "identity:accessControl": { gateGroups: ["admin"] } } },
+    "env-control-home": { moduleSource: "/x/src/foundation/env-control", environment: "home", dependsOn: ["identity:accessControl"], config: { "identity:accessControl": { gateGroups: ["{environment}-admins"] } } },
+  };
+  const byName = Object.fromEntries(envModules(site, "home", null, null, records, ["home-admins", "home-users"]).map((m) => [m.name, m]));
+  check(Object.keys(byName).join() === "env-control-home,immich,jellyfin,nextcloud-home,postgres-home", "its modules, none of another Environment's or the site's own");
+  check(byName["nextcloud-home"].module === "nextcloud" && byName["postgres-home"].module === "postgres", "…each with its catalogue name, from its source");
+  check(byName["nextcloud-home"].access === "everyone" && byName["nextcloud-home"].groups.length === 0, "…single sign-on with no gateGroups: every user of the site");
+  check(byName.immich.access === "groups" && byName.immich.groups.join() === "home-users", "…gated: the groups it admits, {environment} as its own, only the Environment's (no site role, no other Environment's group)");
+  check(byName.jellyfin.access === "groups" && byName.jellyfin.groups.length === 0, "…gated on groups none of which are the Environment's: groups, and no group named");
+  check(byName["env-control-home"].groups.join() === "home-admins" && byName["postgres-home"].access === "none", "…the console on its -admins; a module with no sign-in: none");
+  check(byName["nextcloud-home"].dependsOn.join() === "jellyfin,postgres-home", "depends on: the Environment's own instance (<module>-<env>) and what it integrates with; never the site's (redis, identity)");
+  check(byName.immich.dependsOn.join() === "postgres-home" && byName["postgres-home"].dependsOn.length === 0, "…another module's too; one with only the site's services depends on none here");
+  const lab = envModules(site, "lab", null, null, records, ["lab-admins"]);
+  check(lab.length === 1 && lab[0].name === "nextcloud-lab" && lab[0].dependsOn.length === 0, "another Environment sees its own module only, and never home's");
 
   // ── what it may change ─────────────────────────────────────────────
   let c = addUser(rec, "home", { name: "bo", displayName: "Bo", email: "bo@x.dk", groups: ["home-users"] });
@@ -126,6 +157,10 @@ async function main(): Promise<void> {
   check(r.status === 200 && (r.json().data as unknown[]).length === 2, "GET /users: its users");
   r = await call("GET", "/api/v1/modules", "home");
   check(r.status === 200 && (r.json().data as { name: string }[])[0].name === "jellyfin", "GET /modules: its modules");
+  conf("jellyfin", { moduleSource: "/x/src/home/jellyfin", environment: "home", dependsOn: ["identity:accessControl"], config: { "identity:accessControl": { gateGroups: ["{environment}-users", "installer"] } } });
+  r = await call("GET", "/api/v1/modules", "home");
+  const jf = (r.json().data as { module: string; access: string; groups: string[] }[])[0];
+  check(jf.module === "jellyfin" && jf.access === "groups" && jf.groups.join() === "home-users", "GET /modules: from the site's own record, who may sign in, by its own groups only");
   r = await call("GET", "/api/v1/environment", "home");
   check(r.status === 200 && (r.json().data as { name: string }).name === "home", "GET /environment: the certificate's Environment");
   r = await call("POST", "/api/v1/users", "home", { name: "bo", displayName: "Bo", email: "bo@x.dk", groups: ["home-users"], environment: "lab" }, { "x-tappaas-actor": "erik" });
