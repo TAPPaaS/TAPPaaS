@@ -154,7 +154,9 @@ manager module of the foundation stack on `env-control`, whose model is `foundat
 - **What it changes**: a new user in its groups; someone in or out of its groups; a user who is only
   its own, changed or removed. Each is a job of identity-manager on the mothership, with its own
   validation, recorded in the site's Activity as `env:<environment>`.
-- **The network**: `env-control` declares an egress rule to `tappaas-cicd` on 9443.
+- **The network**: `env-control` declares an egress rule to `tappaas-cicd` on 9443. `mgmt` accepts
+  pinholes from no Environment's zone, so rules-manager makes this one rule an exception: an
+  official foundation `env-control`, to `tappaas-cicd`, port 9443 exactly, and nothing else.
 
 No Stack manager, the foundation-manager included, holds a credential for the mothership: a
 compromised `env-control` can do what its Environment's administrators may, and no more.

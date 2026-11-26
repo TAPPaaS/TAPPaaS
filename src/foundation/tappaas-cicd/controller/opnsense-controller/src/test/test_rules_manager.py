@@ -322,6 +322,30 @@ class TestValidation(unittest.TestCase):
         self.assertEqual(len(self._policy_errors(mgr, refused)), 1)
         self.assertEqual(self._policy_errors(mgr, allowed), [])
 
+    def test_the_foundation_peer_is_the_one_path_into_mgmt(self):
+        # ADR-054 D14: an Environment's env-control reaches the foundation peer
+        # (tappaas-cicd:9443) though mgmt accepts no pinholes; nothing else does.
+        mgr = _make_manager()
+        self._with_peer(mgr, "tappaas-cicd", "mgmt")
+        self._with_peer(mgr, "firewall", "mgmt")
+        def ec(**kw):
+            base = dict(vmname="env-control-home", zone0="home", ports=[], stack="foundation", source="official",
+                        location="/home/tappaas/TAPPaaS/src/foundation/env-control",
+                        egress=[{"to": "tappaas-cicd", "ports": [9443], "description": "peer"}])
+            base.update(kw)
+            return self._module(**base)
+        self.assertEqual(self._policy_errors(mgr, ec()), [], "env-control to the peer, exactly")
+        for why, mod in (
+            ("another port", ec(egress=[{"to": "tappaas-cicd", "ports": [22], "description": "x"}])),
+            ("another mgmt host", ec(egress=[{"to": "firewall", "ports": [9443], "description": "x"}])),
+            ("another module", ec(location="/x/src/apps/nextcloud", vmname="nextcloud")),
+            ("a fork", ec(source="community")),
+            ("not the foundation", ec(stack="home")),
+            ("an extra port", ec(egress=[{"to": "tappaas-cicd", "ports": [9443, 22], "description": "x"}])),
+        ):
+            with self.subTest(why):
+                self.assertEqual(len(self._policy_errors(mgr, mod)), 1, why)
+
     def test_an_isolated_target_is_named_as_such(self):
         zones = {n: ZoneSpec(name=n, ip_network=z["ip"], bridge="lan", vlan_tag=z["vlantag"],
                              access_to=z["access-to"], pinhole_allowed_from=z["pinhole-allowed-from"])

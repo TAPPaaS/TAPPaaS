@@ -288,7 +288,11 @@ into rules:
   single zone's cannot be checked and is refused — name the zone instead. The path to an NFS
   share a module mounts is the exception: its share's grant decides it. Ingress from the internet is accepted only by a zone that lists
   `internet` in `pinhole-allowed-from` (the `dmz`); the firewall's own entry to Caddy is the
-  exception. A rule the zones do not allow stops the module's install or update, and the
+  exception. An Environment's `env-control` reaching the foundation peer on the control plane
+  (`tappaas-cicd`, port 9443) is the one path from an Environment's zone into `mgmt`: it is
+  allowed for that official foundation module, that destination and that port only, and `mgmt`
+  accepts no other pinhole for it. The peer itself admits only the instance's client
+  certificate. A rule the zones do not allow stops the module's install or update, and the
   message gives the `network-manager modify` command that would allow it.
 - **Auto-pinholes** — when a module depends on another module's service (`dependsOn`,
   `integratesWith`), `rules-manager` opens the provider's ports from the consumer's address to

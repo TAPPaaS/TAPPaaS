@@ -170,6 +170,32 @@ class ModuleSpec:
     # satellite), but no satellite carries it: no TCP 25 egress rule at all,
     # rather than one out of the WAN. Empty when not held.
     relay_held: str = ""
+    # Its stack and source (ADR-007b): the foundation peer's exception below
+    # is for an official foundation module alone.
+    stack: str = ""
+    source: str = ""
+
+
+# The foundation peer (ADR-054 D14): the one path from an Environment's zone into
+# mgmt that the zone policy does not otherwise allow. An Environment's
+# env-control (the official foundation module) reaches the site console's peer
+# listener on the mothership, which admits only its client certificate. Nothing
+# else is let in: no other destination, no other port, no other module, and
+# mgmt's pinhole-allowed-from stays as it is.
+FOUNDATION_PEER = "tappaas-cicd"
+FOUNDATION_PEER_PORTS = ["9443"]
+
+
+def is_foundation_peer_egress(module: "ModuleSpec", peer: str, entry: dict) -> bool:
+    """An env-control instance's egress to the foundation peer, exactly."""
+    ports = [str(p) for p in entry.get("ports", [])]
+    return (
+        peer == FOUNDATION_PEER
+        and ports == FOUNDATION_PEER_PORTS
+        and module.stack == "foundation"
+        and module.source in ("", "official")
+        and Path(module.location).name == "env-control"
+    )
 
 
 @dataclass
@@ -588,6 +614,8 @@ def load_module(modules_dir: Path, name: str) -> ModuleSpec:
         address=data.get("address", "") if data.get("kind") == "machine" else "",
         relay_gateway=_relay_gateway(modules_dir, name),
         relay_held=held_reason(modules_dir, name, data),
+        stack=data.get("stack", "") or "",
+        source=data.get("source", "") or "",
     )
 
 
@@ -1750,6 +1778,8 @@ class RulesManager:
             target_zone = peer if peer in self.zones else self._peer_module_zone(peer)
             if source_zone and target_zone:
                 refusal = self._cross_zone_refusal(module.zone0, target_zone)
+                if refusal and is_foundation_peer_egress(module, peer, entry):
+                    refusal = None  # the foundation peer's one path into mgmt (see FOUNDATION_PEER)
                 if refusal:
                     errors.append(ValidationError(
                         module.vmname, f"{path}.to",
