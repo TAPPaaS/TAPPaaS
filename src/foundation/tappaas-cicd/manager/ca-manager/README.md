@@ -67,6 +67,51 @@ firewall serves is refused.
 `validate` checks the record against the files: fingerprints, key modes, and that the bundle
 holds exactly the recorded CAs.
 
+## Experimental: public DNS records
+
+```
+ca-manager record converge --owner <o> [<name>…] [--check]
+ca-manager record sync [--check]
+ca-manager record list [--json]
+ca-manager record adopt <name> --owner <o> [--check]
+```
+
+**Experimental:** these verbs' names, options and output may still change.
+
+They keep the public A and AAAA records of published names at the DNS provider registered for
+each name's domain (`provider add … --domain`), so a module in an environment with
+`dnsMode: per-service` gets its public record when it is published and loses it when it goes.
+`network:proxy` calls `record converge` for each module, and the network update calls
+`record sync`.
+
+- **Converge** makes an owner's records (the owner is a module) exactly the names given. Missing
+  ones are created, a changed address is corrected, and the owner's records no longer named are
+  removed. With no names, all of the owner's records go.
+- **Addresses.** The A record gets `site.json` `network.publicIp` when that is an address, or else
+  the IPv4 the firewall's WAN holds (the network update records it in
+  `/var/lib/tappaas/wan-address.json`). The AAAA record exists only when the site runs IPv6: it
+  gets the static WAN IPv6 address, or else the WAN's first global one. TTL 300. A WAN behind
+  another router has no public address TAPPaaS knows, so no record is made.
+- **Only its own records.** `config/public-dns.json` lists every record TAPPaaS made, with the
+  provider's id, value and comment. At the provider each record carries the comment
+  `TAPPaaS <site>: <module>`. A record is changed or removed only while the provider still holds
+  it as listed. One changed by hand is left as it is, with a warning, and dropped from the list
+  when its owner no longer wants it. A name that already has a record TAPPaaS did not make (A,
+  AAAA or CNAME) is never written over. `record adopt` takes such a record into TAPPaaS's care,
+  one name at a time.
+- **Zones.** A name goes into the zone of the provider domain that holds it (`docs.lab.example.org`
+  into `example.org` as `docs.lab`). A provider registered for any domain is never used for
+  records.
+- **No provider**, or a provider type without a driver: exit 3, and the records stay by hand.
+  Drivers exist for: `dns_simply` (Simply.com).
+- **Dry run.** `--check` lists what would be created, changed, removed or left alone, and only
+  reads from the provider.
+- `record list` shows each owned record and its state at the provider: ok, missing, or changed by
+  hand.
+
+The key goes to the provider's API in curl's configuration on stdin, never in an argument or a
+log.
+
 ## Not yet
 
 From ADR-043's delivery list: `provider test` (against Let's Encrypt staging), `rotate`, and
@@ -87,10 +132,14 @@ its change the same way.
 - `site-locale.sh` puts the bundle on every NixOS guest (`tappaas-site.nix`) and every Debian guest;
   the cluster update puts it on every node. Debian hosts get one file per CA under
   `/usr/local/share/ca-certificates/tappaas/`.
+- `network:proxy` install, update and delete call `record converge` for the module's names under
+  `dnsMode: per-service`; the network update calls `record sync` when TAPPaaS owns records.
 - A bundle holding a CA ca-manager did not make is never overwritten: `init` refuses, and says how
   to take it over (`--replace-bundle`).
 
 ## Testing
 
-`./test.sh`: the rules as unit tests, then the CLI with real openssl in a temp config and key dir,
+`./test.sh`: the rules as unit tests (the public-record planning and the Simply driver against
+recorded answers among them), then the CLI with real openssl and, for `record`, a provider kept in
+a file (`TAPPAAS_DNS_FAKE`), in a temp config and key dir,
 with openssl verifying every certificate it signs.

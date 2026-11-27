@@ -170,7 +170,8 @@ source tree, not under `~/config/`.
 `last-update-result.json` (the sweep), `release-train.json` and
 `train-preview*.json` (the release train), `firewall/sequence-map.json`
 (rules-manager's rule slots per module), `cert-refids.json` (one entry per
-environment), `wgvpn/peers.json` (admin tunnel peers), `sbom/` and
+environment), `public-dns.json` (the public A/AAAA records TAPPaaS made, by
+module, written by `ca-manager record`), `wgvpn/peers.json` (admin tunnel peers), `sbom/` and
 `/var/lib/tappaas/wan-address.json` are written by the system from the records
 above. They name modules and environments by the same names, but nothing names
 them back.

@@ -65,7 +65,7 @@ adds the same problem for the AAAA record: a dynamic WAN's IPv6 address can chan
 
 # Per-service names: public records written by TAPPaaS — design
 
-**Status:** proposal, 2026-11-27, for the operator's decision. First target: hrossen.dk at
+**Status:** accepted by the operator 2026-11-27, built (experimental verbs). First target: hrossen.dk at
 Simply.com (provider `simply`, type `dns_simply`, registered on hrossen 2026-11-27).
 
 ## Problem
@@ -160,10 +160,12 @@ TAPPaaS removes or changes only records it created or was told to adopt.
 
 ### No provider, or a provider without a driver
 
-`record converge` exits 3. `network:proxy` prints one Info line,
-`public DNS for <name> is made by hand at <domain>'s DNS host (no DNS provider: ca-manager
-provider add …)`, and goes on exactly as today. A provider API failure (network, 401, 429) is a
-warning; the install goes on, and the public check decides published or not, as today.
+`record converge` exits 3 and `network:proxy` goes on exactly as today. Its lines go to the debug
+log: on a site with no provider every update of every module would otherwise repeat them. A name
+that then has no public record gets the existing "not published" warning, which now also says to
+make the record at the DNS host or to register the domain's provider. A provider API failure
+(network, 401, 429) is a warning; the install goes on, and the public check decides published or
+not, as today.
 
 ### Dry run
 

@@ -122,7 +122,9 @@ a token with the new group.
 
 Caddy obtains the certificate by HTTP-01, so `console.<domain>` must resolve publicly to the
 WAN: an A record for its IPv4 address and an AAAA for its IPv6 address, or a wildcard
-`*.<domain>` doing the same. It is made at the domain's DNS host, by hand. Check against the
+`*.<domain>` doing the same. When a DNS provider is registered for the domain
+(`ca-manager provider add`, Simply.com today) the module's install makes it; otherwise it is made
+at the domain's DNS host, by hand. Either way, check against the
 authoritative server, and that the WAN passes TCP 80 for the challenge (bootstrap's
 `setup-caddy` rules `TAPPaaS: Allow HTTP/HTTPS to Caddy`, IPv4 and IPv6):
 
@@ -203,7 +205,7 @@ module-manager delete console --force
 destroyed. Its services are taken down in reverse: the Authentik application, the access
 list, the Caddy handler and the split-horizon records, and the assistant's LiteLLM key. The
 service stays on the mothership, where it accepts only the firewall and loopback, so with no
-route it is reached from nowhere else. The public DNS record is yours to remove.
+route it is reached from nowhere else. The public DNS record goes with it when TAPPaaS made it; one made by hand is yours to remove.
 
 ## The assistant (ADR-034 D7)
 

@@ -51,6 +51,26 @@ domain, in one Unbound reload, so the names never stop resolving
 (`unbound-manager retire-wildcard <domain> --from-caddy`;
 `environment-manager reconcile <env> --apply` does the same).
 
+## Public DNS (experimental)
+
+In an environment with `dnsMode: per-service`, every published name needs a public A record (and
+an AAAA on a site with IPv6) at the site's WAN address before Caddy can get its certificate by
+HTTP-01. When a DNS provider is registered for the domain (`ca-manager provider add … --domain`)
+and TAPPaaS has a driver for its type (Simply.com today), install and update write these records
+through it before the public check: the module's `proxyDomain`, each `proxyRoutes` name and each
+`proxyAliases` entry. A new name is waited for at the domain's authoritative servers (up to 60 s).
+Delete, or withdrawing an unpublished module, removes them. When the WAN address changes, the
+network update moves every record TAPPaaS owns to the new address.
+
+TAPPaaS changes and removes only records it made. A record made by hand, at the bare domain or
+anywhere else, is left as it is, and one TAPPaaS made but someone later changed by hand is left
+too, with a warning. `ca-manager record list` shows what TAPPaaS owns, and
+`ca-manager record adopt <name> --owner <module>` takes a hand-made record into its care.
+
+With no provider registered, nothing changes: the records are made by hand at the domain's DNS
+host, and a name with no public record is not published (see below). This is experimental:
+the `ca-manager record` verbs may still change.
+
 <!-- BEGIN GENERATED FIELDS -- edit the manifest, not this block -->
 
 ## Fields
