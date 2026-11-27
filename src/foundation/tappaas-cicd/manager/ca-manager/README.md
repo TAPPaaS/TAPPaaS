@@ -97,13 +97,15 @@ each name's domain (`provider add … --domain`), so a module in an environment 
   `TAPPaaS <site>: <module>`. A record is changed or removed only while the provider still holds
   it as listed. One changed by hand is left as it is, with a warning, and dropped from the list
   when its owner no longer wants it. A name that already has a record TAPPaaS did not make (A,
-  AAAA or CNAME) is never written over. `record adopt` takes such a record into TAPPaaS's care,
+  AAAA or CNAME) is never written over, and no AAAA is added beside a hand-made A that points
+  elsewhere (or the reverse). `record adopt` takes such a record into TAPPaaS's care,
   one name at a time.
 - **Zones.** A name goes into the zone of the provider domain that holds it (`docs.lab.example.org`
   into `example.org` as `docs.lab`). A provider registered for any domain is never used for
   records.
 - **No provider**, or a provider type without a driver: exit 3, and the records stay by hand.
-  Drivers exist for: `dns_simply` (Simply.com).
+  Drivers exist for: `dns_simply` (Simply.com) and `cloudflare` / `dns_cf` (Cloudflare, with an
+  API token in `dns_cf_token`; records are always DNS-only, never proxied).
 - **Dry run.** `--check` lists what would be created, changed, removed or left alone, and only
   reads from the provider.
 - `record list` shows each owned record and its state at the provider: ok, missing, or changed by
@@ -139,7 +141,7 @@ its change the same way.
 
 ## Testing
 
-`./test.sh`: the rules as unit tests (the public-record planning and the Simply driver against
-recorded answers among them), then the CLI with real openssl and, for `record`, a provider kept in
+`./test.sh`: the rules as unit tests (the public-record planning and the Simply and Cloudflare
+drivers against recorded answers among them), then the CLI with real openssl and, for `record`, a provider kept in
 a file (`TAPPAAS_DNS_FAKE`), in a temp config and key dir,
 with openssl verifying every certificate it signs.

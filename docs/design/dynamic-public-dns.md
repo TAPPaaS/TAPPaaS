@@ -66,7 +66,8 @@ adds the same problem for the AAAA record: a dynamic WAN's IPv6 address can chan
 # Per-service names: public records written by TAPPaaS — design
 
 **Status:** accepted by the operator 2026-11-27, built (experimental verbs). First target: hrossen.dk at
-Simply.com (provider `simply`, type `dns_simply`, registered on hrossen 2026-11-27).
+Simply.com (provider `simply`, type `dns_simply`, registered on hrossen 2026-11-27). Second
+driver: Cloudflare (type `cloudflare` / `dns_cf`), for zones hosted there.
 
 ## Problem
 
@@ -115,8 +116,11 @@ no second "which provider serves this domain" rule.
 A small driver per provider type inside `ca-manager` (TypeScript, Node's `fetch`): list, create,
 update, delete A/AAAA records in a zone. `dns_simply` first (Simply API v2,
 `https://api.simply.com/2/my/products/<zone>/dns/records/`, Bearer key; labels relative to the
-zone, `@` for the apex; records carry a comment). Other types (Cloudflare, Hetzner, deSEC) are
-one driver each, added when a site needs them.
+zone, `@` for the apex; records carry a comment). `cloudflare` second (API v4,
+`https://api.cloudflare.com/client/v4`, Bearer API token; the zone id is looked up once per run
+from the zone's name, records are full names, a flattened apex CNAME lists as CNAME, and every
+record TAPPaaS writes is DNS-only (`proxied: false`), since TLS ends on the site). Other types
+(Hetzner, deSEC) are one driver each, added when a site needs them.
 
 Not chosen: **lexicon** has no Simply.com provider and would add Python to the mothership;
 **acme.sh dnsapi scripts** only add and remove TXT records.
@@ -128,6 +132,9 @@ scope), so the key could edit every domain in the account. Guard in code: a reco
 only in a zone the provider is registered for (`--domain`), and a provider registered for "any
 domain" is refused for records. The zone is the provider domain that contains the name
 (`tappaas.hrossen.dk` names go into the `hrossen.dk` zone as `docs.tappaas`).
+
+Cloudflare tokens can be scoped: give the token Zone:DNS:Edit (and Zone:Read) for exactly the
+zones the provider is registered for. A global API key is not used for records.
 
 ### Addresses, TTL
 
@@ -157,6 +164,11 @@ TAPPaaS removes or changes only records it created or was told to adopt.
   value and comment). A record changed by hand is left as it is, with a warning.
 - A name that already has a record TAPPaaS does not own (any A, AAAA or CNAME) is never written
   over. Same value: reported as "hand-made, already right". Other value: a warning.
+- A name with a hand-made record of the other family pointing elsewhere (an A to another host,
+  no AAAA) gets no record of the missing family either: IPv4 and IPv6 clients would reach
+  different hosts. Left, with a warning.
+- Records of other types (MX, TXT, SRV, a CNAME at another name) are never changed or removed,
+  so a mail domain's records stay exactly as they are.
 
 ### No provider, or a provider without a driver
 

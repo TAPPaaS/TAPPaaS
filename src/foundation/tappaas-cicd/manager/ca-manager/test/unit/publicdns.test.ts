@@ -1,9 +1,9 @@
 // publicdns.test.ts — public records for published names, offline: which
-// address, which zone, what a converge does, and the Simply driver against
+// address, which zone, what a converge does, and the Simply and Cloudflare drivers against
 // recorded answers.
 
 import { Addresses, OwnedRec, ProviderRec, describe, plan, siteAddresses, zoneFor, commentFor } from "../../src/publicdns";
-import { DnsApiError, HttpReq, curlConfig, driverKind, labelIn, nameOf, parseCurlOut, simplyDriver } from "../../src/dnsdriver";
+import { DnsApiError, HttpReq, cloudflareDriver, cloudflareKey, curlConfig, driverKind, labelIn, nameOf, parseCurlOut, simplyDriver } from "../../src/dnsdriver";
 import { ProviderRecord } from "../../src/ca";
 
 let passed = 0;
@@ -113,6 +113,40 @@ p = run(["vw.hrossen.dk"], [own("5", "vw.hrossen.dk", "A", "80.248.138.190")], [
 check(p[0].kind === "update", "a TTL changed at the provider is put back");
 check(describe(p[0]).startsWith("update vw.hrossen.dk A"), "describe names the action");
 
+// ── the plan in Cloudflare zones: flattened apex CNAMEs and Microsoft 365 mail ──
+const cfProviders: Record<string, ProviderRecord> = {
+  cloudflare: { type: "cloudflare", domains: ["tappaas.org", "tappaas.biz", "tapaas.org", "rossenconsulting.org"], keys: [], added: "" },
+};
+const cfRun = (names: string[], held: ProviderRec[], owned: OwnedRec[] = []) =>
+  plan({ owner: "lazysite", names, addr, owned, held: () => held, zoneOf: (n) => zoneFor(cfProviders, n), site: "rossen" });
+const tappaasOrg = [
+  rec("c1", "tappaas.org", "CNAME", "documentation.tappaas.codeberg.page"), // flattened at the apex, listed as CNAME
+  rec("c2", "www.tappaas.org", "CNAME", "documentation.tappaas.codeberg.page"),
+  rec("c3", "tappaas.org", "TXT", "v=spf1 -all"),
+  rec("c4", "_dmarc.tappaas.org", "TXT", "v=DMARC1; p=reject"),
+];
+p = cfRun(["tappaas.org", "www.tappaas.org", "docs.tappaas.org"], tappaasOrg);
+check(p.filter((x) => x.kind === "leave" && x.warn && x.why.includes("CNAME")).length === 4, "an apex CNAME (flattened) and www CNAME: A and AAAA left, warned, nothing shadows them");
+check(kinds(p.filter((x) => x.kind !== "leave")) === "create,create" && p.every((x) => x.kind !== "create" || x.name === "docs.tappaas.org"), "…only the new docs name is created");
+check(p.every((x) => x.kind !== "create" || x.zone === "tappaas.org"), "…in the tappaas.org zone");
+
+const m365 = [
+  rec("m1", "rossenconsulting.org", "MX", "rossenconsulting-org.mail.protection.outlook.com"),
+  rec("m2", "rossenconsulting.org", "TXT", "v=spf1 include:spf.protection.outlook.com -all"),
+  rec("m3", "autodiscover.rossenconsulting.org", "CNAME", "autodiscover.outlook.com"),
+  rec("m4", "selector1._domainkey.rossenconsulting.org", "CNAME", "selector1-rossenconsulting-org._domainkey.x.onmicrosoft.com"),
+  rec("m5", "_dmarc.rossenconsulting.org", "TXT", "v=DMARC1; p=quarantine"),
+  rec("m6", "rossenconsulting.org", "A", "198.51.100.20"),
+];
+p = cfRun(["cloud.rossenconsulting.org"], m365);
+check(kinds(p) === "create,create" && p.every((x) => x.kind === "create" && x.name === "cloud.rossenconsulting.org"), "a Microsoft 365 domain: a new name is added beside the mail records");
+p = cfRun(["autodiscover.rossenconsulting.org", "rossenconsulting.org"], m365);
+check(kinds(p) === "leave,leave,leave,leave", "…its autodiscover CNAME and hand-made apex A are left, never replaced");
+check(p.some((x) => x.kind === "leave" && x.name === "rossenconsulting.org" && x.type === "AAAA" && x.why.includes("points elsewhere")), "…and no AAAA is added beside an A that points elsewhere (IPv4 and IPv6 would split)");
+check(p.some((x) => x.kind === "leave" && x.name === "autodiscover.rossenconsulting.org" && x.warn), "…with a warning");
+p = cfRun([], m365, [{ name: "cloud.rossenconsulting.org", type: "A", zone: "rossenconsulting.org", provider: "cloudflare", id: "n1", data: addr.A!, comment: commentFor("rossen", "lazysite"), owner: "lazysite", since: "" }]);
+check(kinds(p) === "forget" && !p.some((x) => x.kind === "remove"), "…removing a module touches only what TAPPaaS listed (gone already: forgotten), never MX, TXT or CNAMEs");
+
 // ── the Simply driver ────────────────────────────────────────────────
 const seen: HttpReq[] = [];
 const answers: Array<{ status: number; body: string }> = [];
@@ -160,7 +194,75 @@ try {
 }
 check(thrown, "a name outside the zone is refused before any call");
 check(nameOf("www.hrossen.dk.", "hrossen.dk") === "www.hrossen.dk" && nameOf("", "hrossen.dk") === "hrossen.dk", "a full name or an empty label are understood");
-check(driverKind("dns_simply") === "simply" && driverKind("simply") === "simply" && driverKind("dns_cf") === null, "only Simply has a driver so far");
+check(driverKind("dns_simply") === "simply" && driverKind("simply") === "simply", "Simply has a driver");
+check(driverKind("cloudflare") === "cloudflare" && driverKind("dns_cf") === "cloudflare" && driverKind("dns_hetzner") === null, "Cloudflare has a driver; other types keep their records by hand");
+
+// ── the Cloudflare driver ────────────────────────────────────────────
+const cseen: HttpReq[] = [];
+const canswers: Array<{ status: number; body: string }> = [];
+const chttp = (r: HttpReq) => {
+  cseen.push(r);
+  return canswers.shift() ?? { status: 500, body: "" };
+};
+const cf = (o: unknown, info?: unknown) => ({ status: 200, body: JSON.stringify({ success: true, errors: [], result: o, ...(info ? { result_info: info } : {}) }) });
+const cd = cloudflareDriver("CFTOKEN", chttp, "acct9", "https://cf.test/v4");
+canswers.push(cf([{ id: "zone-id-1", name: "tapaas.org" }]));
+canswers.push(cf(Array.from({ length: 100 }, (_, i) => ({ id: `r${i}`, name: i === 0 ? "tapaas.org" : `h${i}.tapaas.org`, type: i === 0 ? "CNAME" : "A", content: "192.0.2.1", ttl: 1, proxied: false, comment: null })), { page: 1, per_page: 100, total_pages: 2 }));
+canswers.push(cf([{ id: "r100", name: "x.tapaas.org", type: "AAAA", content: "2001:db8::1", ttl: 300, proxied: false, comment: "TAPPaaS rossen: x" }], { page: 2, per_page: 100, total_pages: 2 }));
+const cl = cd.list("tapaas.org");
+check(cseen[0].url === "https://cf.test/v4/zones?name=tapaas.org&account.id=acct9" && cseen[0].bearer === "CFTOKEN", "list: the zone id looked up by name (and account), with the token");
+check(cseen[1].url === "https://cf.test/v4/zones/zone-id-1/dns_records?per_page=100&page=1" && cseen[2].url.endsWith("&page=2"), "list: every page of the zone's records");
+check(cl.length === 101 && cl[0].name === "tapaas.org" && cl[0].type === "CNAME" && cl[100].comment === "TAPPaaS rossen: x" && cl[1].comment === null, "list: full names, CNAMEs kept (the apex too), comments mapped");
+
+canswers.push(cf({ id: "new77" }));
+const cid = cd.create("tapaas.org", { name: "pubdns-test.tapaas.org", type: "A", data: "80.248.138.190", ttl: 300, comment: "TAPPaaS rossen: t" });
+const cbody = JSON.parse(cseen[3].body ?? "{}");
+check(cid === "new77" && cseen[3].method === "POST" && cseen[3].url === "https://cf.test/v4/zones/zone-id-1/dns_records", "create: POST to the zone, the zone id looked up once");
+check(cbody.name === "pubdns-test.tapaas.org" && cbody.content === "80.248.138.190" && cbody.ttl === 300 && cbody.proxied === false && cbody.comment === "TAPPaaS rossen: t", "create: full name, content, TTL, never proxied, the comment");
+
+canswers.push(cf({ id: "new77" }));
+cd.update("tapaas.org", "new77", { name: "tapaas.org", type: "AAAA", data: "2a13::2", ttl: 300, comment: null });
+check(cseen[4].method === "PUT" && cseen[4].url.endsWith("/dns_records/new77") && JSON.parse(cseen[4].body!).proxied === false && JSON.parse(cseen[4].body!).comment === "", "update: PUT the whole record, not proxied, no comment as empty");
+
+canswers.push(cf({ id: "new77" }));
+cd.remove("tapaas.org", "new77");
+check(cseen[5].method === "DELETE" && cseen[5].url.endsWith("/dns_records/new77") && cseen[5].body === undefined, "remove: DELETE by id");
+
+canswers.push({ status: 403, body: JSON.stringify({ success: false, errors: [{ code: 10000, message: "Authentication error" }], result: null }) });
+let cmsg = "";
+try {
+  cd.remove("tapaas.org", "x");
+} catch (e) {
+  cmsg = e instanceof DnsApiError ? e.message : "";
+}
+check(cmsg.includes("403") && cmsg.includes("10000 Authentication error") && cmsg.includes("Zone:DNS:Edit") && !cmsg.includes("CFTOKEN"), "a refused token is a clear error, without the token");
+
+canswers.push({ status: 200, body: JSON.stringify({ success: false, errors: [{ code: 81053, message: "An A, AAAA, or CNAME record with that host already exists." }], result: null }) });
+cmsg = "";
+try {
+  cd.create("tapaas.org", { name: "tapaas.org", type: "A", data: "1.2.3.4", ttl: 300, comment: null });
+} catch (e) {
+  cmsg = e instanceof DnsApiError ? e.message : "";
+}
+check(cmsg.includes("81053"), "success:false is an error even on HTTP 200");
+
+const cd2 = cloudflareDriver("T", chttp, null, "https://cf.test/v4");
+canswers.push(cf([]));
+cmsg = "";
+try {
+  cd2.list("nowhere.org");
+} catch (e) {
+  cmsg = e instanceof DnsApiError ? e.message : "";
+}
+check(cmsg.includes("no zone nowhere.org") && !cseen[cseen.length - 1].url.includes("account.id"), "a zone the token cannot see is a clear error; no account filter without an account id");
+thrown = false;
+try {
+  cd.create("tapaas.org", { name: "other.org", type: "A", data: "1.2.3.4", ttl: 300, comment: null });
+} catch {
+  thrown = true;
+}
+check(thrown, "a name outside the zone is refused before any call");
+check(JSON.stringify(cloudflareKey({ dns_cf_token: "t", dns_cf_account_id: "a" })) === '{"token":"t","accountId":"a"}' && cloudflareKey({ dns_cf_key: "global", dns_cf_email: "e" }) === null, "the token and account id from the credential; a global API key is not used");
 
 // ── curl plumbing ────────────────────────────────────────────────────
 const cfg = curlConfig({ method: "POST", url: "u", bearer: 'k"\\y', body: '{"a":"b\\"c"}' });

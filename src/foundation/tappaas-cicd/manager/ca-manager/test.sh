@@ -229,9 +229,15 @@ R '' record converge --owner vw >/dev/null 2>&1
 [[ "$(fake '[."pub9.org"[] | select(.name=="vw.pub9.org") | .type] | join(",")')" == "A" && "$(owned '.records | length')" == "0" ]] && ok "record converge without names: the AAAA removed, the hand-changed A forgotten and left" || bad "record converge: removal"
 [[ "$(fake '[."pub9.org"[] | select(.name=="pub9.org")] | length')" == "2" ]] && ok "…the domain's other records untouched" || bad "…other records touched"
 R '' record converge --owner x x.elsewhere.tld >/dev/null 2>&1; [[ $? -eq 3 ]] && ok "record converge: no provider for the domain is exit 3" || bad "record converge: no provider exit"
-R 'dns_cf_token=x\n' provider add cf9 --type cloudflare --domain cf9.org >/dev/null 2>&1
-out="$(R '' record converge --owner y y.cf9.org 2>&1)"; rc=$?
+R 'dns_hetzner_token=x\n' provider add hz9 --type dns_hetzner --domain hz9.org >/dev/null 2>&1
+out="$(R '' record converge --owner y y.hz9.org 2>&1)"; rc=$?
 [[ ${rc} -eq 3 ]] && grep -q 'no record driver' <<<"${out}" && ok "record converge: a provider without a driver is exit 3, said once" || bad "record converge: no driver (rc ${rc})"
+jq '. + {"cf9.org":[{"id":"c1","name":"cf9.org","type":"CNAME","data":"pages.example.net","ttl":1,"comment":null},{"id":"c2","name":"cf9.org","type":"MX","data":"mx.example.net","ttl":1,"comment":null}]}' "${FAKE}" > "${FIX}/t" && mv "${FIX}/t" "${FAKE}"
+R 'dns_cf_token=cf-s3cr3t\n' provider add cf9 --type cloudflare --domain cf9.org >/dev/null 2>&1 && ok "record: a Cloudflare provider registered" || bad "record: provider add cloudflare"
+out="$(R '' record converge --owner web cf9.org app.cf9.org 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(fake '[."cf9.org"[] | select(.name=="app.cf9.org") | .type] | sort | join(",")')" == "A,AAAA" ]] && ok "record converge (Cloudflare): the new name gets A and AAAA" || bad "record converge cloudflare (rc ${rc}): ${out}"
+[[ "$(fake '[."cf9.org"[] | select(.name=="cf9.org")] | length')" == "2" ]] && grep -q 'cf9.org A: a hand-made CNAME' <<<"${out}" && ok "…the flattened apex CNAME and the MX left as they are" || bad "…cloudflare apex touched"
+grep -q 'cf-s3cr3t' <<<"${out}" && bad "…the token printed" || ok "…the token never printed"
 R '' record adopt pub9.org --owner apex >/dev/null 2>&1 && [[ "$(owned '.records[] | select(.name=="pub9.org") | "\(.type) \(.data) \(.owner)"')" == "A 198.51.100.1 apex" ]] && ok "record adopt: the hand-made apex A taken over" || bad "record adopt"
 R '' record converge --owner apex pub9.org >/dev/null 2>&1
 [[ "$(fake '."pub9.org"[] | select(.name=="pub9.org" and .type=="A") | .data')" == "203.0.113.77" && "$(fake '[."pub9.org"[] | select(.name=="pub9.org" and .type=="MX")] | length')" == "1" ]] && ok "…then converged to the site's address; its MX untouched" || bad "…adopted converge"

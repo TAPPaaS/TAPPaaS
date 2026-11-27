@@ -16,7 +16,7 @@ import { readJsonObject, simulating, writeJsonAtomic } from "../../../lib/ts/src
 import { spawnGuarded } from "../../../lib/ts/src/exec";
 import { wanAddressFile } from "../../../lib/ts/src/wan-address";
 import { parseCredential } from "./ca";
-import { DnsApiError, Driver, HttpReq, HttpRes, curlConfig, driverKind, fileDriver, parseCurlOut, simplyDriver, simplyKey } from "./dnsdriver";
+import { DnsApiError, Driver, HttpReq, HttpRes, cloudflareDriver, cloudflareKey, curlConfig, driverKind, fileDriver, parseCurlOut, simplyDriver, simplyKey } from "./dnsdriver";
 import {
   Action,
   OWNER,
@@ -83,14 +83,20 @@ function driverOf(ctx: Ctx, provider: string): Driver | null {
   let d: Driver | null = null;
   // The test stand-in replaces a real driver only: a type without one stays without.
   if (p && driverKind(p.type) && process.env.TAPPAAS_DNS_FAKE) d = fileDriver(process.env.TAPPAAS_DNS_FAKE);
-  else if (p && driverKind(p.type) === "simply") {
+  else if (p && driverKind(p.type)) {
     const f = ctx.store.providerSecret(provider);
     if (!existsSync(f)) die(`provider ${provider}: its credential ${f} is missing (ca-manager provider add)`);
     const cred = parseCredential(readFileSync(f, "utf8"));
     if ("error" in cred) die(`provider ${provider}: ${cred.error}`);
-    const key = simplyKey(cred.fields);
-    if (!key) die(`provider ${provider}: no dns_simply_api_key in its credential`);
-    d = simplyDriver(key, curlHttp);
+    if (driverKind(p.type) === "simply") {
+      const key = simplyKey(cred.fields);
+      if (!key) die(`provider ${provider}: no dns_simply_api_key in its credential`);
+      d = simplyDriver(key, curlHttp);
+    } else {
+      const key = cloudflareKey(cred.fields);
+      if (!key) die(`provider ${provider}: no dns_cf_token in its credential (a global API key cannot be used for records)`);
+      d = cloudflareDriver(key.token, curlHttp, key.accountId);
+    }
   }
   ctx.drivers.set(provider, d);
   return d;
