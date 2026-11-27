@@ -125,6 +125,8 @@ async function main(): Promise<void> {
   const env = c.json().data as { name: string; managers: { component: string; verbs: number }[]; errors: unknown[] };
   check(c.status === 200 && env.name === "ectest" && env.managers.length === 1 && env.managers[0].verbs === 2, "GET /environment: the environment, its Stack manager and how many verbs it offers");
   check(env.errors.length === 5, "GET /environment: what could not be read is listed");
+  c = await call("GET", "/api/v1/environment", gateHeaders("erik", "ectest-admins", "console-ectest.site.example"));
+  check(c.status === 200, "…and under console-<environment>.<domain>, its name in the default Environment");
   c = await call("GET", "/api/v1/environment", gateHeaders("lars", "installer", "console.ectest.example"));
   check(c.status === 403 && /ectest-admins/.test(c.json().error ?? ""), "the site's installer group is not let in: only the environment's administrators");
   c = await call("GET", "/api/v1/environment", { host: "console.ectest.example", "x-authentik-username": "erik", "x-authentik-groups": "ectest-admins" }, "10.2.98.5");

@@ -75,8 +75,10 @@ export function verifyGateToken(token: string | undefined, key: GateKey, now: nu
 
 export type KeyFetch = (host: string) => Promise<GateKey | null>;
 
-// Only the console's own routes have a key here.
-export const isConsoleHost = (host: string): boolean => /^(console|status)\.[^/:\s]+$/i.test(host);
+// Only the console's own routes have a key here: console.<domain>,
+// status.<domain>, and an Environment Console in the default Environment,
+// which shares the site's domain and is named console-<environment>.<domain>.
+export const isConsoleHost = (host: string): boolean => /^(console(-[a-z0-9]([a-z0-9-]*[a-z0-9])?)?|status)\.[^/:\s]+$/i.test(host);
 
 const RETRY_MS = 30_000; // a miss or a failed fetch is retried at most this often per host
 

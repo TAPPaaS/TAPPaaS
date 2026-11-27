@@ -15,6 +15,7 @@ async function main(): Promise<void> {
   check(fetched === 1 && g.get("CONSOLE.hrossen.dk") === TEST_KEY, "a key is fetched once and cached (host without case)");
   await g.ensure("woodpecker.hrossen.dk");
   check(fetched === 1 && !isConsoleHost("woodpecker.hrossen.dk") && isConsoleHost("status.hrossen.dk"), "only the console's routes are looked up");
+  check(isConsoleHost("console-rossen.hrossen.dk") && isConsoleHost("console.rossen.example") && !isConsoleHost("console-.hrossen.dk") && !isConsoleHost("consoles.hrossen.dk") && !isConsoleHost("console-rossen"), "an Environment Console in the default Environment, console-<environment>.<domain>, is the console's route too");
   g.forget("console.hrossen.dk");
   await g.ensure("console.hrossen.dk");
   check(fetched === 1 && g.get("console.hrossen.dk") === TEST_KEY, "a refused token keeps the key in use (a forgery locks nobody out), no refetch within 30 s");
