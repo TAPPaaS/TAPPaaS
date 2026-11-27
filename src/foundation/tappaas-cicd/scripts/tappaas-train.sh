@@ -2235,6 +2235,11 @@ pin_findings() {
         "(builtins.fetchTree (builtins.fromJSON (builtins.readFile $1)).nodes.nixpkgs.locked).outPath" 2>/dev/null; }
     base_src="$(fetch_pin "${work}/release/src/foundation/templates/flake.lock")" \
         || { rm -rf "${work}"; echo "the pin of ${tag} could not be fetched" >&2; return 1; }
+    # The release side is named by the release's own pin, the one evaluated above.
+    # <from> is this tree's pin: after a pin move between boundaries the two
+    # differ, and the release was shown with this tree's pin.
+    local base_rev
+    base_rev="$(jq -r '.nodes.nixpkgs.locked.rev // empty' "${work}/release/src/foundation/templates/flake.lock" 2>/dev/null)"
     now_src="$(fetch_pin "${dir}/flake.lock")" \
         || { rm -rf "${work}"; echo "the candidate pin could not be fetched" >&2; return 1; }
     local mode files=() running
@@ -2316,7 +2321,7 @@ pin_findings() {
         --now-closures "${work}/now" --now-images "${work}/now-images.json" \
         --now-nix-scanner "${hm} scan nix-list --components {file} --nixpkgs ${now_src} --no-db-update" \
         --image-scanner "${hm} scan images --refs {file} --no-db-update" \
-        --from "${from}" --to "$(jq -r '.nodes.nixpkgs.locked.rev // empty' "${dir}/flake.lock")" --out "${out}" \
+        --from "${base_rev:-${from}}" --to "$(jq -r '.nodes.nixpkgs.locked.rev // empty' "${dir}/flake.lock")" --out "${out}" \
         --ignore "${REPO_DIR}/release/pin-watch-ignore.json" ${4:+--details "$4"} --acked "${STATE_FILE}" \
         --vex-root "${REPO_DIR}" --scorer "${hm} score --details {file} --json" \
         $([[ "${NO_PIN_MOVE}" == "1" ]] && echo --check-scan)
