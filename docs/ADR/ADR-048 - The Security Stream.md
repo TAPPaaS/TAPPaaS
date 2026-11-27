@@ -602,6 +602,8 @@ on Lars's instruction; he can override any of them.
    daily step on his own machine: one screen, one confirmation. *Answered 2026-11-24, by the plan session on Lars's instruction.*
 5. **The test subscriber site** for the first live patch is lab2, with htest as the fallback;
    gate 2 is makerfloss alone. *Answered 2026-11-24, by the plan session on Lars's instruction.*
+6. **Further input on the patch channel** from the operator: none. The ADR stands as written.
+   *Closed 2026-11-27 by the operator.*
 
 ## Deferred
 

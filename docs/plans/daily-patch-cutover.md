@@ -27,6 +27,11 @@ Everything below is the operator's, or needs the operator's yes.
    | `subscriber_remote` | `https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS.git` |
    | `woodpecker_token`, `docs_pipeline_url` | for `docs-trigger-forge.yml` |
 
+   No pipeline file names a forge or CI host: the forge comes from the run itself, and every
+   address is a secret. Woodpecker moves to `ci.tappaas.org` in the cut-over, so `docs_pipeline_url`
+   is set with that host (`https://ci.tappaas.org/api/repos/<id>/pipelines`), and
+   `subscriber_remote` with `forgejo.tappaas.org`.
+
    Crons: `publish` every 15 minutes, `embargo-port` daily. Both read only the forge until
    something is due.
 
