@@ -672,6 +672,7 @@ Every app wired to the identity provider the same way: OIDC for Nextcloud and fo
 | ✅ #938 | forgejo:repo: push access for pipelines, and one service token per Forgejo instance | M | L | **Closed 2026-11-18** (`ffb207a60`, `3b542bc12`, `8e381e3f3`), live on hrossen. `repoPushKeys`, `repoPushUser`, a token file per instance |
 | ✅ #939 | network:proxy aliases and an identity group gate for published modules | M | M | **Closed 2026-11-18** (`57ebe9873`, `b636c35b1`, `5fe2503d5`), live. `www.docs.tappaas.hrossen.dk` redirects to `docs.tappaas.hrossen.dk` |
 | ✅ #936 | identity: start-page tiles grouped by environment | M | L | **Closed 2026-11-18** (`d52d1a946`, `cbab7e72`), live on hrossen. Each SSO tile is listed under its environment's display name; the module test warns when it is not |
+| #994 | Artifact Keeper and Vikunja sign-in fixes in the tappaas environment | L | M | Fixed 2026-11-20 (`f1cf0b9a9`…`aa59a7fae`, `2d6957ebc`): no browser login dialog, the real SSO callback, Authentik's issuer; to close |
 
 ### Wave 8 — hosting and community modules
 
@@ -680,6 +681,7 @@ Every app wired to the identity provider the same way: OIDC for Nextcloud and fo
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | ✅ #949 | A module's own `fields.json` is ignored by validation and by `module-manager add` | M | L | **Closed 2026-11-22** (`2da070614`): @AndreasJe hit the cache gap (`mailserver`, Community repo). The schema cache now rebuilds when any registered repository's tier file, catalogue or `site.json` is newer; `compose-fields.sh --list-sources` lists them cheaply. Related: #899 |
+| #993 | Environment instances lost their DNS name: modules hard-coded their hostname | L | M | Fixed 2026-11-20 (`ed1588e02`): the hostname from `vmname` in woodpecker, lazysite and four home apps; `woodpecker-tappaas` answered 502. To close |
 
 ### Parked
 
