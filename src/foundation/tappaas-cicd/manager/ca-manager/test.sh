@@ -237,7 +237,7 @@ R '' record converge --owner apex pub9.org >/dev/null 2>&1
 [[ "$(fake '."pub9.org"[] | select(.name=="pub9.org" and .type=="A") | .data')" == "203.0.113.77" && "$(fake '[."pub9.org"[] | select(.name=="pub9.org" and .type=="MX")] | length')" == "1" ]] && ok "…then converged to the site's address; its MX untouched" || bad "…adopted converge"
 before="$(cat "${FAKE}")"; TAPPAAS_SIMULATE=1 R '' record converge --owner sim sim.pub9.org >/dev/null 2>&1
 [[ "$(cat "${FAKE}")" == "${before}" ]] && ok "record converge simulated: nothing made" || bad "record converge simulated made a record"
-CA record converge --help 2>&1 | grep -q 'Experimental' && ok "record converge --help says experimental" || bad "record help"
+CA record converge --help 2>&1 | grep -c 'Experimental' >/dev/null && ok "record converge --help says experimental" || bad "record help"
 
 rm -rf -- "${DIST}"
 echo ""
