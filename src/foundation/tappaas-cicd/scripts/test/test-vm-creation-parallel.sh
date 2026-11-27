@@ -24,7 +24,7 @@ EOF
 cat > "${T}/bin/install-module.sh" <<EOF
 #!/usr/bin/env bash
 echo "start \$1 \$(date +%s%N)" >> "${T}/runs/events"
-sleep 0.6
+sleep 1
 echo "end \$1 \$(date +%s%N)" >> "${T}/runs/events"
 echo '{"vmid": 1}' > "${T}/config/\$1.json"
 EOF

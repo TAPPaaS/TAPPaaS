@@ -41,6 +41,15 @@ out="$(verdict some-test.sh 1 'a line
   ✗ the thing broke')"
 ck "exit 1 fails, naming the rerun" "FAIL|some-test.sh failed — rerun: scripts/test/some-test.sh" "${out}"
 
+# A failure far from the end is still shown: the failing check, then the tail.
+long="$(printf '  ok: check %s\n' $(seq 1 5))
+  FAIL: check 6 went wrong
+$(printf '  ok: check %s\n' $(seq 7 40))
+── summary: 39 pass, 1 fail ──"
+err="$(VERDICT="${d}/verdict.sh" bash "${d}/harness.sh" long-test.sh 1 "${long}" 2>&1 >/dev/null)"
+ck "a failing check far from the end is printed" "1" "$(grep -c 'FAIL: check 6 went wrong' <<<"${err}")"
+ck "…and the tail after it" "1" "$(grep -c 'summary: 39 pass, 1 fail' <<<"${err}")"
+
 out="$(verdict src-check.sh 77 'no TAPPaaS git work tree here — this source-tree check runs on a clone')"
 ck "exit 77 skips" "SKIP|src-check.sh — no TAPPaaS git work tree here — this source-tree check runs on a clone" "${out}"
 

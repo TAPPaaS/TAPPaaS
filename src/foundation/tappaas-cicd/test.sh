@@ -718,6 +718,10 @@ tabletop_verdict() {
         skip "${name} — $(printf '%s\n' "${out}" | tail -1)"
     else
         fail "${name} failed — rerun: scripts/test/${name}"
+        # The failing checks first, wherever they are in the output: a long suite
+        # failed one check of 308 on two deep runs, out of sight of the last 12
+        # lines. Then the tail, for a suite that died without naming a check.
+        printf '%s\n' "${out}" | grep -E '^[[:space:]]*(FAIL|✗)' | head -10 | sed 's/^/      /' >&2 || true
         printf '%s\n' "${out}" | tail -12 | sed 's/^/      /' >&2
     fi
 }

@@ -2,7 +2,9 @@
 # test-test-module-parallel.sh — test-module.sh --runtime-only runs the
 # dependency checks and the module's own test.sh side by side, and reports them
 # in the usual order with the usual verdicts. Offline: a copy of test-module.sh
-# pointed at a temp config dir, with sleeping stub checks.
+# pointed at a temp config dir, with sleeping stub checks. How many checks ran
+# at once is read from the start/end stamps the stubs write, not from wall-clock
+# time: a busy machine (a deep test running beside it) made "≤ 2 s" fail.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CICD="${HERE}/../.."
@@ -16,13 +18,15 @@ chmod +x "${T}/bin/test-module.sh"
 export TAPPAAS_BIN="${CICD}/lib" CONFIG_DIR="${CFG}" HOME="${T}"
 cp "${CICD}/../schemas/module-fields.json" "${CFG}/module-fields.json"
 
-# Provider p with services a, b (sleep 1 s, pass) and c (sleep 1 s, rc from a file).
+# Provider p with services a, b (sleep 2 s, pass) and c (sleep 2 s, rc from a file).
 P="${T}/src/p"; M="${T}/src/m"
 for svc in a b c; do
     mkdir -p "${P}/services/${svc}"
     cat > "${P}/services/${svc}/test-service.sh" <<EOF
 #!/usr/bin/env bash
-sleep 1
+echo "start \$(date +%s%N)" >> "${T}/ev"
+sleep 2
+echo "end \$(date +%s%N)" >> "${T}/ev"
 echo "check ${svc} for \$1"
 exit \$(cat "${T}/rc.${svc}" 2>/dev/null || echo 0)
 EOF
@@ -31,7 +35,9 @@ done
 mkdir -p "${M}"
 cat > "${M}/test.sh" <<EOF
 #!/usr/bin/env bash
-sleep 1
+echo "start \$(date +%s%N)" >> "${T}/ev"
+sleep 2
+echo "end \$(date +%s%N)" >> "${T}/ev"
 echo "module test in \$PWD"
 exit \$(cat "${T}/rc.module" 2>/dev/null || echo 0)
 EOF
@@ -41,27 +47,26 @@ echo "{\"moduleSource\":\"${M}\",\"dependsOn\":[\"p:a\",\"p:b\",\"p:c\"]}" > "${
 ( cd "${P}" && git init -q . && git add -A && git -c user.email=t@t -c user.name=t commit -qm i ) >/dev/null 2>&1
 ( cd "${M}" && git init -q . && git add -A && git -c user.email=t@t -c user.name=t commit -qm i ) >/dev/null 2>&1
 
-run() {  # run [env...] → "<rc> <seconds>" ; output in ${T}/out
-    local s e rc
-    s=$(date +%s)
+run() {  # run [env...] → "<rc> <most checks at once>" ; output in ${T}/out
+    local rc
+    : > "${T}/ev"
     env "$@" "${T}/bin/test-module.sh" --runtime-only m > "${T}/out" 2>&1; rc=$?
-    e=$(date +%s)
-    echo "${rc} $((e - s))"
+    echo "${rc} $(sort -k2,2n "${T}/ev" | awk '$1=="start"{n++; if(n>m)m=n} $1=="end"{n--} END{print m+0}')"
 }
 strip() { sed 's/\x1b\[[0-9;]*m//g' "${T}/out" | grep -vE '^\[Debug\]' ; }
 
 r="$(run)"; out_par="$(strip)"
 ck "parallel: passes" "0" "${r%% *}"
-ck "parallel: the four 1 s checks overlap (≤ 2 s)" "yes" "$([[ ${r##* } -le 2 ]] && echo yes || echo no)"
+ck "parallel: the four checks run at once" "4" "${r##* }"
 r="$(run TAPPAAS_TEST_JOBS=2)"; out_two="$(strip)"
 ck "two at a time: passes" "0" "${r%% *}"
-ck "two at a time: the four 1 s checks take two rounds (≥ 2 s)" "yes" "$([[ ${r##* } -ge 2 ]] && echo yes || echo no)"
+ck "two at a time: never more than two at once" "2" "${r##* }"
 ck "two at a time: same report" "${out_par}" "${out_two}"
 r="$(run TAPPAAS_TEST_JOBS=1)"
-ck "one at a time: one after another (≥ 4 s)" "yes" "$([[ ${r##* } -ge 4 ]] && echo yes || echo no)"
+ck "one at a time: one after another" "1" "${r##* }"
 r="$(run TAPPAAS_TEST_SERIAL=1)"; out_ser="$(strip)"
 ck "serial: passes" "0" "${r%% *}"
-ck "serial: one after another (≥ 4 s)" "yes" "$([[ ${r##* } -ge 4 ]] && echo yes || echo no)"
+ck "serial: one after another" "1" "${r##* }"
 ck "same report either way" "${out_ser}" "${out_par}"
 
 echo 1 > "${T}/rc.c"
