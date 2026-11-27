@@ -112,7 +112,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 4 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 3 | 15 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 3 | 16 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
 | 6 | G6.3 Data model | M | M | 9 | 1 | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
@@ -285,7 +285,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 3 · open: 15
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 3 · open: 16
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -293,6 +293,7 @@ The links a site stands on: node uplinks bonded under `lan`, switch ports and tr
 |---|-------|:-:|:-:|------|
 | #383 | Keep wildcard public DNS current on dynamic WAN | M | L | |
 | #830 | `environment-manager`: no verb creates the public DNS record | M | L | **Deferred (operator, 2026-10-15).** A name under an environment's domain gets a certificate and a route only once it resolves publicly, and nothing creates that record: an environment added after bootstrap needs the A record by hand at the DNS provider. Related to #383. Reported by @ErikDaniel007 |
+| #992 | Public DNS records for per-service names, written automatically | M | M | **Building 2026-11-27.** `ca-manager` writes each published name's A/AAAA through the domain's registered provider (experimental `record` verbs); `network:proxy` asks on install/update/delete; only records TAPPaaS created are changed. First driver Simply.com, first site hrossen.dk. Related to #383, #830 |
 | #125 | Mail relay via M365 Graph API | M | L | |
 | #668 | A machine's zone is recorded, not enforced | H | M | A machine's `zone0` says which network its physical NIC is cabled to, and nothing checks the switch port. Record switch and port per NIC, report VLAN drift. Decide with #697 |
 | #697 | Node `lan` trunks and their switch ports are set once at install, maintained by nothing | M | H | Node trunks and switch ports are set at install and maintained by nothing; untagged mgmt survives on PVID 1 by accident. Five candidate fixes on the issue — **decide with #668** |
