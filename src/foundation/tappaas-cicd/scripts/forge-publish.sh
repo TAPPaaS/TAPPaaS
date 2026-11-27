@@ -41,6 +41,7 @@ PL_REPO="${REPO_DIR}"; . "${HERE}/../lib/patch-lines.sh"
 info()  { echo "[Info] $*"; }
 warn()  { echo "[Warning] $*"; }
 error() { echo "[Error] $*" >&2; }
+debug() { [[ "${TAPPAAS_DEBUG:-0}" == 1 ]] || return 0; echo "[Debug] $*" >&2; }
 g() { git -C "${REPO_DIR}" "$@"; }
 
 PUBLIC_RE='^v[0-9]+\.[0-9]+(\.[0-9]+)?$'

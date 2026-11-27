@@ -5,7 +5,7 @@
 # git for the forge's host and no other, never printed, removed by clear.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SUB="${HERE}/subscription.sh"
+SUB="${HERE}/../../manager/site-manager/subscription.sh"
 command -v jq >/dev/null || { echo "jq not found — cannot run here."; exit 77; }
 PASS=0; FAIL=0
 ok()  { echo "  ok: $1"; PASS=$((PASS+1)); }

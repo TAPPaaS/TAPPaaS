@@ -38,6 +38,7 @@ info()  { echo -e "${GN}[Info]${CL} $*"; }
 warn()  { echo -e "${YW}[Warning]${CL} $*"; }
 error() { echo -e "${RD}[Error]${CL} $*" >&2; }
 die()   { error "$*"; exit "${2:-1}"; }
+debug() { [[ "${TAPPAAS_DEBUG:-0}" == 1 ]] || return 0; echo "[Debug] $*" >&2; }
 
 usage() { sed -n '12,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
