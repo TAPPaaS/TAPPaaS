@@ -60,3 +60,131 @@ adds the same problem for the AAAA record: a dynamic WAN's IPv6 address can chan
    `daemon_delay`.
 3. Switch the domain to per-service; the account is removed, the records stay as they were.
 4. With `ipv6: true`, the AAAA records appear and follow the WAN's IPv6 address.
+
+---
+
+# Per-service names: public records written by TAPPaaS — design
+
+**Status:** proposal, 2026-11-27, for the operator's decision. First target: hrossen.dk at
+Simply.com (provider `simply`, type `dns_simply`, registered on hrossen 2026-11-27).
+
+## Problem
+
+In `dnsMode: per-service` every published name needs its own public A (and, with IPv6, AAAA)
+record before Caddy can get its certificate by HTTP-01. Today the operator makes it by hand at
+the domain's DNS host, and removes it by hand when the module goes. Without it the name is not
+published (no route, reachable only at its `.internal` name). hrossen has ~25 such names, all
+made by hand.
+
+## Decision (proposed)
+
+**`ca-manager` writes the public records, through the domain's registered provider;
+`network:proxy` asks for them.** The provider record and its credential already live in
+`ca-manager` (one provider per domain, secret in the key dir), so no second credential store and
+no second "which provider serves this domain" rule.
+
+### Who writes, and when
+
+- New verbs on `ca-manager` (names open):
+  - `record converge --owner <owner> [<fqdn>…] [--check]` — make the owner's public records
+    exactly these names: create what is missing, correct an address that changed, remove the
+    owner's records not listed. An empty list removes all of the owner's records.
+  - `record sync [--check]` — re-apply every owned record with the site's current addresses
+    (for a WAN address change).
+  - `record list [--json]` — owned records, with their state at the provider (ok, drifted,
+    missing, changed by hand).
+  - `record adopt <fqdn> --owner <owner>` — take an existing hand-made record into TAPPaaS's
+    care (explicit, one name at a time; never automatic).
+- `network:proxy` install and update call `record converge --owner "TAPPaaS: <module>"` with
+  the module's names: `proxyDomain`, each `proxyRoutes` name, each `proxyAliases` entry. This
+  happens **before** the existing public-record check, so a new module's name exists publicly
+  by the time the check (against the authoritative servers) and Caddy's HTTP-01 run. The proxy
+  waits up to 60 s for the authoritative servers to answer the new name.
+- `network:proxy` delete (and the "not published" withdrawal) calls `record converge` with no
+  names: the module's records go.
+- The network update calls `record sync` after it writes `wan-address.json`, so a dynamic WAN's
+  new address reaches every owned record (the per-service counterpart of the ddclient design
+  above).
+- Only environments in `per-service` mode (or a module with `proxyTls: http01`). `wildcard` and
+  `local` call nothing (the wildcard part above, and nothing public, respectively).
+
+### API client
+
+A small driver per provider type inside `ca-manager` (TypeScript, Node's `fetch`): list, create,
+update, delete A/AAAA records in a zone. `dns_simply` first (Simply API v2,
+`https://api.simply.com/2/my/products/<zone>/dns/records/`, Bearer key; labels relative to the
+zone, `@` for the apex; records carry a comment). Other types (Cloudflare, Hetzner, deSEC) are
+one driver each, added when a site needs them.
+
+Not chosen: **lexicon** has no Simply.com provider and would add Python to the mothership;
+**acme.sh dnsapi scripts** only add and remove TXT records.
+
+### Credential scope
+
+The provider's existing credential. Simply keys are account-wide (no per-domain or record-type
+scope), so the key could edit every domain in the account. Guard in code: a record is written
+only in a zone the provider is registered for (`--domain`), and a provider registered for "any
+domain" is refused for records. The zone is the provider domain that contains the name
+(`tappaas.hrossen.dk` names go into the `hrossen.dk` zone as `docs.tappaas`).
+
+### Addresses, TTL
+
+- A: `site.json` `network.publicIp` when it is an address; with `auto`, the WAN's IPv4 from
+  `/var/lib/tappaas/wan-address.json`. A WAN behind another router (`private: true`) has no
+  public address TAPPaaS knows: no record, an Info line.
+- AAAA: only with `site.json` `ipv6: true`: `network.wan.ipv6.address` when static, else the
+  first WAN IPv6 address in `wan-address.json`.
+- TTL 300 (what hrossen's zone uses now; a WAN change is visible within 5 minutes).
+
+### Aliases, www, apex
+
+Each `proxyAliases` entry gets records like the primary, under the same rules: inside a zone of
+the provider, and only where no record TAPPaaS does not own is in the way. The apex (`@`) and
+`www` are aliases like any other: on hrossen the apex A and the `www` CNAME are hand-made, so
+they are left alone and reported (`exists, not TAPPaaS's: leave as is, or adopt`).
+
+### Ownership guard
+
+TAPPaaS removes or changes only records it created or was told to adopt.
+
+- The authority is a list in `config/public-dns.json`: per record, the name, type, zone, value,
+  the provider's record id and the owner. Provider-independent, kept in config history.
+- At providers with a comment field the record also carries `TAPPaaS <site>: <module>`, so the
+  panel shows who made it.
+- Before a change or removal the record at the provider must still match the list (same id,
+  value and comment). A record changed by hand is left as it is, with a warning.
+- A name that already has a record TAPPaaS does not own (any A, AAAA or CNAME) is never written
+  over. Same value: reported as "hand-made, already right". Other value: a warning.
+
+### No provider, or a provider without a driver
+
+`record converge` exits 3. `network:proxy` prints one Info line,
+`public DNS for <name> is made by hand at <domain>'s DNS host (no DNS provider: ca-manager
+provider add …)`, and goes on exactly as today. A provider API failure (network, 401, 429) is a
+warning; the install goes on, and the public check decides published or not, as today.
+
+### Dry run
+
+Every `record` verb takes `--check`: it lists create / update / remove / leave per record and
+calls only the provider's read endpoint. `TAPPAAS_SIMULATE` makes the proxy's call a `--check`.
+
+## What it does not do
+
+- It creates no zones, and touches no record type other than A and AAAA (no MX, TXT, CNAME,
+  CAA).
+- It does not change the inside answers (split horizon stays the DMZ gateway).
+- `network:nat`'s `natDomain` (coturn's `turn.<domain>`) can use the same verb later. Not in the
+  first build.
+
+## Test plan (hrossen, with the operator's go)
+
+1. Unit tests: the Simply driver against a recorded fake API, `converge` planning (create,
+   update, remove, hand-made in the way, changed by hand, foreign zone refused), address choice.
+2. `record converge --check` for a throwaway name `pubdns-test-<date>.hrossen.dk`: plans one A
+   and one AAAA.
+3. Real converge: Simply's servers answer the A and AAAA; `record list` shows ok.
+4. Change the A at Simply by hand: converge refuses to touch it, warns.
+5. Teardown: `record converge --owner <test owner>` with no names. Leftover check: no record
+   for the test name at Simply, nothing for the owner in `config/public-dns.json`. Every other
+   hrossen.dk record count and value unchanged (before/after list diff).
+6. Then one real module (a small one) through `network:proxy` update, with the same teardown.
