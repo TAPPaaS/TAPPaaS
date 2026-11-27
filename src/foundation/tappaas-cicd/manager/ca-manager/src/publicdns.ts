@@ -3,7 +3,7 @@
 //
 // Pure: which address a record carries, which zone a name lives in, and what a
 // converge does (create, update, remove, leave) given what the provider holds
-// and what TAPPaaS owns. The driver and the files are in main.ts and simply.ts.
+// and what TAPPaaS owns. The drivers are in dnsdriver.ts, the files in records.ts.
 //
 // Ownership: config/public-dns.json lists every record TAPPaaS made or was told
 // to adopt, with the provider's id, its value and its comment. A record is changed
@@ -235,6 +235,14 @@ export function plan(inp: PlanInput): Action[] {
           kind: "leave", name, type, warn: !same,
           why: cname ? `a hand-made CNAME (${cname.data}) is there` : same ? "hand-made, already right" : `a hand-made record (${there.map((r) => r.data).join(", ")}) is there`,
         });
+        continue;
+      }
+      // A hand-made record of the other family pointing elsewhere: adding this
+      // one would send IPv4 and IPv6 clients to different hosts.
+      const other = type === "A" ? "AAAA" : "A";
+      const elsewhere = inp.held(z.zone).filter((r) => r.name === name && r.type === other && !inp.owned.some((o) => o.zone === z.zone && o.id === r.id) && r.data.toLowerCase() !== (inp.addr[other] ?? "").toLowerCase());
+      if (elsewhere.length) {
+        out.push({ kind: "leave", name, type, warn: true, why: `a hand-made ${other} record (${elsewhere.map((r) => r.data).join(", ")}) points elsewhere` });
         continue;
       }
       out.push({ kind: "create", name, type, zone: z.zone, provider: z.provider, data, comment });
