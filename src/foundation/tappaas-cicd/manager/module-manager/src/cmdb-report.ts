@@ -46,6 +46,15 @@ export function serviceNames(moduleSource: string | null | undefined): string[] 
     .sort();
 }
 
+/** The instance an application's `node` names. In an Environment the module
+ *  it names is installed as `<module>-<environment>` (`env-control-test`); in
+ *  the default Environment, and for anything else, under its own name. */
+export function hostInstance(node: string, environment: unknown, names: Set<string>): string | null {
+  const env = typeof environment === "string" ? environment : "";
+  for (const c of [env ? `${node}-${env}` : "", node]) if (c && names.has(c)) return c;
+  return null;
+}
+
 interface Built {
   objects: CmdbObject[];
   relations: CmdbRelation[];
@@ -70,7 +79,9 @@ function build(configDir: string, mods: ModuleConfig[], guests: RunningGuest[]):
   const byVmid = new Map(guests.map((g) => [g.vmid, g]));
   const live = guests.length > 0;
   const installed = new Set(mods.map((m) => m.name));
-  const primary = clusterNodeNames(configDir)[0];
+  const nodeNames = clusterNodeNames(configDir);
+  const primary = nodeNames[0];
+  const nodes = new Set(nodeNames);
 
   // 1. The nodes: one per instance of a node kind.
   for (const m of mods) {
@@ -98,9 +109,15 @@ function build(configDir: string, mods: ModuleConfig[], guests: RunningGuest[]):
   // names none (cluster) on the primary node.
   for (const m of mods) {
     if (m.kind !== "application") continue;
-    const host = m.node || primary;
-    if (!host) continue;
-    const on = installed.has(host) && b.hostRef.has(host) ? (b.hostRef.get(host) as string) : { class: "machine", name: host };
+    const named = m.node || primary;
+    if (!named) continue;
+    // Its host: the node object of this report, or a cluster node by name. An
+    // app whose host is neither (a guest this report does not carry) is left
+    // out: an app is known by its name on its node, and a machine made up from
+    // a guest's name would take that name from the guest.
+    const inst = hostInstance(named, m.raw.environment, installed);
+    const on = inst && b.hostRef.has(inst) ? (b.hostRef.get(inst) as string) : nodes.has(named) ? { class: "machine", name: named } : null;
+    if (on === null) continue;
     const onRef = typeof on === "string" ? { ref: on } : on;
     b.objects.push({
       ref: nodeRef(m.name),
@@ -214,7 +231,9 @@ export function moduleEndObjects(configDir: string, was: ModuleConfig): { object
     return { objects: ["vm", "lxc"].map((c) => ({ class: c, name: was.name, attributes: { vmid: was.vmid }, end: true })), relations: [] };
   }
   if (was.kind !== "application") return { objects: [], relations: [] };
-  const host = listModules(configDir).filter((m) => m.status !== "archived" && m.name === was.node);
+  const live = listModules(configDir).filter((m) => m.status !== "archived");
+  const hostName = was.node ? hostInstance(was.node, was.raw.environment, new Set(live.map((m) => m.name))) : null;
+  const host = live.filter((m) => m.name === hostName);
   const b = build(configDir, [was, ...host], []);
   const ended = (o: CmdbObject): boolean => (o.class === "app" && o.name === was.name) || (o.class === "service" && o.attributes?.provider === was.name);
   const objects = b.objects.map((o) => (ended(o) ? { ...o, attributes: { onNode: o.attributes?.onNode }, end: true } : o));
@@ -238,7 +257,9 @@ export function moduleChangeObjects(
     return was ? moduleEndObjects(configDir, was) : { objects: [], relations: [] };
   }
   // The instance and the node it names, so an app's host is in the batch.
-  const mods = listModules(configDir).filter((m) => m.status !== "archived" && (m.name === name || m.name === now.node));
+  const all = listModules(configDir).filter((m) => m.status !== "archived");
+  const hostName = now.node ? hostInstance(now.node, now.raw.environment, new Set(all.map((m) => m.name))) : null;
+  const mods = all.filter((m) => m.name === name || m.name === hostName);
   const b = build(configDir, mods, []);
   if (now.vmid != null && confs.has(now.vmid)) {
     const o = b.objects.find((x) => x.name === name && (x.class === "vm" || x.class === "lxc"));

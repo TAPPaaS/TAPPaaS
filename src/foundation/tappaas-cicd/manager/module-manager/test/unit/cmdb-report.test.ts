@@ -3,6 +3,7 @@
 // control plane's components; and the change a verb reports, with its job.
 
 import { run } from "../../src/main";
+import { hostInstance, moduleChangeObjects } from "../../src/cmdb-report";
 import { FakeModuleClient } from "./fake-client";
 import { cmdbProblems } from "../../../../lib/ts/test/cmdb-check";
 import { DeleteOptions, ModifyOptions } from "../../src/types";
@@ -201,6 +202,32 @@ function spooled(cfg: string): Obj[] {
   check(mod?.objects?.some((o: Obj) => o.class === "vm" && o.name === "nextcloud" && o.attributes?.release?.version === "2.1.0"), "the instance as the verb left it");
   const end = del?.objects?.find((o: Obj) => o.class === "vm" && o.name === "nextcloud");
   check(end?.end === true && end?.attributes?.vmid === 200, "an archived instance ends, by its key");
+}
+
+// ── an application on a guest: its host is that guest, never a made-up machine ──
+{
+  const cfg = fixture();
+  const w = (name: string, o: Obj): void => writeFileSync(join(cfg, `${name}.json`), JSON.stringify(o));
+  // The default Environment's env-control, and one of another Environment.
+  w("env-control", { kind: "vm", vmname: "env-control", version: "0.1.0", vmid: 160, node: "tappaas1", environment: "hrossen" });
+  w("env-control-test", { kind: "vm", vmname: "env-control", version: "0.1.0", vmid: 161, node: "tappaas1", environment: "test" });
+  w("home-mgr", { kind: "application", version: "0.1.0", node: "env-control", environment: "hrossen" });
+  w("home-mgr-test", { kind: "application", version: "0.1.0", node: "env-control", environment: "test" });
+  w("lost-mgr", { kind: "application", version: "0.1.0", node: "no-such-guest", environment: "test" });
+  check(hostInstance("env-control", "test", new Set(["env-control", "env-control-test"])) === "env-control-test" && hostInstance("env-control", "hrossen", new Set(["env-control", "env-control-test"])) === "env-control" && hostInstance("gone", "test", new Set(["env-control"])) === null, "an app's host: the module's instance in its Environment, else the instance of that name, else none");
+  const fake = new FakeModuleClient();
+  const out = capture(() => run(["report", "--json", "--config-dir", cfg], fake));
+  const r: Obj = JSON.parse(out.join("\n"));
+  const objs: Obj[] = r.objects ?? [];
+  const obj = (cls: string, name: string): Obj | undefined => objs.find((o) => o.class === cls && o.name === name);
+  check(obj("app", "home-mgr")?.attributes?.onNode?.ref === obj("vm", "env-control")?.ref && obj("vm", "env-control") !== undefined, "an app on the default Environment's env-control runs on that vm");
+  check(obj("app", "home-mgr-test")?.attributes?.onNode?.ref === obj("vm", "env-control-test")?.ref, "…and one of another Environment on that Environment's instance");
+  check(!objs.some((o) => o.class === "machine" && (o.name === "env-control" || o.name === "no-such-guest")) && !JSON.stringify(r).includes('"class":"machine","name":"env-control"'), "no machine is made up from a guest's name");
+  check(obj("app", "lost-mgr") === undefined, "an app whose host is not installed is left out, not put on a machine of that name");
+  check(cmdbProblems(r).length === 0, `cmdb-controller's metamodel takes it: ${cmdbProblems(r).join("; ")}`);
+  // The change report of one manager carries its host, by its instance.
+  const c = moduleChangeObjects(cfg, "home-mgr-test", null);
+  check(c.objects.some((o) => o.class === "vm" && o.name === "env-control-test") && !JSON.stringify(c).includes('"class":"machine","name":"env-control"'), "a manager's change report names its Environment's env-control, not a machine");
 }
 
 // ── report --end: what delete-module.sh sends, while the config is there ──
