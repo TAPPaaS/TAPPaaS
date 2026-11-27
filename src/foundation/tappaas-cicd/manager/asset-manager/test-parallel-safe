@@ -1,0 +1,3 @@
+# This component's test suite touches nothing outside its own directory and temp
+# dirs: no ssh, no live service, no site config. manager/test.sh runs it in the
+# background alongside the others (see there).
