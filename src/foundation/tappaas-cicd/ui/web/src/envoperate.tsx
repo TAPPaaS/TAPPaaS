@@ -51,7 +51,9 @@ function OperationButton({ op, object, g, model, manifests, reason, quiet }: { o
   const steps = () => {
     const opened = object && object.id ? { id: object.id, name: object.name, displayName: object.displayName ?? null } : null;
     const f = fieldForm(op, opened, g, model, filled.initial);
-    return [{ title, bin: op.manager, verb: op.verb, fixed: filled.fixed, initial: filled.initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple }];
+    // A form with fields is the administrator's to fill in first: its preview waits for them.
+    const waits = Object.keys(f.labels).length > 0;
+    return [{ title, bin: op.manager, verb: op.verb, fixed: filled.fixed, initial: filled.initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, ...(waits ? { previewOnOpen: false } : {}) }];
   };
   return <OperateButton label={op.label} title={title} kind={verb?.destructive ? "danger" : undefined} steps={steps} />;
 }
