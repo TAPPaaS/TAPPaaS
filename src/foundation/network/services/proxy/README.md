@@ -58,7 +58,7 @@ an AAAA on a site with IPv6) at the site's WAN address before Caddy can get its 
 HTTP-01. When a DNS provider is registered for the domain (`ca-manager provider add … --domain`)
 and TAPPaaS has a driver for its type (Simply.com today), install and update write these records
 through it before the public check: the module's `proxyDomain`, each `proxyRoutes` name and each
-`proxyAliases` entry. A new name is waited for at the domain's authoritative servers (up to 60 s).
+`proxyAliases` entry. A new name is waited for at the domain's authoritative servers (up to 2 minutes).
 Delete, or withdrawing an unpublished module, removes them. When the WAN address changes, the
 network update moves every record TAPPaaS owns to the new address.
 

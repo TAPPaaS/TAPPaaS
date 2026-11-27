@@ -101,7 +101,7 @@ no second "which provider serves this domain" rule.
   the module's names: `proxyDomain`, each `proxyRoutes` name, each `proxyAliases` entry. This
   happens **before** the existing public-record check, so a new module's name exists publicly
   by the time the check (against the authoritative servers) and Caddy's HTTP-01 run. The proxy
-  waits up to 60 s for the authoritative servers to answer the new name.
+  waits up to 2 minutes for the authoritative servers to answer the new name (Simply.com publishes in batches: ~35 s for a new record, 1–2 minutes for a removal, seen 2026-11-27).
 - `network:proxy` delete (and the "not published" withdrawal) calls `record converge` with no
   names: the module's records go.
 - The network update calls `record sync` after it writes `wan-address.json`, so a dynamic WAN's

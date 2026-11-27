@@ -475,7 +475,8 @@ proxy_register_dns() {
 # records through the DNS provider registered for their domain
 # (`ca-manager record converge`). With no provider, or one without a record
 # driver, ca-manager says the records are made by hand and nothing else changes.
-# A new record is waited for at the authoritative servers (up to 60 s), so the
+# A new record is waited for at the authoritative servers (up to 2 minutes:
+# Simply.com publishes its zones in batches, ~35 s seen), so the
 # public check and Caddy's HTTP-01 that follow see it. Never fails the caller.
 # Reads $JSON.
 proxy_public_records() {
@@ -494,7 +495,7 @@ proxy_public_records() {
     [[ ${rc} -eq 1 ]] && warn "  public DNS for ${module} not fully written (see above) — the public check below decides what is published"
     grep -q "public ${primary//./\\.} A " <<<"${out}" || return 0
     local i
-    for i in $(seq 1 12); do
+    for i in $(seq 1 24); do
         public_a_record "${primary}" >/dev/null 2>&1 && return 0
         sleep 5
     done
