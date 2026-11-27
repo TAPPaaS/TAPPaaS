@@ -85,7 +85,9 @@ no second "which provider serves this domain" rule.
 
 ### Who writes, and when
 
-- New verbs on `ca-manager` (names open):
+- New verbs on `ca-manager`, **experimental**: their names, options and output may change
+  without notice until the first sites have run them through a release. Their help says
+  so, and they are listed under "Experimental" in the module's README.
   - `record converge --owner <owner> [<fqdn>…] [--check]` — make the owner's public records
     exactly these names: create what is missing, correct an address that changed, remove the
     owner's records not listed. An empty list removes all of the owner's records.
