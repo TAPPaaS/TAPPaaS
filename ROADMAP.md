@@ -116,7 +116,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
 | 6 | G6.3 Data model | M | M | 9 | 1 | 2 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
-| 5 | G5.2 Test coverage & conventions | H | L | – | – | 5 |
+| 5 | G5.2 Test coverage & conventions | H | L | – | – | 6 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 3 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
@@ -126,7 +126,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
-| 3 | ✅ G3.6 Update speed | M | M | – | 2 | – |
+| 3 | G3.6 Update speed | M | M | – | 2 | 2 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 4 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 7 |
@@ -348,13 +348,14 @@ Everything the satellite and the off-site copy still have to prove: the satellit
 | #762 | satellite: build the `sshPort` SSH passthrough to `tappaas-cicd` (ADR-010 §4.4.2) | M | L | Designed in ADR-010, never built: a TCP relay satellite `:sshPort` → tunnel → mothership `:22` for sites with no public inbound address. Decide how to limit it; live test needs #671 |
 | #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Built 2026-11-21, on main** (`8e24aba85`..`eaa99d79c`): a `mail-relay` role (`mailRelay.modules`), combinable on a managed satellite, refused on a locked-down vault; the module's `natRules` forward from the tunnel without source NAT, outbound 25 leaves under the satellite's IPv4; ADR-010 §8.4.11. **Open until the live test on a VPS** (with #671): unconfirmed OPNsense API fields, real client IP, SPF/PTR mail test. Same pattern as #795 |
 
-### G5.2 Test coverage & conventions — Ease H · Risk L · open: 5
+### G5.2 Test coverage & conventions — Ease H · Risk L · open: 6
 
 How tests run — a `test` verb on the managers, a deep test that runs side by side where it can — and the module tests that still miss their conventions or probe the wrong thing.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #499 | `test` verbs on managers | H | L | |
+| #996 | Deep test speed: the site's deep suites side by side | M | M | **Opened 2026-11-27**, planned for 2.7. Landed: VM suite 3 at a time, offline suites alongside, step times; tappaas-cicd 66 → 52 min. `docs/plans/deep-test-speed.md` |
 | #658 | nextcloud test 12 probes the browser URL from wherever it runs | L | L | Maintainer-owned (@ErikDaniel007). Not "403 = pass": skip with a reason when the test host is outside the route's `proxyAllowedZones` (exit 77), as Test 9z does |
 | #120 | litellm test.sh conventions | L | L | 2 of 6 items done |
 | #119 | openwebui test coverage | L | L | |
@@ -472,14 +473,16 @@ A first install that is easier to get through: a first node that can be run agai
 |---|-------|:-:|:-:|------|
 | #941 | Install plan: say which modules need the operator, and what; restructure INSTALL.md | M | L | Opened 2026-11-19: every module shows "INSTALL.md has steps for you" (template heading); `afterInstall` in module JSON, new INSTALL.md layout |
 
-### ✅ G3.6 Update speed — Ease M · Risk M · done for 2.6: 2
+### G3.6 Update speed — Ease M · Risk M · done for 2.6: 2 · open: 2
 
 A site update that spends its time on what changed: builds, restarts and re-applies only on change, modules side by side. Left for 2.7: a site cache and parallel guest builds, a cheaper foundation phase and pre-update test.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
-| ✅ #942 | update: NixOS builds only when needed, through a local cache and published systems | M | M | **Done 2026-11-27:** builds and reboots only on change; quiet update 54:00 → 13:42, a pin move 18:20 (24 guests built, no reboot). Cache, parallel builds, Attic: a 2.7 issue |
+| ✅ #942 | update: NixOS builds only when needed, through a local cache and published systems | M | M | **Done 2026-11-27:** builds and reboots only on change; quiet update 54:00 → 13:42, a pin move 18:20 (24 guests built, no reboot). Cache, parallel builds, Attic → #995 |
 | ✅ #943 | update: restart and wait only on change, and settle modules in the background by dependency | H | M | **Done 2026-11-25:** restarts and re-applies only on change, apps four at a time by `dependsOn`, nodes side by side, provider locks. Quiet update 54:00 → 13:42 on hrossen |
+| #995 | update: a site build cache (ncps), parallel guest builds, systems in Attic | M | M | **Opened 2026-11-27**, planned for 2.7, split from #942: a pin move costs ~4½ min over a quiet update. Cross-site publishing stays with #931 |
+| #997 | update: foundation applies compare before writing; the pre-update test reused from the last update | M | M | **Opened 2026-11-27**, planned for 2.7: options 3 and 4 of `docs/plans/update-tests-and-foundation.md`; 4 changes what counts as a known failure, design note first |
 
 ---
 
