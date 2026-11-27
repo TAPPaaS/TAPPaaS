@@ -493,13 +493,21 @@ proxy_public_records() {
     if [[ ${rc} -eq 3 ]]; then _ca_relay debug "${out}"; return 0; fi
     _ca_relay info "${out}"
     [[ ${rc} -eq 1 ]] && warn "  public DNS for ${module} not fully written (see above) — the public check below decides what is published"
-    grep -q "public ${primary//./\\.} A " <<<"${out}" || return 0
+    # Every name with a new A record is waited for, not only the primary: a new
+    # route next to a hand-made primary was ordered from the CA before Simply had
+    # published it, and the CA's NXDOMAIN sent Caddy to its fallback issuer.
+    local -a fresh=() waiting=()
+    local n
+    mapfile -t fresh < <(sed 's/\x1b\[[0-9;]*m//g' <<<"${out}" | sed -n 's/^.*✓ public \([^ ]*\) A .*$/\1/p' | sort -u)
+    [[ ${#fresh[@]} -gt 0 ]] || return 0
     local i
     for i in $(seq 1 24); do
-        public_a_record "${primary}" >/dev/null 2>&1 && return 0
+        waiting=()
+        for n in "${fresh[@]}"; do public_a_record "${n}" >/dev/null 2>&1 || waiting+=("${n}"); done
+        [[ ${#waiting[@]} -eq 0 ]] && return 0
         sleep 5
     done
-    warn "  ${primary}: the authoritative servers do not answer the new record yet"
+    warn "  the authoritative servers do not answer the new record of ${waiting[*]} yet"
     return 0
 }
 

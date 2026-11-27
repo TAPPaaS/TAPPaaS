@@ -40,6 +40,19 @@ ck "…a made record reported as Info" "$(grep -c '^INFO: .*public vw.example.or
 ck "…a ca-manager warning stays a warning, tag not doubled" "$(grep -c '^WARN:   public www.example.org A: a hand-made CNAME' <<<"${out}")" "1"
 ck "…the new record is waited for at the authoritative servers" "$(grep -c slept "${W}/sleeps")" "1"
 
+# A new route beside a hand-made primary: the route's name is waited for.
+reset; printf '  \033[32m✓\033[0m public admin.example.org A 203.0.113.10\n  \033[32m✓\033[0m public admin.example.org AAAA 2001:db8::2\n' > "${W}/out"
+public_a_record() { echo "$1" >> "${W}/asked"; [[ -e "${W}/resolves" ]] || { touch "${W}/resolves"; return 1; }; return 0; }
+rm -f "${W}/asked"; JSON='{"proxyRoutes":[{"name":"admin","port":9090}]}'
+out="$(proxy_public_records vw vw.example.org example.org per-service 2>&1)"
+ck "a new route's record is waited for, though the primary is not new" "$(sort -u "${W}/asked" | tr '\n' ' ')" "admin.example.org "
+ck "…until it answers" "$(grep -c slept "${W}/sleeps")" "1"
+reset; printf '  ✓ public vw.example.org A 203.0.113.10\n' > "${W}/out"; rm -f "${W}/asked"
+public_a_record() { echo "$1" >> "${W}/asked"; return 1; }
+out="$(proxy_public_records vw vw.example.org example.org per-service 2>&1)"
+ck "a record that never answers: one warning naming it" "$(grep -c '^WARN: .*do not answer the new record of vw.example.org' <<<"${out}")" "1"
+public_a_record() { [[ -e "${W}/resolves" ]] || { touch "${W}/resolves"; return 1; }; return 0; }
+
 reset; echo "  public DNS for vw.example.org is made by hand at its DNS host (no DNS provider …)" > "${W}/out"; echo 3 > "${W}/rc"
 out="$(proxy_public_records vw vw.example.org example.org per-service 2>&1)"
 ck "no provider (exit 3): no Info, no warning" "$(grep -c '^INFO:\|^WARN:' <<<"${out}")" "0"
