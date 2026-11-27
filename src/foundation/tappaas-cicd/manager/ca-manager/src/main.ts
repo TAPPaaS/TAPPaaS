@@ -40,7 +40,7 @@ import { Store, certInfo } from "./store";
 import { EnvDomain, buildCaReport } from "./cmdbreport";
 import { printOrSend, reportChange } from "../../../lib/ts/src/cmdb-reporter";
 import { readdirSync } from "fs";
-import { existsSync, readFileSync, unlinkSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { hostname } from "os";
 import { spawnGuarded } from "../../../lib/ts/src/exec";
 
@@ -596,7 +596,7 @@ function certRemove(store: Store, name: string, check: boolean): number {
   store.save(doc);
   for (const f of [store.certKey(name), store.certChain(name)]) {
     try {
-      unlinkSync(f);
+      unlinkGuarded(f);
     } catch {
       /* already gone */
     }
