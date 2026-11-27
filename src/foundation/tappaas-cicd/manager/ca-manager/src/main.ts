@@ -43,6 +43,7 @@ import { readdirSync } from "fs";
 import { existsSync, readFileSync } from "fs";
 import { hostname } from "os";
 import { spawnGuarded } from "../../../lib/ts/src/exec";
+import { EXPERIMENTAL, adopt as recordAdopt, converge as recordConverge, list as recordList, sync as recordSync } from "./records";
 
 const VERSION = "0.1.0";
 
@@ -149,6 +150,29 @@ export const HELP: HelpSpec = {
     { usage: "provider list [--json]", name: "provider list", effect: "read", options: [["--json", "provider list: as JSON."]] },
     { usage: "provider for <domain>", name: "provider for", effect: "read", note: "(the provider a domain's ACME certificate uses; exit 1 when none)" },
     { usage: "provider remove <name>", name: "provider remove" },
+    {
+      usage: "record converge --owner <o> [<name>…] [--check]",
+      name: "record converge",
+      note: "(experimental)",
+      options: [
+        ["--owner O", "Whose records: the module that publishes the names."],
+        ["--check", "record: say what it would create, change or remove; change nothing."],
+      ],
+      details:
+        "Public A and AAAA records, through the DNS provider registered for each name's domain: the\n" +
+        "owner's records become exactly these names, at the site's public addresses (TTL 300). No\n" +
+        "names removes all of the owner's. A record TAPPaaS did not make is never written over, and one\n" +
+        "changed by hand at the provider is left as it is. Exit 3: no provider or driver for the names,\n" +
+        "or no public address known — the records stay by hand.\n" + EXPERIMENTAL,
+    },
+    { usage: "record sync [--check]", name: "record sync", note: "(experimental: every owner again, at today's addresses)" },
+    { usage: "record list [--json]", name: "record list", effect: "read", note: "(experimental: the records TAPPaaS owns, and their state)", options: [["--json", "record list: as JSON."]] },
+    {
+      usage: "record adopt <name> --owner <o> [--check]",
+      name: "record adopt",
+      note: "(experimental)",
+      details: "Takes a hand-made A/AAAA record into TAPPaaS's care, for the owner: from then on it is\nconverged, and removed with the owner.\n" + EXPERIMENTAL,
+    },
     {
       usage: "acme <environment> --domain <domain> [--staging] [--dns-sleep <s>] [--check]",
       options: [
@@ -774,6 +798,19 @@ export function run(argv: string[]): number {
     const [name] = positional(args, 2, []);
     if (!name) die("provider remove <name>");
     return changed(providerRemove(store, name), "provider remove");
+  }
+  if (args[0] === "record" && args[1] === "list") return recordList(store, args.includes("--json"));
+  if (args[0] === "record" && args[1] === "converge") {
+    const owner = opt(args, "--owner");
+    if (!owner) die("record converge --owner <o> [<name>…]");
+    return recordConverge(store, owner, positional(args, 2, ["--owner"]), check);
+  }
+  if (args[0] === "record" && args[1] === "sync") return recordSync(store, check);
+  if (args[0] === "record" && args[1] === "adopt") {
+    const [name] = positional(args, 2, ["--owner"]);
+    const owner = opt(args, "--owner");
+    if (!name || !owner) die("record adopt <name> --owner <o>");
+    return recordAdopt(store, name, owner, check);
   }
   if (args[0] === "acme") {
     const [env] = positional(args, 1, ["--domain", "--dns-sleep"]);

@@ -194,6 +194,51 @@ CA report --json 2>/dev/null | grep -c 'PRIVATE KEY' >/dev/null && bad "report: 
 CA cert issue x --bogus y >/dev/null 2>&1 && bad "an undeclared option refused" || ok "an undeclared option refused"
 TAPPAAS_SIMULATE=1 CA domain add sim.tld >/dev/null 2>&1; [[ ! -e "${K}/ca/domain-sim.tld.key" ]] && ok "simulate: nothing made" || bad "simulate made a CA"
 
+# ── public records (experimental): a provider in a file stands in for the API ──
+FAKE="${FIX}/fake-dns.json"; WANF="${FIX}/wan-address.json"
+R() { printf '%b' "$1" | TAPPAAS_DNS_FAKE="${FAKE}" TAPPAAS_WAN_ADDRESS_FILE="${WANF}" TAPPAAS_CONFIG="${FIX}/cfg" CONFIG_DIR="${FIX}/cfg" TAPPAAS_CA_DIR="${K}" run_ts "node '${DIST}/manager/ca-manager/src/main.js' ${*:2}"; }
+fake() { jq -r "$1" "${FAKE}"; }
+owned() { jq -r "$1" "${FIX}/cfg/public-dns.json"; }
+echo '{"name":"lab9","email":"ops@acme9.org","ipv6":true,"network":{"publicIp":"auto","wan":{"ipv6":{"mode":"static","address":"2001:db8:9::2/64"}}}}' > "${FIX}/cfg/site.json"
+echo '{"ipv4":"203.0.113.10","ipv6":[],"private":false}' > "${WANF}"
+cat > "${FAKE}" <<'JSON'
+{"pub9.org":[{"id":"1","name":"pub9.org","type":"A","data":"198.51.100.1","ttl":300,"comment":null},
+             {"id":"2","name":"www.pub9.org","type":"CNAME","data":"pub9.org","ttl":300,"comment":null},
+             {"id":"3","name":"pub9.org","type":"MX","data":"mx.pub9.org","ttl":300,"comment":null}],"next":100}
+JSON
+R 'dns_simply_account_name=S1\ndns_simply_api_key=pub-s3cr3t\n' provider add simply --type dns_simply --domain pub9.org >/dev/null 2>&1 && ok "record: a Simply provider registered" || bad "record: provider add simply"
+before="$(cat "${FAKE}")"
+out="$(R '' record converge --owner vw vw.pub9.org www.pub9.org --check 2>&1)"
+[[ "$(cat "${FAKE}")" == "${before}" && ! -e "${FIX}/cfg/public-dns.json" ]] && grep -q 'would create vw.pub9.org A 203.0.113.10' <<<"${out}" && grep -q 'would create vw.pub9.org AAAA 2001:db8:9::2' <<<"${out}" \
+    && ok "record converge --check: plans A and AAAA, writes nothing" || bad "record converge --check"
+out="$(R '' record converge --owner vw vw.pub9.org www.pub9.org 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(fake '[."pub9.org"[] | select(.name=="vw.pub9.org") | "\(.type) \(.data) \(.ttl) \(.comment)"] | sort | join(";")')" == "A 203.0.113.10 300 TAPPaaS lab9: vw;AAAA 2001:db8:9::2 300 TAPPaaS lab9: vw" ]] \
+    && ok "record converge: A and AAAA made, TTL 300, with the comment" || bad "record converge: records made (rc ${rc}): ${out}"
+[[ "$(owned '[.records[] | "\(.name) \(.type) \(.owner)"] | join(";")')" == "vw.pub9.org A vw;vw.pub9.org AAAA vw" ]] && ok "…and listed as TAPPaaS's" || bad "…ownership list"
+[[ "$(fake '[."pub9.org"[] | select(.name=="www.pub9.org")] | length')" == "1" ]] && grep -q 'www.pub9.org A: a hand-made CNAME' <<<"${out}" && ok "…the hand-made www CNAME left as it is" || bad "…www CNAME"
+grep -q 'pub-s3cr3t' <<<"${out}" && bad "…the key printed" || ok "…the key never printed"
+before="$(cat "${FAKE}")"; R '' record converge --owner vw vw.pub9.org www.pub9.org >/dev/null 2>&1
+[[ "$(cat "${FAKE}")" == "${before}" ]] && ok "record converge again: nothing changes" || bad "record converge again changed the provider"
+echo '{"ipv4":"203.0.113.77","ipv6":[],"private":false}' > "${WANF}"
+R '' record sync >/dev/null 2>&1; [[ "$(fake '."pub9.org"[] | select(.name=="vw.pub9.org" and .type=="A") | .data')" == "203.0.113.77" ]] && ok "record sync: the WAN moved, the record follows" || bad "record sync"
+jq '(."pub9.org"[] | select(.name=="vw.pub9.org" and .type=="A") | .data) = "192.0.2.5"' "${FAKE}" > "${FIX}/t" && mv "${FIX}/t" "${FAKE}"
+out="$(R '' record converge --owner vw vw.pub9.org 2>&1)"
+[[ "$(fake '."pub9.org"[] | select(.name=="vw.pub9.org" and .type=="A") | .data')" == "192.0.2.5" ]] && grep -q 'changed by hand' <<<"${out}" && ok "record converge: a record changed by hand is left, warned" || bad "record converge: hand change"
+[[ "$(R '' record list --json 2>/dev/null | jq -r '.[] | select(.type=="A") | .state')" == "changed by hand" ]] && ok "record list: shows it changed by hand" || bad "record list state"
+R '' record converge --owner vw >/dev/null 2>&1
+[[ "$(fake '[."pub9.org"[] | select(.name=="vw.pub9.org") | .type] | join(",")')" == "A" && "$(owned '.records | length')" == "0" ]] && ok "record converge without names: the AAAA removed, the hand-changed A forgotten and left" || bad "record converge: removal"
+[[ "$(fake '[."pub9.org"[] | select(.name=="pub9.org")] | length')" == "2" ]] && ok "…the domain's other records untouched" || bad "…other records touched"
+R '' record converge --owner x x.elsewhere.tld >/dev/null 2>&1; [[ $? -eq 3 ]] && ok "record converge: no provider for the domain is exit 3" || bad "record converge: no provider exit"
+R 'dns_cf_token=x\n' provider add cf9 --type cloudflare --domain cf9.org >/dev/null 2>&1
+out="$(R '' record converge --owner y y.cf9.org 2>&1)"; rc=$?
+[[ ${rc} -eq 3 ]] && grep -q 'no record driver' <<<"${out}" && ok "record converge: a provider without a driver is exit 3, said once" || bad "record converge: no driver (rc ${rc})"
+R '' record adopt pub9.org --owner apex >/dev/null 2>&1 && [[ "$(owned '.records[] | select(.name=="pub9.org") | "\(.type) \(.data) \(.owner)"')" == "A 198.51.100.1 apex" ]] && ok "record adopt: the hand-made apex A taken over" || bad "record adopt"
+R '' record converge --owner apex pub9.org >/dev/null 2>&1
+[[ "$(fake '."pub9.org"[] | select(.name=="pub9.org" and .type=="A") | .data')" == "203.0.113.77" && "$(fake '[."pub9.org"[] | select(.name=="pub9.org" and .type=="MX")] | length')" == "1" ]] && ok "…then converged to the site's address; its MX untouched" || bad "…adopted converge"
+before="$(cat "${FAKE}")"; TAPPAAS_SIMULATE=1 R '' record converge --owner sim sim.pub9.org >/dev/null 2>&1
+[[ "$(cat "${FAKE}")" == "${before}" ]] && ok "record converge simulated: nothing made" || bad "record converge simulated made a record"
+CA record converge --help 2>&1 | grep -q 'Experimental' && ok "record converge --help says experimental" || bad "record help"
+
 rm -rf -- "${DIST}"
 echo ""
 echo "ca-manager test: ${pass} passed, ${fail} failed"
