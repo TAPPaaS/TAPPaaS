@@ -468,6 +468,66 @@ proxy_register_dns() {
     esac
 }
 
+# proxy_public_records <module> <primary-fqdn> <env-domain> <dns_mode>
+#
+# Public DNS (experimental): under per-service, the module's names — the primary,
+# each proxyRoutes name and each proxyAliases entry — get their public A/AAAA
+# records through the DNS provider registered for their domain
+# (`ca-manager record converge`). With no provider, or one without a record
+# driver, ca-manager says the records are made by hand and nothing else changes.
+# A new record is waited for at the authoritative servers (up to 60 s), so the
+# public check and Caddy's HTTP-01 that follow see it. Never fails the caller.
+# Reads $JSON.
+proxy_public_records() {
+    local module="$1" primary="$2" env_domain="$3" dns_mode="$4" out rc=0 n
+    [[ "${dns_mode}" == "per-service" ]] || return 0
+    command -v ca-manager >/dev/null 2>&1 || return 0
+    ca-manager record converge --help >/dev/null 2>&1 || return 0
+    local -a names=("${primary}")
+    while IFS= read -r n; do [[ -n "${n}" ]] && names+=("${n}"); done < <(jq -r --arg d "${env_domain}" \
+        '(.proxyRoutes // [] | .[] | .name + "." + $d), (.proxyAliases // [] | .[] | ascii_downcase)' <<<"${JSON:-null}" 2>/dev/null)
+    out="$(ca-manager record converge --owner "${module}" "${names[@]}" 2>&1)" || rc=$?
+    # rc 3: no provider or driver, or no public address — the records are by hand,
+    # which the public check below reports if the name has none.
+    if [[ ${rc} -eq 3 ]]; then _ca_relay debug "${out}"; return 0; fi
+    _ca_relay info "${out}"
+    [[ ${rc} -eq 1 ]] && warn "  public DNS for ${module} not fully written (see above) — the public check below decides what is published"
+    grep -q "public ${primary//./\\.} A " <<<"${out}" || return 0
+    local i
+    for i in $(seq 1 12); do
+        public_a_record "${primary}" >/dev/null 2>&1 && return 0
+        sleep 5
+    done
+    warn "  ${primary}: the authoritative servers do not answer the new record yet"
+    return 0
+}
+
+# proxy_public_records_remove <module> — the module's public records go (only
+# the ones TAPPaaS made). Never fails the caller.
+proxy_public_records_remove() {
+    local module="$1" out
+    command -v ca-manager >/dev/null 2>&1 || return 0
+    ca-manager record converge --help >/dev/null 2>&1 || return 0
+    out="$(ca-manager record converge --owner "${module}" 2>&1)" \
+        || warn "  could not remove the public DNS records of ${module} (ca-manager record list)"
+    _ca_relay info "${out}"
+    return 0
+}
+
+# _ca_relay <info|debug> <output> — ca-manager's lines in the caller's log: its
+# warnings stay warnings, the rest at the given level.
+_ca_relay() {
+    local level="$1" l
+    [[ -n "$2" ]] || return 0
+    while IFS= read -r l; do
+        l="$(sed 's/\x1b\[[0-9;]*m//g' <<<"${l}")"
+        case "${l}" in
+            "[Warning] "*) warn "${l#\[Warning\] }" ;;
+            *) "${level}" "${l}" ;;
+        esac
+    done <<<"$2"
+}
+
 # proxy_add_routes <description> <domain> <upstream> [<dns_mode>]
 #
 # Publish the module's additional proxyRoutes (#597). Each {name, port} entry in
@@ -808,6 +868,7 @@ proxy_unpublish() {
     proxy_prune_domains --description-prefix "${desc}@" --no-ssl-verify \
         || warn "Could not delete the aliases of ${module}"
     proxy_prune_route_lists "${module}"
+    proxy_public_records_remove "${module}"
     if [[ -n "${json}" && -n "${env_domain}" ]]; then
         local _rname _rport
         while IFS=$'\t' read -r _rname _rport; do

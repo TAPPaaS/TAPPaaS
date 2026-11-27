@@ -6,7 +6,8 @@
 // answers and the CLI uses curl (ca-manager is synchronous). The credential is
 // handed to the transport, never put in an argument.
 
-import { existsSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
+import { writeFileGuarded } from "../../../lib/ts/src/config-io";
 import { ProviderRec } from "./publicdns";
 
 export interface HttpReq {
@@ -112,7 +113,7 @@ export function simplyDriver(key: string, http: Http, base = SIMPLY_API): Driver
 export function fileDriver(file: string): Driver {
   type State = Record<string, unknown> & { next?: number };
   const load = (): State => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as State) : {});
-  const save = (s: State) => writeFileSync(file, JSON.stringify(s, null, 1) + "\n");
+  const save = (s: State) => writeFileGuarded(file, JSON.stringify(s, null, 1) + "\n");
   const recs = (s: State, zone: string): ProviderRec[] => {
     if (!Array.isArray(s[zone])) throw new DnsApiError(`fake: no zone ${zone}`);
     return s[zone] as ProviderRec[];

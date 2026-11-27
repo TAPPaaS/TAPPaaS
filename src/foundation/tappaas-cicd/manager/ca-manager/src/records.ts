@@ -202,8 +202,9 @@ export function converge(store: Store, owner: string, rawNames: string[], check:
           warn(`  public ${a.owned.name} ${a.owned.type}: ${a.why} — left at the provider, no longer TAPPaaS's`);
           break;
         case "leave":
+          // Hand-made and right, or no provider: quiet on every update; --check lists it.
           if (a.warn) warn(`  public ${a.name} ${a.type}: ${a.why} — left as it is`);
-          else info(`  public ${a.name} ${a.type}: ${a.why} — made by hand`);
+          else if (a.why === "no DNS provider for it") info(`  public DNS for ${a.name} is made by hand at its DNS host`);
           break;
         case "ok":
           break;

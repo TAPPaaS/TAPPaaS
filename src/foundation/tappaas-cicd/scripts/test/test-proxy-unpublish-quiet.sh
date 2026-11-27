@@ -27,7 +27,7 @@ STUB
 chmod +x "${W}/bin/caddy-manager"; export PATH="${W}/bin:${PATH}"
 # shellcheck source=../../../network/services/proxy/access-list.sh disable=SC1091
 . "${ACL}"
-proxy_prune_domains() { :; }; proxy_prune_route_lists() { :; }; unbound_prune_host_override() { :; }
+proxy_prune_domains() { :; }; proxy_prune_route_lists() { :; }; unbound_prune_host_override() { :; }; proxy_public_records_remove() { :; }
 
 out="$(proxy_unpublish network network.example.org example.org '' 2>&1)"
 ck "withdrawing a route that is not there prints nothing" "${out}" ""

@@ -161,6 +161,12 @@ if ! command -v caddy-manager &>/dev/null; then
     die "caddy-manager CLI not found in PATH. Rebuild opnsense-controller package."
 fi
 
+# ── Public DNS (per-service): the name's public record before the check ─
+# The mode as resolved below (environment dnsMode, proxyTls override).
+_EARLY_MODE="$(jq -r '.dnsMode // "per-service"' <<<"$(get_variant_config "${_ENV_EARLY}" 2>/dev/null || echo '{}')")"
+case "$(get_config_value 'proxyTls' '')" in dns01) _EARLY_MODE="wildcard" ;; http01) _EARLY_MODE="per-service" ;; esac
+proxy_public_records "${MODULE}" "${PROXY_DOMAIN}" "${TAPPAAS_DOMAIN}" "${_EARLY_MODE}"
+
 # ── DNS validation (warning only) ───────────────────────────────────
 
 # Authoritative nameservers, not the local resolver — a split-horizon override
@@ -205,7 +211,7 @@ case "${PROXY_TLS}" in
 esac
 if [[ "${NO_PUBLIC_A}" == "1" ]]; then
     case "${DNS_MODE}" in
-        per-service) warn "${PROXY_DOMAIN} has no public DNS A record — not published: no certificate under dnsMode=per-service; reachable only at ${MODULE}.${ZONE}.internal" ;;
+        per-service) warn "${PROXY_DOMAIN} has no public DNS A record — not published: no certificate under dnsMode=per-service; reachable only at ${MODULE}.${ZONE}.internal (make the record at the domain's DNS host, or register its DNS provider: ca-manager provider add)" ;;
         local)       debug "  dnsMode local: ${PROXY_DOMAIN} is served inside the site, by the site's CA" ;;
         *)           warn "${PROXY_DOMAIN} has no public DNS A record — not reachable from the internet" ;;
     esac

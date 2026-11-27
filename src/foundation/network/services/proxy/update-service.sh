@@ -165,6 +165,9 @@ case "${PROXY_TLS}" in
     http01) DNS_MODE="per-service" ;;
 esac
 
+# Public DNS first (per-service): a new name's record exists before the check.
+proxy_public_records "${MODULE}" "${PROXY_DOMAIN}" "${TAPPAAS_DOMAIN}" "${DNS_MODE}"
+
 # The public A record, checked once here against the authoritative nameservers:
 # the wildcard decision below needs it, the report at the end says it.
 # `x="$(f)"` inherits f's exit status, which under `set -e` would abort here.
