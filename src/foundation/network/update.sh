@@ -558,4 +558,20 @@ else
     debug "  could not read the WAN's address (rc ${_wan_rc}); the last one recorded stays"
 fi
 
+# Public records TAPPaaS owns (per-service names, experimental) follow the
+# WAN: an unchanged address changes nothing, a new one is written to each.
+if [[ -s /home/tappaas/config/public-dns.json ]] && command -v ca-manager >/dev/null 2>&1 \
+    && ca-manager record sync --help >/dev/null 2>&1; then
+    _sync_out="$(ca-manager record sync 2>&1)" \
+        || warn "  public DNS records could not all be brought to the WAN's address (ca-manager record list)"
+    printf '%s\n' "${_sync_out}" | sed 's/\x1b\[[0-9;]*m//g' | while IFS= read -r _l; do
+        case "${_l}" in
+            "") ;;
+            "[Warning] "*) warn "${_l#\[Warning\] }" ;;
+            *"public "*) info "${_l}" ;;
+            *) debug "${_l}" ;;
+        esac
+    done
+fi
+
 debug "${GN}✓${CL} Firewall update completed"
