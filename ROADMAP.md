@@ -108,9 +108,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | Wave | Group | Ease | Risk | released | done for 2.6 | open |
 |------|-------|:-:|:-:|---:|---:|---:|
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
-| 8 | G8.2 Module contract for many instances | M | M | 1 | – | 5 |
+| 8 | G8.2 Module contract for many instances | M | M | 2 | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 4 | – | 6 |
+| 7 | G7.1 DevOps stack | H | M | 5 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
 | 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 3 | 16 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
@@ -231,7 +231,7 @@ Containers as full modules: volumes that keep snapshot rollback, linked clones w
 | #898 | cluster:lxc linked clones (`ctclone`) | M | L | Ties a clone to the template's node and storage, against #900 and migration. An optimisation, not a need: @AndreasJe's narrow version is linked clones only on the template's node and storage, a full clone elsewhere, never with `cluster:ha` (hosting) |
 | #900 | cluster:ha for containers | H | M | `ct:` resources, restart-mode migration only, `pvesr` replication; refused with `bindMounts` or passthrough. From @AndreasJe (hosting) |
 
-### G8.2 Module contract for many instances — Ease M · Risk M · released: 1 · open: 5
+### G8.2 Module contract for many instances — Ease M · Risk M · released: 2 · open: 5
 
 One contract for many instances of a module and for modules from outside TAPPaaS: a VMID range per module, zone-aligned ranges on new installs, who owns a module's dependencies, a module's own validated configuration, and proxy routes with extra hostnames, redirects and wildcards.
 
@@ -259,7 +259,7 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 4 · open: 6
+### G7.1 DevOps stack — Ease H · Risk M · released: 5 · open: 6
 
 Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them a generic artifact repository for whatever a site develops, and on it TAPPaaS hosting its own development and distribution: an open-source channel for everyone and a paid daily-patched one beside it.
 
