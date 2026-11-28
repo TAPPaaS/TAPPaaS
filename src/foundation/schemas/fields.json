@@ -274,6 +274,11 @@
       "class": "in-place",
       "apply": "none",
       "changeNote": "Built into lazysite's configuration: the branch served changes at the module's next update."
+    },
+    "leantimeAdmins": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by leantime.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration, and a name added becomes an owner within ten minutes of that person's first sign-in. Nothing else on the guest changes."
     }
   }
 }
