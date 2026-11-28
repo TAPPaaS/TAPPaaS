@@ -113,7 +113,8 @@ const RANGES = ["24h", "7d", "30d", "90d"];
 
 /** A refusal or a failure of the peer, in words. */
 export function refusalOf(a: PeerAnswer, name: string): string {
-  if (a.status === 0) return `the site could not be asked: ${a.error ?? "no answer"}`;
+  if (a.status === 0 && /no client certificate/.test(a.error ?? "")) return `this environment has no certificate for the site yet: ${a.error}`;
+  if (a.status === 0) return `the site could not be reached: ${a.error ?? "no answer"}`;
   if (a.status === 404 && /^no module /.test(a.error ?? "")) return `the site has no module ${name} in this environment`;
   if (a.status === 404) return `the site does not answer for a module's page yet: its console is older than this environment's`;
   if (a.status === 403) return `the site refused: ${a.error ?? "not this environment's"}`;
