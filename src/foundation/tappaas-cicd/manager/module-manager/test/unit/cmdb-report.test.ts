@@ -6,7 +6,8 @@ import { run } from "../../src/main";
 import { changeScope, hostInstance, mergeChangeObjects, moduleChangeObjects, moduleStamps } from "../../src/cmdb-report";
 import { FakeModuleClient } from "./fake-client";
 import { cmdbProblems } from "../../../../lib/ts/test/cmdb-check";
-import { withStubs } from "../../../../lib/ts/src/cmdb-source";
+import { refusalText, withStubs } from "../../../../lib/ts/src/cmdb-source";
+import { CmdbRefused } from "../../../../lib/ts/src/cmdb";
 import { DeleteOptions, ModifyOptions } from "../../src/types";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -264,6 +265,16 @@ function spooled(cfg: string): Obj[] {
   check(scope("add", "pvehost", { instance: "tappaas1" }) === "tappaas1", "add --instance reports that instance");
   check(scope("add-stack", "foundation") === "cluster tappaas1", `add-stack reports the instances of its stack (${scope("add-stack", "foundation")})`);
   check(scope("adopt", "10.0.0.9", {}, noIdTest) === "identity-test", "adopt reports the instance it created");
+}
+
+// ── a refused change says why ─────────────────────────────────────────────
+{
+  const two = new CmdbRefused(422, { error: "report refused", problems: [{ at: "relations[3] (provides).to", error: "ref service/x is not an object earlier in this report" }, { at: "objects[0]", error: "y" }] });
+  check(refusalText(two) === "report refused: relations[3] (provides).to: ref service/x is not an object earlier in this report (and 1 more)", `the store's first problem is named (${refusalText(two)})`);
+  const env = new CmdbRefused(403, { error: "report refused", problems: ["vm is not home-manager's"] });
+  check(refusalText(env) === "report refused: vm is not home-manager's", "an Environment CMDB's refusal, a string, is named too");
+  check(refusalText(new CmdbRefused(422, { error: "report refused" })) === "report refused", "no problems: the message alone");
+  check(refusalText(new Error("connect ENOENT")) === "connect ENOENT", "any other failure: its message");
 }
 
 // ── report --end: what delete-module.sh sends, while the config is there ──

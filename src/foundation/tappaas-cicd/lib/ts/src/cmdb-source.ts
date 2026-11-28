@@ -83,9 +83,27 @@ function deliver(report: CmdbReport, configDir: string | undefined, env: Record<
     const r = cmdbReport(full, cmdbOptions(configDir));
     if (!r.delivered && env.TAPPAAS_DEBUG === "1") console.log(`[Debug] cmdb: report spooled (${r.spooled})`);
   } catch (e) {
-    console.log(`\x1b[01;33m[Warning]\x1b[0m the CMDB did not record this ${report.kind ?? "report"}: ${e instanceof Error ? e.message : String(e)}`);
+    console.log(`\x1b[01;33m[Warning]\x1b[0m the CMDB did not record this ${report.kind ?? "report"}: ${refusalText(e)}`);
   }
   return full;
+}
+
+/** A failed delivery in one line: a refusal with the store's first problem
+ *  (where in the report, and what), so the warning says what to fix. */
+export function refusalText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (!(e instanceof CmdbRefused)) return msg;
+  const problems = Array.isArray(e.body.problems) ? (e.body.problems as unknown[]) : [];
+  if (!problems.length) return msg;
+  const p = problems[0];
+  const first =
+    typeof p === "string"
+      ? p
+      : p !== null && typeof p === "object"
+        ? [(p as Obj).at, (p as Obj).error].filter((x) => typeof x === "string" && x).join(": ")
+        : String(p);
+  const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : "";
+  return `${msg}: ${first || JSON.stringify(p)}${more}`;
 }
 
 // ── references to what another source reports ──────────────────────────
