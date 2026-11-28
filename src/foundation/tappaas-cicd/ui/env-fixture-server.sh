@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # env-fixture-server.sh — an Environment Console (ADR-054 D7) on this machine,
 # for looking at its pages without an env-control: the fixture Stack managers
-# (foundation, productivity, household, and one without an executable) in a
+# (foundation, productivity, household, forge with lists of its own, and one
+# without an executable) in a
 # stack directory of their own, their verbs run directly (no sudo), the
 # sign-in X-Console-Actor (default: admin). Development only.
 #

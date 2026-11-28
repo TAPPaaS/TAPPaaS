@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fixture Stack manager for env-fixture-server.sh: fixture-manager.js answers
+# from manifest.json and answers.json beside it.
+exec node "$(dirname "$0")/fixture-manager.js" "$@"

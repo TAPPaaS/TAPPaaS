@@ -1,0 +1,8 @@
+{
+  "status": { "read": "3 repositories, 3 access keys (1 held by nobody)" },
+  "report": { "read": "reported 6 object(s) to the Environment CMDB" },
+  "repo add": { "preview": "would make the repository {0}", "apply": "made the repository {0}; reported to the Environment CMDB" },
+  "repo archive": { "preview": "would archive {0}: it can be read, not changed", "apply": "archived {0}; reported to the Environment CMDB" },
+  "key add": { "preview": "would make an access key for {0}", "apply": "made an access key for {0}; reported to the Environment CMDB" },
+  "key revoke": { "preview": "would revoke {0}: it stops working at once", "apply": "revoked {0}; reported to the Environment CMDB" }
+}

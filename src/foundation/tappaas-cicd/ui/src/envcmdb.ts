@@ -7,6 +7,7 @@
 //                 the stubs it refers to), the relations between them, and the
 //                 operations each offers on an object of a class (its
 //                 cmdb-model.json's `operations`, which the CMDB does not read)
+//                 and the lists it declares as menu entries of its own (`lists`)
 //   the graph     every live object, with its attributes, and every relation
 //   a record      one object's attributes, relations, events and history (the
 //                 site console's CI panel shaping, cipanel.ts)
@@ -134,10 +135,22 @@ export interface EnvField {
   free: boolean; // a value that is not offered may be typed too
 }
 
+// A list a manager declares (design §11): a menu entry of its own, the page
+// at /lists/<path> listing objects of these classes, in this order.
+export interface EnvList {
+  manager: string;
+  stack: string | null; // the manager's Stack: the menu's heading where several managers declare lists
+  title: string; // the menu entry and the page's heading
+  path: string; // the address segment
+  classes: string[];
+  about: string | null; // one sentence under the heading
+}
+
 export interface EnvModel {
   classes: EnvModelClass[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
+  lists: EnvList[]; // the installed managers' lists, checked against the model and each other
   managers: string[]; // the installed managers whose models were read
   problems: { component: string; error: string }[]; // the models (or parts of them) left out, and why
   objects: number;
@@ -151,6 +164,7 @@ export interface ModelFile {
   stubs: string[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
+  lists: EnvList[]; // well formed; the classes and paths are checked against the others in envModel
   skipped: string[]; // operations (or their fields) left out, and why
 }
 
@@ -337,6 +351,38 @@ export function parseOperation(manager: string, raw: unknown, notes: string[] = 
   return { manager, on, verb, label, args, values, where, new: isNew, fields, now };
 }
 
+/** A list's address segment: lower case letters, digits and hyphens. */
+export const LIST_PATH = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+/** The Environment Console's own pages: a list may not take their names. */
+export const BUILT_IN_PAGES = ["stacks", "users", "modules", "health", "activity", "lists", "cmdb"];
+
+/** One entry of a model's `lists` (design §11), checked on its own: the list,
+ *  or why it was left out. Whether its classes are installed and its path is
+ *  free of the other managers' is for envModel. */
+export function parseList(manager: string, stack: string | null, raw: unknown): EnvList | string {
+  if (!isMap(raw)) return "not an object";
+  const title = str(raw.title)?.trim();
+  if (!title || title.length > 40) return "title is not a short text";
+  const path = str(raw.path);
+  if (!path || !LIST_PATH.test(path)) return `"${title}": path ${JSON.stringify(raw.path ?? null)} is not lower case letters, digits and hyphens`;
+  if (BUILT_IN_PAGES.includes(path)) return `"${title}": path ${path} is one of the console's own pages`;
+  if (!Array.isArray(raw.classes) || raw.classes.length === 0) return `"${title}": classes is not a list of classes`;
+  const classes: string[] = [];
+  for (const c of raw.classes) {
+    if (typeof c !== "string" || !ENV_CLASS.test(c) || !c.includes(".")) return `"${title}": ${JSON.stringify(c)} is not a class`;
+    if (classes.includes(c)) return `"${title}": ${c} is listed twice`;
+    classes.push(c);
+  }
+  let about: string | null = null;
+  if (raw.about !== undefined) {
+    about = str(raw.about)?.trim() || null;
+    if (!about || about.length > 160) return `"${title}": about is not one short sentence`;
+  }
+  const odd = Object.keys(raw).find((k) => !["title", "path", "classes", "about"].includes(k));
+  if (odd) return `"${title}": ${odd} is not one of title, path, classes, about`;
+  return { manager, stack, title, path, classes, about };
+}
+
 /** Each installed manager's model, from its descriptor.json and the
  *  cmdb-model.json it names. A manager whose files cannot be read has none
  *  here; an operation that is malformed is left out, and said. */
@@ -354,7 +400,7 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
       continue; // not a manager's directory, or its model unreadable: nothing declared
     }
     const manager = String(d.component ?? comp);
-    const f: ModelFile = { manager, own: [], stubs: [], declared: [], operations: [], skipped: [] };
+    const f: ModelFile = { manager, own: [], stubs: [], declared: [], operations: [], lists: [], skipped: [] };
     const classes = m.classes && typeof m.classes === "object" ? (m.classes as Record<string, unknown>) : {};
     for (const [name, raw] of Object.entries(classes)) {
       if (!ENV_CLASS.test(name) || !raw || typeof raw !== "object") continue;
@@ -392,6 +438,12 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
       if (typeof op === "string") f.skipped.push(`operation ${i + 1} left out: ${op}`);
       else f.operations.push(op);
       f.skipped.push(...notes.map((n) => `operation ${i + 1}, ${n}`));
+    }
+    if (m.lists !== undefined && !Array.isArray(m.lists)) f.skipped.push("lists is not a list, left out");
+    for (const [i, raw] of (Array.isArray(m.lists) ? (m.lists as unknown[]) : []).entries()) {
+      const l = parseList(manager, str(d.stack), raw);
+      if (typeof l === "string") f.skipped.push(`list ${i + 1} left out: ${l}`);
+      else f.lists.push(l);
     }
     out.push(f);
   }
@@ -440,10 +492,27 @@ export function envModel(rows: (CmdbClassRow & { label?: string | null; descript
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   const problems = [...(health.modelProblems ?? []), ...used.flatMap((f) => f.skipped.map((error) => ({ component: f.manager, error })))];
+  // The lists: a class no installed model has is left out of its list (a list
+  // left with none is left out), as is a path an earlier manager's list took.
+  const known = new Set(used.flatMap((f) => [...f.own.map((c) => c.name), ...f.stubs]));
+  const taken = new Map<string, string>();
+  const lists: EnvList[] = [];
+  for (const l of used.flatMap((f) => f.lists)) {
+    const say = (error: string): number => problems.push({ component: l.manager, error });
+    const classes = l.classes.filter((c) => known.has(c) || !say(`list "${l.title}": ${c} left out, no installed Stack manager's model has it`));
+    const other = taken.get(l.path);
+    if (other) say(`list "${l.title}" left out: its path ${l.path} is taken by ${other === l.manager ? "another of its lists" : `a list of ${other}`}`);
+    else if (!classes.length) say(`list "${l.title}" left out: none of its classes is installed`);
+    else {
+      taken.set(l.path, l.manager);
+      lists.push({ ...l, classes });
+    }
+  }
   return {
     classes,
     declared: used.flatMap((f) => f.declared),
     operations: used.flatMap((f) => f.operations),
+    lists,
     managers: used.map((f) => f.manager),
     problems,
     objects: Number(health.objects ?? objects.length),

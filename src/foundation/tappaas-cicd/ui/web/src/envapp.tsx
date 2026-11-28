@@ -1,9 +1,10 @@
 // envapp.tsx — the Environment Console's pages (ADR-054 D7): the same web app,
 // shown when the server answers GET /environment (envserver.ts), which only an
 // Environment Console does. Built around relations (design: the Environment
-// Console by relations): Stacks, the model as a graph (envstacks.tsx); Users
-// and Modules, two ways into the graph of objects, each operation on the
-// object it changes (envobjects.tsx), a module's own page (envmodule.tsx);
+// Console by relations): Stacks, the model as a graph (envstacks.tsx); Users,
+// Modules and the lists the Stack managers declare, ways into the graph of
+// objects, each operation on the object it changes (envobjects.tsx), a
+// module's own page (envmodule.tsx);
 // Health, every module at a glance (envhealth.tsx); and Activity, the jobs.
 // Every change runs through the shared operate components: a preview first,
 // then apply. Nothing of the site.
@@ -11,7 +12,7 @@
 import { useEffect } from "react";
 import { useRead } from "./api";
 import { EnvGraph } from "./envcmdbgraph";
-import { EnvDoc, EnvModel, envRoute, objectPath, pageOf } from "./envmodel";
+import { EnvDoc, EnvModel, envMenu, envRoute, listPages, objectPath, pageOf } from "./envmodel";
 import { EnvHealth } from "./envhealth";
 import { EnvModule } from "./envmodule";
 import { EnvObjects } from "./envobjects";
@@ -21,14 +22,6 @@ import { JobSummary, Me } from "./types";
 import { Link, MeContext, ReadState, Section, replacePath, since, usePath } from "./ui";
 
 export type { EnvDoc, EnvManager } from "./envmodel";
-
-const NAV: { to: string; label: string }[] = [
-  { to: "/", label: "Stacks" },
-  { to: "/users", label: "Users" },
-  { to: "/modules", label: "Modules" },
-  { to: "/health", label: "Health" },
-  { to: "/activity", label: "Activity" },
-];
 
 export function EnvActivity() {
   const a = useRead<{ jobs: JobSummary[] }>("activity", 15_000);
@@ -54,7 +47,7 @@ function ToObject({ id }: { id: string }) {
   const o = g.env?.data?.objects.find((x) => x.id === id);
   const ready = g.env?.data && m.env?.data;
   useEffect(() => {
-    if (ready) replacePath(o ? objectPath(pageOf(o.class, m.env!.data!.declared), id) : "/users");
+    if (ready) replacePath(o ? objectPath(pageOf(o.class, m.env!.data!.declared, listPages(m.env!.data!)), id) : "/users");
   }, [ready, o, id, m.env]);
   return (
     <div className="page">
@@ -75,12 +68,16 @@ function active(path: string, to: string): boolean {
 export function EnvApp({ env }: { env: EnvDoc }) {
   const path = usePath();
   const me = useRead<Me>("me", 300_000).env?.data ?? null;
+  // The menu holds the lists the Stack managers declare.
+  const model = useRead<EnvModel>("cmdb/model", 120_000).env?.data ?? null;
   const r = envRoute(path);
   const page =
     r.page === "stacks" ? (
       <EnvStacks />
     ) : r.page === "users" || r.page === "modules" ? (
       <EnvObjects page={r.page} id={r.id} />
+    ) : r.page === "list" ? (
+      <EnvObjects key={r.at} page={r.at} id={r.id} />
     ) : r.page === "module" ? (
       <EnvModule name={r.name} />
     ) : r.page === "health" ? (
@@ -100,19 +97,25 @@ export function EnvApp({ env }: { env: EnvDoc }) {
   return (
     <MeContext.Provider value={me}>
       <div className="shell">
-        <nav className="nav">
+        <nav className="nav nav-wrap">
           <div className="brand">
             <span className="brand-name">TAPPaaS Environment:</span>
             <div className="brand-site">{env.name}</div>
           </div>
           <ul>
-            {NAV.map((n) => (
-              <li key={n.to}>
-                <Link to={n.to} className={active(path, n.to) ? "nav-item nav-active" : "nav-item"}>
+            {envMenu(model).map((n, i) =>
+              n.kind === "heading" ? (
+                <li key={`h:${i}`} className="nav-group">
                   {n.label}
-                </Link>
-              </li>
-            ))}
+                </li>
+              ) : (
+                <li key={n.to} className={n.apart ? "nav-apart" : undefined}>
+                  <Link to={n.to} className={active(path, n.to) ? "nav-item nav-active" : "nav-item"}>
+                    {n.label}
+                  </Link>
+                </li>
+              ),
+            )}
           </ul>
           <div className="nav-foot">
             <div className="nav-user" title={me ? `via ${me.via}${me.groups.length ? ` · ${me.groups.join(", ")}` : ""}` : ""}>

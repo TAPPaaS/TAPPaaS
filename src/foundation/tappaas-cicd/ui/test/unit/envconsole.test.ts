@@ -16,7 +16,7 @@ import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/sta
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
-import { EnvCmdbReads, envGraph, envModel, parseField, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
+import { EnvCmdbReads, envGraph, envModel, parseField, parseList, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
 import { buildArgv } from "../../web/src/argv";
 import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
@@ -182,7 +182,7 @@ async function main(): Promise<void> {
   ];
   const health = { classes: 4, objects: 3, changes: 7, environment: true, models: ["hm"], owners: { "home.library": "hm" }, modelProblems: [{ component: "greedy", error: "home.library is hm's" }] };
   const classRows = [{ name: "object", parent: null }, { name: "home.library", parent: "object", label: "Library" }, { name: "foundation.module", parent: "object" }];
-  const mfiles = [{ manager: "hm", own: [{ name: "home.library", label: "Lib", description: "A library.", fields: [{ name: "name", description: null }, { name: "type", description: "movies …" }] }], stubs: ["foundation.module", "foundation.user"], declared: [], operations: [], skipped: ["operation 2 left out: verb: null is not a verb"] }, { manager: "greedy", own: [{ name: "home.library", label: "Mine", description: null, fields: [] }], stubs: [], declared: [], operations: [], skipped: [] }];
+  const mfiles = [{ manager: "hm", own: [{ name: "home.library", label: "Lib", description: "A library.", fields: [{ name: "name", description: null }, { name: "type", description: "movies …" }] }], stubs: ["foundation.module", "foundation.user"], declared: [], operations: [], lists: [], skipped: ["operation 2 left out: verb: null is not a verb"] }, { manager: "greedy", own: [{ name: "home.library", label: "Mine", description: null, fields: [] }], stubs: [], declared: [], operations: [], lists: [], skipped: [] }];
   const mdl = envModel(classRows, health, objs, mfiles);
   check(!mdl.classes.some((c) => c.name === "object") && mdl.classes.map((c) => c.name).join() === "foundation.module,foundation.user,home.library", "cmdb model: the CMDB's classes and the stubs the models name, the engine's root left out");
   const lib = mdl.classes.find((c) => c.name === "home.library")!;
@@ -299,14 +299,17 @@ async function main(): Promise<void> {
   {
     const sd = join(process.env.CONSOLE_FIXTURES ?? "test/fixtures", "..", "env-fixtures", "stack");
     const files = readModelFiles(sd);
-    check(files.map((f) => f.manager).join() === "foundation-manager,household-manager,productivity-manager", "model files: each installed manager's, a manager without a model (media-indexer) has none");
-    const fmf = files[0];
+    check(files.map((f) => f.manager).join() === "forge-manager,foundation-manager,household-manager,productivity-manager", "model files: each installed manager's, a manager without a model (media-indexer) has none");
+    // The three real managers' models (verbatim copies), and the console's own fixture manager with its lists.
+    const real = files.filter((f) => f.manager !== "forge-manager");
+    const forge = files[0];
+    const fmf = real[0];
     check(fmf.own.map((c) => c.name).join() === "foundation.module,foundation.user,foundation.role" && fmf.stubs.length === 0 && fmf.skipped.length === 0, "…its own classes and its stubs");
-    check(files.every((f) => f.skipped.length === 0) && files.reduce((n, f) => n + f.operations.length, 0) === 8 + 12 + 12, "…every operation of design §3, none left out");
+    check(files.every((f) => f.skipped.length === 0) && real.reduce((n, f) => n + f.operations.length, 0) === 8 + 12 + 12, "…every operation of design §3, none left out");
     const roleJoin = fmf.operations.find((o) => o.on === "foundation.role" && o.label === "Add a member")!;
     check(roleJoin.verb === "user groups" && roleJoin.values["--join"] === "{name}" && roleJoin.args.length === 0 && !roleJoin.new, "…values by flag, args none");
-    check(files[2].operations.filter((o) => o.where.module === "nextcloud").length === 4, "…where: only on a Nextcloud");
-    check(files[1].declared.some((d) => d.type === "open-to" && d.from === "home.library" && d.to === "home.account"), "…the relations the model declares");
+    check(real[2].operations.filter((o) => o.where.module === "nextcloud").length === 4, "…where: only on a Nextcloud");
+    check(real[1].declared.some((d) => d.type === "open-to" && d.from === "home.library" && d.to === "home.account"), "…the relations the model declares");
 
     const bad = (raw: unknown): string => {
       const r = parseOperation("pm", raw);
@@ -329,9 +332,9 @@ async function main(): Promise<void> {
     const fx = JSON.parse(readFileSync(join(sd, "..", "cmdb.json"), "utf8")) as { classes: { name: string; parent: string | null; label?: string }[]; health: Parameters<typeof envModel>[1]; objects: CmdbObject[]; relations: CmdbRelationRow[] };
     const model = envModel(fx.classes, fx.health, fx.objects, files) as unknown as M.EnvModel;
     const mgr = (component: string, stack: string): M.EnvManager => ({ component, stack, role: "manager", module: component, version: "0.1.0", repository: null, verbs: 0 });
-    const managers = [mgr("foundation-manager", "foundation"), mgr("household-manager", "home"), mgr("productivity-manager", "collaboration")];
+    const managers = [mgr("foundation-manager", "foundation"), mgr("household-manager", "home"), mgr("productivity-manager", "collaboration"), mgr("forge-manager", "forge")];
     const mv = M.modelGraph(model, managers);
-    check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager", "model graph: one box per installed manager");
+    check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager,m:forge-manager", "model graph: one box per installed manager");
     check(mv.cards.filter((c) => c.box === "m:foundation-manager").map((c) => c.cls.label).join() === "User,Group,Module" && mv.cards.filter((c) => c.box === "m:household-manager").map((c) => c.cls.label).join() === "Library,Account,Profile", "…holding the classes it owns in a row: one joined from another stands right of it, the rest by label");
     const fbox = mv.boxes[0];
     const fcards = mv.cards.filter((c) => c.box === fbox.id);
@@ -357,7 +360,7 @@ async function main(): Promise<void> {
     const nc = fobj("nextcloud");
     const jf = fobj("jellyfin");
     const onAnna = M.operationsOn(model.operations, anna);
-    check(onAnna.map((x) => x.manager).join() === "foundation-manager,household-manager,productivity-manager" && onAnna[0].ops.map((o) => o.label).join() === "Groups,Change,Remove", "operations on a person: by manager, each manager's in its model's order, the new ones not on her");
+    check(onAnna.map((x) => x.manager).join() === "forge-manager,foundation-manager,household-manager,productivity-manager" && onAnna[0].ops.map((o) => o.label).join() === "New access key" && onAnna[1].ops.map((o) => o.label).join() === "Groups,Change,Remove", "operations on a person: by manager, each manager's in its model's order, the new ones not on her");
     check(M.operationsOn(model.operations, nc).flatMap((x) => x.ops.map((o) => o.label)).join() === "New shared space,Sharing policy,Default storage limit,What is used" && M.operationsOn(model.operations, jf).flatMap((x) => x.ops.map((o) => o.label)).join() === "New library", "…on a module: those whose where matches its attributes");
     check(M.newOperations(model.operations, [M.USER, M.GROUP]).map((o) => o.label).join() === "Add a user,Add a group", "…the new ones, on the list");
     const acct = fobj("hass/mikkel");
@@ -487,6 +490,67 @@ async function main(): Promise<void> {
     check(rb.page === "browse" && rb.id === anna.id && M.envRoute("/cmdb").page === "cmdb" && M.envRoute("/cmdb/browse").page === "cmdb" && M.envRoute("/cmdb/home/library").page === "cmdb", "…the old CMDB pages are replaced; the browser's object link goes to its graph");
     check(M.pageOf("home.account", model.declared) === "users" && M.pageOf("home.library", model.declared) === "modules" && M.pageOf("collaboration.space", model.declared) === "users" && M.pageOf(M.MODULE, model.declared) === "modules", "pageOf: what joins a person is on Users, what only joins a module on Modules");
 
+    // The lists a Stack manager declares (design §11).
+    check(forge.lists.map((l) => `${l.title}|${l.path}|${l.classes.join("+")}|${l.stack}`).join() === "Repositories|repositories|forge.repository|forge,Access keys|keys|forge.key|forge" && real.every((f) => f.lists.length === 0), "lists: read from a manager's model, with its Stack; the real managers declare none yet");
+    check(forge.lists[0].about === "the code and configuration this environment keeps, and whose it is" && forge.lists[1].about === null, "…about, where it says one");
+    const badList = (raw: unknown): string => {
+      const r = parseList("pm", "x", raw);
+      return typeof r === "string" ? r : "";
+    };
+    check(/not an object/.test(badList("Repos")) && /title is not/.test(badList({ path: "a", classes: ["a.b"] })) && /title is not/.test(badList({ title: "x".repeat(41), path: "a", classes: ["a.b"] })), "list: one that is not an object, or without a short title, is left out");
+    check(/path "Repos" is not/.test(badList({ title: "R", path: "Repos", classes: ["a.b"] })) && /is not lower case/.test(badList({ title: "R", path: "a_b", classes: ["a.b"] })) && /is not lower case/.test(badList({ title: "R", path: "-a", classes: ["a.b"] })) && /is not lower case/.test(badList({ title: "R", classes: ["a.b"] })), "…a path that is not lower case letters, digits and hyphens");
+    check(["users", "modules", "health", "activity", "stacks", "lists"].every((p) => /console's own pages/.test(badList({ title: "R", path: p, classes: ["a.b"] }))), "…a path that is one of the console's own pages");
+    check(/classes is not/.test(badList({ title: "R", path: "r", classes: [] })) && /classes is not/.test(badList({ title: "R", path: "r", classes: "a.b" })) && /"Repo" is not a class/.test(badList({ title: "R", path: "r", classes: ["Repo"] })) && /"foundation" is not a class/.test(badList({ title: "R", path: "r", classes: ["foundation"] })) && /listed twice/.test(badList({ title: "R", path: "r", classes: ["a.b", "a.b"] })), "…classes that are none, not classes, or one twice");
+    check(/about is not/.test(badList({ title: "R", path: "r", classes: ["a.b"], about: "" })) && /about is not/.test(badList({ title: "R", path: "r", classes: ["a.b"], about: "x".repeat(161) })) && /order is not one of/.test(badList({ title: "R", path: "r", classes: ["a.b"], order: 1 })), "…an empty or long about, a key it does not know");
+    const goodList = parseList("pm", "dev", { title: " Repositories ", path: "repo-2", classes: ["a.b", "a.c"], about: " Ours. " });
+    check(typeof goodList !== "string" && goodList.title === "Repositories" && goodList.about === "Ours." && goodList.classes.join() === "a.b,a.c" && goodList.manager === "pm" && goodList.stack === "dev", "…a good one, trimmed, its classes in order");
+    const ldir = join(dir, "lists");
+    const listModel = (comp: string, stack: string, model: Record<string, unknown>): void => {
+      mkdirSync(join(ldir, comp), { recursive: true });
+      writeFileSync(join(ldir, comp, "descriptor.json"), JSON.stringify({ component: comp, stack, cmdbModel: "m.json" }));
+      writeFileSync(join(ldir, comp, "m.json"), JSON.stringify(model));
+    };
+    listModel("am", "alpha", { classes: { "alpha.a": { label: "A" }, "alpha.b": { label: "B" }, "beta.x": { stub: { owner: "beta" } } }, lists: [{ title: "As", path: "as", classes: ["alpha.a", "gone.z"] }, { title: "Gone", path: "gone", classes: ["gone.z"] }, { title: "As again", path: "as", classes: ["alpha.b"] }, { title: "Bad", path: "Bad", classes: ["alpha.a"] }, { title: "Stubs", path: "x", classes: ["beta.x"] }] });
+    listModel("bm", "beta", { classes: { "beta.x": { label: "X" } }, lists: [{ title: "Also as", path: "as", classes: ["beta.x"] }, { title: "Xs", path: "xs", classes: ["beta.x", "alpha.a"] }] });
+    listModel("cm", "gamma", { classes: { "gamma.g": { label: "G" } }, lists: { title: "G", path: "g", classes: ["gamma.g"] } });
+    listModel("refused", "delta", { classes: { "delta.d": { label: "D" } }, lists: [{ title: "Ds", path: "ds", classes: ["delta.d"] }] });
+    const lfiles = readModelFiles(ldir);
+    check(lfiles[0].lists.length === 4 && /list 4 left out: "Bad": path "Bad"/.test(lfiles[0].skipped.join()) && /lists is not a list/.test(lfiles[2].skipped.join()), "lists in a model: a malformed one left out and said; lists that are not a list said");
+    const lm = envModel([], { modelProblems: [{ component: "refused", error: "x" }] } as Parameters<typeof envModel>[1], [], lfiles);
+    check(lm.lists.map((l) => `${l.manager}:${l.path}:${l.classes.join("+")}`).join() === "am:as:alpha.a,am:x:beta.x,bm:xs:beta.x+alpha.a", "…the model's lists: in the managers' order, a class of another installed manager's model allowed");
+    const lp = lm.problems.map((p) => `${p.component}: ${p.error}`).join("\n");
+    check(/am: list "As": gone\.z left out, no installed Stack manager's model has it/.test(lp) && /am: list "Gone" left out: none of its classes is installed/.test(lp), "…a class no installed model has is left out of its list; a list left with none is left out; both said");
+    check(/am: list "As again" left out: its path as is taken by another of its lists/.test(lp) && /bm: list "Also as" left out: its path as is taken by a list of am/.test(lp), "…a path an earlier list took, its own manager's or another's, is left out and said");
+    check(!lm.lists.some((l) => l.manager === "refused"), "…a model the CMDB left out declares no lists");
+
+    // The pages of objects and the menu.
+    const pages = M.listPages(model);
+    check(pages.map((p) => p.page).join() === "users,modules,lists/repositories,lists/keys" && pages[0] === M.USERS_PAGE && pages[1] === M.MODULES_PAGE, "pages of objects: Users and Modules, then each list a manager declares, in its model's order");
+    check(pages[2].title === "Repositories" && pages[2].find === "Find a repository" && pages[2].pick === "a repository" && pages[2].back === "Repositories" && pages[3].find === "Find an access key" && pages[3].about === null && pages[2].manager === "forge-manager", "…a list's words: the search box and the hint from its classes' labels");
+    check(M.listPages(null).length === 2 && M.listPages({ ...model, lists: undefined }).length === 2, "…Users and Modules only, before the model is read or from an older server");
+    check(M.alternatives(["repository", "organisation", "token"]) === "a repository, an organisation or a token" && M.alternatives(["user"]) === "a user" && M.alternatives([]) === "", "…several kinds in words");
+    const items = (menu: M.MenuEntry[]): string => menu.map((e) => (e.kind === "heading" ? `[${e.label}]` : `${e.apart ? "| " : ""}${e.label}=${e.to}`)).join(",");
+    check(items(M.envMenu(model)) === "Stacks=/,Users=/users,Modules=/modules,Repositories=/lists/repositories,Access keys=/lists/keys,Health=/health,Activity=/activity", "menu: a manager's lists after Modules, no heading while one manager declares lists");
+    check(items(M.envMenu(null)) === "Stacks=/,Users=/users,Modules=/modules,Health=/health,Activity=/activity", "…the five entries before the model is read");
+    const two = { ...model, lists: [...(model.lists ?? []), { manager: "household-manager", stack: "home", title: "Accounts", path: "accounts", classes: ["home.account"], about: null }] };
+    check(items(M.envMenu(two)) === "Stacks=/,Users=/users,Modules=/modules,[forge],Repositories=/lists/repositories,Access keys=/lists/keys,[home],Accounts=/lists/accounts,| Health=/health,Activity=/activity", "…several managers' lists: each under its Stack's name, Health set apart from the last of them");
+
+    // A list's routes.
+    const repo = fobj("home-automations");
+    const key = fobj("anna/laptop");
+    const rl = M.envRoute("/lists/repositories");
+    check(rl.page === "list" && rl.at === "lists/repositories" && rl.id === null && M.listPath(rl.at) === "/lists/repositories", "routes: a manager's list");
+    const rlo = M.envRoute(M.objectPath("lists/repositories", repo.id));
+    check(rlo.page === "list" && rlo.at === "lists/repositories" && rlo.id === repo.id && M.objectPath("lists/keys", key.id) === `/lists/keys/${key.id}`, "…with the object in it");
+    check(M.envRoute("/lists").page === "none" && M.envRoute("/lists/Repos").page === "none" && M.envRoute(`/lists/a/${repo.id}/more`).page === "none" && (M.envRoute("/lists/keys/") as { id: string | null }).id === null, "…not a list's address: not found");
+
+    // Where an object belongs.
+    check(M.pageFrom("forge.repository", "users", pages) === "lists/repositories" && M.pageFrom("forge.key", "lists/repositories", pages) === "lists/keys" && M.pageFrom(M.USER, "lists/keys", pages) === "users" && M.pageFrom(M.MODULE, "lists/keys", pages) === "modules", "an object's page: the list that holds its class, from anywhere");
+    check(M.pageFrom("home.account", "lists/keys", pages) === "lists/keys" && M.pageFrom("forge.key", "users") === "users", "…a class no list holds stays where it was reached from");
+    const greedy = M.listPages({ ...model, lists: [{ manager: "x", stack: null, title: "People", path: "people", classes: [M.USER, "forge.key"], about: null }, ...(model.lists ?? [])] });
+    check(M.pageFrom(M.USER, "lists/people", greedy) === "users" && M.pageFrom("forge.key", "users", greedy) === "lists/people" && M.pageHolding("home.account", greedy) === null, "…Users and Modules first, then the first list that holds it");
+    check(M.pageOf("forge.key", model.declared, pages) === "lists/keys" && M.pageOf("forge.repository", model.declared, pages) === "lists/repositories" && M.pageOf("home.account", model.declared, pages) === "users" && M.pageOf("forge.key", model.declared) === "users", "pageOf: a class a list holds on that list; the rest as before");
+
     // The lists, a module's holdings, its drift and its jobs.
     const fg2 = envGraph(fx.objects, fx.relations, []) as unknown as M.EnvSweep & Parameters<typeof M.listOf>[0];
     check(M.listOf(fg2, M.USER, "").map((o) => o.name).join() === "anna,mikkel,oma,sofie" && M.listOf(fg2, M.USER, "holm").length === 3, "lists: by name; a search matches the name people read");
@@ -531,7 +595,7 @@ async function main(): Promise<void> {
     writeFileSync(join(mdir, "pm", "m.json"), JSON.stringify({ classes: { "a.b": { label: "B", fields: { quota: { unit: "bytes" }, size: { unit: "GiB" } } } }, operations: [{ on: "a.b", verb: "x", label: "X", now: { fields: "quota" } }] }));
     const bf3 = readModelFiles(mdir)[0];
     check(bf3.own[0].fields.map((f) => `${f.name}:${f.unit}`).join() === "quota:bytes,size:null" && bf3.operations[0].now === null && bf3.skipped.some((x) => /class a\.b, field size: unit "GiB"/.test(x)) && bf3.skipped.some((x) => /operation 1, X \(x on a\.b\): now left out/.test(x)), "…listed with the model's problems: a unit left out, a now left out, no crash");
-    check(model.classes.find((c) => c.name === "home.account")!.fields.find((f) => f.name === "quota")!.unit === "bytes" && model.operations.filter((o) => o.now).length === 18, "the managers' models: sizes in bytes; every operation with a value now says where it is read");
+    check(model.classes.find((c) => c.name === "home.account")!.fields.find((f) => f.name === "quota")!.unit === "bytes" && model.operations.filter((o) => o.now && o.manager !== "forge-manager").length === 18, "the managers' models: sizes in bytes; every operation with a value now says where it is read");
 
     check(M.sizeWords(21474836480) === "20 GB" && M.sizeWords(36864) === "36 KB" && M.sizeWords(Math.round(6.1 * 1024 ** 3)) === "6.1 GB" && M.sizeWords(500) === "500 B", "sizes as the applications say them: 20 GB, 36 KB, 6.1 GB, 500 B");
     check(M.fieldValue(model, "collaboration.storage", "quota", 53687091200) === "50 GB" && M.fieldValue(model, "collaboration.storage", "quota", "1024") === "1 KB" && M.fieldValue(model, "home.account", "sessions", 3) === "3" && M.fieldValue(model, "home.account", "remote", false) === "no", "unit bytes: a size; any other field as the view shows it");
@@ -539,7 +603,7 @@ async function main(): Promise<void> {
     const nowOf = (name: string) => M.nowGroups(M.operationsOn(model.operations, fobj(name)), fobj(name), gx, model);
     const rowsOf = (name: string): Record<string, string> => Object.fromEntries(nowOf(name).flatMap((grp) => grp.rows.map((r) => [r.title, r.value.join(" | ")])));
     const annaNow = nowOf("anna");
-    check(annaNow.map((x) => `${x.manager}:${x.rows.map((r) => r.title).join("/")}:${x.plain.map((o) => o.label).join("/")}`).join() === "foundation-manager:Groups/Name and email:Remove,household-manager:Profile/Film limits/Picture storage/Home Assistant access:Home Assistant password,productivity-manager:Storage limit:New shared space", "now: each manager's rows, then its plain buttons");
+    check(annaNow.map((x) => `${x.manager}:${x.rows.map((r) => r.title).join("/")}:${x.plain.map((o) => o.label).join("/")}`).join() === "forge-manager::New access key,foundation-manager:Groups/Name and email:Remove,household-manager:Profile/Film limits/Picture storage/Home Assistant access:Home Assistant password,productivity-manager:Storage limit:New shared space", "now: each manager's rows, then its plain buttons");
     const ar = rowsOf("anna");
     check(ar.Groups === "Administrators, Family, Users" && ar["Name and email"] === "Full name: Anna Holm | Email: anna@holm.example", "…from a relation: the groups she is in, by the names people read; from herself: fields, each with its label");
     check(ar.Profile === "adult" && ar["Picture storage"] === "200 GB, 90 GB used" && ar["Storage limit"] === "100 GB, 38 GB used" && ar["Home Assistant access"] === "Access: admin | Also from outside the home: yes", "…{label}, sizes in bytes, where: the account in that application only");

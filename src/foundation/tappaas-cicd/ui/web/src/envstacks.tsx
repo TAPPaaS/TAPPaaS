@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, classCounts, classOwner, driftItemLine, listOf, managerVerbs, modelGraph, newOperations, objectPath, pageOf, plural, sweepLine } from "./envmodel";
+import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, classCounts, classOwner, driftItemLine, listOf, listPages, listPath, managerVerbs, modelGraph, newOperations, objectPath, pageHolding, pageOf, plural, sweepLine } from "./envmodel";
 import { Operations, ReadOnlyLine, VerbButton, useManifests } from "./envoperate";
 import { Link, KV, ReadState, Section, since, when } from "./ui";
 
@@ -18,13 +18,23 @@ type Picked = { kind: "class"; name: string } | { kind: "manager"; id: string } 
 
 function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvModel; graph: EnvGraph | null; back: () => void }) {
   const objects = graph ? listOf(graph, c.name, "") : [];
-  const page = pageOf(c.name, model.declared);
+  const pages = listPages(model);
+  const page = pageOf(c.name, model.declared, pages);
+  const holding = pageHolding(c.name, pages);
   const ops = newOperations(model.operations, [c.name]);
   return (
     <div className="env-view">
       <button className="hlink" onClick={back}>← All Stacks</button>
       <h2>{c.label ?? c.name}</h2>
-      <p className="muted small">{classOwner(c)} · {classCounts(c)}</p>
+      <p className="muted small">
+        {classOwner(c)} · {classCounts(c)}
+        {holding ? (
+          <>
+            {" · listed in "}
+            <Link to={listPath(holding.page)}>{holding.title}</Link>
+          </>
+        ) : null}
+      </p>
       {c.description ? <p>{c.description}</p> : null}
       <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={graph} model={model} />
       <h3>{plural(c.label ?? c.name)}</h3>

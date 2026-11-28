@@ -1,6 +1,8 @@
-// envobjects.tsx — the Users and Modules pages (design: the Environment
-// Console by relations, §4): two ways into the same graph. On the left the
-// list (users then groups, or the modules with their health), a search box
+// envobjects.tsx — the pages of objects (design: the Environment Console by
+// relations, §4 and §11): Users, Modules and each list a Stack manager
+// declares, ways into the same graph, one page drawn from its ListPage
+// (envmodel.ts). On the left the list (users then groups, the modules with
+// their health, or the classes a manager's list names), a search box
 // and the operations that make a new one; picking one puts it in the middle
 // of the graph (envcmdbgraph.ts: its neighbours by relation, big groups
 // folded into pills, + and − for one more hop, dashed for a relation the
@@ -15,13 +17,10 @@ import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
 import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvPage, GROUP, MODULE, USER, attributeRows, classLabel, detailsPath, driftRows, listOf, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
+import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, listOf, listPages, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
 import { Operations } from "./envoperate";
 import { CiRecord } from "./types";
 import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, replacePath, since } from "./ui";
-
-const LISTS: Record<EnvPage, string[]> = { users: [USER, GROUP], modules: [MODULE] };
-const BACK: Record<EnvPage, string> = { users: "Users and groups", modules: "Modules" };
 
 function CardBody({ c, label, grow }: { c: EgoCard; label: (cls: string) => string; grow: () => void }) {
   if (c.kind === "group") {
@@ -64,7 +63,7 @@ function CardBody({ c, label, grow }: { c: EgoCard; label: (cls: string) => stri
 
 // The graph around one object. Its hops and spread pills are its own: they
 // start again when another object is in the middle.
-function ObjectGraph({ g, centre, page, model }: { g: EnvGraph; centre: string; page: EnvPage; model: EnvModel | null }) {
+function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: string; page: EnvPage; pages: ListPage[]; model: EnvModel | null }) {
   const label = (cls: string): string => classLabel(model, cls);
   const [anchors, setAnchors] = useState<Anchor[]>([]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
@@ -80,7 +79,7 @@ function ObjectGraph({ g, centre, page, model }: { g: EnvGraph; centre: string; 
         c.kind === "object"
           ? c.centre
             ? undefined
-            : () => navigate(objectPath(pageFrom(c.object!.class, page), c.id))
+            : () => navigate(objectPath(pageFrom(c.object!.class, page, pages), c.id))
           : c.kind === "group"
             ? () =>
                 setOpenGroups((o) => {
@@ -93,7 +92,7 @@ function ObjectGraph({ g, centre, page, model }: { g: EnvGraph; centre: string; 
     const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label || undefined, dashed: l.dashed, arrow: true }));
     return { nodes, edges };
     // eslint-disable-next-line
-  }, [view, page, model]);
+  }, [view, page, pages, model]);
   const shown = g.objects.find((o) => o.id === centre)!;
   const missing = view.cards.filter((c) => c.kind === "missing").length;
   return (
@@ -108,13 +107,13 @@ function ObjectGraph({ g, centre, page, model }: { g: EnvGraph; centre: string; 
   );
 }
 
-function ObjectList({ page, g, model }: { page: EnvPage; g: EnvGraph | null; model: EnvModel | null }) {
+function ObjectList({ list, g, model }: { list: ListPage; g: EnvGraph | null; model: EnvModel | null }) {
   const [text, setText] = useState("");
-  const classes = LISTS[page];
+  const classes = list.classes;
   const ops = model ? newOperations(model.operations, classes) : [];
   return (
     <div className="env-view">
-      <input className="ht-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={page === "users" ? "Find a user or a group" : "Find a module"} aria-label={page === "users" ? "find a user or a group" : "find a module"} />
+      <input className="ht-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={list.find} aria-label={list.find.toLowerCase()} />
       <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={g} model={model} />
       {g
         ? classes.map((cls) => {
@@ -127,7 +126,7 @@ function ObjectList({ page, g, model }: { page: EnvPage; g: EnvGraph | null; mod
                   {rows.map((o) => (
                     <li key={o.id} className={`ht-row${o.placeholder ? " ht-dim" : ""}`}>
                       <span className="ht-caret">{cls === MODULE ? <Dot level={levelOf(String(o.attributes.health ?? ""))} title={`health: ${String(o.attributes.health ?? "not reported")}`} /> : null}</span>
-                      <Link to={objectPath(page, o.id)} className="ht-name">
+                      <Link to={objectPath(list.page, o.id)} className="ht-name">
                         <span className="hc-name">{objectLabel(o)}</span>
                         {o.displayName && o.displayName !== o.name ? <span className="muted small">{o.name}</span> : null}
                       </Link>
@@ -200,32 +199,48 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
   const g = r.env?.data ?? null;
   const model = m.env?.data ?? null;
   const [panel, setPanel] = useState<string | null>(null);
+  const pages = useMemo(() => (model ? listPages(model) : BUILT_IN_LISTS), [model]);
+  const list = pages.find((p) => p.page === page) ?? null;
   const shown = g && id ? (g.objects.find((o) => o.id === id) ?? null) : null;
   // The heading follows what is in the middle: a user reached from a module's graph is on Users.
-  const at = shown ? pageFrom(shown.class, page) : page;
-  const title = at === "users" ? "Users" : "Modules";
+  const at = shown ? pageFrom(shown.class, page, pages) : page;
+  const head = pages.find((p) => p.page === at) ?? list;
   // …and so does the address, so the menu marks the same page.
   useEffect(() => {
     if (shown && at !== page) replacePath(objectPath(at, shown.id));
   }, [shown, at, page]);
+  if (!list) {
+    // A manager's list, before the model is read, or one no installed manager declares (any more).
+    return (
+      <div className="page">
+        <ReadState env={m.env} failure={m.failure} what="the Stack managers' models" />
+        {model ? (
+          <>
+            <h1>Not found</h1>
+            <p className="muted">No Stack manager installed in this environment declares this list.</p>
+          </>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div className="page page-wide">
       <div className="page-head">
-        <h1>{title}</h1>
+        <h1>{head!.title}</h1>
         <span className="muted">
-          {at === "users" ? "the people of this environment, their groups and what they have" : "the modules of this environment and what they hold"} · read {since(r.env?.at)}
+          {head!.about ? `${head!.about} · ` : ""}read {since(r.env?.at)}
         </span>
       </div>
       <ReadState env={r.env} failure={r.failure} what="the Environment CMDB" />
       {g && id && !shown ? (
         <p className="readstate readstate-warn">
-          That object is not in the Environment CMDB any more. <Link to={listPath(page)}>{BACK[page]}</Link>
+          That object is not in the Environment CMDB any more. <Link to={listPath(page)}>{list.back}</Link>
         </p>
       ) : null}
       <div className="health-view env-split">
-        <div className="health-side env-side">{shown ? <ObjectView o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList page={page} g={g} model={model} />}</div>
+        <div className="health-side env-side">{shown ? <ObjectView o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList list={list} g={g} model={model} />}</div>
         <div className="health-centre">
-          {shown && g ? <ObjectGraph key={shown.id} g={g} centre={shown.id} page={page} model={model} /> : g ? <p className="muted env-hint">Pick {page === "users" ? "a user or a group" : "a module"} to see what it is joined to.</p> : null}
+          {shown && g ? <ObjectGraph key={shown.id} g={g} centre={shown.id} page={page} pages={pages} model={model} /> : g ? <p className="muted env-hint">Pick {list.pick} to see what it is joined to.</p> : null}
         </div>
         {shown && panel === shown.id ? <CiPanel key={shown.id} start={{ id: shown.id }} close={() => setPanel(null)} only={["events", "attributes", "drift", "relations", "history"]} /> : null}
       </div>

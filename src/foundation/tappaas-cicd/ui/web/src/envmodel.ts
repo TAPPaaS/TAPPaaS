@@ -61,10 +61,21 @@ export interface EnvField {
   free: boolean;
 }
 
+// A list a Stack manager declares as a menu entry of its own (envcmdb.ts EnvList, design §11).
+export interface EnvList {
+  manager: string;
+  stack: string | null;
+  title: string;
+  path: string;
+  classes: string[];
+  about: string | null;
+}
+
 export interface EnvModel {
   classes: EnvModelClass[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
+  lists?: EnvList[]; // absent from a server older than the lists
   managers: string[];
   problems: { component: string; error: string }[];
   objects: number;
@@ -632,19 +643,81 @@ export const shownInRows = (groups: { rows: NowRow[] }[]): Set<string> => new Se
 
 // ── the pages and their routes ────────────────────────────────────────
 
-export type EnvPage = "users" | "modules";
+/** A page of objects, by its address: Users, Modules, or a list a Stack
+ *  manager declares (lists/<path>). */
+export type EnvPage = "users" | "modules" | `lists/${string}`;
 
-/** The page an object belongs on: a user or a group on Users, a module on
- *  Modules. Anything else (an account, a space) stays on the page it was
- *  reached from. */
-export function pageFrom(cls: string, from: EnvPage): EnvPage {
-  return cls === USER || cls === GROUP ? "users" : cls === MODULE ? "modules" : from;
+/** A page of objects: a list on the left, the graph of the one picked. Users
+ *  and Modules are two; each list a manager declares is another. */
+export interface ListPage {
+  page: EnvPage;
+  title: string; // the menu entry and the heading
+  about: string | null; // under the heading
+  classes: string[]; // listed in this order, each under its plural label
+  find: string; // the search box's words
+  pick: string; // "a user or a group": what the graph waits for
+  back: string; // the link back to the list
+  manager: string | null; // the manager that declares it; null: the console's own
+  stack: string | null;
+}
+
+export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their groups and what they have", classes: [USER, GROUP], find: "Find a user or a group", pick: "a user or a group", back: "Users and groups", manager: null, stack: null };
+export const MODULES_PAGE: ListPage = { page: "modules", title: "Modules", about: "the modules of this environment and what they hold", classes: [MODULE], find: "Find a module", pick: "a module", back: "Modules", manager: null, stack: null };
+export const BUILT_IN_LISTS: ListPage[] = [USERS_PAGE, MODULES_PAGE];
+
+/** "a repository", "an organisation": a kind of object with its article. */
+const withArticle = (label: string): string => `${/^[aeio]/i.test(label) ? "an" : "a"} ${label}`;
+
+/** "a repository, an organisation or a token". */
+export function alternatives(labels: string[]): string {
+  const w = labels.map(withArticle);
+  return w.length > 1 ? `${w.slice(0, -1).join(", ")} or ${w[w.length - 1]}` : (w[0] ?? "");
+}
+
+/** Every page of objects: Users, Modules, then the lists the managers declare, in the model's order. */
+export function listPages(model: EnvModel | null | undefined): ListPage[] {
+  const declared = (model?.lists ?? []).map((l): ListPage => {
+    const kinds = alternatives(l.classes.map((c) => classLabel(model, c).toLowerCase()));
+    return { page: `lists/${l.path}`, title: l.title, about: l.about, classes: l.classes, find: `Find ${kinds}`, pick: kinds, back: l.title, manager: l.manager, stack: l.stack };
+  });
+  return [...BUILT_IN_LISTS, ...declared];
+}
+
+/** The page of objects that holds a class: the first that lists it (Users and
+ *  Modules first), or none. */
+export const pageHolding = (cls: string, pages: ListPage[] = BUILT_IN_LISTS): ListPage | null => pages.find((p) => p.classes.includes(cls)) ?? null;
+
+/** The page an object belongs on: the page that lists its class (a user or a
+ *  group on Users, a module on Modules, a repository on the manager's list
+ *  that holds it). Anything no page lists (an account, a space) stays on the
+ *  page it was reached from. */
+export function pageFrom(cls: string, from: EnvPage, pages: ListPage[] = BUILT_IN_LISTS): EnvPage {
+  return pageHolding(cls, pages)?.page ?? from;
+}
+
+/** The menu: Stacks, Users, Modules, the managers' lists (under their Stack's
+ *  name where several managers declare lists), Health, Activity. */
+export type MenuEntry = { kind: "item"; to: string; label: string; apart?: boolean } | { kind: "heading"; label: string }; // apart: after the headed lists, set apart from the last of them
+
+export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
+  const item = (to: string, label: string): MenuEntry => ({ kind: "item", to, label });
+  const lists = listPages(model).filter((p) => p.manager);
+  const several = new Set(lists.map((p) => p.manager)).size > 1;
+  const middle: MenuEntry[] = [];
+  let last: string | null = null;
+  for (const p of lists) {
+    if (several && p.manager !== last) middle.push({ kind: "heading", label: p.stack ?? p.manager! });
+    last = p.manager;
+    middle.push(item(listPath(p.page), p.title));
+  }
+  return [item("/", "Stacks"), item("/users", "Users"), item("/modules", "Modules"), ...middle, { ...item("/health", "Health"), ...(several ? { apart: true } : {}) }, item("/activity", "Activity")];
 }
 
 export type EnvRoute =
   | { page: "stacks" }
   | { page: "users"; id: string | null }
   | { page: "modules"; id: string | null }
+  | { page: "list"; at: EnvPage; id: string | null } // a list a Stack manager declares
   | { page: "module"; name: string }
   | { page: "health" }
   | { page: "activity" }
@@ -664,7 +737,9 @@ export function envRoute(path: string): EnvRoute {
   let m = /^\/(users|modules)(?:\/([^/]+))?$/.exec(p);
   // A module named where the site console's page links one (/modules/<name>): its page.
   if (m && m[1] === "modules" && m[2] && !OBJECT_ID_PATH.test(seg(m[2]))) return { page: "module", name: seg(m[2]) };
-  if (m) return { page: m[1] as EnvPage, id: m[2] ? seg(m[2]) : null };
+  if (m) return { page: m[1] as "users" | "modules", id: m[2] ? seg(m[2]) : null };
+  m = /^\/lists\/([a-z0-9][a-z0-9-]*)(?:\/([^/]+))?$/.exec(p);
+  if (m) return { page: "list", at: `lists/${m[1]}`, id: m[2] ? seg(m[2]) : null };
   m = /^\/modules\/([^/]+)\/details$/.exec(p);
   if (m) return { page: "module", name: seg(m[1]) };
   m = /^\/cmdb\/browse\/([^/]+)$/.exec(p);
@@ -677,13 +752,13 @@ export const listPath = (page: EnvPage): string => `/${page}`;
 export const objectPath = (page: EnvPage, id: string): string => `/${page}/${encodeURIComponent(id)}`;
 export const detailsPath = (name: string): string => `/modules/${encodeURIComponent(name)}/details`;
 
-/** The page an object of a class is shown on: a person's or a group's, and
- *  anything the models join to one (an account, storage, a space, a
- *  profile), on Users; a module and what only joins to a module (a library),
- *  on Modules. */
-export function pageOf(cls: string, declared: EnvDeclared[]): EnvPage {
-  if (cls === USER || cls === GROUP) return "users";
-  if (cls === MODULE) return "modules";
+/** The page an object of a class is shown on: the page that lists its class
+ *  (Users, Modules, a manager's list); otherwise anything the models join to
+ *  a person or a group (an account, storage, a space, a profile) on Users,
+ *  and what only joins to a module (a library) on Modules. */
+export function pageOf(cls: string, declared: EnvDeclared[], pages: ListPage[] = BUILT_IN_LISTS): EnvPage {
+  const holding = pageHolding(cls, pages);
+  if (holding) return holding.page;
   const people = new Set([USER, GROUP]);
   return declared.some((d) => (d.from === cls && people.has(d.to)) || (d.to === cls && people.has(d.from))) ? "users" : "modules";
 }

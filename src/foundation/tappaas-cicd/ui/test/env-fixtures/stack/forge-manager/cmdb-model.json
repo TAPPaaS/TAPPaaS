@@ -1,0 +1,45 @@
+{
+  "description": "A fixture Stack manager of the console's own (not a copy of a real one): repositories and the access keys that open them, with two lists of its own in the menu.",
+  "classes": {
+    "forge.repository": {
+      "parent": "object",
+      "label": "Repository",
+      "description": "A repository of code or configuration.",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "Its name." },
+        "visibility": { "type": "string", "required": false, "label": "Who may read it", "description": "private or public." },
+        "size": { "type": "number", "required": false, "label": "Size", "unit": "bytes", "description": "What it holds." }
+      }
+    },
+    "forge.key": {
+      "parent": "object",
+      "label": "Access key",
+      "description": "A key that opens repositories, held by a person or by a program.",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "<holder>/<what it is for>." },
+        "scope": { "type": "string", "required": false, "label": "May", "description": "read, or read and write." },
+        "expires": { "type": "string", "required": false, "label": "Expires", "description": "When it stops working." }
+      }
+    },
+    "foundation.user": { "stub": { "owner": "foundation" } }
+  },
+  "relations": {
+    "owned-by": { "description": "Whose repository it is.", "cardinality": "n:1", "ends": [["forge.repository", "foundation.user"]] },
+    "held-by": { "description": "Whose key it is. A key nobody holds stands out.", "cardinality": "n:1", "ends": [["forge.key", "foundation.user"]] },
+    "opens": { "description": "Which repositories the key opens.", "cardinality": "n:m", "ends": [["forge.key", "forge.repository"]] }
+  },
+  "lists": [
+    { "title": "Repositories", "path": "repositories", "classes": ["forge.repository"], "about": "the code and configuration this environment keeps, and whose it is" },
+    { "title": "Access keys", "path": "keys", "classes": ["forge.key"] }
+  ],
+  "operations": [
+    { "on": "forge.repository", "verb": "repo add", "label": "New repository", "new": true,
+      "fields": { "--owner": { "label": "Owner", "choose": [{ "class": "foundation.user" }] } } },
+    { "on": "forge.repository", "verb": "repo archive", "label": "Archive", "args": ["{name}"] },
+    { "on": "forge.key", "verb": "key add", "label": "New access key", "new": true,
+      "fields": { "@person": { "label": "For", "choose": [{ "class": "foundation.user" }], "free": true } } },
+    { "on": "forge.key", "verb": "key revoke", "label": "Revoke", "args": ["{name}"],
+      "now": { "fields": ["scope", "expires"], "title": "Access" } },
+    { "on": "foundation.user", "verb": "key add", "label": "New access key", "args": ["{name}"] }
+  ]
+}

@@ -54,14 +54,27 @@
    "parent": "object",
    "label": "Profile",
    "description": "adult, child, guest, or one of the household's own."
+  },
+  {
+   "name": "forge.repository",
+   "parent": "object",
+   "label": "Repository",
+   "description": "A repository of code or configuration."
+  },
+  {
+   "name": "forge.key",
+   "parent": "object",
+   "label": "Access key",
+   "description": "A key that opens repositories, held by a person or by a program."
   }
  ],
  "health": {
-  "classes": 9,
-  "objects": 41,
+  "classes": 10,
+  "objects": 47,
   "changes": 31,
   "environment": true,
   "models": [
+   "forge-manager",
    "foundation-manager",
    "household-manager",
    "productivity-manager"
@@ -74,7 +87,9 @@
    "collaboration.storage": "productivity-manager",
    "home.account": "household-manager",
    "home.library": "household-manager",
-   "home.profile": "household-manager"
+   "home.profile": "household-manager",
+   "forge.repository": "forge-manager",
+   "forge.key": "forge-manager"
   },
   "modelProblems": [
    {
@@ -649,6 +664,71 @@
    "attributes": {
     "user": "sofie",
     "used": 36864
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000042",
+   "class": "forge.repository",
+   "name": "home-automations",
+   "displayName": null,
+   "created": "2026-11-25T08:00:00Z",
+   "attributes": {
+    "visibility": "private",
+    "size": 4194304
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000043",
+   "class": "forge.repository",
+   "name": "recipes",
+   "displayName": null,
+   "created": "2026-11-25T08:00:00Z",
+   "attributes": {
+    "visibility": "public",
+    "size": 917504
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000044",
+   "class": "forge.repository",
+   "name": "family-website",
+   "displayName": null,
+   "created": "2026-11-25T08:00:00Z",
+   "attributes": {
+    "visibility": "private",
+    "size": 31457280
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000045",
+   "class": "forge.key",
+   "name": "anna/laptop",
+   "displayName": "Anna's laptop",
+   "created": "2026-11-25T08:00:00Z",
+   "attributes": {
+    "scope": "read and write",
+    "expires": "2027-06-01"
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000046",
+   "class": "forge.key",
+   "name": "mikkel/ci",
+   "displayName": "Mikkel's builds",
+   "created": "2026-11-25T08:00:00Z",
+   "attributes": {
+    "scope": "read",
+    "expires": "2027-01-15"
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000047",
+   "class": "forge.key",
+   "name": "backup-bot",
+   "displayName": "Backup bot",
+   "created": "2026-11-25T08:00:00Z",
+   "attributes": {
+    "scope": "read"
    }
   }
  ],
@@ -1875,6 +1955,204 @@
    "attributes": {},
    "source": "productivity-manager",
    "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 64,
+   "type": "owned-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000042",
+    "class": "forge.repository",
+    "name": "home-automations"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 65,
+   "type": "owned-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000043",
+    "class": "forge.repository",
+    "name": "recipes"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000009",
+    "class": "foundation.user",
+    "name": "mikkel"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 66,
+   "type": "owned-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000044",
+    "class": "forge.repository",
+    "name": "family-website"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 67,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000045",
+    "class": "forge.key",
+    "name": "anna/laptop"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000008",
+    "class": "foundation.user",
+    "name": "anna"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 68,
+   "type": "held-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000046",
+    "class": "forge.key",
+    "name": "mikkel/ci"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000009",
+    "class": "foundation.user",
+    "name": "mikkel"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 69,
+   "type": "opens",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000045",
+    "class": "forge.key",
+    "name": "anna/laptop"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000042",
+    "class": "forge.repository",
+    "name": "home-automations"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 70,
+   "type": "opens",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000045",
+    "class": "forge.key",
+    "name": "anna/laptop"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000044",
+    "class": "forge.repository",
+    "name": "family-website"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 71,
+   "type": "opens",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000046",
+    "class": "forge.key",
+    "name": "mikkel/ci"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000043",
+    "class": "forge.repository",
+    "name": "recipes"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 72,
+   "type": "opens",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000047",
+    "class": "forge.key",
+    "name": "backup-bot"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000042",
+    "class": "forge.repository",
+    "name": "home-automations"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 73,
+   "type": "opens",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000047",
+    "class": "forge.key",
+    "name": "backup-bot"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000043",
+    "class": "forge.repository",
+    "name": "recipes"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
+   "until": null
+  },
+  {
+   "id": 74,
+   "type": "opens",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000047",
+    "class": "forge.key",
+    "name": "backup-bot"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000044",
+    "class": "forge.repository",
+    "name": "family-website"
+   },
+   "attributes": {},
+   "source": "forge-manager",
+   "since": "2026-11-25T08:00:00Z",
    "until": null
   }
  ],
