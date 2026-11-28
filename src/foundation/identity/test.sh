@@ -312,96 +312,92 @@ proxy_fetch() {        # $1 = fqdn, $2 = attempts (default 12 -> ~60s)
         # ── 6. forward-auth (identity:accessControl) GATES the webserver ──
         section "6 (deep): forward-auth — Authentik gates the webserver"
         FA_FQDN="test-idfa.${DOMAIN}"
-        if oidc_domain_unpublished "${FA_FQDN}"; then
-            # #778: a name with no public record gets no route, so forward-auth
-            # has nothing to gate. The install must succeed and leave no proxy
-            # app; the gate itself is exercised where the name is published
-            # (dnsMode=wildcard, or a public record).
-            if ( cd "${FIXTURES}/test-idfa" && "${INSTALL_MODULE}" test-idfa --proxyDomain "${FA_FQDN}" ) >/tmp/idfa-install.log 2>&1; then
+        # Published or not is read AFTER the install: with a DNS provider that
+        # has a record driver, network:proxy publishes the name itself, so a name
+        # without a record before the install has one after it. Without a
+        # record (#778) there is no route, so forward-auth has nothing to gate:
+        # the install must succeed and leave no proxy app.
+        if ( cd "${FIXTURES}/test-idfa" && "${INSTALL_MODULE}" test-idfa --proxyDomain "${FA_FQDN}" ) >/tmp/idfa-install.log 2>&1; then
+            if oidc_domain_unpublished "${FA_FQDN}"; then
                 pass "test-idfa installed — ${FA_FQDN} not published, forward-auth skipped (#778)"
                 [[ "$(api '/core/applications/?superuser_full_list=true&page_size=1000' | jq -r '[.results[]|select(.slug=="test-idfa")]|length')" -eq 0 ]] \
                     && pass "no Authentik proxy app for the unpublished name" || fail "a proxy app exists for unpublished test-idfa"
-                skip "forward-auth gate — ${FA_FQDN} has no public record (dnsMode=per-service). Use dnsMode=wildcard, or publish the record, to exercise it."
+                skip "forward-auth gate — ${FA_FQDN} has no public record (dnsMode=per-service). Use dnsMode=wildcard, publish the record, or register the domain's DNS provider, to exercise it."
             else
-                fail "test-idfa install failed for an unpublished name (see /tmp/idfa-install.log)"
-            fi
-            "${DELETE_MODULE}" test-idfa --force >/dev/null 2>&1 \
-                && pass "test-idfa torn down" || fail "test-idfa teardown failed"
-        elif ( cd "${FIXTURES}/test-idfa" && "${INSTALL_MODULE}" test-idfa --proxyDomain "${FA_FQDN}" ) >/tmp/idfa-install.log 2>&1; then
-            pass "test-idfa installed (forward-auth)"
-            if ! proxy_tls_usable "${FA_FQDN}"; then
-                skip "forward-auth gating — Caddy cannot serve TLS for ${FA_FQDN} (dnsMode=$(jq -r '.domains.dnsMode // "?"' "${CONFIG_DIR}/environments/$(jq -r '.defaultEnvironment // .name' "${CONFIG_DIR}/site.json").json" 2>/dev/null): no public A record ⇒ no ACME cert). Use dnsMode=wildcard, or publish the record, to exercise this."
-            else
-                _r="$(proxy_fetch "${FA_FQDN}")"; _code="${_r%%|*}"; body="${_r#*|}"
-                if { ! grep -q "tappaas-idfa-ok" <<<"${body}" && grep -qi "authentik" <<<"${body}"; }; then
-                    pass "unauthenticated request gated → Authentik login served, marker withheld"
-                elif grep -q "tappaas-idfa-ok" <<<"${body}"; then
-                    fail "forward-auth NOT gating — the marker LEAKED (http ${_code}); the outpost is not in front of the upstream"
+                pass "test-idfa installed (forward-auth)"
+                if ! proxy_tls_usable "${FA_FQDN}"; then
+                    skip "forward-auth gating — Caddy cannot serve TLS for ${FA_FQDN} (dnsMode=$(jq -r '.domains.dnsMode // "?"' "${CONFIG_DIR}/environments/$(jq -r '.defaultEnvironment // .name' "${CONFIG_DIR}/site.json").json" 2>/dev/null): no public A record ⇒ no ACME cert). Use dnsMode=wildcard, or publish the record, to exercise this."
                 else
-                    fail "forward-auth: no Authentik response (http ${_code}, ${#body} bytes): $(head -c 120 <<<"${body}" | tr '\n' ' ')"
+                    _r="$(proxy_fetch "${FA_FQDN}")"; _code="${_r%%|*}"; body="${_r#*|}"
+                    if { ! grep -q "tappaas-idfa-ok" <<<"${body}" && grep -qi "authentik" <<<"${body}"; }; then
+                        pass "unauthenticated request gated → Authentik login served, marker withheld"
+                    elif grep -q "tappaas-idfa-ok" <<<"${body}"; then
+                        fail "forward-auth NOT gating — the marker LEAKED (http ${_code}); the outpost is not in front of the upstream"
+                    else
+                        fail "forward-auth: no Authentik response (http ${_code}, ${#body} bytes): $(head -c 120 <<<"${body}" | tr '\n' ' ')"
+                    fi
                 fi
+                [[ "$(api '/core/applications/?superuser_full_list=true&page_size=1000' | jq -r '[.results[]|select(.slug=="test-idfa")]|length')" -ge 1 ]] \
+                    && pass "Authentik proxy app 'test-idfa' present" || fail "no Authentik proxy app for test-idfa"
             fi
-            [[ "$(api '/core/applications/?superuser_full_list=true&page_size=1000' | jq -r '[.results[]|select(.slug=="test-idfa")]|length')" -ge 1 ]] \
-                && pass "Authentik proxy app 'test-idfa' present" || fail "no Authentik proxy app for test-idfa"
             "${DELETE_MODULE}" test-idfa --force >/dev/null 2>&1 \
                 && pass "test-idfa torn down" || fail "test-idfa teardown failed"
         else
             fail "test-idfa install failed (see /tmp/idfa-install.log)"
+            "${DELETE_MODULE}" test-idfa --force >/dev/null 2>&1 || true
         fi
 
         # ── 7. OIDC (identity:identity) — passthrough + provider + env delivery ──
         section "7 (deep): OIDC — passthrough + provider/binding + env on VM"
         OIDC_FQDN="test-idoidc.${DOMAIN}"
-        if oidc_domain_unpublished "${OIDC_FQDN}"; then
-            # #778: no public record → no OIDC client (it could never complete a
-            # redirect) and no tile. Install must succeed and register nothing.
-            if ( cd "${FIXTURES}/test-idoidc" && "${INSTALL_MODULE}" test-idoidc --proxyDomain "${OIDC_FQDN}" ) >/tmp/idoidc-install.log 2>&1; then
+        # Published or not is read after the install, as in 6. With no public
+        # record (#778) there is no OIDC client (it could never complete a
+        # redirect) and no tile: the install must succeed and register nothing.
+        if ( cd "${FIXTURES}/test-idoidc" && "${INSTALL_MODULE}" test-idoidc --proxyDomain "${OIDC_FQDN}" ) >/tmp/idoidc-install.log 2>&1; then
+            if oidc_domain_unpublished "${OIDC_FQDN}"; then
                 pass "test-idoidc installed — ${OIDC_FQDN} not published, no SSO registered (#778)"
                 [[ -z "$(api '/core/applications/?superuser_full_list=true&page_size=1000' | jq -r '.results[]|select(.slug=="test-idoidc")|.pk')" ]] \
                     && pass "no Authentik OIDC application for the unpublished name" || fail "an OIDC app exists for unpublished test-idoidc"
-                skip "OIDC provider, binding and env delivery — ${OIDC_FQDN} has no public record (dnsMode=per-service). Use dnsMode=wildcard, or publish the record, to exercise them."
+                skip "OIDC provider, binding and env delivery — ${OIDC_FQDN} has no public record (dnsMode=per-service). Use dnsMode=wildcard, publish the record, or register the domain's DNS provider, to exercise them."
             else
-                fail "test-idoidc install failed for an unpublished name (see /tmp/idoidc-install.log)"
+                pass "test-idoidc installed (OIDC)"
+                if ! proxy_tls_usable "${OIDC_FQDN}"; then
+                    skip "OIDC passthrough — Caddy cannot serve TLS for ${OIDC_FQDN} (no public A record under dnsMode=per-service ⇒ no ACME cert). Use dnsMode=wildcard, or publish the record, to exercise this."
+                else
+                    _r="$(proxy_fetch "${OIDC_FQDN}")"; _code="${_r%%|*}"; body="${_r#*|}"
+                    grep -q "tappaas-idoidc-ok" <<<"${body}" \
+                        && pass "webserver reachable — OIDC mode does NOT gate (Caddy passthrough)" \
+                        || fail "OIDC webserver not reachable (http ${_code}, ${#body} bytes): $(head -c 120 <<<"${body}" | tr '\n' ' ')"
+                fi
+                oapp="$(api '/core/applications/?superuser_full_list=true&page_size=1000' | jq -r '.results[]|select(.slug=="test-idoidc")|.pk')"
+                [[ -n "${oapp}" ]] && pass "Authentik OIDC application present" || fail "no OIDC application for test-idoidc"
+                [[ "$(api '/providers/oauth2/?page_size=1000' | jq -r '[.results[]|select(.name=="test-idoidc")]|length')" -ge 1 ]] \
+                    && pass "OAuth2/OpenID provider present" || fail "no oauth2 provider for test-idoidc"
+                nb="$(api '/policies/bindings/?page_size=1000' | jq -r --arg t "${oapp}" '[.results[]|select(.target==$t)]|length')"
+                [[ "${nb:-0}" -ge 1 ]] && pass "access binding present (${nb}) — gate applied" || fail "OIDC app has NO access binding (allow-all)"
+                # DERIVE the internal FQDN from the module's DEPLOYED zone. This was
+                # hardcoded to `test-idoidc.srvWork.internal`; ADR-014 D7 retired the
+                # srv* zones, and the fixture no longer pins zone0 at all (it resolves
+                # to the target environment's zone), so the hardcoded name stopped
+                # resolving and the env-delivery check could never pass.
+                _oz="$(jq -r '.zone0 // empty' "${CONFIG_DIR}/test-idoidc.json" 2>/dev/null)"
+                [[ -n "${_oz}" ]] || _oz="$(environment_zone \
+                    "$(jq -r '.defaultEnvironment // .name' "${CONFIG_DIR}/site.json" 2>/dev/null)")" || _oz=""
+                _ohost="test-idoidc.${_oz:-mgmt}.internal"
+                info "  OIDC VM internal FQDN: ${_ohost}"
+                ver="$(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 "tappaas@${_ohost}" 'cat /var/lib/test-idoidc/oidc-verified 2>/dev/null' 2>/dev/null)"
+                grep -qE "^client_id=.+" <<<"${ver}" \
+                    && pass "OIDC env delivered to the VM + configure-service ran (client_id present)" \
+                    || fail "OIDC env not delivered/verified on the VM"
+                grep -q "discovery_reachable=yes" <<<"${ver}" \
+                    && pass "OIDC discovery document reachable + valid from the VM" \
+                    || warn "  discovery not reachable from the VM (split-horizon DNS?) — env delivery still verified"
             fi
-            "${DELETE_MODULE}" test-idoidc --force >/dev/null 2>&1 \
-                && pass "test-idoidc torn down" || fail "test-idoidc teardown failed"
-        elif ( cd "${FIXTURES}/test-idoidc" && "${INSTALL_MODULE}" test-idoidc --proxyDomain "${OIDC_FQDN}" ) >/tmp/idoidc-install.log 2>&1; then
-            pass "test-idoidc installed (OIDC)"
-            if ! proxy_tls_usable "${OIDC_FQDN}"; then
-                skip "OIDC passthrough — Caddy cannot serve TLS for ${OIDC_FQDN} (no public A record under dnsMode=per-service ⇒ no ACME cert). Use dnsMode=wildcard, or publish the record, to exercise this."
-            else
-                _r="$(proxy_fetch "${OIDC_FQDN}")"; _code="${_r%%|*}"; body="${_r#*|}"
-                grep -q "tappaas-idoidc-ok" <<<"${body}" \
-                    && pass "webserver reachable — OIDC mode does NOT gate (Caddy passthrough)" \
-                    || fail "OIDC webserver not reachable (http ${_code}, ${#body} bytes): $(head -c 120 <<<"${body}" | tr '\n' ' ')"
-            fi
-            oapp="$(api '/core/applications/?superuser_full_list=true&page_size=1000' | jq -r '.results[]|select(.slug=="test-idoidc")|.pk')"
-            [[ -n "${oapp}" ]] && pass "Authentik OIDC application present" || fail "no OIDC application for test-idoidc"
-            [[ "$(api '/providers/oauth2/?page_size=1000' | jq -r '[.results[]|select(.name=="test-idoidc")]|length')" -ge 1 ]] \
-                && pass "OAuth2/OpenID provider present" || fail "no oauth2 provider for test-idoidc"
-            nb="$(api '/policies/bindings/?page_size=1000' | jq -r --arg t "${oapp}" '[.results[]|select(.target==$t)]|length')"
-            [[ "${nb:-0}" -ge 1 ]] && pass "access binding present (${nb}) — gate applied" || fail "OIDC app has NO access binding (allow-all)"
-            # DERIVE the internal FQDN from the module's DEPLOYED zone. This was
-            # hardcoded to `test-idoidc.srvWork.internal`; ADR-014 D7 retired the
-            # srv* zones, and the fixture no longer pins zone0 at all (it resolves
-            # to the target environment's zone), so the hardcoded name stopped
-            # resolving and the env-delivery check could never pass.
-            _oz="$(jq -r '.zone0 // empty' "${CONFIG_DIR}/test-idoidc.json" 2>/dev/null)"
-            [[ -n "${_oz}" ]] || _oz="$(environment_zone \
-                "$(jq -r '.defaultEnvironment // .name' "${CONFIG_DIR}/site.json" 2>/dev/null)")" || _oz=""
-            _ohost="test-idoidc.${_oz:-mgmt}.internal"
-            info "  OIDC VM internal FQDN: ${_ohost}"
-            ver="$(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 "tappaas@${_ohost}" 'cat /var/lib/test-idoidc/oidc-verified 2>/dev/null' 2>/dev/null)"
-            grep -qE "^client_id=.+" <<<"${ver}" \
-                && pass "OIDC env delivered to the VM + configure-service ran (client_id present)" \
-                || fail "OIDC env not delivered/verified on the VM"
-            grep -q "discovery_reachable=yes" <<<"${ver}" \
-                && pass "OIDC discovery document reachable + valid from the VM" \
-                || warn "  discovery not reachable from the VM (split-horizon DNS?) — env delivery still verified"
             "${DELETE_MODULE}" test-idoidc --force >/dev/null 2>&1 \
                 && pass "test-idoidc torn down" || fail "test-idoidc teardown failed"
         else
             fail "test-idoidc install failed (see /tmp/idoidc-install.log)"
+            "${DELETE_MODULE}" test-idoidc --force >/dev/null 2>&1 || true
         fi
     fi
 fi
