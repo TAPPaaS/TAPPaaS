@@ -1,0 +1,193 @@
+[
+ {
+  "name": "hass",
+  "module": "hass",
+  "kind": "vm",
+  "stack": "home",
+  "vmname": "hass",
+  "running": "running",
+  "health": "fail",
+  "backup": "not-in-job",
+  "access": "groups",
+  "groups": [
+   "demo-family"
+  ],
+  "dependsOn": [],
+  "findings": [
+   {
+    "gate": "guest-memory",
+    "status": "pass",
+    "text": "hass  2.0G  2.0G  0.9G  45% of declared"
+   }
+  ],
+  "condition": {
+   "status": "critical",
+   "acknowledged": false,
+   "maintenance": false,
+   "flapping": false,
+   "objects": 2,
+   "issues": [
+    {
+     "label": "hass",
+     "type": "reachability",
+     "status": "critical",
+     "message": "no answer on port 8123",
+     "reason": null,
+     "since": "2026-11-28T06:40:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    },
+    {
+     "label": "hass data disk",
+     "type": "disk",
+     "status": "warning",
+     "message": "91% full",
+     "reason": null,
+     "since": "2026-11-27T22:10:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "immich",
+  "module": "immich",
+  "kind": "vm",
+  "stack": "home",
+  "vmname": "immich",
+  "running": "running",
+  "health": "warn",
+  "backup": "covered",
+  "access": "everyone",
+  "groups": [],
+  "dependsOn": [
+   "jellyfin"
+  ],
+  "findings": [],
+  "condition": {
+   "status": "warning",
+   "acknowledged": false,
+   "maintenance": false,
+   "flapping": false,
+   "objects": 2,
+   "issues": [
+    {
+     "label": "immich",
+     "type": "memory",
+     "status": "warning",
+     "message": "88% of 4 GB for two hours",
+     "reason": null,
+     "since": "2026-11-28T05:10:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "jellyfin",
+  "module": "jellyfin",
+  "kind": "vm",
+  "stack": "home",
+  "vmname": "jellyfin",
+  "running": "running",
+  "health": "pass",
+  "backup": "covered",
+  "access": "groups",
+  "groups": [
+   "demo-users"
+  ],
+  "dependsOn": [],
+  "findings": [
+   {
+    "gate": "guest-memory",
+    "status": "pass",
+    "text": "jellyfin  2.0G  2.0G  0.5G  24% of declared"
+   }
+  ],
+  "condition": {
+   "status": "ok",
+   "acknowledged": false,
+   "maintenance": false,
+   "flapping": false,
+   "objects": 1,
+   "issues": []
+  }
+ },
+ {
+  "name": "nextcloud",
+  "module": "nextcloud",
+  "kind": "vm",
+  "stack": "productivity",
+  "vmname": "nextcloud",
+  "running": "running",
+  "health": "pass",
+  "backup": "covered",
+  "access": "groups",
+  "groups": [
+   "demo-users"
+  ],
+  "dependsOn": [
+   "postgres"
+  ],
+  "findings": [],
+  "condition": {
+   "status": "warning",
+   "acknowledged": true,
+   "maintenance": false,
+   "flapping": false,
+   "objects": 2,
+   "issues": [
+    {
+     "label": "nextcloud.holm.example",
+     "type": "certificate",
+     "status": "warning",
+     "message": "expires in 12 days",
+     "reason": null,
+     "since": "2026-11-25T09:00:00Z",
+     "acknowledged": true,
+     "maintenance": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "postgres",
+  "module": "postgres",
+  "kind": "lxc",
+  "stack": "productivity",
+  "vmname": "postgres",
+  "running": "running",
+  "health": "pass",
+  "backup": "covered",
+  "access": "none",
+  "groups": [],
+  "dependsOn": [],
+  "findings": [],
+  "condition": null
+ },
+ {
+  "name": "vaultwarden",
+  "module": "vaultwarden",
+  "kind": "lxc",
+  "stack": "home",
+  "vmname": "vaultwarden",
+  "running": "running",
+  "health": "pass",
+  "backup": "covered",
+  "access": "groups",
+  "groups": [
+   "demo-users"
+  ],
+  "dependsOn": [],
+  "findings": [
+   {
+    "gate": "guest-memory",
+    "status": "pass",
+    "text": "vaultwarden  0.5G  0.5G  0.1G  20% of declared"
+   }
+  ],
+  "condition": null
+ }
+]

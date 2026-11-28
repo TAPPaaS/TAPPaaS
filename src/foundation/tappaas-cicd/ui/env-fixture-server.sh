@@ -5,14 +5,20 @@
 # stack directory of their own, their verbs run directly (no sudo), the
 # sign-in X-Console-Actor (default: admin). Development only.
 #
-#   env-fixture-server.sh [--port 9098]
+#   env-fixture-server.sh [--port 9098] [--site-unreachable]
+#
+# --site-unreachable: the foundation-manager's reads fail as when the site
+# cannot be reached (touch or remove <state>/stack/foundation-manager/site-unreachable
+# while it runs to switch; the console asks again after half a minute).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT=9098
+SITE_DOWN=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --port) PORT="$2"; shift 2 ;;
-        *) echo "usage: env-fixture-server.sh [--port 9098]" >&2; exit 2 ;;
+        --site-unreachable) SITE_DOWN=1; shift ;;
+        *) echo "usage: env-fixture-server.sh [--port 9098] [--site-unreachable]" >&2; exit 2 ;;
     esac
 done
 [[ -x /opt/homebrew/bin/node ]] && PATH="${PATH}:/opt/homebrew/bin"
@@ -27,6 +33,7 @@ mkdir -p "${STATE}/stack"
 cp -R "${HERE}/test/env-fixtures/stack/." "${STATE}/stack/"
 for _bin in "${STATE}"/stack/*/bin; do cp "${HERE}/test/env-fixtures/fixture-manager.js" "${_bin}/"; done
 chmod +x "${STATE}"/stack/*/bin/*
+if [[ "${SITE_DOWN}" -eq 1 ]]; then touch "${STATE}/stack/foundation-manager/site-unreachable"; fi
 # The Environment CMDB's read API and the last sweep, from fixtures.
 cp -R "${HERE}/test/env-fixtures/sweep" "${STATE}/sweep"
 CPORT=$(( PORT + 1000 ))

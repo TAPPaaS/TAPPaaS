@@ -49,8 +49,15 @@ function shifted(doc) {
     annotations: (doc.annotations ?? []).map((a) => ({ ...a, at: new Date(Date.parse(a.at) + by).toISOString() })),
   };
 }
-if (verb.preview.kind === "read" && said.file) {
-  const withOpt = Object.keys(said.fileWith ?? {}).find((o) => args.includes(o));
+// The site cannot be reached (env-fixture-server.sh --site-unreachable, or the
+// file touched in the copied stack): every read that asks the site fails as the
+// real manager's does.
+if (verb.preview.kind === "read" && said.missing && fs.existsSync(path.join(dir, "site-unreachable"))) {
+  process.stderr.write(fillFile(said.missing) + "\n");
+  process.exit(1);
+}
+const withOpt = Object.keys(said.fileWith ?? {}).find((o) => args.includes(o));
+if (verb.preview.kind === "read" && (said.file || withOpt)) {
   const rel = fillFile(withOpt ? said.fileWith[withOpt] : said.file);
   const file = path.join(dir, rel);
   if (rel.split("/").includes("..") || !fs.existsSync(file)) {
