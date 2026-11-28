@@ -35,41 +35,40 @@ Moving from the public line to the subscriber line, and back after a subscriptio
 allowed by the update's verification when no patch the site already runs is lost: a site on a
 subscriber tag moves to the public line once a public tag holds every patch it had.
 
-## Issuing a subscription (maintainers)
+## Closed solutions: the second token
 
-Subscriptions are issued by hand. Billing is outside TAPPaaS; keep the record of
-`site → account → paid until` with it.
-
-On the forge, as a site administrator, once:
-
-- Organisation `TAPPaaSBiz` (private), repository `production`, team `subscribers` with **read**
-  access to `production` and nothing else.
-
-For each site:
+A closed solution's release is read from the forge with the same forge token, and its binary is
+fetched from the TAPPaaS Artifact Keeper with a second, read-only token, issued for that site
+alone. Both come on the same hand-over sheet. The operator enters the second one once:
 
 ```bash
-# on the forge's VM
-forgejo admin user create --username site-<code> --email <operator's address> \
-    --random-password --must-change-password=false
-forgejo admin user generate-access-token --username site-<code> \
-    --token-name tappaas-site --scopes read:repository --raw
+site-manager subscription set-artifact-keeper --user <account>
 ```
 
-Then add `site-<code>` to the `subscribers` team (web UI: TAPPaaSBiz → Teams → subscribers →
-Add member). Send the operator the account name and the token by a channel of its own; the
-password is never used and need not be sent.
+The token is read from the terminal and stored in `~/secrets/artifact-keeper.json` (readable by the
+`tappaas` account only), beside the forge token. `site-manager subscription show` reports both, and
+`site-manager subscription clear-artifact-keeper` forgets it. A site with no closed solution has no
+Artifact Keeper token.
 
-**When a subscription ends**, the account keeps its access for 14 days. Then disable it: web UI
-Site administration → User accounts → `site-<code>` → *Disable sign-in*, or remove it from the
-`subscribers` team. The site keeps the subscriber release it runs and moves to the public line by
-itself when a public release holds all its patches. Renewing is enabling the account again.
+## Issuing a subscription (maintainers)
 
-**Who reads what.** The forge's access log shows, per account, when it last fetched and what.
-A site that has not fetched for days is behind.
+Subscriptions are issued by **subscriptions**, the TAPPaaS organisation's own application
+(repository `TAPPaaSAdm/subscriptions`, for members of `tappaas-adm`). It keeps the customers,
+their sites and what they subscribe to. It issues, rotates and revokes each site's forge account and
+token, and the Artifact Keeper token of a closed solution. It shows the values once, on a hand-over
+sheet the issuer sends the site's operator over a channel of its own. Every change and every call
+to the forge or Artifact Keeper is in its audit.
+
+Nothing is issued by hand on the forge any more. A site account made by hand shows up in
+subscriptions' reconcile until it is recorded there.
+
+**When a subscription ends**, its access stays for 14 days of grace. After that, subscriptions
+proposes the lapse and a member of `tappaas-adm` confirms it. The site then leaves the
+subscribers team. The site keeps the subscriber release it runs and moves to the public line by
+itself when a public release holds all its patches. A renewal opens the same token again.
 
 ## Not yet built
 
-- A licence service that disables an account 14 days after its subscription ended.
 - A forge answer that tells a site "subscription ended" apart from a refused token: today a site
   with a disabled account sees its fetch refused and says so.
 - The signed decision feed: decisions reach subscribers as patches on the subscriber line.

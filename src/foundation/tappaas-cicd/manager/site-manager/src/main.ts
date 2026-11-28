@@ -11,7 +11,7 @@
 //   node                   → list | add | delete
 //   repository             → list | add | modify | delete | reconcile
 //   support                → list | bundle | mail | test (support.ts)
-//   subscription           → set | show | clear (subscription.sh)
+//   subscription           → set | show | clear | set-artifact-keeper | clear-artifact-keeper (subscription.sh)
 // Plus top-level lifecycle verbs:
 //   add        create the site singleton (= create-site.sh: cluster discovery)
 //   validate   validate site.json well-formed (= validate-site.sh)
@@ -366,6 +366,14 @@ export const HELP: HelpSpec = {
       options: [["--offline", "Do not ask the forge whether it accepts the token."]] },
     { usage: "subscription clear [--switch]", effect: { noPreview: "removes the token and the credential helper" },
       options: [["--switch", "Also point the TAPPaaS repository back at the public line."]] },
+    { usage: "subscription set-artifact-keeper --user <account> [--host <h>] [--no-check]", effect: { noPreview: "stores this site's Artifact Keeper token (a closed solution's binaries) in ~/secrets" },
+      note: "(the token is read from the terminal, never from the command line; account and token come on the hand-over sheet with the forge token)",
+      options: [
+        ["--user <account>", "The Artifact Keeper account the token was issued to (needed the first time)."],
+        ["--host <h>", "The TAPPaaS Artifact Keeper (default artifact-keeper.tappaas.org)."],
+        ["--no-check", "Do not ask Artifact Keeper whether it accepts the token."],
+      ] },
+    { usage: "subscription clear-artifact-keeper", effect: { noPreview: "removes the Artifact Keeper token" } },
     { usage: "support list [--json]", effect: "read",
       note: "(the support bundles kept on the mothership, newest first, with why each was made)" },
     { usage: "support bundle --reason <text> [--unit <unit>]... [--since <time> [--until <time>]] [--no-cluster] [--mail [--to <addr>] [--note <text>]] [--dry-run]",

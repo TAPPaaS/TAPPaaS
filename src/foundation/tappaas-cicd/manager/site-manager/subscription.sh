@@ -19,6 +19,11 @@
 #                       forge accepts it (never the token)
 #   clear [--switch]    forget the token; with --switch, point TAPPaaS back at
 #                       the public line
+#   set-artifact-keeper [--host <h>] [--user <account>] [--no-check]
+#                       read the site's Artifact Keeper token (a closed
+#                       solution's binaries) from the terminal (or stdin) and
+#                       store it beside the forge token
+#   clear-artifact-keeper   forget the Artifact Keeper token
 #   credential get      git's credential helper (git calls it; not for people)
 #
 # Exit: 0 ok · 1 refused or failed · 2 usage
@@ -28,7 +33,9 @@ set -uo pipefail
 SECRETS_DIR="${TAPPAAS_SECRETS_DIR:-/home/tappaas/secrets}"
 BIN_DIR="${TAPPAAS_BIN_DIR:-/home/tappaas/bin}"
 SUB_FILE="${SECRETS_DIR}/subscription.json"
+AK_FILE="${SECRETS_DIR}/artifact-keeper.json"
 DEFAULT_HOST="forgejo.tappaas.org"
+DEFAULT_AK_HOST="artifact-keeper.tappaas.org"
 SUB_REPO_PATH="TAPPaaSBiz/TAPPaaS"
 PUBLIC_URL="https://codeberg.org/TAPPaaS/TAPPaaS"
 SITE_MANAGER="${SITE_MANAGER_BIN:-site-manager}"
@@ -40,7 +47,7 @@ error() { echo -e "${RD}[Error]${CL} $*" >&2; }
 die()   { error "$*"; exit "${2:-1}"; }
 debug() { [[ "${TAPPAAS_DEBUG:-0}" == 1 ]] || return 0; echo "[Debug] $*" >&2; }
 
-usage() { sed -n '12,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '12,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 sub_field() { jq -r --arg k "$1" '.[$k] // empty' "${SUB_FILE}" 2>/dev/null; }
 helper_cmd() { printf '%s/subscription.sh credential' "${BIN_DIR}"; }
@@ -145,6 +152,14 @@ cmd_set() {
 
 cmd_show() {
     local offline=0; [[ "${1:-}" == "--offline" ]] && offline=1
+    local forge_rc=0 ak_rc=0
+    show_forge "${offline}" || forge_rc=$?
+    show_ak "${offline}" || ak_rc=$?
+    (( forge_rc == 0 && ak_rc == 0 ))
+}
+
+show_forge() {
+    local offline="$1"
     [[ -s "${SUB_FILE}" ]] || { info "No subscription: TAPPaaS follows the public line"; return 0; }
     local host user since token helper
     host="$(sub_field host)"; user="$(sub_field user)"; since="$(sub_field since)"; token="$(sub_field token)"
@@ -175,6 +190,98 @@ cmd_clear() {
     fi
 }
 
+# ── Artifact Keeper: the second token a closed solution needs ─────────────────
+# A subscribed site reads a closed solution's release from the forge with its
+# forge token, and fetches the binary from Artifact Keeper with a read-only
+# token of its own, issued with the forge token on the same hand-over sheet.
+# Stored like the forge token: in ~/secrets, readable by tappaas only, never in
+# site.json, a URL or a repository's configuration.
+
+ak_field() { jq -r --arg k "$1" '.[$k] // empty' "${AK_FILE}" 2>/dev/null; }
+
+# Does Artifact Keeper accept the token? 0 yes; 1 refused; 3 unreachable.
+ak_check() {
+    local host="$1" token="$2" code rc
+    if [[ -n "${SUBSCRIPTION_AK_CHECK_BIN:-}" ]]; then
+        rc=0; "${SUBSCRIPTION_AK_CHECK_BIN}" "${host}" || rc=$?
+        AK_WHY="Artifact Keeper refused the token"; (( rc == 3 )) && AK_WHY="Artifact Keeper did not answer"
+        return "${rc}"
+    fi
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H @<(printf 'Authorization: Bearer %s\n' "${token}") "https://${host}/api/v1/auth/me" 2>/dev/null)"
+    case "${code}" in
+        2??) return 0 ;;
+        401|403) AK_WHY="Artifact Keeper refused the token"; return 1 ;;
+    esac
+    AK_WHY="Artifact Keeper did not answer (HTTP ${code:-none})"
+    return 3
+}
+
+cmd_set_ak() {
+    local host="" user="" check=1 token
+    while (( $# )); do
+        case "$1" in
+            --host) host="${2:-}"; shift ;;
+            --user) user="${2:-}"; shift ;;
+            --no-check) check=0 ;;
+            *) die "set-artifact-keeper: unknown option $1" 2 ;;
+        esac
+        shift
+    done
+    [[ -n "${host}" ]] || host="$(ak_field host)"
+    [[ -n "${host}" ]] || host="${DEFAULT_AK_HOST}"
+    [[ "${host}" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "set-artifact-keeper: --host takes a host name"
+    [[ -n "${user}" ]] || user="$(ak_field user)"
+    [[ -n "${user}" ]] || die "set-artifact-keeper: --user <the account on the hand-over sheet> is needed the first time" 2
+    if [[ -t 0 ]]; then
+        read -r -s -p "Artifact Keeper token for ${user}@${host}: " token; echo
+    else
+        IFS= read -r token || true
+    fi
+    token="$(tr -d '[:space:]' <<<"${token}")"
+    [[ -n "${token}" ]] || die "set-artifact-keeper: no token given"
+    local rc=0
+    if (( check )); then ak_check "${host}" "${token}" || rc=$?; fi
+    if (( rc == 1 )); then
+        error "${AK_WHY} — check the token with whoever issued it"
+        if [[ -s "${AK_FILE}" ]]; then error "  nothing was changed: the token stored before is kept"; else error "  nothing was stored"; fi
+        return 1
+    fi
+    mkdir -p "${SECRETS_DIR}" && chmod 700 "${SECRETS_DIR}" 2>/dev/null
+    local tmp; tmp="$(mktemp "${SECRETS_DIR}/.artifact-keeper.XXXXXX")" || die "cannot write in ${SECRETS_DIR}"
+    chmod 600 "${tmp}"
+    jq -n --arg h "${host}" --arg u "${user}" --arg t "${token}" --arg d "$(date -u +%Y-%m-%d)" \
+        '{host: $h, user: $u, token: $t, since: $d}' > "${tmp}" && mv -f "${tmp}" "${AK_FILE}" \
+        || { rm -f "${tmp}"; die "could not store the token"; }
+    info "Artifact Keeper token stored for ${user}@${host} (in ${AK_FILE}, readable by this account only)"
+    if (( check )); then
+        case "${rc}" in
+            0) info "  Artifact Keeper accepts it" ;;
+            *) warn "  ${AK_WHY}; the token is stored anyway" ;;
+        esac
+    fi
+}
+
+cmd_clear_ak() {
+    local host; host="$(ak_field host)"
+    rm -f "${AK_FILE}"
+    info "Artifact Keeper token removed${host:+ for ${host}}"
+}
+
+show_ak() {
+    local offline="$1"
+    [[ -s "${AK_FILE}" ]] || { info "No Artifact Keeper token (needed only for a closed solution)"; return 0; }
+    local host token
+    host="$(ak_field host)"; token="$(ak_field token)"
+    info "Artifact Keeper: $(ak_field user)@${host}, since $(ak_field since), token …${token: -4}"
+    (( offline )) && return 0
+    local rc=0; ak_check "${host}" "${token}" || rc=$?
+    case "${rc}" in
+        0) info "  Artifact Keeper accepts the token" ;;
+        1) warn "  ${AK_WHY}"; return 1 ;;
+        *) warn "  ${AK_WHY}" ;;
+    esac
+}
+
 # git's credential protocol: key=value lines on stdin, a blank line ends them.
 cmd_credential() {
     local op="${1:-}" line protocol="" host=""
@@ -191,6 +298,8 @@ cmd_credential() {
 
 case "${1:-}" in
     set)        shift; cmd_set "$@" ;;
+    set-artifact-keeper)   shift; cmd_set_ak "$@" ;;
+    clear-artifact-keeper) shift; cmd_clear_ak "$@" ;;
     show)       shift; cmd_show "$@" ;;
     clear)      shift; cmd_clear "$@" ;;
     credential) shift; cmd_credential "$@" ;;

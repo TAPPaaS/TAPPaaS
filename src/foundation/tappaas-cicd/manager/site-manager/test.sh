@@ -343,5 +343,38 @@ else
 fi
 
 echo ""
+echo "== subscription: the Artifact Keeper token =="
+# A temp secrets dir; Artifact Keeper stands in as a command whose exit code is its answer.
+_SUBW="${WORK}/sub"; mkdir -p "${_SUBW}/secrets"
+printf '#!/bin/sh\nexit "${AK_ANSWER:-0}"\n' > "${_SUBW}/akcheck"; chmod +x "${_SUBW}/akcheck"
+_sub() { TAPPAAS_SECRETS_DIR="${_SUBW}/secrets" SUBSCRIPTION_AK_CHECK_BIN="${_SUBW}/akcheck" bash "${HERE}/subscription.sh" "$@"; }
+if ! command -v jq >/dev/null 2>&1; then
+    echo "  SKIP: jq not installed"
+else
+    if printf 'tok-1\n' | _sub set-artifact-keeper 2>/dev/null; then bad "set-artifact-keeper without --user should refuse the first time"; else ok "set-artifact-keeper needs --user the first time"; fi
+    if printf 'tok-1\n' | AK_ANSWER=1 _sub set-artifact-keeper --host ak.example --user svc-site-x >/dev/null 2>&1; then
+        bad "a token Artifact Keeper refuses was accepted"
+    else
+        [[ -e "${_SUBW}/secrets/artifact-keeper.json" ]] && bad "a refused token was stored" || ok "a token Artifact Keeper refuses is not stored"
+    fi
+    if printf 'tok-1\n' | _sub set-artifact-keeper --host ak.example --user svc-site-x >/dev/null 2>&1 \
+        && [[ "$(jq -r .token "${_SUBW}/secrets/artifact-keeper.json")" == tok-1 ]] \
+        && [[ "$(stat -c %a "${_SUBW}/secrets/artifact-keeper.json" 2>/dev/null || stat -f %Lp "${_SUBW}/secrets/artifact-keeper.json")" == 600 ]]; then
+        ok "an accepted token is stored, readable by this account only"
+    else
+        bad "the accepted token was not stored as 0600 artifact-keeper.json"
+    fi
+    if printf 'tok-2\n' | AK_ANSWER=1 _sub set-artifact-keeper >/dev/null 2>&1; then bad "a refused replacement was accepted"
+    elif [[ "$(jq -r .token "${_SUBW}/secrets/artifact-keeper.json")" == tok-1 ]]; then ok "a refused replacement keeps the token stored before"
+    else bad "a refused replacement changed the stored token"; fi
+    _o="$(_sub show --offline 2>&1)"
+    if [[ "${_o}" == *"Artifact Keeper: svc-site-x@ak.example"* && "${_o}" == *"…ok-1"* && "${_o}" != *"tok-1 "* ]]; then ok "show names the account and the token's last characters only"; else bad "show: ${_o}"; fi
+    _o="$(printf 'tok-3\n' | AK_ANSWER=3 _sub set-artifact-keeper 2>&1)"
+    if [[ "$(jq -r .token "${_SUBW}/secrets/artifact-keeper.json")" == tok-3 && "${_o}" == *"did not answer"* ]]; then ok "an unreachable Artifact Keeper stores the token and says so"; else bad "unreachable: ${_o}"; fi
+    _sub clear-artifact-keeper >/dev/null 2>&1
+    if [[ ! -e "${_SUBW}/secrets/artifact-keeper.json" ]]; then ok "clear-artifact-keeper removes it"; else bad "clear-artifact-keeper left the file"; fi
+fi
+
+echo ""
 echo "Results: ${PASS} passed, ${FAIL} failed"
 [[ "$FAIL" -eq 0 ]]
