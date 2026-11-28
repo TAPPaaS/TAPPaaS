@@ -784,6 +784,13 @@ button.mod-tile:hover { background: var(--info-bg); }
 .env-hint { margin: var(--sp-24) var(--sp-16); }
 .gcard.env-box { background: var(--slate-100-a85); border-style: dashed; }
 .env-chips { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-12); margin: 0 0 var(--sp-8); padding: 0; }
+/* The Environment Console's Health page: a module per row, what is open on it under it. */
+.env-health-sum { margin: 0 0 var(--sp-12); }
+.env-health { list-style: none; margin: 0; padding: 0; }
+.env-health > li { padding: var(--sp-12) 0; border-top: 1px solid var(--line); }
+.env-health > li:first-child { border-top: 0; padding-top: var(--sp-4); }
+.env-health-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin-bottom: var(--sp-4); }
+.env-health-head .muted { overflow-wrap: anywhere; }
 @media (max-width: var(--bp-sm)) {
   .health-view.env-split { flex-direction: column; height: auto; min-height: 0; }
   .health-view.env-split .env-side { display: block; position: static; width: auto; max-height: none; box-shadow: none; border-radius: var(--radius-panel); z-index: auto; }

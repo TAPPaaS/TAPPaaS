@@ -152,6 +152,44 @@ function ActivityTab({ d }: { d: ModuleDetail }) {
 
 // inEnvironment: drawn in an Environment Console, which has no Health view and
 // names no manager: the links into it and the source are left out.
+// One condition on one of a module's objects, a line of an `attention` list:
+// what it is about, its type, what it says, since when, acknowledged or in
+// maintenance. `object` (the site's id) links it into the Health view; an
+// Environment Console is not told it, and has no such view.
+export interface ConditionLineIssue {
+  label: string;
+  type: string;
+  status: string;
+  message: string | null;
+  reason: string | null;
+  since: string | null;
+  acknowledged?: boolean;
+  maintenance?: boolean;
+  object?: string;
+}
+
+export function ConditionLine({ i }: { i: ConditionLineIssue }) {
+  return (
+    <li className={`att att-${levelOf(i.status)}${i.acknowledged ? " att-ack" : ""}`}>
+      {i.acknowledged ? <span className="tag tag-ack" title="acknowledged">{levelOf(i.status).toUpperCase()}</span> : <Tag level={levelOf(i.status)} />}
+      <span className="att-gate">{i.type}</span>
+      <span className="att-text"><b>{i.label}</b> {i.message ?? i.reason ?? ""}{i.since ? <span className="muted small"> · since {when(i.since)}</span> : null}{i.acknowledged ? <span className="muted small"> · acknowledged</span> : null}{i.maintenance ? <span className="muted small"> · maintenance</span> : null}</span>
+      {i.object ? <span className="att-where"><Link to={`/health?select=${encodeURIComponent(i.object)}`} className="jump jump-in">Health</Link></span> : null}
+    </li>
+  );
+}
+
+// One gate's finding on a module, a line of an `attention` list.
+export function FindingLine({ f }: { f: { gate: string; status: string; text: string } }) {
+  return (
+    <li className={`att att-${levelOf(f.status)}`}>
+      <Tag level={f.status} />
+      <span className="att-gate">{f.gate}</span>
+      <span className="att-text mono">{f.text.replace(/\s+/g, " ")}</span>
+    </li>
+  );
+}
+
 export function HealthSection({ d, inEnvironment = false }: { d: ModuleDetail; inEnvironment?: boolean }) {
   const c = d.summary.condition;
   if (c) {
@@ -159,13 +197,8 @@ export function HealthSection({ d, inEnvironment = false }: { d: ModuleDetail; i
       <Section title="Health — the conditions of this module's objects" aside={inEnvironment ? undefined : <Link to="/health">the Health view</Link>}>
         {c.issues.length === 0 ? <p className="muted">Every condition on its {c.objects} object{c.objects === 1 ? "" : "s"} is ok.</p> : null}
         <ul className="attention">
-          {[...c.issues].sort((a, b) => Number(!!a.acknowledged) - Number(!!b.acknowledged)).map((i) => (
-            <li key={`${i.object}-${i.type}`} className={`att att-${levelOf(i.status)}${i.acknowledged ? " att-ack" : ""}`}>
-              {i.acknowledged ? <span className="tag tag-ack" title="acknowledged">{levelOf(i.status).toUpperCase()}</span> : <Tag level={levelOf(i.status)} />}
-              <span className="att-gate">{i.type}</span>
-              <span className="att-text"><b>{i.label}</b> {i.message ?? i.reason ?? ""}{i.since ? <span className="muted small"> · since {when(i.since)}</span> : null}{i.acknowledged ? <span className="muted small"> · acknowledged</span> : null}{i.maintenance ? <span className="muted small"> · maintenance</span> : null}</span>
-              {inEnvironment ? null : <span className="att-where"><Link to={`/health?select=${encodeURIComponent(i.object)}`} className="jump jump-in">Health</Link></span>}
-            </li>
+          {[...c.issues].sort((a, b) => Number(!!a.acknowledged) - Number(!!b.acknowledged)).map((i, n) => (
+            <ConditionLine key={`${i.object ?? i.label}-${i.type}-${n}`} i={inEnvironment ? { ...i, object: undefined } : i} />
           ))}
         </ul>
       </Section>
@@ -176,11 +209,7 @@ export function HealthSection({ d, inEnvironment = false }: { d: ModuleDetail; i
       {d.findings.length === 0 ? <p className="muted">No gate names {d.summary.name}: every gate that looks at it passes.</p> : null}
       <ul className="attention">
         {d.findings.map((f, i) => (
-          <li key={i} className={`att att-${levelOf(f.status)}`}>
-            <Tag level={f.status} />
-            <span className="att-gate">{f.gate}</span>
-            <span className="att-text mono">{f.text.replace(/\s+/g, " ")}</span>
-          </li>
+          <FindingLine key={i} f={f} />
         ))}
       </ul>
     </Section>

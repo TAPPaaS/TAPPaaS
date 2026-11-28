@@ -4,13 +4,15 @@
 // Console by relations): Stacks, the model as a graph (envstacks.tsx); Users
 // and Modules, two ways into the graph of objects, each operation on the
 // object it changes (envobjects.tsx), a module's own page (envmodule.tsx);
-// and Activity, the jobs. Every change runs through the shared operate
-// components: a preview first, then apply. Nothing of the site.
+// Health, every module at a glance (envhealth.tsx); and Activity, the jobs.
+// Every change runs through the shared operate components: a preview first,
+// then apply. Nothing of the site.
 
 import { useEffect } from "react";
 import { useRead } from "./api";
 import { EnvGraph } from "./envcmdbgraph";
 import { EnvDoc, EnvModel, envRoute, objectPath, pageOf } from "./envmodel";
+import { EnvHealth } from "./envhealth";
 import { EnvModule } from "./envmodule";
 import { EnvObjects } from "./envobjects";
 import { EnvStacks } from "./envstacks";
@@ -24,6 +26,7 @@ const NAV: { to: string; label: string }[] = [
   { to: "/", label: "Stacks" },
   { to: "/users", label: "Users" },
   { to: "/modules", label: "Modules" },
+  { to: "/health", label: "Health" },
   { to: "/activity", label: "Activity" },
 ];
 
@@ -80,6 +83,8 @@ export function EnvApp({ env }: { env: EnvDoc }) {
       <EnvObjects page={r.page} id={r.id} />
     ) : r.page === "module" ? (
       <EnvModule name={r.name} />
+    ) : r.page === "health" ? (
+      <EnvHealth />
     ) : r.page === "activity" ? (
       <EnvActivity />
     ) : r.page === "browse" ? (

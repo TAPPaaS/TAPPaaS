@@ -646,6 +646,7 @@ export type EnvRoute =
   | { page: "users"; id: string | null }
   | { page: "modules"; id: string | null }
   | { page: "module"; name: string }
+  | { page: "health" }
   | { page: "activity" }
   | { page: "browse"; id: string } // the old browser's link: to the object's graph
   | { page: "cmdb" } // the old CMDB pages: to Stacks
@@ -659,6 +660,7 @@ export function envRoute(path: string): EnvRoute {
   const p = path.replace(/\/+$/, "") || "/";
   if (p === "/") return { page: "stacks" };
   if (p === "/activity") return { page: "activity" };
+  if (p === "/health") return { page: "health" };
   let m = /^\/(users|modules)(?:\/([^/]+))?$/.exec(p);
   // A module named where the site console's page links one (/modules/<name>): its page.
   if (m && m[1] === "modules" && m[2] && !OBJECT_ID_PATH.test(seg(m[2]))) return { page: "module", name: seg(m[2]) };
