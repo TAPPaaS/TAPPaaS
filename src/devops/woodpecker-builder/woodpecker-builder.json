@@ -1,0 +1,51 @@
+{
+  "description": "Woodpecker image builder — a Woodpecker agent with KVM that runs one repository's image pipelines: it builds the TAPPaaS VM images (the NixOS template, the OPNsense firewall) and publishes them.",
+  "displayName": "Woodpecker image builder",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "releaseDate": "2026-11-28",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "woodpecker-builder",
+  "vmid": 356,
+  "vmtag": "TAPPaaS,App,CI",
+  "zone0": null,
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos"
+  ],
+  "integratesWith": [
+    "logging:logs"
+  ],
+  "provides": [],
+  "woodpeckerBuilderServer": "woodpecker",
+  "woodpeckerBuilderRepo": "tappaas/TAPPaaS",
+  "woodpeckerBuilderPublish": "artifact-keeper",
+  "config": {
+    "cluster:vm": {
+      "cores": 8,
+      "coresSmallLarge": [
+        4,
+        16
+      ],
+      "memory": 16384,
+      "memorySmallLarge": [
+        8192,
+        32768
+      ],
+      "diskSize": "160G",
+      "diskSmallLarge": [
+        "96G",
+        "320G"
+      ],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan",
+      "cputype": "host"
+    }
+  },
+  "ports": []
+}

@@ -289,6 +289,12 @@
       "moduleJson": "src/devops/leantime/leantime.json",
       "vmid": 355,
       "stack": "devops"
+    },
+    {
+      "moduleName": "woodpecker-builder",
+      "moduleJson": "src/devops/woodpecker-builder/woodpecker-builder.json",
+      "vmid": 356,
+      "stack": "devops"
     }
   ]
 }

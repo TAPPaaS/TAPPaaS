@@ -270,6 +270,26 @@
       "apply": "none",
       "changeNote": "Read by artifact-keeper's update: a repository added is created, a visibility changed is applied, a group added is granted. Nothing is deleted, and nothing else on the guest changes."
     },
+    "woodpeckerRemoteAgents": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Built into woodpecker's NixOS configuration: the server's gRPC port moves between loopback and the VM's address at the module's next update; connected agents reconnect."
+    },
+    "woodpeckerBuilderServer": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by woodpecker-builder's update: the agent is reconnected to the named server with its secret."
+    },
+    "woodpeckerBuilderRepo": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Built into the builder's NixOS configuration: the agent's repository label changes at the module's next update."
+    },
+    "woodpeckerBuilderPublish": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by woodpecker-builder's update: the artifact repository's name in the builder's egress list changes."
+    },
     "mailRelay": {
       "class": "in-place",
       "apply": "none",

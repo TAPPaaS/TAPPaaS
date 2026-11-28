@@ -12,7 +12,19 @@
         "general"
       ],
       "default": [],
-      "example": ["lars"]
+      "example": [
+        "lars"
+      ]
+    },
+    "woodpeckerRemoteAgents": {
+      "description": "Let agents on other VMs connect: the server's gRPC port 9000 listens on the VM's address instead of loopback only. Set it for an image builder (the woodpecker-builder module); the builder authenticates with this server's agent secret, which its update copies over. Hosts in the VM's own zone reach the port; another zone needs a network:rules port.",
+      "type": "boolean",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": false,
+      "example": true
     }
   }
 }

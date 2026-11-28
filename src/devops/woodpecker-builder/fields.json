@@ -1,0 +1,38 @@
+{
+  "$schema": "../../foundation/schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the woodpecker-builder module.",
+  "_note": "MODULE TIER. The builder provides no service; update.sh reads these fields from the module's config.",
+  "fields": {
+    "woodpeckerBuilderServer": {
+      "description": "The woodpecker module instance this builder is an agent of (its config name, e.g. woodpecker-tappaas). The builder connects to its server on port 9000 with its agent secret, which the update copies over; that instance needs woodpeckerRemoteAgents true.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "woodpecker",
+      "example": "woodpecker-tappaas"
+    },
+    "woodpeckerBuilderRepo": {
+      "description": "The one repository whose image pipelines the builder runs, as Woodpecker names it (<owner>/<name>). The builder takes a workflow only when it is from this repository and carries the label image-builder: \"true\"; every other workflow stays with the server's own agent.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "tappaas/TAPPaaS",
+      "example": "tappaas/TAPPaaS"
+    },
+    "woodpeckerBuilderPublish": {
+      "description": "The artifact-keeper module instance the image pipelines upload to (its config name). Its published name, on port 443, is added to what the pipelines may reach on the site's networks.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "artifact-keeper",
+      "example": "artifact-keeper-tappaas"
+    }
+  }
+}

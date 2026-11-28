@@ -26,6 +26,7 @@
   "provides": [],
   "appVersion": "3.18.0",
   "woodpeckerAdmins": [],
+  "woodpeckerRemoteAgents": false,
   "config": {
     "cluster:vm": {
       "cores": 4,

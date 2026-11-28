@@ -15,7 +15,8 @@
 # repository's .woodpecker/*.yaml in containers and reports back.
 #
 #   - the server (UI, API, webhooks) on :8000, behind the firewall's Caddy; its
-#     agents connect on 127.0.0.1:9000 only;
+#     agents connect on 127.0.0.1:9000, and on :9000 from the VM's zone when
+#     woodpeckerRemoteAgents is set (an image builder on another VM);
 #   - sign-in with Forgejo (forgejo:oauth), which signs in with Authentik:
 #     there are no Woodpecker passwords;
 #   - one agent on this VM, running pipeline steps as Docker containers. No
@@ -40,6 +41,9 @@ let
   published = proxyDomain != "" && (moduleCfg.proxyPublished or true);
   publicUrl = if published then "https://${proxyDomain}" else "http://${internalHost}:8000";
   admins = moduleCfg.woodpeckerAdmins or [];
+  # Agents on other VMs (woodpecker-builder): gRPC on the VM's address, not
+  # only on loopback. They authenticate with the agent secret.
+  remoteAgents = moduleCfg.woodpeckerRemoteAgents or false;
 
   # The server's and the agent's environments: the shared agent secret (made
   # here once) and the Forgejo client forgejo:oauth wrote.
@@ -122,7 +126,7 @@ in
   networking.hostName = lib.mkDefault vmname;
   networking.firewall = {
     enable = true;
-    allowedTCPPorts = [ 22 8000 ];
+    allowedTCPPorts = [ 22 8000 ] ++ lib.optional remoteAgents 9000;
   };
 
   # -- SSH: keys only ----------------------------------------------------------
@@ -155,7 +159,7 @@ in
     environment = {
       WOODPECKER_HOST = publicUrl;
       WOODPECKER_SERVER_ADDR = ":8000";
-      WOODPECKER_GRPC_ADDR = "127.0.0.1:9000";
+      WOODPECKER_GRPC_ADDR = if remoteAgents then ":9000" else "127.0.0.1:9000";
       WOODPECKER_FORGEJO = "true";
       # Forgejo delivers its webhooks inside the zone, not through Caddy.
       WOODPECKER_EXPERT_WEBHOOK_HOST = "http://${internalHost}:8000";

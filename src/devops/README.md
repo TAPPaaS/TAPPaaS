@@ -11,6 +11,7 @@ own hardware.
 | [artifact-keeper](artifact-keeper/README.md) | Artifact Keeper — an artifact repository: hosts the site's own container images, packages and files, and caches the public registries its builds pull from (Docker Hub, ghcr.io, PyPI, npm, Go, Maven, GitHub Releases …). | Development |
 | [forgejo](forgejo/README.md) | Forgejo — self-hosted Git service and DevOps platform (Gitea fork) | Testing |
 | [nix-cache](nix-cache/README.md) | Nix binary caches: Attic for the site's own builds (public or private caches, push and pull tokens) and ncps, a cache of cache.nixos.org for the site's builders. | Development |
+| [woodpecker-builder](woodpecker-builder/README.md) | Woodpecker image builder — a Woodpecker agent with KVM that runs one repository's image pipelines: it builds the TAPPaaS VM images (the NixOS template, the OPNsense firewall) and publishes them. | Development |
 | [vikunja](vikunja/README.md) | Vikunja — kanban boards, backlogs and task lists for the team, with Gantt and table views, CalDAV and an API; sign-in with the site's Authentik. | Development |
 | [woodpecker](woodpecker/README.md) | Woodpecker CI — runs the pipelines of the site's Forgejo repositories, sign-in with Forgejo. | Testing |
 | [leantime](leantime/README.md) | Leantime — project and portfolio management (projects under clients, milestones on a Gantt, goals, timesheets, a cross-project My Work view); on trial beside Vikunja, filled one way from it (ADR-053 D12). Sign-in with the site's Authentik. | Development |
