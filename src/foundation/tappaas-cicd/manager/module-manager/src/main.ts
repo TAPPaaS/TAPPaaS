@@ -47,7 +47,7 @@ import { NOT_INSTALLABLE, StackModule, catalogueEntries, deprecated, hasHandStep
 import { defaultNodeCandidates, queryClusterGuests, reachableNodes as clusterReachableNodes } from "../../../lib/ts/src/cluster";
 import { moduleScope } from "../../../lib/ts/src/scope";
 import { reportChange, sendObservation } from "../../../lib/ts/src/cmdb-source";
-import { SOURCE as REPORT_SOURCE, mergeChangeObjects, moduleChangeObjects, moduleEndObjects, moduleObservation, moduleStamps } from "./cmdb-report";
+import { SOURCE as REPORT_SOURCE, changeScope, mergeChangeObjects, moduleChangeObjects, moduleEndObjects, moduleObservation, moduleStamps } from "./cmdb-report";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
 import { CL, GN, RD, YW, die, guarded, info, preflightGuard, warn } from "../../../lib/ts/src/cli";
 import {
@@ -1558,9 +1558,9 @@ function cmdReport(opts: Opts, client: ModuleClient): number {
   return sendObservation(moduleObservation(opts.configDir, client.clusterResources()), opts.json, opts.configDir, info);
 }
 
-// The verbs that change an instance: each reports the instances whose
-// config/<name>.json it wrote, added or removed — the one it names first —
-// after it succeeded. A dry run writes nothing, so reports nothing.
+// The verbs that change an instance: each reports, after it succeeded, its own
+// instances (changeScope) among those whose config/<name>.json changed, was
+// added or removed while it ran. A dry run writes nothing, so reports nothing.
 const CHANGE_VERBS = new Set(["add", "add-stack", "adopt", "update", "modify", "delete", "migrate", "suspend", "resume"]);
 
 function withChangeReport(verb: string, opts: Opts, client: ModuleClient, fn: () => number): number {
@@ -1574,11 +1574,14 @@ function withChangeReport(verb: string, opts: Opts, client: ModuleClient, fn: ()
   for (const name of before.keys()) if (!after.has(name)) touched.add(name);
   const guestVerb = (verb === "update" || verb === "modify") && !opts.dryRun;
   if ((verb === "migrate" || verb === "suspend" || verb === "resume" || guestVerb) && opts.rest[0] && after.has(opts.rest[0])) touched.add(opts.rest[0]);
+  const ii = opts.passthrough.indexOf("--instance");
+  const renamedTo = verb === "modify" ? opts.sets.map((x) => /^instance=(.+)$/.exec(x)?.[1]).find((x) => x) : undefined;
+  const own = changeScope(verb, opts.rest[0], { instance: ii >= 0 ? opts.passthrough[ii + 1] : undefined, environment: opts.environment, renamedTo }, before, after, touched);
   // What update and modify applied to a guest (cores, memory, disks, nics) is
   // read back from its config, so the report carries the values as applied.
-  const vmids = guestVerb ? [...touched].map((n) => after.get(n)?.m.vmid).filter((v): v is number => typeof v === "number") : [];
+  const vmids = guestVerb ? own.map((n) => after.get(n)?.m.vmid).filter((v): v is number => typeof v === "number") : [];
   const confs = client.guestConfs(vmids);
-  const { objects, relations, complete } = mergeChangeObjects([...touched].map((name) => moduleChangeObjects(opts.configDir, name, before.get(name)?.m ?? null, confs)));
+  const { objects, relations, complete } = mergeChangeObjects(own.map((name) => moduleChangeObjects(opts.configDir, name, before.get(name)?.m ?? null, confs)));
   reportChange({ source: REPORT_SOURCE, verb: [verb, ...opts.rest].join(" "), objects, relations, complete, configDir: opts.configDir });
   return rc;
 }

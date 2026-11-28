@@ -268,6 +268,38 @@ export function moduleChangeObjects(
   return { objects: b.objects, relations: b.relations, complete: b.complete };
 }
 
+/** Which of the instances whose config changed while a verb ran are the
+ *  verb's own: it reports those. Modules update in parallel, so other verbs'
+ *  writes land in the same window, and their instances in this report were
+ *  credited to this verb. `add` owns the instance of the module it names (the
+ *  one --instance names, else a new one or <module>[-<environment>]),
+ *  `add-stack` the instances of its stack, `adopt` the new one, every other
+ *  verb the instance it names (and the name a rename gives it). */
+export function changeScope(
+  verb: string,
+  arg: string | undefined,
+  o: { instance?: string; environment?: string; renamedTo?: string },
+  before: Map<string, { m: ModuleConfig }>,
+  after: Map<string, { m: ModuleConfig }>,
+  touched: Iterable<string>,
+): string[] {
+  const out: string[] = [];
+  for (const n of touched) {
+    const m = after.get(n)?.m ?? before.get(n)?.m;
+    if (!m) continue;
+    let own: boolean;
+    if (verb === "add") {
+      own = o.instance
+        ? n === o.instance
+        : moduleNameOf(m) === arg && (!before.has(n) || n === arg || (!!o.environment && n === `${arg}-${o.environment}`));
+    } else if (verb === "add-stack") own = typeof arg === "string" && m.raw.stack === arg;
+    else if (verb === "adopt") own = !before.has(n);
+    else own = n === arg || (!!o.renamedTo && n === o.renamedTo);
+    if (own) out.push(n);
+  }
+  return out;
+}
+
 /** The change objects of several instances as one report. An object comes
  *  once per ref, not per class and name: two instances of one module each
  *  have a <module>:<service> of that name, on their own node, and dropping

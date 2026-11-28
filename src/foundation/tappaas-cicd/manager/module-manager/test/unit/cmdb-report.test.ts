@@ -3,7 +3,7 @@
 // control plane's components; and the change a verb reports, with its job.
 
 import { run } from "../../src/main";
-import { hostInstance, mergeChangeObjects, moduleChangeObjects } from "../../src/cmdb-report";
+import { changeScope, hostInstance, mergeChangeObjects, moduleChangeObjects, moduleStamps } from "../../src/cmdb-report";
 import { FakeModuleClient } from "./fake-client";
 import { cmdbProblems } from "../../../../lib/ts/test/cmdb-check";
 import { withStubs } from "../../../../lib/ts/src/cmdb-source";
@@ -245,6 +245,25 @@ function spooled(cfg: string): Obj[] {
   check(m.objects.filter((o) => o.class === "machine" && o.name === "tappaas1").length <= 1, "a node both run on is in it once");
   const r = withStubs({ source: "module-manager", kind: "change", objects: m.objects, relations: m.relations, complete: m.complete });
   check(cmdbProblems(r).length === 0, `cmdb-controller's metamodel takes it: ${cmdbProblems(r).join("; ")}`);
+}
+
+// ── a verb reports its own instances, not what a parallel verb wrote ─────
+{
+  const cfg = fixture();
+  const before = moduleStamps(cfg);
+  const after = moduleStamps(cfg);
+  const all = [...after.keys()];
+  const scope = (verb: string, arg: string | undefined, o: { instance?: string; environment?: string; renamedTo?: string } = {}, b = before): string =>
+    changeScope(verb, arg, o, b, after, all).sort().join(" ");
+  check(scope("update", "identity") === "identity", `update reports only its instance (${scope("update", "identity")})`);
+  check(scope("delete", "nextcloud") === "nextcloud", "delete reports only its instance");
+  check(scope("modify", "identity", { renamedTo: "identity-test" }) === "identity identity-test", "a rename reports the old and the new name");
+  const noIdTest = new Map([...before].filter(([n]) => n !== "identity-test"));
+  check(scope("add", "identity", {}, noIdTest) === "identity identity-test", `add reports the module's new instance and the one of its name (${scope("add", "identity", {}, noIdTest)})`);
+  check(scope("add", "identity") === "identity", "…but not an existing instance of the module another verb touched");
+  check(scope("add", "pvehost", { instance: "tappaas1" }) === "tappaas1", "add --instance reports that instance");
+  check(scope("add-stack", "foundation") === "cluster tappaas1", `add-stack reports the instances of its stack (${scope("add-stack", "foundation")})`);
+  check(scope("adopt", "10.0.0.9", {}, noIdTest) === "identity-test", "adopt reports the instance it created");
 }
 
 // ── report --end: what delete-module.sh sends, while the config is there ──
