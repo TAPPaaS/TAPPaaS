@@ -50,7 +50,8 @@ if [[ "${type}" == NS ]]; then
     exit 0
 fi
 case "${server}" in
-    ns1.example.org|ns2.example.org) state="${NS_STATE:-ok}" ;;
+    ns1.example.org) state="${NS_STATE:-ok}" ;;
+    ns2.example.org) state="${NS2_STATE:-${NS_STATE:-ok}}" ;;
     *) state="${PUB_STATE:-ok}" ;;
 esac
 case "${state}" in
@@ -100,6 +101,24 @@ NS_STATE=servfail PUB_STATE=servfail
 ck "every server SERVFAIL → could not check"  "$(run www.example.org)"      "2 "
 NS_STATE=down PUB_STATE=down
 ck "no server reachable → could not check"    "$(run www.example.org)"      "2 "
+
+# 7. public_a_record_everywhere: every authoritative server that answers must
+# hold the record. ns2 still NXDOMAIN (the provider has not published to it yet)
+# is "not yet", though ns1 has it — public_a_record would already say yes.
+run_all() { local out rc=0; : > "${DIG_LOG}"; out="$(public_a_record_everywhere "$1")" || rc=$?; echo "${rc} ${out}"; }
+NS_STATE=ok NS2_STATE=stale PUB_STATE=ok; export NS2_STATE
+ck "one server has the new record: public_a_record says yes" "$(run www.example.org)" "0 192.0.2.10"
+ck "…everywhere says not yet"                 "$(run_all www.example.org)"  "1 "
+NS_STATE=ok NS2_STATE=ok
+ck "everywhere: both servers have it"         "$(run_all www.example.org)"  "0 192.0.2.10"
+ck "…both were asked"                         "$(grep -c '^A www.example.org @ns' "${DIG_LOG}")" "2"
+NS_STATE=ok NS2_STATE=down
+ck "everywhere: an unreachable server is left out" "$(run_all www.example.org)" "0 192.0.2.10"
+NS_STATE=down NS2_STATE=down PUB_STATE=ok
+ck "everywhere: none reachable → public resolvers" "$(run_all www.example.org)" "0 192.0.2.10"
+NS_STATE=ok NS2_STATE=ok
+ck "everywhere: absent name"                  "$(run_all nope.example.org)" "1 "
+unset NS2_STATE
 
 echo "test-public-a-record: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -901,19 +901,11 @@ with_proxy_source_v6() {
 # report 2 as a missing record.
 public_a_record() {
     local fqdn="${1%.}"
-    local zone ns answer rc
+    local ns answer rc
     local -a auth=()
 
     command -v dig >/dev/null 2>&1 || return 2
-
-    zone="${fqdn}"
-    while [[ "${zone}" == *.* && ${#auth[@]} -eq 0 ]]; do
-        while read -r ns; do
-            [[ -n "${ns}" ]] && auth+=("${ns%.}")
-        done < <(dig +time=3 +tries=1 +noall +answer NS "${zone}" 2>/dev/null \
-                 | awk '$4 == "NS" { print $5 }')
-        zone="${zone#*.}"
-    done
+    mapfile -t auth < <(_dns_auth_servers "${fqdn}")
 
     for ns in "${auth[@]}"; do
         rc=0; answer="$(_dns_a_answer "${fqdn}" "${ns}")" || rc=$?
@@ -931,6 +923,44 @@ public_a_record() {
     done
     [[ ${reached} -eq 1 ]] && return 1
     return 2
+}
+
+# public_a_record_everywhere <fqdn> — like public_a_record, but every
+# authoritative server that answers must hold the record. A provider that
+# publishes its zone to its servers one after another (Simply.com) has a new
+# record on one server while another still answers NXDOMAIN, and the next
+# reader may ask that one: wait with this, not with public_a_record, before
+# anything else reads the new record. Servers that cannot be reached are left
+# out; with none reachable it is public_a_record's verdict. Same exit codes.
+public_a_record_everywhere() {
+    local fqdn="${1%.}"
+    local ns answer rc first="" reached=0
+    local -a auth=()
+
+    command -v dig >/dev/null 2>&1 || return 2
+    mapfile -t auth < <(_dns_auth_servers "${fqdn}")
+    for ns in "${auth[@]}"; do
+        rc=0; answer="$(_dns_a_answer "${fqdn}" "${ns}")" || rc=$?
+        [[ ${rc} -eq 0 ]] || continue
+        reached=1
+        [[ -n "${answer}" ]] || return 1
+        [[ -n "${first}" ]] || first="${answer}"
+    done
+    [[ ${reached} -eq 1 ]] || { public_a_record "${fqdn}"; return; }
+    printf '%s\n' "${first}"
+}
+
+# _dns_auth_servers <fqdn> — the authoritative nameservers of the name's zone,
+# one per line: the first of its labels, walking up, that has NS records.
+_dns_auth_servers() {
+    local zone="${1%.}" ns found=0
+    while [[ "${zone}" == *.* && ${found} -eq 0 ]]; do
+        while read -r ns; do
+            [[ -n "${ns}" ]] && { printf '%s\n' "${ns%.}"; found=1; }
+        done < <(dig +time=3 +tries=1 +noall +answer NS "${zone}" 2>/dev/null \
+                 | awk '$4 == "NS" { print $5 }')
+        zone="${zone#*.}"
+    done
 }
 
 # _dns_a_answer <fqdn> <server> — the A query's answer section (one value per

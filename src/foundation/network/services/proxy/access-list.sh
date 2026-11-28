@@ -475,9 +475,10 @@ proxy_register_dns() {
 # records through the DNS provider registered for their domain
 # (`ca-manager record converge`). With no provider, or one without a record
 # driver, ca-manager says the records are made by hand and nothing else changes.
-# A new record is waited for at the authoritative servers (up to 2 minutes:
-# Simply.com publishes its zones in batches, ~35 s seen), so the
-# public check and Caddy's HTTP-01 that follow see it. Never fails the caller.
+# A new record is waited for at every authoritative server (up to 2 minutes:
+# Simply.com publishes its zones in batches, ~35 s seen, and to its servers one
+# after another), so the public check, the published verdict and Caddy's
+# HTTP-01 that follow see it, whichever server they ask. Never fails the caller.
 # Reads $JSON.
 proxy_public_records() {
     local module="$1" primary="$2" env_domain="$3" dns_mode="$4" out rc=0 n
@@ -503,7 +504,7 @@ proxy_public_records() {
     local i
     for i in $(seq 1 24); do
         waiting=()
-        for n in "${fresh[@]}"; do public_a_record "${n}" >/dev/null 2>&1 || waiting+=("${n}"); done
+        for n in "${fresh[@]}"; do public_a_record_everywhere "${n}" >/dev/null 2>&1 || waiting+=("${n}"); done
         [[ ${#waiting[@]} -eq 0 ]] && return 0
         sleep 5
     done
