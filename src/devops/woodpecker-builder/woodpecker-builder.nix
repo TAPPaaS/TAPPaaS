@@ -73,9 +73,21 @@ let
       iptables -A TAPPAAS-BUILDER -d "$net" -j REJECT --reject-with icmp-port-unreachable
     done
     iptables -A TAPPAAS-BUILDER -j RETURN
+    # IPv6: the site's own networks are public prefixes, which the VM cannot
+    # tell from the internet's, so the builder user gets no IPv6 at all. A
+    # refused connection makes clients fall back at once to IPv4, where the
+    # fence above applies (the internet stays reachable over IPv4).
+    ip6tables -N TAPPAAS-BUILDER 2>/dev/null || true
+    ip6tables -F TAPPAAS-BUILDER
+    ip6tables -C OUTPUT -m owner --uid-owner ${user} -j TAPPAAS-BUILDER 2>/dev/null \
+      || ip6tables -I OUTPUT 1 -m owner --uid-owner ${user} -j TAPPAAS-BUILDER
+    ip6tables -A TAPPAAS-BUILDER -o lo -j RETURN
+    ip6tables -A TAPPAAS-BUILDER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+    ip6tables -A TAPPAAS-BUILDER -p tcp -j REJECT --reject-with tcp-reset
+    ip6tables -A TAPPAAS-BUILDER -j REJECT --reject-with icmp6-adm-prohibited
     # A name that does not resolve yet: fenced out for now, retried by systemd.
     [ -z "$missing" ] || { echo "woodpecker-builder-egress: not resolvable:$missing — retrying"; exit 1; }
-    echo "woodpecker-builder-egress: the builder reaches the internet, DNS and ''${allow:-nothing else}; other private addresses refused"
+    echo "woodpecker-builder-egress: the builder reaches the internet (IPv4), DNS and ''${allow:-nothing else}; other private addresses and all IPv6 refused"
   '';
 in
 {

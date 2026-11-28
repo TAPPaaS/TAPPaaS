@@ -23,14 +23,16 @@ info "${BOLD}Woodpecker image builder on ${TARGET}${CL}"
 remote "exit 0" || { fail "cannot reach tappaas@${TARGET}"; echo "Results: ${PASSED} passed, ${FAILED} failed"; exit 1; }
 
 # 1. The units run.
-for u in woodpecker-builder-egress woodpecker-builder-agent nix-daemon; do
+# nix-daemon is socket-activated: its socket is what must be up.
+for u in woodpecker-builder-egress woodpecker-builder-agent nix-daemon.socket; do
     [[ "$(remote "systemctl is-active ${u}")" == "active" ]] && pass "${u} is active" || fail "${u} is not active"
 done
 
 # 2. The agent answers, takes only the image pipelines of its repository.
 [[ "$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/healthz")" == 200 ]] \
     && pass "the agent answers its health check" || fail "the agent's health check does not answer"
-_labels="$(remote "systemctl show -p Environment --value woodpecker-builder-agent" | tr ' ' '\n' | sed -n 's/^WOODPECKER_AGENT_LABELS=//p')"
+# systemd quotes a value with special characters: "WOODPECKER_AGENT_LABELS=…".
+_labels="$(remote "systemctl show -p Environment --value woodpecker-builder-agent" | tr ' ' '\n' | tr -d '"' | sed -n 's/^WOODPECKER_AGENT_LABELS=//p')"
 [[ "${_labels}" == *"repo=${REPO}"* && "${_labels}" == *'!image-builder=true'* ]] \
     && pass "the agent takes only ${REPO}'s workflows labelled image-builder (${_labels})" || fail "the agent's labels are ${_labels:-unset}"
 [[ "$(remote "sudo grep -c '^WOODPECKER_SERVER=.*:9000$' /var/lib/woodpecker-builder/agent.env")" == 1 ]] \
@@ -49,8 +51,13 @@ _k="$(remote "sudo -u woodpecker-builder env HOME=/var/lib/woodpecker-builder ni
 _allow="$(remote "sudo sed -n 's/^ALLOW=//p' /var/lib/woodpecker-builder/egress.env")"
 [[ -n "${_allow}" ]] && pass "the builder may reach: ${_allow}" || fail "egress.env lists nothing (the module's update writes it)"
 _srv="${_allow%% *}"; _srvh="${_srv%:*}"
-_c="$(remote "sudo -u woodpecker-builder curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://${_srvh}:8000/healthz")"
-[[ "${_c}" == 000 ]] && pass "the server's web port (not in the list) is refused to the builder" || fail "the builder reaches ${_srvh}:8000 (${_c})"
+for v in 4 6; do
+    _c="$(remote "sudo -u woodpecker-builder curl -${v} -s -o /dev/null -w '%{http_code}' --max-time 5 http://${_srvh}:8000/healthz")"
+    [[ "${_c}" == 000 ]] && pass "over IPv${v}, the server's web port (not in the list) is refused to the builder" \
+        || fail "over IPv${v}, the builder reaches ${_srvh}:8000 (${_c})"
+done
+_c="$(remote "sudo -u woodpecker-builder curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://${_srvh}:8000/healthz")"
+[[ "${_c}" == 000 ]] && pass "without a preference, too (IPv6 refused, IPv4 fenced)" || fail "without a preference, the builder reaches ${_srvh}:8000 (${_c})"
 _c="$(remote "sudo -u woodpecker-builder curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://cache.nixos.org/nix-cache-info")"
 [[ "${_c}" == 200 ]] && pass "the internet is reachable (cache.nixos.org)" || fail "cache.nixos.org answers ${_c:-nothing}"
 
