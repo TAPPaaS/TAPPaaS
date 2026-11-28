@@ -69,7 +69,13 @@ trusted="$(vm "ip -j addr show scope global" 2>/dev/null | python3 -c '
 import ipaddress, json, sys
 nets = []
 for i in json.load(sys.stdin):
+    # The VM own network only, not the Docker bridges.
+    if i.get("ifname", "").startswith(("docker", "br-", "veth")):
+        continue
     for a in i.get("addr_info", []):
+        # `ip -j` also lists entries without an address (lifetimes only).
+        if "local" not in a or "prefixlen" not in a:
+            continue
         n = str(ipaddress.ip_interface(a["local"] + "/" + str(a["prefixlen"])).network)
         if n not in nets: nets.append(n)
 print(" ".join(nets))' 2>/dev/null || true)"
