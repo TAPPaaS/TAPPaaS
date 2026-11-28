@@ -370,3 +370,30 @@ The foundation-manager offers them as reads (`module show`, `module sections`, `
 and the Environment Console serves them at the same paths the site console uses, so the page is drawn
 by the same components: one module page, two consoles. Where the site's page links into a view an
 Environment has not (Health, Performance's Browse, the assistant), the link is left out.
+
+### As built (2026-11-28)
+
+Built as above, checked offline and in fixture mode. Where it differs:
+
+- **The Overview's Backup is the site's Backups section**, as on the site's Overview. The site's
+  Backup tab (the policy and the PBS jobs) is not drawn, though `GET modules/<name>` carries the
+  policy and coverage.
+- **The peer leaves out more than the table says.** Of the module's record only what About shows
+  (description, version, release, maturity, maintainer, dates, kind, stack): no config, source,
+  dependencies or tags. Of its sections: no Operate, no operations, no manager named as their
+  source, and a module named in a value is a link only when it is the Environment's own (a node
+  is plain text). Of its numbers: no Grafana or traces link, a root cause only when it is one of
+  the module's own objects, and not who raised its level. The summary keeps its node and VM id:
+  the head shows them, as on the site.
+- **The performance path names the module.** The Environment's page reads
+  `performance/levels?module=<name>` (that module's row); `performance/ci/<id>` is asked of the
+  module whose row measures the id. `performance/levels` without it reads a row per module.
+- **`/modules/<name>` opens the module's page** in the Environment Console too, so a section's
+  link to one of the Environment's modules leads somewhere.
+- **Also left out on the Environment's page**: Investigate, Extend and Stop in Performance (an
+  Environment cannot raise a level), the module's source in About, the manager's name beside
+  Health. The CVE badge's tooltip still names the site's Security page.
+- **When the site cannot be asked**, the Overview says so and shows the module's record in the
+  Environment CMDB (section 4's State) in place of the site's panes; What it holds, Who may use it
+  and What it needs follow either way. A failed read is asked again after 30 seconds, not at
+  every poll.
