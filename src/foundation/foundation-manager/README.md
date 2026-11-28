@@ -6,7 +6,8 @@ managed from the Environment's own console. It is a Stack manager on the Environ
 mothership.
 
 - **What it shows.** The Environment's modules (state, health, backup, what the checks found, as the
-  site console shows them), the members of the Environment's own groups (`<environment>-admins`,
+  site console shows them), one module's page as the site console has it (its resources, backup,
+  what it is, and its performance over 24 hours to 90 days), the members of the Environment's own groups (`<environment>-admins`,
   `<environment>-users`), and those groups with the roles they carry.
 - **What it changes.** It adds a user to the Environment's groups, puts someone in or takes them out
   of those groups, and changes or removes a user who is only the Environment's. Someone who is also in
@@ -32,6 +33,9 @@ foundation-manager status [--json]
 foundation-manager report [--discover] [--json]
 foundation-manager drift [--json]
 foundation-manager module list [--json]
+foundation-manager module show <name> [--json]
+foundation-manager module sections <name> --json
+foundation-manager module performance <name> [--id <id>] [--range 24h|7d|30d|90d] --json
 foundation-manager user list [--json]
 foundation-manager role list [--json]
 foundation-manager user add <name> --display-name <name> --email <address> --groups <group>[,<group>] [--apply]
@@ -41,6 +45,11 @@ foundation-manager user remove <name> [--apply]
 foundation-manager group add <environment>-<name> --display-name <name> [--apply]
 foundation-manager group remove <environment>-<name> [--apply]
 ```
+
+`module show`, `module sections` and `module performance` are what the Environment Console draws a
+module's Overview and Performance from. The peer answers them only for a module of this Environment
+(404 otherwise) and only for the objects measured for that module (403 otherwise); it leaves out the
+module's config, the site's jobs and activity, every operation and every link into the site's views.
 
 `drift` is always empty: the foundation keeps its desired state on the mothership and checks it there.
 

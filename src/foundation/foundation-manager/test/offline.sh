@@ -60,6 +60,12 @@ node -e '
   new FoundationPeer({ configDir: d + "/cfg", key: d + "/server.key", cert: d + "/server.pem", ca: d + "/ca.pem", log: () => {} }, {
     identity: async () => rec(), refreshIdentity: async () => {},
     modules: async () => ({ rows: ["jellyfin:home", "immich:home", "identity:mgmt", "nextcloud-lab:lab"].map((x) => { const [name, environment] = x.split(":"); return { name, kind: "vm", vmname: name, environment, stack: "home", running: "running" }; }), health: null, backup: null }),
+    // The module reads of the site console, as its routes answer them.
+    moduleDetail: async (name) => ({ status: 200, body: { data: { summary: { name, kind: "vm", badges: { run: "running", health: "pass", backup: "covered" } }, findings: [{ gate: "guest-memory", status: "pass", text: name + "  2.0G" }],
+      show: { data: { description: "Media for " + name, version: "0.3.0", config: { secret: "s" }, moduleSource: "/home/tappaas/TAPPaaS/src/home/" + name }, at: null, error: null }, resolve: { data: { config: {} } }, backup: null, activity: [], jobs: [{ id: "j" }] }, at: "2026-11-28T00:00:00.000Z", error: null } }),
+    moduleSections: async () => ({ status: 200, body: { data: [{ id: "resources", title: "Resources", source: "health-manager guests", blocks: [{ kind: "kv", rows: [{ label: "node", value: "tappaas1", format: "module" }] }], operations: [{ bin: "module-manager", verb: "snapshot-vm", fixed: [] }], operationErrors: [] }, { id: "operate", generic: true, blocks: [] }], at: null, error: null } }),
+    perfLevels: async () => ({ value: { rows: [{ scope: "module", name: "jellyfin", environment: "home", ciId: "8efd3a92-3e11-4aa4-a2ff-ba32e72ebf4b", routes: [{ id: "2a32fa87-4fbd-486d-9bee-4d8a681aa1c0", label: "jellyfin.x" }] }, { scope: "module", name: "nextcloud-lab", environment: "lab", ciId: "11111111-2222-4333-8444-555555555555", routes: [] }] }, at: 1, error: null, loading: false }),
+    perfCi: async (id, range) => ({ value: { ci: { id, class: "vm", name: "jellyfin", label: "Jellyfin" }, range, store: "on", storeError: null, level: { level: "basic", resolution: "normal", from: "site", until: null, by: null, cascaded: "basic" }, series: [], annotations: [], links: { grafana: "https://logging.x/d", traces: null, rootCause: null }, note: null }, at: 1, error: null, loading: false }),
   }, jobs).listen("127.0.0.1", Number(process.argv[3]));
 ' "${T}/ui" "${T}" "${PORT}" &
 PEER_PID=$!
@@ -85,6 +91,26 @@ r="$(fm report --json)"
     && ok "…a group may-use the module its gate admits, a module depends-on one of its own Environment (never the site's identity)" || bad "report may-use/depends-on: ${r}"
 [[ "$(jq -r '[.complete[] | .type] | unique | join(",")' <<<"${r}")" == "depends-on,may-use,member-of" ]] && ok "…each relation named in full from its object (complete)" || bad "report complete: ${r}"
 fm drift --json | jq -e '.drift == []' >/dev/null && ok "drift: none here" || bad "drift"
+
+echo "== a module's page, through the peer =="
+out="$(fm module show immich --json)"
+[[ "$(jq -r '"\(.summary.name) \(.show.data.description) \(.show.data.config // "-") \(.show.data.moduleSource // "-") \(.resolve // "-") \(.jobs // "-")"' <<<"${out}")" == "immich Media for immich - - - -" ]] \
+    && ok "module show: its page as the site reads it, without its config, source or the site's jobs" || bad "module show: ${out}"
+out="$(fm module show immich)"
+[[ "${out}" == *"immich: vm, running, health pass, backup covered"* && "${out}" == *"Media for immich"* ]] && ok "module show: in words" || bad "module show words: ${out}"
+out="$(fm module show nextcloud-lab --json 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"the site has no module nextcloud-lab in this environment"* ]] && ok "module show: another environment's module is refused, in words" || bad "module show foreign (rc=${rc}): ${out}"
+out="$(fm module sections jellyfin --json)"
+[[ "$(jq -r '"\([.[].id] | join(",")) \(.[0].operations | length) \(.[0].source) \(.[0].blocks[0].rows[0].format // "-")"' <<<"${out}")" == "resources 0 null -" ]] \
+    && ok "module sections: no Operate, no operations, no manager's name, no link to a site's module" || bad "module sections: ${out}"
+out="$(fm module performance jellyfin --json)"
+[[ "$(jq -r '"\(.ciId) \(.routes | length)"' <<<"${out}")" == "8efd3a92-3e11-4aa4-a2ff-ba32e72ebf4b 1" ]] && ok "module performance: what is measured of it" || bad "module performance: ${out}"
+out="$(fm module performance jellyfin --id 2a32fa87-4fbd-486d-9bee-4d8a681aa1c0 --range 7d --json)"
+[[ "$(jq -r '"\(.range) \(.links.grafana)"' <<<"${out}")" == "7d null" ]] && ok "module performance --id: one of its web names over the range, no link into the site's views" || bad "module performance --id: ${out}"
+out="$(fm module performance jellyfin --id 11111111-2222-4333-8444-555555555555 --json 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"the site refused"* ]] && ok "module performance: another environment's object is refused, in words" || bad "module performance foreign (rc=${rc}): ${out}"
+out="$(fm module performance jellyfin --range 1y --json 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"24h, 7d, 30d or 90d"* ]] && ok "module performance: a range it does not know, refused before asking" || bad "range (rc=${rc}): ${out}"
 
 echo "== changes: a plan, then the peer =="
 out="$(fm user add bo --display-name Bo --email bo@x.dk --groups home-users 2>&1)"; rc=$?

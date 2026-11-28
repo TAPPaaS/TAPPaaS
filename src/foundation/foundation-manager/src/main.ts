@@ -9,6 +9,10 @@
 //   report [--discover] [--json]            its modules, users and roles, and who may use what, to the Environment CMDB
 //   drift [--json]                          none: the foundation keeps its desired state on the mothership
 //   module list [--json]                    its modules: state, health, findings
+//   module show <name> [--json]             one of its modules as the site console's page reads it
+//   module sections <name> --json           its Overview sections
+//   module performance <name> [--id <id>] [--range 24h|7d|30d|90d] --json
+//                                           what is measured of it; with --id, that object's numbers
 //   user list [--json]                      the members of its groups
 //   role list [--json]                      its groups and the roles they carry
 //   user add <name> --display-name N --email E --groups G[,G] [--apply]
@@ -41,6 +45,9 @@ export const HELP: HelpSpec = {
     { usage: "report [--discover] [--json]", note: "Send its modules, users and roles to the Environment CMDB.", options: [["--discover", "Read everything (the same here: the foundation answers in full)."], ["--json", "Print the report instead of sending it."]] },
     { usage: "drift [--json]", note: "None: the foundation keeps its desired state on the mothership.", options: [["--json", "Print it as JSON."]] },
     { usage: "module list [--json]", note: "Its modules: kind, VM, state, health and what the checks found.", options: [["--json", "Print them as JSON."]] },
+    { usage: "module show <name> [--json]", note: "One of its modules as the site shows it: its state, health, what the checks found, what it is and its backup.", options: [["--json", "Print it as JSON."]], effect: "read" },
+    { usage: "module sections <name> --json", note: "What the site shows on a module's overview: its resources, backups and what the module itself brings.", options: [["--json", "Print them as JSON."]], effect: "read" },
+    { usage: "module performance <name> [--id <id>] [--range <range>] --json", note: "What is measured of a module: its VM or container and the web names it publishes; with --id, that one's numbers over the range.", options: [["--id ID", "One of the objects measured for it."], ["--range R", "24h (default), 7d, 30d or 90d."], ["--json", "Print it as JSON."]], effect: "read" },
     { usage: "user list [--json]", note: "The members of its groups. Someone also in a group that is not this environment's is marked: only their membership here is changed from here.", options: [["--json", "Print them as JSON."]] },
     { usage: "role list [--json]", note: "Its groups, and the roles they carry.", options: [["--json", "Print them as JSON."]] },
     { usage: "user add <name> --display-name <name> --email <address> --groups <group>[,<group>] [--apply]", note: "A new user, in this environment's groups.", options: [["--display-name N", "Their name as people read it."], ["--email E", "Their e-mail address."], ["--groups G", "This environment's groups to put them in, comma-separated."], apply("Make them")] },
@@ -98,6 +105,19 @@ export function callPeer(method: string, path: string, body?: unknown): PeerAnsw
     parsed = { error: r.stdout.slice(0, nl).slice(0, 200) };
   }
   return { status, data: parsed.data, error: parsed.error };
+}
+
+const MODULE_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const OBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RANGES = ["24h", "7d", "30d", "90d"];
+
+/** A refusal or a failure of the peer, in words. */
+export function refusalOf(a: PeerAnswer, name: string): string {
+  if (a.status === 0) return `the site could not be asked: ${a.error ?? "no answer"}`;
+  if (a.status === 404 && /^no module /.test(a.error ?? "")) return `the site has no module ${name} in this environment`;
+  if (a.status === 404) return `the site does not answer for a module's page yet: its console is older than this environment's`;
+  if (a.status === 403) return `the site refused: ${a.error ?? "not this environment's"}`;
+  return `the site did not answer for ${name}: ${a.error ?? `HTTP ${a.status}`}`;
 }
 
 function read<T>(path: string): T {
@@ -338,6 +358,35 @@ export async function run(args: string[]): Promise<number> {
     if (json) info(JSON.stringify(ms, null, 2));
     else if (ms.length === 0) info("no modules in this environment");
     else table([["MODULE", "KIND", "STATE", "HEALTH", "BACKUP"], ...ms.map((m) => [m.name, m.kind, m.running, m.health, m.backup])]);
+    return 0;
+  }
+
+  if (args[0] === "module" && (args[1] === "show" || args[1] === "sections" || args[1] === "performance")) {
+    const name = args[2];
+    if (!name || name.startsWith("--") || !MODULE_NAME.test(name)) die(`module ${args[1]} <name>: the name of one of this environment's modules`);
+    let path = `modules/${encodeURIComponent(name)}`;
+    if (args[1] === "sections") path += "/sections";
+    if (args[1] === "performance") {
+      const id = opt(args, "--id");
+      const range = opt(args, "--range") ?? "24h";
+      if (!RANGES.includes(range)) die(`--range ${range}: 24h, 7d, 30d or 90d`);
+      path += "/performance";
+      if (id !== undefined) {
+        if (!OBJECT_ID.test(id)) die(`--id ${id}: not an object id`);
+        path += `/${encodeURIComponent(id)}?range=${range}`;
+      }
+    }
+    const a = callPeer("GET", path);
+    if (a.status !== 200) die(refusalOf(a, name));
+    if (json || args[1] !== "show") {
+      info(JSON.stringify(a.data ?? null, null, 2));
+      return 0;
+    }
+    const d = (a.data ?? {}) as { summary?: { kind?: string; badges?: Record<string, string> }; findings?: { gate: string; status: string; text: string }[]; show?: { data?: { description?: string; version?: string } | null } };
+    const b = d.summary?.badges ?? {};
+    info(`${name}: ${d.summary?.kind ?? "?"}, ${b.run ?? "?"}, health ${b.health ?? "?"}, backup ${b.backup ?? "?"}`);
+    if (d.show?.data?.description) info(`  ${d.show.data.description}${d.show.data.version ? ` (version ${d.show.data.version})` : ""}`);
+    for (const f of d.findings ?? []) info(`  ${f.status.padEnd(7)} ${f.gate}: ${f.text.replace(/\s+/g, " ")}`);
     return 0;
   }
 
