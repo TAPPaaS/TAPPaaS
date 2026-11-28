@@ -2,7 +2,9 @@
 # (TAPPaaS/Documentation on the forge's Woodpecker) when a push to main touches
 # a file the site syncs. Same path list as docs-trigger.yml; keep them in step.
 # Secrets on this repository in the forge's Woodpecker:
-#   docs_pipeline_url  <woodpecker>/api/repos/<Documentation's id>/pipelines
+#   docs_pipeline_url  http://<Woodpecker's VM name>.<zone>.internal:8000/api/repos/<Documentation's id>/pipelines
+#                      Woodpecker's address inside its own zone, not the public name: that one
+#                      is behind the sign-in gate, which removes the token and answers 302.
 #   woodpecker_token   a personal Woodpecker token, limited to event `push`
 
 when:

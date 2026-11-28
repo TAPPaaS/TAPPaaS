@@ -25,12 +25,15 @@ Everything below is the operator's, or needs the operator's yes.
    | `codeberg_publish_token` | a Codeberg token that can push `stable` and tags to `TAPPaaS/TAPPaaS` |
    | `public_remote` | `https://codeberg.org/TAPPaaS/TAPPaaS.git` |
    | `subscriber_remote` | `https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS.git` |
-   | `woodpecker_token`, `docs_pipeline_url` | for `docs-trigger-forge.yml` |
+   | `woodpecker_token`, `docs_pipeline_url` | for `docs-trigger-forge.yml`: a Woodpecker API token, and Woodpecker's internal address (below) |
 
    No pipeline file names a forge or CI host: the forge comes from the run itself, and every
-   address is a secret. Woodpecker moves to `ci.tappaas.org` in the cut-over, so `docs_pipeline_url`
-   is set with that host (`https://ci.tappaas.org/api/repos/<id>/pipelines`), and
-   `subscriber_remote` with `forgejo.tappaas.org`.
+   address is a secret. `docs_pipeline_url` is Woodpecker's address inside its own zone,
+   `http://<Woodpecker's VM name>.<zone>.internal:8000/api/repos/<id>/pipelines` (on hrossen
+   `http://woodpecker-tappaas.tappaas.internal:8000/…`), never the public name: the public name
+   is behind the sign-in gate, which removes the trigger's token and answers 302. The internal
+   address is the same before and after the move to `ci.tappaas.org`. `subscriber_remote` is set
+   with `forgejo.tappaas.org`.
 
    Crons: `publish` every 15 minutes, `embargo-port` daily. Both read only the forge until
    something is due.

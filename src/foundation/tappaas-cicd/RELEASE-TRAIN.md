@@ -842,7 +842,9 @@ tappaas-train line close 2.4                                 # once both tips ar
 
 Secrets on the repository: `forge_train_token` (push to `rel/*` and `sub/*`), `forge_publish_token`
 (push to `TAPPaaSBiz/TAPPaaS`), `codeberg_publish_token` (push to Codeberg's `stable` and
-tags), `woodpecker_token` and `docs_pipeline_url` (the docs trigger); and where to publish, `public_remote`
+tags), `woodpecker_token` and `docs_pipeline_url` (the docs trigger: Woodpecker's address inside its own
+zone, `http://<Woodpecker's VM name>.<zone>.internal:8000/api/repos/<id>/pipelines`, since the
+public name is behind the sign-in gate); and where to publish, `public_remote`
 (`https://codeberg.org/TAPPaaS/TAPPaaS.git`) and `subscriber_remote`
 (`https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS.git`), so a rehearsal repository publishes to
 stand-ins and never to Codeberg. Woodpecker fails a whole pipeline when one secret it names is missing, so a
