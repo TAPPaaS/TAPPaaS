@@ -50,7 +50,10 @@ echo "{\"moduleSource\":\"${M}\",\"dependsOn\":[\"p:a\",\"p:b\",\"p:c\"]}" > "${
 run() {  # run [env...] → "<rc> <most checks at once>" ; output in ${T}/out
     local rc
     : > "${T}/ev"
-    env "$@" "${T}/bin/test-module.sh" --runtime-only m > "${T}/out" 2>&1; rc=$?
+    # Not the caller's test settings: under a deep run TAPPAAS_TEST_DEEP=1 is
+    # exported, and a deep run is one check at a time by design.
+    env -u TAPPAAS_TEST_DEEP -u TAPPAAS_TEST_SERIAL -u TAPPAAS_TEST_JOBS -u TAPPAAS_TEST_RUNTIME_ONLY \
+        "$@" "${T}/bin/test-module.sh" --runtime-only m > "${T}/out" 2>&1; rc=$?
     echo "${rc} $(sort -k2,2n "${T}/ev" | awk '$1=="start"{n++; if(n>m)m=n} $1=="end"{n--} END{print m+0}')"
 }
 strip() { sed 's/\x1b\[[0-9;]*m//g' "${T}/out" | grep -vE '^\[Debug\]' ; }
