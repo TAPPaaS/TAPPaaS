@@ -29,7 +29,7 @@
    "issues": [
     {
      "label": "hass",
-     "type": "reachability",
+     "type": "operational",
      "status": "critical",
      "message": "no answer on port 8123",
      "reason": null,
@@ -39,11 +39,21 @@
     },
     {
      "label": "hass data disk",
-     "type": "disk",
+     "type": "capacity",
      "status": "warning",
      "message": "91% full",
      "reason": null,
      "since": "2026-11-27T22:10:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    },
+    {
+     "label": "hass",
+     "type": "vulnerability",
+     "status": "critical",
+     "message": "score 9.8: 3 critical vulnerabilities in its packages",
+     "reason": null,
+     "since": "2026-11-27T03:00:00Z",
      "acknowledged": false,
      "maintenance": false
     }
@@ -74,11 +84,31 @@
    "issues": [
     {
      "label": "immich",
-     "type": "memory",
+     "type": "upkeep",
+     "status": "warning",
+     "message": "version 1.118 is two releases behind",
+     "reason": null,
+     "since": "2026-11-21T03:00:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    },
+    {
+     "label": "immich",
+     "type": "capacity",
      "status": "warning",
      "message": "88% of 4 GB for two hours",
      "reason": null,
      "since": "2026-11-28T05:10:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    },
+    {
+     "label": "immich",
+     "type": "vulnerability",
+     "status": "warning",
+     "message": "score 6.5: 4 vulnerabilities in its packages",
+     "reason": null,
+     "since": "2026-11-27T03:00:00Z",
      "acknowledged": false,
      "maintenance": false
     }
@@ -92,7 +122,7 @@
   "stack": "home",
   "vmname": "jellyfin",
   "running": "running",
-  "health": "pass",
+  "health": "fail",
   "backup": "covered",
   "access": "groups",
   "groups": [
@@ -107,12 +137,23 @@
    }
   ],
   "condition": {
-   "status": "ok",
+   "status": "critical",
    "acknowledged": false,
    "maintenance": false,
    "flapping": false,
    "objects": 1,
-   "issues": []
+   "issues": [
+    {
+     "label": "jellyfin",
+     "type": "vulnerability",
+     "status": "critical",
+     "message": "score 9.1: 1 critical vulnerability in its packages",
+     "reason": null,
+     "since": "2026-11-26T03:00:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    }
+   ]
   }
  },
  {
@@ -141,11 +182,21 @@
    "issues": [
     {
      "label": "nextcloud.holm.example",
-     "type": "certificate",
+     "type": "upkeep",
      "status": "warning",
      "message": "expires in 12 days",
      "reason": null,
      "since": "2026-11-25T09:00:00Z",
+     "acknowledged": true,
+     "maintenance": false
+    },
+    {
+     "label": "nextcloud",
+     "type": "vulnerability",
+     "status": "warning",
+     "message": "score 5.3: 2 vulnerabilities in its packages",
+     "reason": null,
+     "since": "2026-11-20T03:00:00Z",
      "acknowledged": true,
      "maintenance": false
     }
@@ -174,7 +225,7 @@
   "stack": "home",
   "vmname": "vaultwarden",
   "running": "running",
-  "health": "pass",
+  "health": "warn",
   "backup": "covered",
   "access": "groups",
   "groups": [
@@ -188,6 +239,24 @@
     "text": "vaultwarden  0.5G  0.5G  0.1G  20% of declared"
    }
   ],
-  "condition": null
+  "condition": {
+   "status": "warning",
+   "acknowledged": false,
+   "maintenance": false,
+   "flapping": false,
+   "objects": 1,
+   "issues": [
+    {
+     "label": "vaultwarden",
+     "type": "vulnerability",
+     "status": "warning",
+     "message": "score 4.3: 1 vulnerability in its packages",
+     "reason": null,
+     "since": "2026-11-27T03:00:00Z",
+     "acknowledged": false,
+     "maintenance": false
+    }
+   ]
+  }
  }
 ]
