@@ -20,6 +20,8 @@
 //   GET  /api/v1/cmdb/sweep              the managers' last sweep: report --discover and drift (ADR-054 D13)
 //   GET  /api/v1/modules/<name>[/sections]          a module's page as the site console's (envsite.ts):
 //   GET  /api/v1/performance/levels | ci/<id>?range=   what the site knows of it, through the foundation-manager
+//   GET  /api/v1/health                  every module's state, health, backup and what is open on it (envsite.ts);
+//                                        as the Environment CMDB last recorded it when the site cannot be asked
 
 import { createServer, IncomingMessage, Server, ServerResponse } from "http";
 import { AccessConfig, Me, SetupState, decide, normalizeAddr, peerAllowed, routeHost, addrMatches } from "./access";
@@ -30,7 +32,7 @@ import { StackScan } from "./stack";
 import { securityHeaders, sendJson, serveStatic } from "./httputil";
 import { existsSync } from "fs";
 import { EnvCmdbReads, OBJECT_ID } from "./envcmdb";
-import { EnvSiteReads, NO_FOUNDATION } from "./envsite";
+import { EnvSiteReads, NO_FOUNDATION, healthDoc } from "./envsite";
 import { join } from "path";
 
 export interface EnvServerConfig {
@@ -126,6 +128,12 @@ export class EnvConsoleServer {
         return sendJson(res, 200, { data: { jobs: this.jobs?.list() ?? [] }, at: new Date().toISOString() });
       case "cmdb":
         return this.cmdbApi(a, b, parts[3], parts.length, res);
+      case "health": {
+        if (parts.length !== 1) return sendJson(res, 404, { error: "health" });
+        if (this.cfg.site) return sendJson(res, 200, await this.cfg.site.health());
+        const cmdb = this.cfg.cmdb;
+        return sendJson(res, 200, await healthDoc({ data: null, error: NO_FOUNDATION }, cmdb ? () => cmdb.modules() : null, Date.now()));
+      }
       case "modules":
       case "performance": {
         const site = this.cfg.site;

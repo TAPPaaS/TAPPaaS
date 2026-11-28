@@ -20,6 +20,7 @@ export interface CmdbObject {
   physical?: boolean;
   created?: string | null; // POST /v1/query answers when it began
   ended?: string | null; // and when it ended (includeEnded)
+  lastSeen?: string | null; // when a source last reported it
   attributes: Obj;
 }
 

@@ -17,11 +17,19 @@
 //   GET performance/ci/<id>?range=&module=<n>
 //                                         foundation-manager module performance <n> --id <id> --range <r> --json
 //
+// And the Environment Console's own Health page (§10):
+//
+//   GET health                            foundation-manager module list --json: every module with its state,
+//                                         health, backup, open conditions and findings; when the site cannot be
+//                                         asked, the health the Environment CMDB last recorded for each, and when
+//
 // A ci read names its module (the peer checks the id against it); without
 // one, the module whose levels row measures that id, from the rows read so far.
 
 import { Runner } from "./run";
+import { RecordedModule } from "./envcmdb";
 import { PerfCi, PerfLevelRow, PerfLevels, PerfRange, RANGES } from "../web/src/perftypes";
+import { EnvHealthCondition, EnvHealthDoc, EnvHealthModule } from "../web/src/envhealthmodel";
 
 export const FOUNDATION = "foundation-manager";
 const MODULE_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -29,7 +37,7 @@ const OBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 // How long a read stands before the next page asks again; after a failure,
 // how long before it is asked again (the page says why meanwhile).
-export const SITE_TTL = { module: 60_000, sections: 60_000, measured: 300_000, ci: 60_000, retry: 30_000 };
+export const SITE_TTL = { module: 60_000, sections: 60_000, measured: 300_000, ci: 60_000, health: 30_000, retry: 30_000 };
 
 export const NO_FOUNDATION = "This environment has no foundation Stack installed, so what the site knows of its modules cannot be shown here.";
 
@@ -39,6 +47,7 @@ export interface EnvSiteConfig {
   run: Runner;
   installed: () => boolean; // the foundation-manager is in the stack directory
   modules: () => Promise<string[]>; // the Environment's modules, for a levels read of them all
+  recorded?: () => Promise<RecordedModule[]>; // foundation.module as last reported: the Health page when the site cannot be asked
   now?: () => number;
 }
 
@@ -115,7 +124,86 @@ class SiteReadMap<T> {
   }
 }
 
+// ── the Health page ─────────────────────────────────────────────────
+
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function conditionOf(c: unknown): EnvHealthCondition | null {
+  if (!isRec(c)) return null;
+  return {
+    status: str(c.status) ?? "unknown",
+    acknowledged: c.acknowledged === true,
+    maintenance: c.maintenance === true,
+    flapping: c.flapping === true,
+    objects: typeof c.objects === "number" ? c.objects : 0,
+    issues: (Array.isArray(c.issues) ? c.issues : []).filter(isRec).map((i) => ({
+      label: str(i.label) ?? "",
+      type: str(i.type) ?? "",
+      status: str(i.status) ?? "unknown",
+      message: str(i.message),
+      reason: str(i.reason),
+      since: str(i.since),
+      acknowledged: i.acknowledged === true,
+      maintenance: i.maintenance === true,
+    })),
+  };
+}
+
+/** The modules as `foundation-manager module list --json` prints them (the
+ *  foundation peer's GET modules), for the Health page. A row without a name is
+ *  left out; a peer that says nothing of conditions gives none. */
+export function liveModules(list: unknown): EnvHealthModule[] {
+  if (!Array.isArray(list)) throw new Error("The foundation Stack's list of modules could not be read.");
+  return list.filter((m): m is Rec => isRec(m) && typeof m.name === "string" && m.name !== "").map((m) => ({
+    name: String(m.name),
+    kind: str(m.kind),
+    running: str(m.running) ?? "-",
+    health: str(m.health) ?? "unknown",
+    backup: str(m.backup) ?? "unknown",
+    condition: conditionOf(m.condition),
+    findings: (Array.isArray(m.findings) ? m.findings : []).filter(isRec).map((f) => ({ gate: String(f.gate ?? ""), status: String(f.status ?? ""), text: String(f.text ?? "") })),
+    recordedAt: null,
+  }));
+}
+
+/** The modules as the Environment CMDB last recorded them (foundation.module,
+ *  which the foundation-manager reports from the same peer answer): their
+ *  state, health and backup, and when; no conditions, no findings. */
+export function recordedModules(rows: RecordedModule[]): EnvHealthModule[] {
+  return rows.map((r) => ({
+    name: r.name,
+    kind: str(r.attributes.kind),
+    running: str(r.attributes.running) ?? "-",
+    health: str(r.attributes.health) ?? "unknown",
+    backup: str(r.attributes.backup) ?? "unknown",
+    condition: null,
+    findings: [],
+    recordedAt: r.lastSeen,
+  }));
+}
+
+/** The Health page's document: the site's answer when there is one (with why
+ *  its last refresh failed, if it did); else why the site cannot be asked and
+ *  what the Environment last recorded. Null data only when neither answers. */
+export async function healthDoc(site: Rec, recorded: (() => Promise<RecordedModule[]>) | null, now: number): Promise<Rec> {
+  const err = str(site.error);
+  if (Array.isArray(site.data)) {
+    const doc: EnvHealthDoc = { source: "site", at: str(site.at), siteError: err, modules: site.data as EnvHealthModule[] };
+    return { data: doc, at: str(site.at), ageSeconds: site.ageSeconds ?? null, refreshing: site.refreshing === true, error: null };
+  }
+  const why = err ?? "The site has not answered yet.";
+  if (!recorded) return { data: null, at: null, ageSeconds: null, refreshing: site.refreshing === true, error: `${why} This environment keeps no record of its modules to show instead.` };
+  try {
+    const doc: EnvHealthDoc = { source: "recorded", at: null, siteError: why, modules: recordedModules(await recorded()) };
+    return { data: doc, at: new Date(now).toISOString(), ageSeconds: 0, refreshing: site.refreshing === true, error: null };
+  } catch (e) {
+    return { data: null, at: null, ageSeconds: null, refreshing: false, error: `${why} This environment's own record of its modules could not be read either: ${(e as Error).message}` };
+  }
+}
+
 export class EnvSiteReads {
+  private readonly list: SiteRead<EnvHealthModule[]>;
   private readonly show: SiteReadMap<Rec>;
   private readonly sections: SiteReadMap<Rec[]>;
   private readonly measured: SiteReadMap<PerfLevelRow | null>;
@@ -124,6 +212,7 @@ export class EnvSiteReads {
 
   constructor(private readonly cfg: EnvSiteConfig) {
     this.now = cfg.now ?? Date.now;
+    this.list = new SiteRead(SITE_TTL.health, () => this.verb<unknown>(["module", "list", "--json"]).then(liveModules), this.now);
     this.show = new SiteReadMap(SITE_TTL.module, (n) => this.verb<Rec>(["module", "show", n, "--json"]).then(withSiteOnlyEmpty), this.now);
     this.sections = new SiteReadMap(SITE_TTL.sections, (n) => this.verb<Rec[]>(["module", "sections", n, "--json"]), this.now);
     this.measured = new SiteReadMap(SITE_TTL.measured, (n) => this.verb<PerfLevelRow | null>(["module", "performance", n, "--json"]), this.now);
@@ -143,6 +232,12 @@ export class EnvSiteReads {
     } catch {
       throw new Error("The foundation Stack's answer could not be read.");
     }
+  }
+
+  /** The Health page: every module, read from the site at most every half
+   *  minute; the Environment's own record when the site cannot be asked. */
+  async health(): Promise<Rec> {
+    return healthDoc(await this.list.get(), this.cfg.recorded ?? null, this.now());
   }
 
   /** One read for a route, or null when the path is none of these. */

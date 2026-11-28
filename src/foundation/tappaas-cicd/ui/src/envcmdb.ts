@@ -11,6 +11,7 @@
 //   a record      one object's attributes, relations, events and history (the
 //                 site console's CI panel shaping, cipanel.ts)
 //   the sweep     the managers' last report and drift
+//   the modules   foundation.module as last reported, with when (the Health page's fallback)
 //
 // Reads only; a change is a manager's verb, run as a job.
 
@@ -527,4 +528,19 @@ export class EnvCmdbReads {
   sweep(): EnvSweep {
     return readSweep(this.sweepDir);
   }
+
+  /** The Environment's modules as the foundation-manager last reported them
+   *  (foundation.module), with when: what the Health page shows when the site
+   *  cannot be asked. Placeholders are left out. */
+  async modules(): Promise<RecordedModule[]> {
+    return (await this.cmdb.query({ class: "foundation.module" }))
+      .filter((o) => o.class === "foundation.module" && !isPlaceholder(o))
+      .map((o) => ({ name: o.name, attributes: o.attributes ?? {}, lastSeen: o.lastSeen ?? null }));
+  }
+}
+
+export interface RecordedModule {
+  name: string;
+  attributes: Obj;
+  lastSeen: string | null;
 }

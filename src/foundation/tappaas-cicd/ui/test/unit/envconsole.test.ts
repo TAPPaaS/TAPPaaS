@@ -133,8 +133,10 @@ async function main(): Promise<void> {
   check(c.status === 403, "sign-in headers from anywhere but the proxy are not believed");
   c = await call("GET", "/api/v1/me", admin);
   check(c.status === 200 && (JSON.parse(c.body) as { console?: string }).console === "environment", "GET /me says this is an Environment Console (the web app asks it first)");
+  c = await call("GET", "/api/v1/assets", admin);
+  check(c.status === 404, "nothing of the site is served: no /assets");
   c = await call("GET", "/api/v1/health", admin);
-  check(c.status === 404, "nothing of the site is served: no /health");
+  check(c.status === 200 && !c.body.includes("gates") && /no foundation Stack installed/.test(c.body), "…and /health is the environment's own: its modules, here said to be unknown, never the site's gates");
   c = await call("GET", "/", admin);
   check(c.status === 200 && c.body.includes("hm") && c.body.includes("Could not be read"), "the page lists the Stack managers and what could not be read");
 

@@ -109,6 +109,7 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
     run,
     installed: () => components().some((c) => c.component === FOUNDATION),
     modules: async () => (await cmdb.graph()).objects.filter((x) => x.class === "foundation.module" && !x.placeholder).map((x) => x.name),
+    recorded: () => cmdb.modules(),
   });
   server = new EnvConsoleServer({ environment: o.environment, access, version, log, webDir, cmdb, site }, jobs);
   const srv = server;
