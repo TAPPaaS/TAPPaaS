@@ -85,7 +85,7 @@ not by GPU brand. Two paths, both served by the AI stack (vLLM, LiteLLM, OpenWeb
 4-bit quantisation uses about a quarter of the memory of FP16 and is the practical choice above
 about 14B; leave room for the context on top of the weights. A unified memory APU gives the most
 model per euro; a discrete GPU is faster at a given model size. The figures are as tested on the
-[`vllm-amd` module](https://codeberg.org/TAPPaaS/TAPPaaS/src/branch/main/src/ai/vllm-amd/README.md).
+[`vllm-amd` module](https://codeberg.org/TAPPaaS/TAPPaaS/src/branch/stable/src/ai/vllm-amd/README.md).
 
 ## 4. What the platform itself needs
 

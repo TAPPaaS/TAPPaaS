@@ -294,7 +294,7 @@ and a working `sendmail` (postfix, or msmtp relaying to your mail provider):
 ```bash
 apt install jq
 curl -fsSL -o /usr/local/sbin/tappaas-pulse \
-    https://codeberg.org/TAPPaaS/TAPPaaS/raw/branch/main/src/foundation/backup/pulse/pulse.sh
+    https://codeberg.org/TAPPaaS/TAPPaaS/raw/branch/stable/src/foundation/backup/pulse/pulse.sh
 chmod 0755 /usr/local/sbin/tappaas-pulse
 mkdir -p /etc/tappaas
 tappaas-pulse --template > /etc/tappaas/pulse.json   # then edit it:

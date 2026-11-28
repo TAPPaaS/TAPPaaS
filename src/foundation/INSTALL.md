@@ -55,7 +55,7 @@ published checksum. To use another version, put that ISO from
 or give `--iso <iso>`.
 
 ```bash
-curl -fsSL "https://codeberg.org/TAPPaaS/TAPPaaS/raw/branch/main/src/foundation/cluster/bootstrap-tappaas.sh" \
+curl -fsSL "https://codeberg.org/TAPPaaS/TAPPaaS/raw/branch/stable/src/foundation/cluster/bootstrap-tappaas.sh" \
      -o bootstrap-tappaas.sh && chmod +x bootstrap-tappaas.sh
 ./bootstrap-tappaas.sh
 ```

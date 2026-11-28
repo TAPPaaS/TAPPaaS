@@ -6,7 +6,7 @@ TAPPaaS releases on a **two-week boundary**. At each boundary one revision is pr
 production and a new one starts soaking — one train, always moving in the same direction.
 `tappaas-train.sh`, on the mothership, is the command that runs a boundary.
 
-The decisions behind this are [ADR-028](https://codeberg.org/TAPPaaS/TAPPaaS/src/branch/main/docs/ADR)
+The decisions behind this are [ADR-028](https://codeberg.org/TAPPaaS/TAPPaaS/src/branch/stable/docs/ADR)
 (*Release Cadence and Patching*); the phase-by-phase design is `docs/design/release-train-promotion.md`
 in the source repository. This page is the operator's reference.
 
