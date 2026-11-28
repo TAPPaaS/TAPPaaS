@@ -24,11 +24,11 @@
       "description": "A member of one of this Environment's groups.",
       "expiry": "2d",
       "fields": {
-        "name": { "type": "string", "required": true, "key": 1, "description": "Their user name." },
-        "displayName": { "type": "string", "required": false, "description": "Their name; absent for someone also in other groups." },
-        "email": { "type": "string", "required": false, "description": "Their address; absent for someone also in other groups." },
+        "name": { "type": "string", "required": true, "key": 1, "label": "User name", "description": "Their user name: what they sign in with." },
+        "displayName": { "type": "string", "required": false, "description": "Their name as people read it." },
+        "email": { "type": "string", "required": false, "label": "Email", "description": "Their email address." },
         "state": { "type": "string", "required": false, "description": "active, suspended …" },
-        "shared": { "type": "boolean", "required": false, "label": "Also in groups outside this environment", "description": "They are also in a group that is not this environment's (a site group, or another environment's). From here only their membership of this environment's groups can be changed, and their name and address are not shown." }
+        "shared": { "type": "boolean", "required": false, "hidden": true, "description": "They are also in a group that is not this environment's (a site group, or another environment's). From here only their membership of this environment's groups can be changed." }
       }
     },
     "foundation.role": {

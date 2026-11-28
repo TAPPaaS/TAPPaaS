@@ -1,7 +1,7 @@
 // peer.test.ts — the foundation peer (ADR-054 D14): who calls (the env-control
 // instance a client certificate names, from the site's own record), what one
 // Environment sees (its modules, the members of its own groups, a user shared
-// with other groups by name only), and what it may change, each change a site
+// with other groups marked), and what it may change, each change a site
 // job. The TLS itself is exercised by ui/test.sh with real certificates.
 
 import { mkdtempSync, writeFileSync } from "fs";
@@ -47,7 +47,7 @@ async function main(): Promise<void> {
   const users = envUsers(rec, "home");
   check(users.map((u) => u.name).join() === "anna,lars", "its users: the members of its groups");
   check(users[0].email === "anna@x.dk" && !users[0].shared, "…one who is only its own, in full");
-  check(users[1].shared && users[1].email === undefined && users[1].displayName === undefined && users[1].groups.join() === "home-admins", "…one also in another group: by name only, with only its own groups");
+  check(users[1].shared && users[1].email === "lars@x.dk" && users[1].displayName === "Lars" && users[1].groups.join() === "home-admins", "…one also in another group: who they are too, marked shared, with only its own groups");
   const rows = [
     { name: "jellyfin", kind: "vm", vmname: "jellyfin", environment: "home", stack: "home", running: "running" },
     { name: "nextcloud-lab", kind: "vm", vmname: "nextcloud-lab", environment: "lab", stack: "productivity", running: "running" },

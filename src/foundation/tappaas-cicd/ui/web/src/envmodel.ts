@@ -16,7 +16,7 @@ export interface EnvModelClass {
   description: string | null;
   stack: string;
   owner: string | null; // the manager whose own class it is; null: a stub, its manager not installed
-  fields: { name: string; label?: string | null; description: string | null }[]; // label: the field in plain words, where its name does not say it
+  fields: { name: string; label?: string | null; hidden?: boolean; description: string | null }[]; // label: the field in plain words, where its name does not say it; hidden: recorded, not shown
   objects: number;
   placeholders: number;
 }
@@ -168,10 +168,12 @@ export function driftRows(drift: unknown): string[] {
 /** A field's name in words: "maxParentalRating" → "max parental rating". */
 export const fieldWords = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase();
 
-export function attributeRows(cls: EnvModelClass | undefined, o: Pick<EnvGraphObject, "attributes">): { name: string; label: string; value: string; description: string | null }[] {
-  const has = (k: string): boolean => o.attributes[k] !== undefined && o.attributes[k] !== null && o.attributes[k] !== "";
-  const fields: EnvModelClass["fields"] = cls?.fields.length ? cls.fields.filter((f) => f.name !== "name") : Object.keys(o.attributes).sort().map((name) => ({ name, description: null }));
-  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: f.label || fieldWords(f.name), value: showValue(o.attributes[f.name]), description: f.description }));
+export function attributeRows(cls: EnvModelClass | undefined, o: Pick<EnvGraphObject, "attributes"> & { name?: string }): { name: string; label: string; value: string; description: string | null }[] {
+  // The object's name is a row only where its model gives it words ("User name").
+  const of = (k: string): unknown => (k === "name" ? o.name : o.attributes[k]);
+  const has = (k: string): boolean => of(k) !== undefined && of(k) !== null && of(k) !== "";
+  const fields: EnvModelClass["fields"] = cls?.fields.length ? cls.fields.filter((f) => !f.hidden && (f.name !== "name" || !!f.label)) : Object.keys(o.attributes).sort().map((name) => ({ name, description: null }));
+  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: f.label || fieldWords(f.name), value: showValue(of(f.name)), description: f.description }));
 }
 
 /** A module's access, in words, knowing how many of this environment's

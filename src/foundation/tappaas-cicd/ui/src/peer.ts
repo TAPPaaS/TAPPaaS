@@ -12,7 +12,7 @@
 //   GET  /api/v1/environment              the Environment, its groups
 //   GET  /api/v1/modules                  its modules: kind, VM, state, health, findings (the console's own reads);
 //                                         catalogue name, who may sign in, the modules of its own it depends on
-//   GET  /api/v1/users                    the members of its groups; one also in a group not its own: by name only
+//   GET  /api/v1/users                    the members of its groups, with name, address and state
 //   GET  /api/v1/roles                    its groups and the roles they carry
 //   POST /api/v1/users                    {name, displayName, email, groups}: a new user, in its groups
 //   POST /api/v1/users/<name>/groups      {add?: [], remove?: []}: in or out of its groups
@@ -96,7 +96,7 @@ export interface EnvGroup {
 export interface EnvUser {
   name: string;
   groups: string[]; // its groups in this Environment
-  shared: boolean; // also in a group that is not this Environment's: shown by name only, changed only in its membership here
+  shared: boolean; // also in a group that is not this Environment's: changed from here only in its membership of this Environment's groups
   displayName?: string;
   email?: string;
   state?: string;
@@ -120,18 +120,16 @@ export function envUsers(rec: IdentityRecords, env: string): EnvUser[] {
     const here = member.filter((g) => mine.has(g));
     if (here.length === 0) continue;
     const shared = member.some((g) => !mine.has(g));
-    out.push(
-      shared
-        ? { name: u.name, groups: here, shared }
-        : {
-            name: u.name,
-            groups: here,
-            shared,
-            ...(typeof u.displayName === "string" ? { displayName: u.displayName } : {}),
-            ...(typeof u.primaryEmail === "string" ? { email: u.primaryEmail } : {}),
-            ...(typeof u.state === "string" ? { state: u.state } : {}),
-          },
-    );
+    // Who they are is shown for everyone in the Environment's groups; `shared`
+    // only limits what may be changed from here (their membership of its groups).
+    out.push({
+      name: u.name,
+      groups: here,
+      shared,
+      ...(typeof u.displayName === "string" ? { displayName: u.displayName } : {}),
+      ...(typeof u.primaryEmail === "string" ? { email: u.primaryEmail } : {}),
+      ...(typeof u.state === "string" ? { state: u.state } : {}),
+    });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
