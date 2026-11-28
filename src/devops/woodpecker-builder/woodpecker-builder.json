@@ -13,7 +13,8 @@
   "zone0": null,
   "dependsOn": [
     "cluster:vm",
-    "templates:nixos"
+    "templates:nixos",
+    "network:rules"
   ],
   "integratesWith": [
     "logging:logs"

@@ -49,4 +49,5 @@ the site's artifact repository, with the GitHub release as the backup.
 | Service | Why |
 |---|---|
 | `cluster:vm`, `templates:nixos` | the VM and its NixOS configuration |
+| `network:rules` | the firewall pinholes its integrations need (its logs to Loki); it opens no port of its own |
 | `logging:logs` (optional) | the VM's logs in Loki |
