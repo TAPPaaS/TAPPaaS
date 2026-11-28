@@ -130,5 +130,26 @@ echo "── the forward-auth gate's slug next to an OIDC app (#806) ──"
 [[ "$(accesscontrol_gate_slug jellyfin '{}')" == jellyfin ]] \
     && ok "a config without dependsOn keeps the module's slug" || bad "a config without dependsOn changed the slug"
 
+echo "── a lost ssh is not a consumer without OIDC config ──"
+# The secrets env is read with ssh. A host key or connection lost for a moment
+# returned an empty read, reported as "holds no OIDC config" before an update
+# that then passed. ssh's own exit (255) is retried, then given back as such.
+OIDC_READ_RETRY_DELAY=0
+# vm runs in the helper's command substitution: the call count lives in a file.
+vm() { echo x >> "${TMP}/vm-calls"; [[ "$(wc -l < "${TMP}/vm-calls")" -ge 2 ]] || return 255; echo "OIDC_CLIENT_ID="; }
+_rc=0; _out="$(oidc_consumer_read true)" || _rc=$?
+[[ "${_rc}" -eq 0 && "${_out}" == "OIDC_CLIENT_ID=" ]] \
+    && ok "a transient ssh failure is retried and the file is read" || bad "transient ssh failure: rc ${_rc}, output '${_out}'"
+vm() { return 255; }
+_rc=0; _out="$(oidc_consumer_read true)" || _rc=$?
+[[ "${_rc}" -eq 255 && -z "${_out}" ]] \
+    && ok "a lasting ssh failure comes back as 255, not as an empty file" || bad "lasting ssh failure: rc ${_rc}"
+vm() { return 1; }
+_rc=0; _out="$(oidc_consumer_read true)" || _rc=$?
+[[ "${_rc}" -eq 0 && -z "${_out}" ]] \
+    && ok "a remote grep that finds nothing is an answer: empty, rc 0" || bad "remote no-match: rc ${_rc}"
+grep -q 'oidc_consumer_read' "${IDENTITY_SVC}/identity/test-service.sh" \
+    && ok "test-service.sh reads the secrets env through it" || bad "test-service.sh does not use oidc_consumer_read"
+
 echo "── summary: ${PASS} pass, ${FAIL} fail ──"
 [[ "${FAIL}" -eq 0 ]]

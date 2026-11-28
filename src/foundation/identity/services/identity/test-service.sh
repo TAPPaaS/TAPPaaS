@@ -137,13 +137,16 @@ else
         prov="$(jq -r --arg s "${MODULE}" '.results[]? | select(.slug==$s) | .provider // empty' <<<"${APPS}")"
         [[ -n "${prov}" ]] && want_id="$( (api "/providers/oauth2/${prov}/" || echo '{}') | jq -r '.client_id // empty')"
     fi
-    keys="$(vm "sudo grep -o '^OIDC_[A-Z_]*=' $(printf %q "${SECRETS_ENV}") 2>/dev/null" || true)"
-    have_id="$(vm "sudo sed -n 's/^OIDC_CLIENT_ID=//p' $(printf %q "${SECRETS_ENV}") 2>/dev/null" || true)"
+    lost=0
+    keys="$(oidc_consumer_read "sudo grep -o '^OIDC_[A-Z_]*=' $(printf %q "${SECRETS_ENV}") 2>/dev/null")" || lost=1
+    have_id="$(oidc_consumer_read "sudo sed -n 's/^OIDC_CLIENT_ID=//p' $(printf %q "${SECRETS_ENV}") 2>/dev/null")" || lost=1
     missing=""
     for k in OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_DISCOVERY_URI; do
         grep -q "^${k}=" <<<"${keys}" || missing+=" ${k}"
     done
-    if [[ -z "${keys}" ]]; then
+    if [[ "${lost}" -eq 1 ]]; then
+        warn "    ⚠ consumer NOT verified — ssh to ${UPSTREAM} failed while reading ${SECRETS_ENV}"
+    elif [[ -z "${keys}" ]]; then
         error "    ✗ consumer not wired: ${SECRETS_ENV} on ${VMNAME} holds no OIDC config ('module-manager reconcile ${MODULE} --apply' writes it)"
         fail=1
     elif [[ -n "${missing}" ]]; then

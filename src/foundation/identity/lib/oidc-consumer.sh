@@ -84,3 +84,23 @@ oidc_consumer_paths() {
     [[ "${OIDC_SECRETS_ENV}" =~ ^/[A-Za-z0-9._/-]+$ && "${OIDC_SECRETS_ENV}" != *..* ]] || return 1
     [[ -z "${cs}" || "${cs}" =~ ^[A-Za-z0-9@._-]+\.service$ ]] || return 1
 }
+
+# oidc_consumer_read <remote-cmd> — run a read on the consumer VM through the
+# caller's `vm` (its ssh) and print what it printed. An exit of the remote
+# command is an answer (grep finding nothing is 1). ssh's own failure (255) is
+# not: a host key or a connection lost for a moment says nothing about the file,
+# so it is tried once more, and a second 255 is returned for the caller to
+# report as "not verified" — never as a consumer without OIDC config.
+oidc_consumer_read() {
+    local out rc try
+    for try in 1 2; do
+        rc=0
+        out="$(vm "$@")" || rc=$?
+        if [[ ${rc} -ne 255 ]]; then
+            printf '%s' "${out}"
+            return 0
+        fi
+        [[ ${try} -eq 2 ]] || sleep "${OIDC_READ_RETRY_DELAY:-2}"
+    done
+    return 255
+}
