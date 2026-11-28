@@ -343,3 +343,30 @@ Built as above, checked offline and in fixture mode. Where it differs:
   read) stands once above them, one a manager's operations share under its name, the rest beside
   the button. The Environment Console admits only its administrators, so fixture mode cannot show a
   read-only sign-in: the unit tests cover it.
+
+## 8. A module's page as the site console has it (design, 2026-11-28)
+
+The module's Details page of section 4 showed what the Environment CMDB holds. An administrator
+wants what the site console shows for a module: how it is doing, what it uses, whether it is backed
+up, what it is, and how well it runs over time.
+
+| Tab | Holds |
+|---|---|
+| Overview | The site console's module Overview: **Health**, the module's own sections (**Resources** and whatever its kind and the module itself bring), **Backup**, **About**. No Operate pane: the site's operations are not the Environment's. |
+| Performance | The site console's module Performance tab: the charts of its VM or container over 24 hours to 90 days, then the web traffic of each name it publishes |
+| Operate, Drift, Activity | As built in section 4: the Stack managers' operations on it, the sweep's differences, the Environment's jobs |
+
+What an Environment may see is still decided on the mothership. The foundation peer answers only for
+a module of the Environment that asks:
+
+| Peer route | Answers |
+|---|---|
+| `GET modules/<name>` | The module as the site console's page reads it: its summary and badges, what the checks found, its record, its backup policy and coverage. Not its resolved config, not the site's jobs. |
+| `GET modules/<name>/sections` | Its Overview sections, without their operations |
+| `GET modules/<name>/performance` | What is measured of it: the object its charts are of, and the web names it publishes |
+| `GET modules/<name>/performance/<id>?range=` | One of those objects' numbers over a range. An id that is not one of that module's is refused. |
+
+The foundation-manager offers them as reads (`module show`, `module sections`, `module performance`),
+and the Environment Console serves them at the same paths the site console uses, so the page is drawn
+by the same components: one module page, two consoles. Where the site's page links into a view an
+Environment has not (Health, Performance's Browse, the assistant), the link is left out.
