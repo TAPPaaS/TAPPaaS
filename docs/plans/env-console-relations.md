@@ -465,3 +465,25 @@ Built as above, checked offline and in fixture mode. Where it differs:
   managing, New library, What is used. Not reported today, so plain too: a Nextcloud's **Sharing
   policy** and **Default storage limit** (the productivity-manager keeps them in its desired state,
   not in the Environment CMDB).
+
+## 10. Health: every module of the Environment at a glance (design, 2026-11-28)
+
+A module's page says how that module is doing. An administrator starts a step earlier: is anything
+wrong, anywhere in my Environment? A fifth menu item, **Health**, between Modules and Activity.
+
+- **At the top**: how many modules need a look, in words ("2 of 21 modules need a look: 1 failing,
+  1 with a warning"), and when it was read.
+- **Then the modules, worst first**: its state (running or stopped), its health, its backup, and under
+  it what is open on it: each condition with what it is about, what it says and since when, marked
+  when someone has acknowledged it; or, where the site has no conditions for it, what its checks
+  found. Its name opens the module's page.
+- **Then the modules with nothing open**, in one short list.
+
+The site says it, live: the foundation peer's `GET modules` gains, per module, the open conditions
+the site console's own module summary carries; the foundation-manager's `module list --json` passes
+them on, and the Environment Console serves them at `GET /api/v1/health`, read at most every half
+minute. When the site cannot be reached the page says so and shows the health the Environment CMDB
+last recorded for each module, with when.
+
+Left for later: acknowledging a condition from here (it is the site's operation), and the health of
+what is not a module (an account, a space).
