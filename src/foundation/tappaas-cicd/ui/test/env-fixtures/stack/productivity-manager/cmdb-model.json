@@ -17,11 +17,13 @@
         "quota": {
           "type": "number",
           "required": false,
+          "unit": "bytes",
           "description": "Its limit in bytes; absent: no limit."
         },
         "size": {
           "type": "number",
           "required": false,
+          "unit": "bytes",
           "description": "What it uses, in bytes."
         },
         "managed": {
@@ -42,6 +44,7 @@
         "everyone": {
           "type": "string",
           "required": false,
+          "hidden": true,
           "description": "read or write when everyone in the Environment has it (its -users group); absent: not everyone. Everyone is not an object: no granted-to for it."
         }
       }
@@ -66,11 +69,13 @@
         "quota": {
           "type": "number",
           "required": false,
+          "unit": "bytes",
           "description": "Their limit in bytes; absent: no limit."
         },
         "used": {
           "type": "number",
           "required": false,
+          "unit": "bytes",
           "description": "What they use, in bytes."
         }
       }
@@ -145,6 +150,11 @@
       "args": [
         "{name}"
       ],
+      "now": {
+        "title": "Access",
+        "show": "{attributes.grants}",
+        "none": "nobody"
+      },
       "fields": {
         "@group:G|user:U|everyone": {
           "label": "Who",
@@ -175,6 +185,9 @@
       "args": [
         "{name}"
       ],
+      "now": {
+        "title": "Access"
+      },
       "fields": {
         "@group:G|user:U|everyone": {
           "label": "Who",
@@ -203,6 +216,9 @@
       "args": [
         "{name}"
       ],
+      "now": {
+        "show": "{attributes.quota}, {attributes.size} used"
+      },
       "fields": {
         "@size|none": {
           "label": "Size limit",
@@ -229,6 +245,9 @@
       "args": [
         "{attributes.user}"
       ],
+      "now": {
+        "show": "{attributes.quota}, {attributes.used} used"
+      },
       "fields": {
         "@size|none": {
           "label": "Size limit",
@@ -247,6 +266,14 @@
       "args": [
         "{name}"
       ],
+      "now": {
+        "from": {
+          "relation": "owned-by",
+          "class": "collaboration.storage"
+        },
+        "show": "{attributes.quota}, {attributes.used} used",
+        "none": "no Nextcloud storage yet"
+      },
       "fields": {
         "@size|none": {
           "label": "Storage limit",

@@ -5,7 +5,8 @@
 // of the graph (envcmdbgraph.ts: its neighbours by relation, big groups
 // folded into pills, + and − for one more hop, dashed for a relation the
 // model declares and nobody records) and turns the left into its view: its
-// data, its drift, the operations the managers offer on it, its record in the
+// data, its drift, the operations the managers offer on it (each manager's
+// part: what is set now beside the button that changes it), its record in the
 // CI panel and, on a module, Details. Each object is its own address, so the
 // browser's back returns to the one before.
 
@@ -14,7 +15,7 @@ import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
 import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvPage, GROUP, MODULE, USER, attributeRows, classLabel, detailsPath, driftRows, listOf, listPath, newOperations, objectPath, operationsOn, pageFrom, plural } from "./envmodel";
+import { EnvModel, EnvPage, GROUP, MODULE, USER, attributeRows, classLabel, detailsPath, driftRows, listOf, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
 import { Operations } from "./envoperate";
 import { CiRecord } from "./types";
 import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, replacePath, since } from "./ui";
@@ -144,9 +145,11 @@ function ObjectList({ page, g, model }: { page: EnvPage; g: EnvGraph | null; mod
 function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | null; model: EnvModel | null; record: () => void }) {
   const rec = useRead<CiRecord>(`cmdb/ci/${encodeURIComponent(o.id)}`, 60_000);
   const cls = model?.classes.find((c) => c.name === o.class);
-  const rows = attributeRows(cls, o);
-  const drift = driftRows(rec.env?.data?.drift);
   const groups = model ? operationsOn(model.operations, o) : [];
+  // A value a manager's row shows below is not one of its own rows too.
+  const inRows = shownInRows(nowGroups(groups, o, g, model));
+  const rows = attributeRows(cls, o).filter((r) => !inRows.has(r.name));
+  const drift = driftRows(rec.env?.data?.drift);
   return (
     <div className="env-view">
       {o.class === MODULE ? <DetailsLinks targets={[{ label: "Details", to: detailsPath(o.name) }]} /> : null}

@@ -90,7 +90,7 @@ export function Operate({ title, steps, onClose, closeWhenDone }: { title: strin
 
 // A button that opens a flow. `opens` names the wizard it is for the
 // assistant (open_console): its request opens the flow, the first step filled in.
-export function OperateButton({ label, title, steps, kind, disabled, hint, opens, closeWhenDone, onClosed }: { label: string; title?: string; steps: Step[] | (() => Step[]); kind?: "danger" | "primary"; disabled?: boolean; hint?: string; opens?: { wizard: string; arg?: string | null }; closeWhenDone?: boolean; onClosed?: (finished: boolean) => void }) {
+export function OperateButton({ label, title, steps, kind, disabled, hint, ariaLabel, opens, closeWhenDone, onClosed }: { label: string; title?: string; steps: Step[] | (() => Step[]); kind?: "danger" | "primary"; disabled?: boolean; hint?: string; ariaLabel?: string; opens?: { wizard: string; arg?: string | null }; closeWhenDone?: boolean; onClosed?: (finished: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [prefill, setPrefill] = useState<Values | null>(null);
   const operator = canOperate(useMe());
@@ -104,7 +104,7 @@ export function OperateButton({ label, title, steps, kind, disabled, hint, opens
   const shown = prefill && list.length ? [{ ...list[0], prefill }, ...list.slice(1)] : list;
   return (
     <>
-      <button className={`btn${kind ? ` btn-${kind}` : ""}`} disabled={disabled} title={hint} onClick={() => setOpen(true)}>
+      <button className={`btn${kind ? ` btn-${kind}` : ""}`} disabled={disabled} title={hint} aria-label={ariaLabel} onClick={() => setOpen(true)}>
         {label}
       </button>
       {/* Closing it re-reads the page: a job may have changed what it shows (a Test job, a Setup step). */}

@@ -16,7 +16,7 @@ export interface EnvModelClass {
   description: string | null;
   stack: string;
   owner: string | null; // the manager whose own class it is; null: a stub, its manager not installed
-  fields: { name: string; label?: string | null; hidden?: boolean; description: string | null }[]; // label: the field in plain words, where its name does not say it; hidden: recorded, not shown
+  fields: { name: string; label?: string | null; hidden?: boolean; unit?: "bytes" | null; description: string | null }[]; // label: the field in plain words, where its name does not say it; hidden: recorded, not shown; unit: bytes, a size
   objects: number;
   placeholders: number;
 }
@@ -31,6 +31,16 @@ export interface EnvOperation {
   where: Record<string, string>;
   new: boolean;
   fields: Record<string, EnvField>; // by flag or "@positional" (design §7)
+  now?: EnvNow | null; // what it changes, as set now (design §9); none: a plain button
+}
+
+// Where the value an operation changes is read (envcmdb.ts EnvNow).
+export interface EnvNow {
+  from: { relation: string; class: string; where: Record<string, string> } | null;
+  show: string | null;
+  fields: string[];
+  none: string | null;
+  title: string | null;
 }
 
 // Where a field's values come from (envcmdb.ts EnvFieldSource).
@@ -143,6 +153,12 @@ export function showValue(v: unknown): string {
   return String(v);
 }
 
+/** A value as one short line, in its field's unit: a size in bytes as 20 GB. */
+export function unitValue(unit: string | null | undefined, v: unknown): string {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : NaN;
+  return unit === "bytes" && Number.isFinite(n) ? sizeWords(n) : showValue(v);
+}
+
 /** What a sweep item says differs: "Films/viewers: anna,mikkel, wanted anna". */
 export function driftItemLine(i: EnvSweepItem): string {
   return `${i.item ?? "?"}: ${showValue(i.actual)}, wanted ${showValue(i.desired)}`;
@@ -173,7 +189,7 @@ export function attributeRows(cls: EnvModelClass | undefined, o: Pick<EnvGraphOb
   const of = (k: string): unknown => (k === "name" ? o.name : o.attributes[k]);
   const has = (k: string): boolean => of(k) !== undefined && of(k) !== null && of(k) !== "";
   const fields: EnvModelClass["fields"] = cls?.fields.length ? cls.fields.filter((f) => !f.hidden && (f.name !== "name" || !!f.label)) : Object.keys(o.attributes).sort().map((name) => ({ name, description: null }));
-  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: f.label || fieldWords(f.name), value: showValue(of(f.name)), description: f.description }));
+  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: f.label || fieldWords(f.name), value: unitValue(f.unit, of(f.name)), description: f.description }));
 }
 
 /** A module's access, in words, knowing how many of this environment's
@@ -500,6 +516,119 @@ export function sharedReason(reasons: (string | null)[]): string | null {
   if (reasons.length === 0 || reasons[0] === null) return null;
   return reasons.every((r) => r === reasons[0]) ? reasons[0] : null;
 }
+
+// ── what is set now, beside the button that changes it (design §9) ────
+
+/** A size as the applications say it: 20 GB, 6.1 GB, 36 KB. Counted in
+ *  powers of 1024, as Nextcloud and Immich count a limit of 20G. */
+export function sizeWords(n: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  let i = 0;
+  let v = n;
+  while (Math.abs(v) >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 10 || i === 0 ? Math.round(v) : Number(v.toFixed(1))} ${units[i]}`;
+}
+
+const absent = (v: unknown): boolean => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+
+/** An attribute's value as the object's view shows it; a field whose class
+ *  says `unit: "bytes"` as a size. */
+export function fieldValue(model: EnvModel | null | undefined, cls: string, field: string, v: unknown): string {
+  const unit = model?.classes.find((c) => c.name === cls)?.fields.find((f) => f.name === field)?.unit;
+  return unitValue(unit, v);
+}
+
+/** A row of a manager's part of an object's view: what is set, its value now
+ *  as lines of words, and the operations that change it. */
+export interface NowRow {
+  title: string;
+  value: string[];
+  unread: boolean; // what the value comes from is not reported yet
+  own: string[]; // the opened object's own attributes it shows: not repeated among its rows
+  ops: EnvOperation[];
+}
+
+export type NowObject = Pick<EnvGraphObject, "id" | "class" | "name" | "displayName" | "placeholder" | "attributes">;
+
+/** The objects a `now` reads: the opened one, or those joined to it by the
+ *  relation (either way), of the class, matching `where`; never itself. */
+function nowSources(now: EnvNow, o: NowObject, g: Pick<EnvGraph, "objects" | "relations"> | null): NowObject[] {
+  if (!now.from) return [o];
+  const f = now.from;
+  const ids = new Set((g?.relations ?? []).filter((r) => r.type === f.relation && (r.from === o.id || r.to === o.id)).map((r) => (r.from === o.id ? r.to : r.from)));
+  ids.delete(o.id);
+  return (g?.objects ?? [])
+    .filter((x) => ids.has(x.id) && x.class === f.class && Object.entries(f.where).every(([k, v]) => !absent(x.attributes[k]) && String(x.attributes[k]) === v))
+    .sort((a, b) => objectLabel(a).localeCompare(objectLabel(b)));
+}
+
+/** What one object says: `show` filled ({name}, {label}, {attributes.<field>}),
+ *  or each of `fields` with its label. An attribute it lacks reads "none" (no
+ *  limit, nobody); lacking every one of `fields`, it says nothing. */
+function nowWords(now: EnvNow, x: NowObject, model: EnvModel | null | undefined): string[] {
+  if (now.show !== null) {
+    return [
+      now.show.replace(/\{(name|label|attributes\.([A-Za-z0-9_-]+))\}/g, (_, all: string, field: string | undefined) =>
+        all === "name" ? x.name : all === "label" ? objectLabel(x) : absent(x.attributes[field!]) ? "none" : fieldValue(model, x.class, field!, x.attributes[field!]),
+      ),
+    ];
+  }
+  if (now.fields.every((k) => absent(x.attributes[k]))) return [];
+  const cls = model?.classes.find((c) => c.name === x.class);
+  return now.fields.map((k) => `${cls?.fields.find((f) => f.name === k)?.label || fieldWords(k)}: ${absent(x.attributes[k]) ? "none" : fieldValue(model, x.class, k, x.attributes[k])}`);
+}
+
+/** The value a `now` reads on an object, as lines: one for `show` (several
+ *  objects joined with commas), one per field for `fields`; `none` when there
+ *  is nothing; "not reported yet" when what it comes from is not. */
+export function nowValue(now: EnvNow, o: NowObject, g: Pick<EnvGraph, "objects" | "relations"> | null, model: EnvModel | null | undefined): { value: string[]; unread: boolean } {
+  const all = nowSources(now, o, g);
+  const read = all.filter((x) => !x.placeholder);
+  const waiting = all.length - read.length;
+  if (waiting && !read.length) return { value: ["not reported yet"], unread: true };
+  const words = read.flatMap((x) => nowWords(now, x, model));
+  const value = now.show !== null && words.length ? [words.join(", ")] : words;
+  if (waiting) value.push(`${waiting} more not reported yet`);
+  return { value: value.length ? value : [now.none ?? "none"], unread: false };
+}
+
+/** Each manager's part of an object's view (design §9): its rows, each what
+ *  is set with its value now and the operations that change it (operations
+ *  with one title share a row; the first that says how to read it gives the
+ *  value), then the operations with no value of their own, plain buttons. */
+export function nowGroups(
+  groups: { manager: string; ops: EnvOperation[] }[],
+  o: NowObject,
+  g: Pick<EnvGraph, "objects" | "relations"> | null,
+  model: EnvModel | null | undefined,
+): { manager: string; rows: NowRow[]; plain: EnvOperation[] }[] {
+  return groups.map((grp) => {
+    const titled: { title: string; ops: EnvOperation[]; source: EnvNow | null }[] = [];
+    for (const op of grp.ops) {
+      if (!op.now) continue;
+      const title = op.now.title ?? op.label;
+      let t = titled.find((x) => x.title === title);
+      if (!t) titled.push((t = { title, ops: [], source: null }));
+      t.ops.push(op);
+      if (!t.source && (op.now.show !== null || op.now.fields.length)) t.source = op.now;
+    }
+    const rows: NowRow[] = titled
+      .filter((t) => t.source)
+      .map((t) => {
+        const now = t.source!;
+        const own = now.from ? [] : now.show !== null ? [...now.show.matchAll(/\{attributes\.([A-Za-z0-9_-]+)\}/g)].map((m) => m[1]) : now.fields;
+        return { title: t.title, ...nowValue(now, o, g, model), own, ops: t.ops };
+      });
+    const inRow = new Set(rows.flatMap((r) => r.ops));
+    return { manager: grp.manager, rows, plain: grp.ops.filter((op) => !inRow.has(op)) };
+  });
+}
+
+/** The opened object's own attributes its managers' rows show. */
+export const shownInRows = (groups: { rows: NowRow[] }[]): Set<string> => new Set(groups.flatMap((grp) => grp.rows.flatMap((r) => r.own)));
 
 // ── the pages and their routes ────────────────────────────────────────
 

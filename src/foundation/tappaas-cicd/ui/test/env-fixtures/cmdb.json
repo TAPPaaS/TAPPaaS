@@ -58,7 +58,7 @@
  ],
  "health": {
   "classes": 9,
-  "objects": 40,
+  "objects": 41,
   "changes": 31,
   "environment": true,
   "models": [
@@ -280,7 +280,9 @@
    "attributes": {
     "application": "jellyfin",
     "person": "anna",
-    "remote": true
+    "remote": true,
+    "sessions": 3,
+    "downloads": true
    }
   },
   {
@@ -292,7 +294,10 @@
    "attributes": {
     "application": "jellyfin",
     "person": "mikkel",
-    "remote": true
+    "remote": true,
+    "bitrateMbit": 8,
+    "sessions": 2,
+    "downloads": true
    }
   },
   {
@@ -304,8 +309,10 @@
    "attributes": {
     "application": "jellyfin",
     "person": "sofie",
-    "maxParentalRating": 12,
-    "remote": false
+    "maxParentalRating": 11,
+    "remote": false,
+    "sessions": 1,
+    "downloads": false
    }
   },
   {
@@ -343,8 +350,8 @@
    "attributes": {
     "application": "immich",
     "person": "sofie",
-    "quota": 10737418240,
-    "used": 1073741824
+    "quota": 21474836480,
+    "used": 6549825126
    }
   },
   {
@@ -357,7 +364,8 @@
     "application": "hass",
     "person": "anna",
     "access": "admin",
-    "outside": true
+    "outside": true,
+    "active": true
    }
   },
   {
@@ -370,7 +378,8 @@
     "application": "hass",
     "person": "mikkel",
     "access": "user",
-    "outside": false
+    "outside": false,
+    "active": true
    }
   },
   {
@@ -471,9 +480,12 @@
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
-    "quota": "200G",
-    "size": "61G",
-    "managed": true
+    "quota": 214748364800,
+    "size": 65498251264,
+    "managed": true,
+    "grants": [
+     "group demo-family (write)"
+    ]
    }
   },
   {
@@ -483,8 +495,12 @@
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
-    "size": "2G",
-    "managed": true
+    "size": 2147483648,
+    "managed": true,
+    "grants": [
+     "anna (write)",
+     "mikkel (read)"
+    ]
    }
   },
   {
@@ -495,8 +511,8 @@
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
     "user": "anna",
-    "quota": "100G",
-    "used": "38G"
+    "quota": 107374182400,
+    "used": 40802189312
    }
   },
   {
@@ -507,8 +523,8 @@
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
     "user": "mikkel",
-    "quota": "50G",
-    "used": "49G"
+    "quota": 53687091200,
+    "used": 52613349376
    }
   },
   {
@@ -610,9 +626,23 @@
    "displayName": null,
    "created": "2026-11-20T09:12:00Z",
    "attributes": {
-    "size": "1G",
+    "size": 1073741824,
     "managed": true,
-    "everyone": "read"
+    "everyone": "read",
+    "grants": [
+     "everyone (read)"
+    ]
+   }
+  },
+  {
+   "id": "6d2f0a1e-0000-4000-8000-000000000041",
+   "class": "collaboration.storage",
+   "name": "nextcloud/sofie",
+   "displayName": "sofie",
+   "created": "2026-11-20T09:12:00Z",
+   "attributes": {
+    "user": "sofie",
+    "used": 36864
    }
   }
  ],
@@ -1799,6 +1829,42 @@
     "id": "6d2f0a1e-0000-4000-8000-000000000009",
     "class": "foundation.user",
     "name": "mikkel"
+   },
+   "attributes": {},
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 62,
+   "type": "part-of",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000041",
+    "class": "collaboration.storage",
+    "name": "nextcloud/sofie"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000005",
+    "class": "foundation.module",
+    "name": "nextcloud"
+   },
+   "attributes": {},
+   "source": "productivity-manager",
+   "since": "2026-11-20T09:12:00Z",
+   "until": null
+  },
+  {
+   "id": 63,
+   "type": "owned-by",
+   "from": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000041",
+    "class": "collaboration.storage",
+    "name": "nextcloud/sofie"
+   },
+   "to": {
+    "id": "6d2f0a1e-0000-4000-8000-000000000010",
+    "class": "foundation.user",
+    "name": "sofie"
    },
    "attributes": {},
    "source": "productivity-manager",

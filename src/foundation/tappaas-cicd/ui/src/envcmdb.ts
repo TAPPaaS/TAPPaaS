@@ -78,9 +78,27 @@ export interface EnvModelClass {
   description: string | null;
   stack: string; // the prefix before the dot
   owner: string | null; // the Stack manager that declares it as its own; null: only a stub, its manager not installed
-  fields: { name: string; label?: string | null; hidden?: boolean; description: string | null }[]; // the attributes its owner's model declares
+  fields: EnvClassField[]; // the attributes its owner's model declares
   objects: number; // live objects of it
   placeholders: number; // of which stand in for an object not reported yet
+}
+
+// An attribute a class's model declares, as the console shows it.
+export interface EnvClassField {
+  name: string;
+  label?: string | null; // in plain words, where the name does not say it
+  hidden?: boolean; // recorded, not shown
+  unit?: "bytes" | null; // a size: shown as 20 GB (design §9)
+  description: string | null;
+}
+
+// Where the value an operation changes is read, and how it reads (design §9).
+export interface EnvNow {
+  from: { relation: string; class: string; where: Record<string, string> } | null; // null: the opened object itself
+  show: string | null; // each object's words: {name}, {label}, {attributes.<field>}
+  fields: string[]; // in place of show: these attributes, each with its label
+  none: string | null; // the words when there is nothing
+  title: string | null; // the row's name, where not the operation's label; one title, one row
 }
 
 // An operation a manager offers on an object of a class (design §3).
@@ -94,6 +112,7 @@ export interface EnvOperation {
   where: Record<string, string>; // offered only on objects whose attributes match
   new: boolean; // makes a new object of the class: offered on the list
   fields: Record<string, EnvField>; // its form's fields in words, and what to pick from (design §7), by flag or @positional
+  now: EnvNow | null; // what it changes, as set now (design §9); null: a plain button
 }
 
 // Where a field's values come from: the objects of a class (design §7).
@@ -127,7 +146,7 @@ export interface EnvModel {
 // One manager's model file, as read.
 export interface ModelFile {
   manager: string;
-  own: { name: string; label: string | null; description: string | null; fields: { name: string; label?: string | null; hidden?: boolean; description: string | null }[] }[];
+  own: { name: string; label: string | null; description: string | null; fields: EnvClassField[] }[];
   stubs: string[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
@@ -151,6 +170,9 @@ function templateError(t: string): string | null {
 }
 
 const isMap = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const FIELD = /^[A-Za-z0-9_-]{1,64}$/;
+// A `now`'s `show` may also name the object as people read it.
+const SHOW_HOLE = /^(name|label|attributes\.[A-Za-z0-9_-]+)$/;
 
 /** A `where`: attribute to value, each value as words; or why not. */
 function parseWhere(raw: unknown, at: string): Record<string, string> | string {
@@ -209,6 +231,61 @@ export function parseField(raw: unknown, isNew = false): EnvField | string {
   return { label, hint, choose, also, multiple: raw.multiple === true, free: raw.free === true };
 }
 
+/** An operation's `now` (design §9), checked: where the value it changes is
+ *  read, or why it was left out. `isNew`: the object is not there yet, so
+ *  nothing is set. Only `title` (no show, no fields): the operation joins the
+ *  row of another with that title. */
+export function parseNow(raw: unknown, isNew = false): EnvNow | string {
+  if (!isMap(raw)) return "not an object";
+  if (isNew) return "a new object has nothing set yet";
+  const known = new Set(["from", "show", "fields", "none", "title"]);
+  const odd = Object.keys(raw).find((k) => !known.has(k));
+  if (odd) return `${odd} is not one of from, show, fields, none, title`;
+  let from: EnvNow["from"] = null;
+  if (raw.from !== undefined) {
+    if (!isMap(raw.from)) return "from is not an object";
+    const relation = str(raw.from.relation);
+    if (!relation || !RELATION.test(relation)) return `from: relation ${JSON.stringify(raw.from.relation ?? null)} is not a relation`;
+    const cls = str(raw.from.class);
+    if (!cls || !ENV_CLASS.test(cls) || !cls.includes(".")) return `from: class ${JSON.stringify(raw.from.class ?? null)} is not a class`;
+    const where = parseWhere(raw.from.where, "from: where");
+    if (typeof where === "string") return where;
+    from = { relation, class: cls, where };
+  }
+  let show: string | null = null;
+  if (raw.show !== undefined) {
+    show = str(raw.show);
+    if (!show || !show.trim() || show.length > 120) return "show is not a short text";
+    for (const m of show.matchAll(TEMPLATE_HOLE)) if (!SHOW_HOLE.test(m[1])) return `show: {${m[1]}} is not {name}, {label} or {attributes.<field>}`;
+  }
+  const fields: string[] = [];
+  if (raw.fields !== undefined) {
+    if (!Array.isArray(raw.fields) || raw.fields.length === 0 || raw.fields.some((f) => typeof f !== "string" || !FIELD.test(f))) return "fields is not a list of attributes";
+    fields.push(...(raw.fields as string[]));
+  }
+  if (show !== null && fields.length) return "show and fields both: one of them";
+  const text = (k: "none" | "title", max: number): string | null | false => {
+    if (raw[k] === undefined) return null;
+    const t = str(raw[k])?.trim();
+    return t && t.length <= max ? t : false;
+  };
+  const none = text("none", 80);
+  if (none === false) return "none is not a short text";
+  const title = text("title", 60);
+  if (title === false) return "title is not a short text";
+  if (show === null && !fields.length) {
+    if (!title) return "neither show nor fields: nothing to read";
+    if (from || none) return "from or none without show or fields: nothing to read";
+  }
+  return { from, show, fields, none, title };
+}
+
+/** A class field's `unit`: the ones the console can show; or why not. */
+export function parseUnit(raw: unknown): "bytes" | null | string {
+  if (raw === undefined || raw === null) return null;
+  return raw === "bytes" ? "bytes" : `unit ${JSON.stringify(raw)} is not one the console knows (bytes)`;
+}
+
 /** One entry of a model's `operations`, checked: the operation, or why it
  *  was left out. A malformed field leaves the operation in, without that
  *  field's words: why goes to `notes`. */
@@ -250,7 +327,13 @@ export function parseOperation(manager: string, raw: unknown, notes: string[] = 
     if (typeof f === "string") notes.push(`${label} (${verb} on ${on}): field ${k} left out: ${f}`);
     else fields[k] = f;
   }
-  return { manager, on, verb, label, args, values, where, new: isNew, fields };
+  let now: EnvNow | null = null;
+  if (r.now !== undefined) {
+    const n = parseNow(r.now, isNew);
+    if (typeof n === "string") notes.push(`${label} (${verb} on ${on}): now left out: ${n}`);
+    else now = n;
+  }
+  return { manager, on, verb, label, args, values, where, new: isNew, fields, now };
 }
 
 /** Each installed manager's model, from its descriptor.json and the
@@ -284,7 +367,15 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
         name,
         label: str(c.label),
         description: str(c.description),
-        fields: fields.map(([fname, fv]) => ({ name: fname, label: fv && typeof fv === "object" ? str((fv as Obj).label) : null, hidden: !!fv && typeof fv === "object" && (fv as Obj).hidden === true, description: fv && typeof fv === "object" ? str((fv as Obj).description) : null })),
+        fields: fields.map(([fname, raw]): EnvClassField => {
+          const fv = isMap(raw) ? raw : {};
+          let unit = parseUnit(fv.unit);
+          if (unit !== null && unit !== "bytes") {
+            f.skipped.push(`class ${name}, field ${fname}: ${unit}, left out`);
+            unit = null;
+          }
+          return { name: fname, label: str(fv.label), hidden: fv.hidden === true, unit, description: str(fv.description) };
+        }),
       });
     }
     const relations = m.relations && typeof m.relations === "object" ? (m.relations as Record<string, Obj>) : {};

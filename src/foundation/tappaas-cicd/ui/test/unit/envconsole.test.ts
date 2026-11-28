@@ -16,7 +16,7 @@ import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/sta
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
-import { EnvCmdbReads, envGraph, envModel, parseField, parseOperation, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
+import { EnvCmdbReads, envGraph, envModel, parseField, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
 import { buildArgv } from "../../web/src/argv";
 import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
@@ -490,7 +490,7 @@ async function main(): Promise<void> {
     check(M.listOf(fg2, M.USER, "").map((o) => o.name).join() === "anna,mikkel,oma,sofie" && M.listOf(fg2, M.USER, "holm").length === 3, "lists: by name; a search matches the name people read");
     check(M.listOf(fg2, "collaboration.space", "").pop()!.placeholder, "…placeholders last");
     const holds = M.holdingsOf(fg2, nc.id);
-    check(holds.map((h) => `${h.cls}:${h.objects.length}`).join() === "collaboration.space:3,collaboration.storage:2", "holdings: what other Stacks record in a module, by class; not its groups or the modules it needs");
+    check(holds.map((h) => `${h.cls}:${h.objects.length}`).join() === "collaboration.space:3,collaboration.storage:3", "holdings: what other Stacks record in a module, by class; not its groups or the modules it needs");
     check(M.related(fg2, nc.id, "depends-on", "out").map((o) => o.name).join() === "postgres", "related: one relation, one way");
     const sweep: M.EnvSweep = { started: null, ended: "x", failed: [], managers: [{ component: "pm", time: null, report: { rc: 0, output: "" }, drift: { rc: 0, items: [{ instance: "nextcloud", item: "a" }, { instance: "other", item: "b" }] } }, { component: "hm", time: null, report: { rc: 0, output: "" }, drift: { rc: 0, items: null } }] };
     check(M.driftOfModule(sweep, "nextcloud").length === 1 && M.driftOfModule(sweep, "nextcloud")[0].items.length === 1 && M.driftOfModule(sweep, "jellyfin").length === 0, "drift: the last sweep's items for one module");
@@ -501,12 +501,80 @@ async function main(): Promise<void> {
 
     // The object's view.
     const cls = model.classes.find((c) => c.name === M.USER);
-    check(M.attributeRows(cls, anna).map((r) => r.label).join() === "User name,display name,Email,state" && M.fieldWords("maxParentalRating") === "max parental rating" && M.attributeRows(undefined, { attributes: { b: true, a: [1, 2] } }).map((r) => r.value).join() === "1, 2,yes", "attributes: the fields the model declares, in its order; without a model all, in words");
+    check(M.attributeRows(cls, anna).map((r) => r.label).join() === "User name,Full name,Email,state" && M.fieldWords("maxParentalRating") === "max parental rating" && M.attributeRows(undefined, { attributes: { b: true, a: [1, 2] } }).map((r) => r.value).join() === "1, 2,yes", "attributes: the fields the model declares, in its order; without a model all, in words");
     check(M.driftRows([{ item: "quota", desired: "50G", actual: null }]).join() === "quota: —, wanted 50G" && M.driftRows({ viewers: { desired: ["anna"], actual: ["anna", "mikkel"] } }).join() === "viewers: anna, mikkel, wanted anna" && M.driftRows(null).length === 0 && M.driftRows("odd").join() === "odd", "drift: items, a map of fields, text, or none");
     check(/every user/.test(M.accessWords("everyone")) && /no sign-in/.test(M.accessWords("none")) && M.accessWords(undefined) === "not reported", "a module's access in words");
     check(/outside this environment/.test(M.accessWords("groups", 0)) && !/outside/.test(M.accessWords("groups", 2)), "…gated only on groups outside the environment is not read as nobody");
     const vw = fobj("vaultwarden");
     check(vw.attributes.access === "groups" && M.related(fg2, vw.id, "may-use", "in").length === 0, "…as the fixture's vaultwarden: access groups, no may-use");
+
+    // ── what is set now, beside the button that changes it (design §9) ──
+    const nowOk = parseNow({ from: { relation: "held-by", class: "home.account", where: { application: "jellyfin" } }, fields: ["sessions", "remote"], none: " no Jellyfin account ", title: "Films" });
+    check(typeof nowOk !== "string" && nowOk.from!.relation === "held-by" && nowOk.from!.class === "home.account" && nowOk.from!.where.application === "jellyfin" && nowOk.fields.join() === "sessions,remote" && nowOk.show === null && nowOk.none === "no Jellyfin account" && nowOk.title === "Films", "now: from (relation, class, where), fields, none, title");
+    const nowShow = parseNow({ show: "{name} {label} {attributes.quota}" });
+    const nowTitle = parseNow({ title: "Members" });
+    check(typeof nowShow !== "string" && nowShow.from === null && nowShow.show === "{name} {label} {attributes.quota}" && typeof nowTitle !== "string" && nowTitle.show === null && nowTitle.fields.length === 0, "…show with {name}, {label} and an attribute, from the object itself; a title alone joins another's row");
+    const nowBad = (raw: unknown, isNew = false): string => {
+      const r = parseNow(raw, isNew);
+      return typeof r === "string" ? r : "";
+    };
+    check(/not an object/.test(nowBad("x")) && /nothing set yet/.test(nowBad({ show: "{label}" }, true)) && /colour is not one of/.test(nowBad({ show: "{label}", colour: "red" })), "now: not an object, on a new object, a key it does not know: left out");
+    check(/relation/.test(nowBad({ from: { relation: "Held By", class: "a.b" }, show: "{label}" })) && /class/.test(nowBad({ from: { relation: "held-by" }, show: "{label}" })) && /from: where\.k/.test(nowBad({ from: { relation: "r", class: "a.b", where: { k: {} } }, show: "x" })), "…a from without a relation or a class, or with a where that is no value");
+    check(/\{id\} is not/.test(nowBad({ show: "{id}" })) && /fields is not a list/.test(nowBad({ fields: "quota" })) && /fields is not a list/.test(nowBad({ fields: [] })) && /both/.test(nowBad({ show: "x", fields: ["a"] })), "…a show naming what it may not, fields that are no list, show and fields both");
+    check(/nothing to read/.test(nowBad({ none: "none" })) && /nothing to read/.test(nowBad({ title: "T", from: { relation: "r", class: "a.b" } })) && /none is not/.test(nowBad({ show: "x", none: 3 })) && /title is not/.test(nowBad({ show: "x", title: "" })), "…nothing to read, a none or a title that is no text");
+    const nowNotes: string[] = [];
+    const withBadNow = parseOperation("pm", { on: "a.b", verb: "x", label: "X", now: { show: "{id}" } }, nowNotes);
+    check(typeof withBadNow !== "string" && withBadNow.now === null && nowNotes.length === 1 && /X \(x on a\.b\): now left out: show/.test(nowNotes[0]), "a malformed now: the operation kept as a plain button, said why");
+    check(parseUnit("bytes") === "bytes" && parseUnit(undefined) === null && /not one the console knows/.test(String(parseUnit("GB"))), "unit: bytes, none, or one the console does not know");
+    writeFileSync(join(mdir, "pm", "m.json"), JSON.stringify({ classes: { "a.b": { label: "B", fields: { quota: { unit: "bytes" }, size: { unit: "GiB" } } } }, operations: [{ on: "a.b", verb: "x", label: "X", now: { fields: "quota" } }] }));
+    const bf3 = readModelFiles(mdir)[0];
+    check(bf3.own[0].fields.map((f) => `${f.name}:${f.unit}`).join() === "quota:bytes,size:null" && bf3.operations[0].now === null && bf3.skipped.some((x) => /class a\.b, field size: unit "GiB"/.test(x)) && bf3.skipped.some((x) => /operation 1, X \(x on a\.b\): now left out/.test(x)), "…listed with the model's problems: a unit left out, a now left out, no crash");
+    check(model.classes.find((c) => c.name === "home.account")!.fields.find((f) => f.name === "quota")!.unit === "bytes" && model.operations.filter((o) => o.now).length === 18, "the managers' models: sizes in bytes; every operation with a value now says where it is read");
+
+    check(M.sizeWords(21474836480) === "20 GB" && M.sizeWords(36864) === "36 KB" && M.sizeWords(Math.round(6.1 * 1024 ** 3)) === "6.1 GB" && M.sizeWords(500) === "500 B", "sizes as the applications say them: 20 GB, 36 KB, 6.1 GB, 500 B");
+    check(M.fieldValue(model, "collaboration.storage", "quota", 53687091200) === "50 GB" && M.fieldValue(model, "collaboration.storage", "quota", "1024") === "1 KB" && M.fieldValue(model, "home.account", "sessions", 3) === "3" && M.fieldValue(model, "home.account", "remote", false) === "no", "unit bytes: a size; any other field as the view shows it");
+
+    const nowOf = (name: string) => M.nowGroups(M.operationsOn(model.operations, fobj(name)), fobj(name), gx, model);
+    const rowsOf = (name: string): Record<string, string> => Object.fromEntries(nowOf(name).flatMap((grp) => grp.rows.map((r) => [r.title, r.value.join(" | ")])));
+    const annaNow = nowOf("anna");
+    check(annaNow.map((x) => `${x.manager}:${x.rows.map((r) => r.title).join("/")}:${x.plain.map((o) => o.label).join("/")}`).join() === "foundation-manager:Groups/Name and email:Remove,household-manager:Profile/Film limits/Picture storage/Home Assistant access:Home Assistant password,productivity-manager:Storage limit:New shared space", "now: each manager's rows, then its plain buttons");
+    const ar = rowsOf("anna");
+    check(ar.Groups === "Administrators, Family, Users" && ar["Name and email"] === "Full name: Anna Holm | Email: anna@holm.example", "…from a relation: the groups she is in, by the names people read; from herself: fields, each with its label");
+    check(ar.Profile === "adult" && ar["Picture storage"] === "200 GB, 90 GB used" && ar["Storage limit"] === "100 GB, 38 GB used" && ar["Home Assistant access"] === "Access: admin | Also from outside the home: yes", "…{label}, sizes in bytes, where: the account in that application only");
+    check(ar["Film limits"] === "Age rating limit: none | Streaming from outside the home: yes | Speed limit from outside, Mbit/s: none | Limit on streams at once: 3 | Downloading to a device: yes", "…a field it lacks reads none (no limit)");
+    const sr = rowsOf("sofie");
+    check(sr["Picture storage"] === "20 GB, 6.1 GB used" && sr["Storage limit"] === "none, 36 KB used" && sr["Home Assistant access"] === "no Home Assistant account" && sr.Profile === "child" && /Age rating limit: 11/.test(sr["Film limits"]), "…an attribute it lacks in show reads none; no object: the none words");
+    const or = rowsOf("oma");
+    check(or.Groups === "Users" && or["Name and email"] === "neither recorded" && or.Profile === "none" && or["Film limits"] === "no Jellyfin account" && or["Storage limit"] === "no Nextcloud storage yet", "…a user with almost nothing: every row says what is missing, none by default");
+    check([...M.shownInRows(annaNow)].sort().join() === "displayName,email" && M.attributeRows(cls, anna).filter((r) => !M.shownInRows(annaNow).has(r.name)).map((r) => r.label).join() === "User name,state", "…a value its own row shows is not repeated among the object's rows");
+    const famNow = nowOf("demo-family")[0];
+    check(famNow.rows.length === 1 && famNow.rows[0].title === "Members" && famNow.rows[0].ops.map((o) => o.label).join() === "Add a member,Remove a member" && famNow.rows[0].value.join() === "Anna Holm, Mikkel Holm, Sofie Holm" && famNow.plain.map((o) => o.label).join() === "Remove", "title: two operations share one row, each its own button; the first that reads gives the value");
+    const spNow = nowOf("Family photos")[0];
+    check(spNow.rows.map((r) => `${r.title}=${r.value.join()}=${r.ops.length}`).join(";") === "Access=group demo-family (write)=2;Size limit=200 GB, 61 GB used=1" && spNow.plain.map((o) => o.label).join() === "Stop managing" && [...M.shownInRows([spNow])].sort().join() === "grants,quota,size", "…a space: who has it and how, its size limit");
+    check(rowsOf("Recipes").Access === "everyone (read)" && rowsOf("Board papers")["Size limit"] === "none, 2 GB used", "…open to everyone; no limit");
+    const old = nowOf("Old projects")[0];
+    check(old.rows.every((r) => r.unread && r.value.join() === "not reported yet") && old.rows.length === 2, "a value that cannot be read: what it comes from is not reported yet; the row keeps its buttons");
+    const ghost = { id: "g1", class: "collaboration.storage", name: "nextcloud/oma", displayName: null, placeholder: true, attributes: {} };
+    const ghost2 = { ...ghost, id: "g2", name: "nextcloud2/oma" };
+    const omaObj = fobj("oma");
+    const storageNow = model.operations.find((o) => o.on === M.USER && o.label === "Storage limit")!.now!;
+    const gg = { objects: [...gx.objects, ghost], relations: [...gx.relations, { id: "x1", type: "owned-by", from: "g1", to: omaObj.id }] };
+    check(JSON.stringify(M.nowValue(storageNow, omaObj, gg, model)) === JSON.stringify({ value: ["not reported yet"], unread: true }), "…joined, but not reported: not reported yet");
+    const gm = { objects: [...gx.objects, ghost2], relations: [...gx.relations, { id: "x2", type: "owned-by", from: "g2", to: fobj("anna").id }] };
+    check(M.nowValue(storageNow, fobj("anna"), gm, model).value.join(" | ") === "100 GB, 38 GB used | 1 more not reported yet", "…one reported, one not: the one, and that another is not reported yet");
+    const selfJoin = { objects: gx.objects, relations: [...gx.relations, { id: "x3", type: "member-of", from: omaObj.id, to: omaObj.id }] };
+    check(M.nowValue({ from: { relation: "member-of", class: M.USER, where: {} }, show: "{name} as {label}", fields: [], none: null, title: null }, omaObj, selfJoin, model).value.join() === "none", "…never the object itself; {name}; none by default");
+    check(M.nowValue({ from: null, show: "{name} as {label}", fields: [], none: null, title: null }, fobj("anna"), gx, model).value.join() === "anna as Anna Holm", "show: {name} and {label}");
+    const justTitle = M.nowGroups([{ manager: "x", ops: [{ ...model.operations[0], on: M.USER, new: false, now: { from: null, show: null, fields: [], none: null, title: "Alone" } }] }], fobj("anna"), gx, model)[0];
+    check(justTitle.rows.length === 0 && justTitle.plain.length === 1, "…a row no operation reads: its operations stay plain buttons");
+    const ncNow = nowOf("nextcloud")[0];
+    check(ncNow.rows.length === 0 && ncNow.plain.map((o) => o.label).join() === "New shared space,Sharing policy,Default storage limit,What is used", "a Nextcloud: its sharing policy and default limit are not reported, plain buttons");
+    const acNow = nowOf("jellyfin/sofie")[0];
+    check(acNow.rows.length === 1 && acNow.rows[0].title === "Film limits" && acNow.rows[0].value.length === 5 && [...M.shownInRows([acNow])].length === 5 && rowsOf("hass/mikkel").Access === "Access: user | Also from outside the home: no" && rowsOf("immich/anna")["Picture storage"] === "200 GB, 90 GB used", "an account: its own limits, not repeated among its rows");
+    const prNow = rowsOf("profile/child");
+    const prCls = model.classes.find((c) => c.name === "home.profile");
+    check(M.attributeRows(prCls, fobj("profile/child")).find((r) => r.name === "pictureQuota")!.value === "10 GB" && M.unitValue(null, 1024) === "1024", "an object's own rows: a size in bytes as one, any other number as it is");
+    check(prNow["Who has it"] === "Sofie Holm" && prNow["The household's default"] === "no" && rowsOf("profile/adult")["Who has it"] === "Anna Holm, Mikkel Holm", "a profile: who has it, whether it is the default");
   }
 
   // ── the command line ────────────────────────────────────────────────

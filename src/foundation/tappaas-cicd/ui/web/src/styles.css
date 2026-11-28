@@ -771,6 +771,15 @@ button.mod-tile:hover { background: var(--info-bg); }
 .envop-blocked { display: inline-flex; flex-direction: column; gap: var(--sp-4); max-width: 100%; }
 .envop-blocked small { max-width: 280px; }
 .env-opwhy { margin: var(--sp-4) 0 0; }
+/* a manager's rows: what is set and its value now, the button beside it;
+   the button goes under the value when the pane is too narrow for both */
+.env-now { list-style: none; margin: var(--sp-4) 0; padding: 0; }
+.env-now-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); padding: var(--sp-8) 0; border-top: 1px solid var(--line); }
+.env-now-row:first-child { border-top: 0; padding-top: var(--sp-4); }
+.env-now-what { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; }
+.env-now-title { font-size: .85em; color: var(--muted); }
+.env-now-value { overflow-wrap: anywhere; }
+.env-now-ops { display: flex; flex-wrap: wrap; gap: var(--sp-4); justify-content: flex-end; margin-left: auto; max-width: 100%; }
 .env-verb .stack-verb-text { flex: 1 1 12rem; }
 .env-hint { margin: var(--sp-24) var(--sp-16); }
 .gcard.env-box { background: var(--slate-100-a85); border-style: dashed; }
