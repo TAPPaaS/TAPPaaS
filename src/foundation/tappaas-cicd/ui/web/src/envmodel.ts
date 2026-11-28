@@ -524,11 +524,15 @@ export type EnvRoute =
 
 const seg = (s: string): string => decodeURIComponent(s);
 
+const OBJECT_ID_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function envRoute(path: string): EnvRoute {
   const p = path.replace(/\/+$/, "") || "/";
   if (p === "/") return { page: "stacks" };
   if (p === "/activity") return { page: "activity" };
   let m = /^\/(users|modules)(?:\/([^/]+))?$/.exec(p);
+  // A module named where the site console's page links one (/modules/<name>): its page.
+  if (m && m[1] === "modules" && m[2] && !OBJECT_ID_PATH.test(seg(m[2]))) return { page: "module", name: seg(m[2]) };
   if (m) return { page: m[1] as EnvPage, id: m[2] ? seg(m[2]) : null };
   m = /^\/modules\/([^/]+)\/details$/.exec(p);
   if (m) return { page: "module", name: seg(m[1]) };

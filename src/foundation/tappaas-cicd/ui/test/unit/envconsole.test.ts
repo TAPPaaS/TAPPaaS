@@ -479,6 +479,8 @@ async function main(): Promise<void> {
     check(ru.page === "users" && ru.id === anna.id && M.envRoute("/users").page === "users" && (M.envRoute("/users/") as { id: string | null }).id === null, "…Users, with the object in it");
     const rm = M.envRoute(M.detailsPath("nextcloud"));
     check(rm.page === "module" && rm.name === "nextcloud" && M.envRoute(M.objectPath("modules", nc.id)).page === "modules", "…a module's page by name, the Modules graph by id");
+    const rn = M.envRoute("/modules/postgres");
+    check(rn.page === "module" && rn.name === "postgres", "…a module named as the site console's page links it (/modules/<name>): its page");
     const rb = M.envRoute(`/cmdb/browse/${anna.id}`);
     check(rb.page === "browse" && rb.id === anna.id && M.envRoute("/cmdb").page === "cmdb" && M.envRoute("/cmdb/browse").page === "cmdb" && M.envRoute("/cmdb/home/library").page === "cmdb", "…the old CMDB pages are replaced; the browser's object link goes to its graph");
     check(M.pageOf("home.account", model.declared) === "users" && M.pageOf("home.library", model.declared) === "modules" && M.pageOf("collaboration.space", model.declared) === "users" && M.pageOf(M.MODULE, model.declared) === "modules", "pageOf: what joins a person is on Users, what only joins a module on Modules");

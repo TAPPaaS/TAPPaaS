@@ -841,10 +841,17 @@ applications and what joins them, so each operation is offered on the object it 
   declares, its drift, the **Operations** the managers offer on it (by manager), its full
   record and history in the CI panel and, on a module, **Details**. Each object is its own
   address, so the browser's back returns to the one before.
-- **A module's page** (`/modules/<name>/details`, `web/src/envmodule.tsx`) — Overview (its
-  state, health and backup, what the checks found, what it holds by kind, who may use it and
-  what it needs), Operate (every operation offered on it), Drift (what the managers' last
-  sweep found different, for this module) and Activity (the environment's jobs that name it).
+- **A module's page** (`/modules/<name>/details`, also `/modules/<name>`, `web/src/envmodule.tsx`)
+  — the site console's module page where the site tells, drawn by its own components
+  (`pages/ModulePage.tsx` with `inEnvironment`): the head with its badges; Overview with Health,
+  the module's own sections (Resources, Backups, what its kind and the module bring) and About,
+  without Operate; Performance, its charts over 24 hours to 90 days and the web traffic of each
+  name it publishes. Then what the environment knows: what it holds by kind, who may use it
+  and what it needs; Operate (every operation the Stack managers offer on it), Drift (what
+  their last sweep found different, for this module) and Activity (the environment's jobs that
+  name it). A link into a view this console has not (Health, Performance's Browse, Grafana) is
+  left out. When the site cannot be asked, the Overview says so and shows the module's record
+  in the Environment CMDB instead.
 - **Activity** — the jobs run in this environment.
 
 An operation comes from a manager's `cmdb-model.json`, beside `classes` and `relations`:
@@ -865,10 +872,22 @@ with its attributes, every relation), `GET /api/v1/cmdb/ci/<id>[/history]` and `
 default `/var/lib/env-cmdb/reader-token`) and changes nothing. The old CMDB pages are gone:
 `/cmdb` and `/cmdb/<stack>/<class>` lead to Stacks, `/cmdb/browse/<id>` to the object's graph.
 
+What the site knows of a module comes only through the foundation-manager
+(`src/envsite.ts`): `GET /api/v1/modules/<name>` runs `foundation-manager module show <name>
+--json`, `…/sections` runs `module sections`, `GET /api/v1/performance/levels[?module=<name>]`
+runs `module performance <name>` (a row per module) and `GET /api/v1/performance/ci/<id>?range=`
+runs `module performance <name> --id <id> --range <range>` for the module whose row measures that
+id. The foundation peer on the mothership answers only for the environment's own modules and
+their own objects, and leaves out the config, the site's jobs, the operations and links into the
+site. Each read is cached (a minute; five for what is measured; a failure is kept 30 seconds), so
+a page of charts starts no process per chart per poll. Without a foundation-manager, or when it
+cannot reach the site, the read's error says so in words.
+
 The server (`src/envserver.ts`) serves only what is on its own VM: the managers found in
 `/var/lib/tappaas/stack/<component>/descriptor.json` (`src/stack.ts`), their manifests,
-the jobs. Each verb runs as the manager's own user (`sudo -n -u <component> -- <bin> …`);
-the console itself runs as `env-console`. Nothing of the site is served. It is deployed by
+the jobs, and what the foundation-manager's reads answer. Each verb runs as the manager's own
+user (`sudo -n -u <component> -- <bin> …`); the console itself runs as `env-console`. It holds
+nothing of the site. It is deployed by
 env-control's update ([`../../env-control/`](../../env-control/)).
 
 On this machine, without an env-control:
@@ -879,7 +898,9 @@ src/foundation/tappaas-cicd/ui/env-fixture-server.sh --port 9098
 
 serves it from `test/env-fixtures`: three fixture managers (foundation, productivity,
 household), each with the model of the design and a `--help --json` rendered from the real
-manager's help, whose changes preview and apply like the real ones; one with no executable; a
+manager's help, whose changes preview and apply like the real ones (the foundation's module reads answer from
+`stack/foundation-manager/modules/`, made from `test/fixtures` through the peer's own filters:
+jellyfin has charts, hass and postgres show the site unreachable); one with no executable; a
 fixture CMDB on the port plus 1000, from `cmdb.json`, and a sweep. Its verbs run directly and
 the sign-in is `X-Console-Actor` (default `admin`). Set `CONSOLE_WEB_DIR` to a local `vite
 build --outDir` to see the pages.

@@ -5,11 +5,11 @@
 // coverage), Activity (the console's jobs and the sweep's lines that name it) —
 // and the Open-in links.
 
-import { ReactNode, useEffect, useState } from "react";
+import { Fragment, ReactNode, useEffect, useState } from "react";
 import { useOpenRequest } from "../opener";
 import { AskAbout } from "../assistant";
-import { get, useRead } from "../api";
-import { Envelope, ModuleDetail, ModuleSection as ModuleSectionDoc, Topology } from "../types";
+import { Read, get, useRead } from "../api";
+import { Envelope, ModuleDetail, ModuleSection as ModuleSectionDoc, ModuleSummary, Topology } from "../types";
 import { Badge, Dot, KV, Link, OpenIn, ReadState, Section, Tag, canOperate, levelOf, navigate, since, useMe, when } from "../ui";
 import { PerfCharts } from "../perfpanel";
 import { PerfLevels, RANGES } from "../perftypes";
@@ -150,11 +150,13 @@ function ActivityTab({ d }: { d: ModuleDetail }) {
   );
 }
 
-function HealthSection({ d }: { d: ModuleDetail }) {
+// inEnvironment: drawn in an Environment Console, which has no Health view and
+// names no manager: the links into it and the source are left out.
+export function HealthSection({ d, inEnvironment = false }: { d: ModuleDetail; inEnvironment?: boolean }) {
   const c = d.summary.condition;
   if (c) {
     return (
-      <Section title="Health — the conditions of this module's objects" aside={<Link to="/health">the Health view</Link>}>
+      <Section title="Health — the conditions of this module's objects" aside={inEnvironment ? undefined : <Link to="/health">the Health view</Link>}>
         {c.issues.length === 0 ? <p className="muted">Every condition on its {c.objects} object{c.objects === 1 ? "" : "s"} is ok.</p> : null}
         <ul className="attention">
           {[...c.issues].sort((a, b) => Number(!!a.acknowledged) - Number(!!b.acknowledged)).map((i) => (
@@ -162,7 +164,7 @@ function HealthSection({ d }: { d: ModuleDetail }) {
               {i.acknowledged ? <span className="tag tag-ack" title="acknowledged">{levelOf(i.status).toUpperCase()}</span> : <Tag level={levelOf(i.status)} />}
               <span className="att-gate">{i.type}</span>
               <span className="att-text"><b>{i.label}</b> {i.message ?? i.reason ?? ""}{i.since ? <span className="muted small"> · since {when(i.since)}</span> : null}{i.acknowledged ? <span className="muted small"> · acknowledged</span> : null}{i.maintenance ? <span className="muted small"> · maintenance</span> : null}</span>
-              <span className="att-where"><Link to={`/health?select=${encodeURIComponent(i.object)}`} className="jump jump-in">Health</Link></span>
+              {inEnvironment ? null : <span className="att-where"><Link to={`/health?select=${encodeURIComponent(i.object)}`} className="jump jump-in">Health</Link></span>}
             </li>
           ))}
         </ul>
@@ -170,7 +172,7 @@ function HealthSection({ d }: { d: ModuleDetail }) {
     );
   }
   return (
-    <Section title="Health — the gates that mention this module" aside="health-manager validate">
+    <Section title="Health — the gates that mention this module" aside={inEnvironment ? undefined : "health-manager validate"}>
       {d.findings.length === 0 ? <p className="muted">No gate names {d.summary.name}: every gate that looks at it passes.</p> : null}
       <ul className="attention">
         {d.findings.map((f, i) => (
@@ -185,7 +187,35 @@ function HealthSection({ d }: { d: ModuleDetail }) {
   );
 }
 
-function About({ d }: { d: ModuleDetail }) {
+// What About says of every module; a machine's location and placement go
+// between its maintainer and its install time.
+function aboutRows(show_: Record<string, unknown>, place: [string, ReactNode][], source: boolean): [string, ReactNode][] {
+  return [
+    ["description", show(show_.description)],
+    ["version", `${show(show_.version)}${show_.releaseDate ? ` · released ${show(show_.releaseDate)}` : ""}`],
+    ["maturity", show(show_.status)],
+    ["maintainer", show(show_.maintainer)],
+    ...place,
+    ["installed", show(show_.installTime)],
+    ["updated", show(show_.updateTime)],
+    ...(source ? ([["source", <span className="mono">{show(show_.moduleSource)}</span>]] as [string, ReactNode][]) : []),
+  ];
+}
+
+// inEnvironment: an Environment Console knows no location of the site and no
+// module source: what the module is, its version and its dates.
+export function About({ d, inEnvironment = false }: { d: ModuleDetail; inEnvironment?: boolean }) {
+  if (inEnvironment) {
+    return (
+      <Section title="About the Module template">
+        <KV rows={aboutRows(d.show.data ?? {}, [], false)} />
+      </Section>
+    );
+  }
+  return <SiteAbout d={d} />;
+}
+
+function SiteAbout({ d }: { d: ModuleDetail }) {
   const name = d.summary.name;
   const m = d.summary;
   const show_ = d.show.data ?? {};
@@ -200,21 +230,16 @@ function About({ d }: { d: ModuleDetail }) {
   return (
     <Section title="About the Module template">
       <KV
-        rows={[
-          ["description", show(show_.description)],
-          ["version", `${show(show_.version)}${show_.releaseDate ? ` · released ${show(show_.releaseDate)}` : ""}`],
-          ["maturity", show(show_.status)],
-          ["maintainer", show(show_.maintainer)],
-          ...(machine
+        rows={aboutRows(
+          show_,
+          machine
             ? ([
                 ["location", <LocationLine name={at} locations={locations} />],
                 ["placement", <span className="kv-with-actions"><span><PlacementLine v={positions} device={name} location={at ?? locations.find((l) => l.primary)?.name ?? null} /></span>{operator && positions ? <span className="toolbar"><PlaceActions device={name} v={positions} /></span> : null}</span>],
               ] as [string, ReactNode][])
-            : []),
-          ["installed", show(show_.installTime)],
-          ["updated", show(show_.updateTime)],
-          ["source", <span className="mono">{show(show_.moduleSource)}</span>],
-        ]}
+            : [],
+          true,
+        )}
       />
     </Section>
   );
@@ -224,23 +249,26 @@ function About({ d }: { d: ModuleDetail }) {
 // (the CI the levels' cascade names for it), as Performance's Browse draws them;
 // then, for each web host it publishes, that host's traffic, errors and
 // response time (its proxy route, measured at level service).
-function ModulePerformance({ name }: { name: string }) {
-  const r = useRead<PerfLevels>("performance/levels", 600_000);
+// inEnvironment: an Environment Console reads only this module's row of the
+// levels, and has no Browse view: its links and the root cause's are left out.
+export function ModulePerformance({ name, inEnvironment = false }: { name: string; inEnvironment?: boolean }) {
+  const r = useRead<PerfLevels>(inEnvironment ? `performance/levels?module=${encodeURIComponent(name)}` : "performance/levels", 600_000);
   const row = r.env?.data?.rows.find((x) => x.scope === "module" && x.name === name) ?? null;
   const routes = row?.routes ?? [];
-  const pick = (id: string) => navigate(`/performance/browse?select=${encodeURIComponent(id)}`);
+  const pick = inEnvironment ? undefined : (id: string) => navigate(`/performance/browse?select=${encodeURIComponent(id)}`);
+  const browse = (id: string) => (inEnvironment ? null : <Link to={`/performance/browse?select=${encodeURIComponent(id)}`}>in Performance</Link>);
   return (
     <>
-      <Section title="Performance — how well it runs, and since when" aside={row?.ciId ? <Link to={`/performance/browse?select=${encodeURIComponent(row.ciId)}`}>in Performance</Link> : null}>
+      <Section title="Performance — how well it runs, and since when" aside={row?.ciId ? browse(row.ciId) : null}>
         <ReadState env={r.env} failure={r.failure} what="the performance levels" />
         {r.env?.data && !row?.ciId ? (
           <p className="muted">{name} has no VM, container or machine of its own in the CMDB{routes.length ? ": only its web traffic is measured." : ": nothing of it is measured."}</p>
         ) : null}
-        {row?.ciId ? <PerfCharts key={row.ciId} id={row.ciId} ranges={RANGES} pick={pick} /> : null}
+        {row?.ciId ? <PerfCharts key={row.ciId} id={row.ciId} ranges={RANGES} pick={pick} inEnvironment={inEnvironment} /> : null}
       </Section>
       {routes.map((x) => (
-        <Section key={x.id} title={`Web traffic — ${x.label}`} aside={<Link to={`/performance/browse?select=${encodeURIComponent(x.id)}`}>in Performance</Link>}>
-          <PerfCharts id={x.id} ranges={RANGES} pick={pick} />
+        <Section key={x.id} title={`Web traffic — ${x.label}`} aside={browse(x.id)}>
+          <PerfCharts id={x.id} ranges={RANGES} pick={pick} inEnvironment={inEnvironment} />
         </Section>
       ))}
     </>
@@ -248,7 +276,46 @@ function ModulePerformance({ name }: { name: string }) {
 }
 
 // While the sections are read, and if they cannot be: the generic ones.
-const GENERIC_SECTIONS = ["health", "operate", "about"].map((id): ModuleSectionDoc => ({ id, title: id, layer: "generic", generic: true, source: null, at: null, error: null, blocks: [], operations: [], operationErrors: [] }));
+export const GENERIC_SECTIONS = ["health", "operate", "about"].map((id): ModuleSectionDoc => ({ id, title: id, layer: "generic", generic: true, source: null, at: null, error: null, blocks: [], operations: [], operationErrors: [] }));
+
+// The module's line under its name: run state, where, badges, environment and zone.
+export function ModuleHead({ m }: { m: ModuleSummary }) {
+  return (
+    <div className="module-head">
+      <Dot level={m.badges.run === "running" ? "pass" : m.badges.run === "stopped" ? "fail" : "skip"} />
+      <span>
+        {m.badges.run === "none" ? `${m.kind}${m.node ? ` on ${m.node}` : ""}` : `${m.badges.run} · ${m.actualNode ?? m.node ?? "?"} · ${m.kind === "lxc" ? "CT" : "VM"} ${m.vmid}`}
+      </span>
+      <ModuleBadges m={m} />
+      <span className="muted">env {m.environment ?? "—"} · zone {m.zone0 ?? "—"}</span>
+    </div>
+  );
+}
+
+type SectionsRead = Read<ModuleSectionDoc[]>;
+
+// While the module's own sections are read, the generic ones stand.
+export function SectionsPending({ sections, kind }: { sections: SectionsRead; kind: string | undefined }) {
+  if (sections.failure || (sections.env && !(sections.env.data === null && sections.env.refreshing))) return null;
+  return <div className="readstate readstate-pending" role="status">Getting details… the generic sections show until this {kind ?? "module"}'s own arrive.</div>;
+}
+
+// The Overview: its sections in the order the backend composed them, Health,
+// Operate and About drawn here. Without `operate` (an Environment Console)
+// there is no Operate pane.
+export function ModuleOverview({ d, sections, operate, inEnvironment = false }: { d: ModuleDetail; sections: SectionsRead; operate?: ReactNode; inEnvironment?: boolean }) {
+  return (
+    <>
+      {sections.failure ? <ReadState env={null} failure={sections.failure} what="this module's sections" /> : null}
+      {(sections.env?.data ?? GENERIC_SECTIONS).map((sec) => {
+        if (!sec.generic) return <SectionView key={sec.id} s={sec} />;
+        if (sec.id === "health") return <HealthSection key={sec.id} d={d} inEnvironment={inEnvironment} />;
+        if (sec.id === "operate") return operate ? <Fragment key={sec.id}>{operate}</Fragment> : null;
+        return <About key={sec.id} d={d} inEnvironment={inEnvironment} />;
+      })}
+    </>
+  );
+}
 
 export function ModulePage({ name }: { name: string }) {
   const r = useRead<ModuleDetail>(`modules/${encodeURIComponent(name)}`);
@@ -273,19 +340,8 @@ export function ModulePage({ name }: { name: string }) {
         <OpenIn kind="module" id={name} />
       </div>
       <ReadState env={r.env} failure={r.failure} what={`module ${name}`} />
-      {d && tab === "Overview" && !sections.failure && (!sections.env || (sections.env.data === null && sections.env.refreshing)) ? (
-        <div className="readstate readstate-pending" role="status">Getting details… the generic sections show until this {m?.kind ?? "module"}'s own arrive.</div>
-      ) : null}
-      {m ? (
-        <div className="module-head">
-          <Dot level={m.badges.run === "running" ? "pass" : m.badges.run === "stopped" ? "fail" : "skip"} />
-          <span>
-            {m.badges.run === "none" ? `${m.kind}${m.node ? ` on ${m.node}` : ""}` : `${m.badges.run} · ${m.actualNode ?? m.node ?? "?"} · ${m.kind === "lxc" ? "CT" : "VM"} ${m.vmid}`}
-          </span>
-          <ModuleBadges m={m} />
-          <span className="muted">env {m.environment ?? "—"} · zone {m.zone0 ?? "—"}</span>
-        </div>
-      ) : null}
+      {d && tab === "Overview" ? <SectionsPending sections={sections} kind={m?.kind} /> : null}
+      {m ? <ModuleHead m={m} /> : null}
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "tab tab-on" : "tab"} onClick={() => setTab(t)}>
@@ -293,17 +349,7 @@ export function ModulePage({ name }: { name: string }) {
           </button>
         ))}
       </div>
-      {d && tab === "Overview" ? (
-        <>
-          {sections.failure ? <ReadState env={null} failure={sections.failure} what="this module's sections" /> : null}
-          {(sections.env?.data ?? GENERIC_SECTIONS).map((sec) => {
-            if (!sec.generic) return <SectionView key={sec.id} s={sec} />;
-            if (sec.id === "health") return <HealthSection key={sec.id} d={d} />;
-            if (sec.id === "operate") return <ModuleOperate key={sec.id} m={d.summary} onConfig={() => setTab("Config")} />;
-            return <About key={sec.id} d={d} />;
-          })}
-        </>
-      ) : null}
+      {d && tab === "Overview" ? <ModuleOverview d={d} sections={sections} operate={<ModuleOperate m={d.summary} onConfig={() => setTab("Config")} />} /> : null}
       {tab === "Performance" ? <ModulePerformance name={name} /> : null}
       {d && tab === "Config" ? <ModuleConfig d={d} /> : null}
       {tab === "Drift" ? <Drift name={name} /> : null}

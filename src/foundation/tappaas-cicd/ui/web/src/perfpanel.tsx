@@ -40,7 +40,9 @@ export function PerfLevelVerbs({ ci, level }: { ci: { id: string; label: string 
   );
 }
 
-export function PerfCharts({ id, ranges, pick, max }: { id: string; ranges: PerfRange[]; pick?: (id: string) => void; max?: number }) {
+// inEnvironment: drawn in an Environment Console, which can neither raise a
+// level nor open the site's Grafana or traces: those are left out.
+export function PerfCharts({ id, ranges, pick, max, inEnvironment = false }: { id: string; ranges: PerfRange[]; pick?: (id: string) => void; max?: number; inEnvironment?: boolean }) {
   const [range, setRange] = useState<PerfRange>(ranges[0]);
   const r = useRead<PerfCi>(`performance/ci/${encodeURIComponent(id)}?range=${range}`, 120_000);
   const d = r.env?.data;
@@ -53,7 +55,7 @@ export function PerfCharts({ id, ranges, pick, max }: { id: string; ranges: Perf
           <p className="small">
             Level <b>{levelLine(d.level)}</b>
           </p>
-          <PerfLevelVerbs ci={{ id: d.ci.id, label: d.ci.label }} level={d.level} />
+          {inEnvironment ? null : <PerfLevelVerbs ci={{ id: d.ci.id, label: d.ci.label }} level={d.level} />}
           <div className="tabs perf-ranges" role="tablist" aria-label="range">
             {ranges.map((x) => (
               <button key={x} role="tab" aria-selected={x === range} className={x === range ? "tab tab-on" : "tab"} onClick={() => setRange(x)}>
@@ -70,11 +72,13 @@ export function PerfCharts({ id, ranges, pick, max }: { id: string; ranges: Perf
               <Markers marks={d.annotations} />
             </>
           ) : d.series.length ? <p className="muted small">No change to it in this range.</p> : null}
-          <p className="perf-links">
-            {d.links.rootCause && pick ? <button className="hlink" onClick={() => pick(d.links.rootCause!.id)}>Root cause: {d.links.rootCause.label}</button> : null}
-            {d.links.grafana ? <a href={d.links.grafana} target="_blank" rel="noreferrer">Grafana ↗</a> : <span className="muted small">Grafana: the logging module is not installed</span>}
-            {d.links.traces ? <a href={d.links.traces} target="_blank" rel="noreferrer">Traces ↗</a> : <span className="muted small">Traces: only while it is at level trace and traces are stored</span>}
-          </p>
+          {inEnvironment ? null : (
+            <p className="perf-links">
+              {d.links.rootCause && pick ? <button className="hlink" onClick={() => pick(d.links.rootCause!.id)}>Root cause: {d.links.rootCause.label}</button> : null}
+              {d.links.grafana ? <a href={d.links.grafana} target="_blank" rel="noreferrer">Grafana ↗</a> : <span className="muted small">Grafana: the logging module is not installed</span>}
+              {d.links.traces ? <a href={d.links.traces} target="_blank" rel="noreferrer">Traces ↗</a> : <span className="muted small">Traces: only while it is at level trace and traces are stored</span>}
+            </p>
+          )}
         </>
       ) : null}
     </div>
