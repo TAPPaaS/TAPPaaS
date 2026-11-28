@@ -84,8 +84,11 @@ if _caddy="$(caddy-manager list --json --no-ssl-verify 2>/dev/null)" && [[ -n "$
           end' <<<"${_caddy}" 2>/dev/null || true)"
     case "${site}" in
         unpublished) site="0.0.0.0/0 ::/0" ;;
-        "")          warn "  the route has no access list on the proxy (open to the internet?): only the VM's own zone may upload or use the API"
-                     site="${trusted}" ;;
+        # A route open to the internet in full is the operator's choice: the
+        # VM does not narrow it (it cannot tell the site from the internet
+        # without the route's list). Open only the download paths instead.
+        "")          warn "  ${MODNAME} is open to the internet in full (no access list on the proxy): the web UI, sign-in and the API too — open only the download paths (proxyAccess) and leave proxyAllowedZones unset"
+                     site="0.0.0.0/0 ::/0" ;;
     esac
 else
     warn "  the proxy's routes could not be read: the site's networks on the VM are left as they were"

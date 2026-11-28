@@ -69,7 +69,9 @@ discards any value the caller sent), refuses:
 
 Without a published name (no proxy) the module's update writes "every network",
 and both rules reduce to the admin one: the VM's own firewall decides who reaches
-it.
+it. The same holds for a route opened to the internet in full (`proxyAllowedZones`
+with `internet`, so the proxy holds no list of the site's networks): the update
+warns, and the VM serves everyone, as the route says.
 
 ## The repositories
 
