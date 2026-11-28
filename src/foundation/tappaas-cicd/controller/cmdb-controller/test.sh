@@ -559,6 +559,20 @@ cmdb report --json >/dev/null <<<'{"source":"module-manager","kind":"change","ob
 out="$(cmdb report --json <<<'{"source":"network-manager","objects":[{"ref":"r","class":"proxy-route","name":"nc.example"}],"relations":[{"type":"serves","from":{"ref":"r"},"to":{"class":"service","name":"nextcloud:web"}}]}')"
 check "a proxy-route serves <module>:<service> by name; no placeholder; one service over versions" "0 ${_svc}" \
     "$(jq -r '.result.placeholders | length' <<<"${out}") $(cmdb relations --type serves --from proxy-route/nc.example --json | jq -r '.[0].to.id')"
+# Two instances of one module: one <module>:<service> name on two nodes. By
+# name alone a reference matches both; by its key, {class, name, onNode}, one.
+cmdb report --json >/dev/null <<<'{"source":"module-manager","objects":[{"ref":"a","class":"machine","name":"fj-a"},{"ref":"b","class":"machine","name":"fj-b"},{"class":"service","name":"fj:repo","attributes":{"onNode":{"ref":"a"},"version":"1"}},{"class":"service","name":"fj:repo","attributes":{"onNode":{"ref":"b"},"version":"1"}}]}'
+_fjb="$(cmdb relations --type runs-on --to machine/fj-b --json | jq -r '.[] | select(.from.name == "fj:repo") | .from.id')"
+out="$(cmdb report --json <<<'{"source":"network-manager","objects":[{"ref":"r","class":"proxy-route","name":"fj-b.example"}],"relations":[{"type":"serves","from":{"ref":"r"},"to":{"class":"service","name":"fj:repo","onNode":{"class":"node","name":"fj-b"}}}]}')"
+check "a route serves the service on its own instance's node, by its key; no placeholder" "0 ${_fjb}" \
+    "$(jq -r '.result.placeholders | length' <<<"${out}") $(cmdb relations --type serves --from proxy-route/fj-b.example --json | jq -r '.[0].to.id')"
+refuse "…by name alone it matches both" 4 "matches 2 objects" \
+    '{"source":"network-manager","objects":[{"ref":"r","class":"proxy-route","name":"fj-x.example"}],"relations":[{"type":"serves","from":{"ref":"r"},"to":{"class":"service","name":"fj:repo"}}]}'
+refuse "…on a node not reported: refused, not a placeholder" 4 "no live node fj-c" \
+    '{"source":"network-manager","objects":[{"ref":"r","class":"proxy-route","name":"fj-x.example"}],"relations":[{"type":"serves","from":{"ref":"r"},"to":{"class":"service","name":"fj:repo","onNode":{"class":"node","name":"fj-c"}}}]}'
+check "…and neither the node nor the service was made up" "0" "$(sql "SELECT count(*) FROM object WHERE name IN ('fj-c', 'fj-x.example')")"
+refuse "…a class without onNode cannot be referred to by it" 4 "has no onNode" \
+    '{"source":"network-manager","objects":[{"ref":"r","class":"proxy-route","name":"fj-x.example"}],"relations":[{"type":"serves","from":{"ref":"r"},"to":{"class":"environment","name":"mgmt","onNode":{"class":"node","name":"fj-a"}}}]}'
 check "a buddy that pulls ours is pulled-by" "pulled-by" "$(cmdb report --json <<<'{"source":"backup-manager","objects":[{"class":"backup-peer","name":"bud","attributes":{"direction":"pulled-by"}}]}' >/dev/null; cmdb show backup-peer/bud --json | jq -r '.attributes.direction.value')"
 check "a network device has a management MAC" "aa:aa" "$(cmdb report --json <<<'{"source":"switch-manager","objects":[{"class":"network-device","name":"sw-01","attributes":{"mac":"aa:aa"}}]}' >/dev/null; cmdb show network-device/sw-01 --json | jq -r '.attributes.mac.value')"
 

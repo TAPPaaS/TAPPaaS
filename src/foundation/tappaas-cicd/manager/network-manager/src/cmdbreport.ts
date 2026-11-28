@@ -179,6 +179,21 @@ export function catalogModule(configDir: string, instance: string): string {
   }
 }
 
+/** The node an instance's services run on: its own guest, or for an
+ *  application the instance its `node` names (`<node>-<environment>` in an
+ *  Environment, else `<node>`), as module-manager reports them. */
+export function serviceNode(configDir: string, instance: string): string {
+  try {
+    const raw = JSON.parse(readFileSync(join(configDir, `${instance}.json`), "utf8")) as Record<string, unknown>;
+    if (raw.kind !== "application" || typeof raw.node !== "string" || !raw.node) return instance;
+    const env = typeof raw.environment === "string" ? raw.environment : "";
+    for (const c of [env ? `${raw.node}-${env}` : "", raw.node]) if (c && existsSync(join(configDir, `${c}.json`))) return c;
+    return raw.node;
+  } catch {
+    return instance;
+  }
+}
+
 /** One proxy route per Caddy handler; its host is a public DNS name. Both
  *  carry the module the route was declared by. */
 export function putRoutes(b: CmdbBatch, s: NetSources, caddy: CaddyDoc): void {
@@ -201,7 +216,13 @@ export function putRoutes(b: CmdbBatch, s: NetSources, caddy: CaddyDoc): void {
       module: catalog,
     });
     b.put("dns-name", host, { fqdn: host, public: true, module: catalog });
-    if (module) for (const p of provides(s.configDir, module)) b.relate("serves", ref, { class: "service", name: `${module}:${p}` });
+    // The service by its key: named for the catalog module, on the node of the
+    // instance the route is for. By name alone, two instances of one module
+    // (forgejo, forgejo-tappaas) each match the other's service too.
+    if (module) {
+      const node = { class: "node", name: serviceNode(s.configDir, module) };
+      for (const p of provides(s.configDir, module)) b.relate("serves", ref, { class: "service", name: `${catalog}:${p}`, onNode: node });
+    }
   }
 }
 

@@ -82,6 +82,11 @@ written.
   machine's `asset`) takes a reference — `{ "ref": … }` to an object earlier in
   the report, `{ "id": … }`, `{ "class": …, "name": … }`, or a plain string (a
   ref, else an id, else a name) — and is stored as a relation row.
+- Software is known by its name on its node, so one name can run on several
+  (`forgejo:repo` on two forgejo instances). A reference to it can carry its key:
+  `{ "class": "service", "name": …, "onNode": <a reference to the node> }`. It
+  matches the one on that node, and is refused, never a placeholder, when the
+  node or the software on it is not reported yet.
 - `null` unsets an attribute; `"end": true` retires a CI or disposes of a
   resource: it stays, with its history, and leaves key matching, so the same
   name reported again is a new object (D7). The software running on an ended

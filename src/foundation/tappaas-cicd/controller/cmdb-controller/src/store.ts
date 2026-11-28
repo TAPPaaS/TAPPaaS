@@ -21,7 +21,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** A reference to an object: a ref given earlier in the same report, an id,
  *  or a class and a name. As a plain string: a ref, else an id, else a name. */
-export type Ref = string | { ref?: string; id?: string; class?: string; name?: string };
+export type Ref = string | { ref?: string; id?: string; class?: string; name?: string; onNode?: Ref };
 
 export interface ReportObject {
   ref?: string;
@@ -967,7 +967,7 @@ class ReportRun {
   }
 
   // A reference to an object: in this report, by id, or by class and name.
-  private async target(at: string, ref: Ref, classes: string[] | null): Promise<Target | null> {
+  private async target(at: string, ref: Ref, classes: string[] | null, placeholders = true): Promise<Target | null> {
     let id: string | undefined;
     let cls: string | undefined;
     let name: string | undefined;
@@ -988,6 +988,7 @@ class ReportRun {
       id = typeof ref.id === "string" ? ref.id : undefined;
       cls = typeof ref.class === "string" ? ref.class : undefined;
       name = typeof ref.name === "string" ? ref.name : undefined;
+      if (ref.onNode !== undefined && !id) return this.onNodeTarget(at, cls, name, ref.onNode);
     }
     if (id) {
       const r = (await this.q("SELECT id, class, name FROM object WHERE id = $1 AND ended IS NULL", [id])).rows;
@@ -1009,13 +1010,45 @@ class ReportRun {
         [name, within === null ? null : JSON.stringify(within)],
       )
     ).rows;
-    if (!r.length && cls && this.mm.has(cls)) return this.placeholder(cls, name);
+    if (!r.length && cls && this.mm.has(cls) && placeholders) return this.placeholder(cls, name);
     if (r.length !== 1) {
       this.problem(
         at,
-        r.length ? `${name} matches ${r.length} objects` : cls ? `no class ${cls}` : `no live object named ${name}`,
+        r.length ? `${name} matches ${r.length} objects` : cls && this.mm.has(cls) ? `no live ${cls} ${name}` : cls ? `no class ${cls}` : `no live object named ${name}`,
         r.length ? r.map((x) => ({ id: String(x.id), class: String(x.class), name: String(x.name) })) : undefined,
       );
+      return null;
+    }
+    return { id: String(r[0].id), class: String(r[0].class), name: String(r[0].name) };
+  }
+
+  // A reference to software by its key, not its name alone: {class, name,
+  // onNode}. Two instances of one module each run a <module>:<service> of that
+  // name, one per node, so the name matches both. No placeholder for either:
+  // a node or software the owner has not reported is left out until it has.
+  private async onNodeTarget(at: string, cls: string | undefined, name: string | undefined, onNode: Ref): Promise<Target | null> {
+    const f = cls && this.mm.has(cls) ? this.mm.fields(cls).get("onNode") : undefined;
+    if (!cls || !name || !f || f.type !== "relation") {
+      this.problem(at, cls && this.mm.has(cls) ? `a ${cls} has no onNode to be known by` : "a reference with onNode has a class and a name");
+      return null;
+    }
+    const before = this.problems.length;
+    const node = await this.target(`${at}.onNode`, onNode, this.mm.targetClasses(String(f.spec.relation), cls, f.spec.direction === "in" ? "in" : "out"), false);
+    if (!node) {
+      if (this.problems.length === before) this.problem(`${at}.onNode`, "no live node");
+      return null;
+    }
+    const r = (
+      await this.q(
+        `SELECT o.id, o.class, o.name FROM object o
+          WHERE o.name = $1 AND o.ended IS NULL AND ${NOT_PLACEHOLDER}
+            AND o.class IN (SELECT jsonb_array_elements_text($2::jsonb))
+            AND EXISTS (SELECT 1 FROM relation r WHERE r.type = $3 AND r.from_object = o.id AND r.to_object = $4 AND upper_inf(r.validity))`,
+        [name, JSON.stringify(this.mm.descendants(cls)), String(f.spec.relation), node.id],
+      )
+    ).rows;
+    if (r.length !== 1) {
+      this.problem(at, r.length ? `${cls} ${name} on ${node.class} ${node.name} matches ${r.length} objects` : `no live ${cls} ${name} on ${node.class} ${node.name}`);
       return null;
     }
     return { id: String(r[0].id), class: String(r[0].class), name: String(r[0].name) };

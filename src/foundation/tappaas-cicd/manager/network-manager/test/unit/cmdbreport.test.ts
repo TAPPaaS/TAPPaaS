@@ -11,7 +11,9 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { CmdbObject, CmdbReport } from "../../../../lib/ts/src/cmdb";
 import { pruneRefused } from "../../../../lib/ts/src/cmdb-reporter";
-import { DiscoverDoc, NetSources, buildNetworkDiscover, buildNetworkReport, collectDiscover, collectNetSources, endUnseen, routeModule } from "../../src/cmdbreport";
+import { CaddyDoc, DiscoverDoc, NetSources, buildNetworkDiscover, buildNetworkReport, collectDiscover, collectNetSources, endUnseen, putRoutes, routeModule, serviceNode } from "../../src/cmdbreport";
+import { CmdbBatch } from "../../../../lib/ts/src/cmdb-reporter";
+import { mkdirSync, writeFileSync } from "fs";
 import { loadZones } from "../../src/zones";
 
 let passed = 0;
@@ -61,10 +63,37 @@ const route = obj("proxy-route", "cloud.example.org")?.attributes ?? {};
 check(route.target === "http://nextcloud.srv.internal:80" && route.gate === true, "a proxy route: its target and identity gate");
 check(JSON.stringify(route.allowedZones) === JSON.stringify(["mgmt"]), "…the zones its access list allows");
 check(obj("dns-name", "cloud.example.org")?.attributes?.public === true, "a proxied host is a public DNS name");
-check(rel("serves", "proxy-route:cloud.example.org", { class: "service", name: "nextcloud:fileservice" }), "the route serves <module>:<service> from the module's provides");
+check(rel("serves", "proxy-route:cloud.example.org", { class: "service", name: "nextcloud:fileservice", onNode: { class: "node", name: "nextcloud" } }), "the route serves <module>:<service> from the module's provides, on the instance's node");
 check(routeModule("TAPPaaS: nextcloud") === "nextcloud" && routeModule("manual") === undefined, "a route's module is read from its TAPPaaS description");
 const peer = obj("vpn-peer", "lars-mac")?.attributes ?? {};
 check(peer.publicKey === "PUBKEY=" && JSON.stringify(peer.allowedIps) === JSON.stringify(["10.255.1.2/32"]) && peer.endpoint === undefined, "an admin VPN peer: key and allowed IPs, no empty endpoint");
+
+console.log("== two instances of one module, an application on its host ==");
+{
+  const cfg = mkdtempSync(join(tmpdir(), "nm-routes-"));
+  const src = join(cfg, "src", "devops", "forgejo");
+  mkdirSync(src, { recursive: true });
+  const w = (n: string, v: unknown): void => writeFileSync(join(cfg, `${n}.json`), JSON.stringify(v));
+  w("forgejo", { moduleSource: src, provides: ["repo"] });
+  w("forgejo-tappaas", { moduleSource: src, provides: ["repo"], environment: "tappaas" });
+  w("env-control", {});
+  w("env-control-test", {});
+  w("home-mgr", { kind: "application", node: "env-control", environment: "test", provides: ["web"] });
+  const route = (u: string, host: string, mod: string) => ({
+    dom: { uuid: u, domain: host, description: `TAPPaaS: ${mod}` },
+    h: { uuid: `h${u}`, domain_uuid: u, upstream_domain: `${mod}.x.internal`, upstream_port: 80, description: `TAPPaaS: ${mod}` },
+  });
+  const rs = [route("1", "forgejo.example", "forgejo"), route("2", "forgejo.tappaas.example", "forgejo-tappaas"), route("3", "home.example", "home-mgr")];
+  const caddy = { domains: rs.map((x) => x.dom), handlers: rs.map((x) => x.h), accessLists: [] } as unknown as CaddyDoc;
+  const b = new CmdbBatch("network-manager");
+  putRoutes(b, { ...s, configDir: cfg }, caddy);
+  const to = (from: string): string => JSON.stringify(b.relations.filter((x) => x.type === "serves" && x.from === from).map((x) => x.to));
+  check(to("proxy-route:forgejo.example") === JSON.stringify([{ class: "service", name: "forgejo:repo", onNode: { class: "node", name: "forgejo" } }]), `forgejo's route: forgejo:repo on vm forgejo (${to("proxy-route:forgejo.example")})`);
+  check(to("proxy-route:forgejo.tappaas.example") === JSON.stringify([{ class: "service", name: "forgejo:repo", onNode: { class: "node", name: "forgejo-tappaas" } }]), "the second instance's route: the catalog name, on its own node — no forgejo-tappaas:repo");
+  check(serviceNode(cfg, "home-mgr") === "env-control-test", "an application's services run on its Environment's host instance");
+  check(serviceNode(cfg, "gone") === "gone", "no config: the instance itself");
+  rmSync(cfg, { recursive: true, force: true });
+}
 
 console.log("== report --discover: what the firewall holds ==");
 const dd = collectDiscover((_b, a) => ({ rc: a[0] === "discover" ? 0 : 1, stdout: read("discover.json"), stderr: "", ran: true }));

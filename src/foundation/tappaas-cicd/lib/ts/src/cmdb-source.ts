@@ -117,9 +117,10 @@ export function refusalText(e: unknown): string {
 // for classes known by their name (environment, machine, location, cluster,
 // organization, zone, role): a stub of a class with other keys is refused.
 
-type Ref = { ref?: string; id?: string; class?: string; name?: string };
+type Ref = { ref?: string; id?: string; class?: string; name?: string; onNode?: unknown };
+// A reference by key ({class, name, onNode}) is resolved by the store: no stub.
 const isClassName = (v: unknown): v is Ref =>
-  v !== null && typeof v === "object" && !Array.isArray(v) && typeof (v as Ref).class === "string" && typeof (v as Ref).name === "string" && (v as Ref).ref === undefined && (v as Ref).id === undefined;
+  v !== null && typeof v === "object" && !Array.isArray(v) && typeof (v as Ref).class === "string" && typeof (v as Ref).name === "string" && (v as Ref).ref === undefined && (v as Ref).id === undefined && (v as Ref).onNode === undefined;
 
 /** The report with every {class, name} reference turned into a ref to an
  *  object of the batch, stubs added (first) where the batch has none. */

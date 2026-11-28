@@ -54,7 +54,9 @@ export interface CmdbObject {
   recorded?: boolean; // what no machine can see, recorded by an operator (D7)
 }
 
-export type CmdbRef = string | { ref?: string; id?: string; class?: string; name?: string };
+/** A reference: a ref, an id, or a class and a name; software also by its
+ *  key, the name on a node (`onNode`), where one name runs on several. */
+export type CmdbRef = string | { ref?: string; id?: string; class?: string; name?: string; onNode?: CmdbRef };
 
 export interface CmdbRelation {
   type: string;
