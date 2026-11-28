@@ -518,3 +518,24 @@ Built as above, checked offline and in fixture mode. Where it differs:
 
 The peer's part is in the site console (`peer.ts`, `main.ts`): the site console, the foundation Stack
 and env-control are updated together; against an older peer the page shows the checks' findings only.
+
+### By kind of condition (2026-11-28)
+
+On the live Environment the page read "21 of 21 modules need a look", nearly all of it vulnerability
+scores, which are the site operator's to triage. The page now sets them apart (console only; the
+peer, the foundation-manager and `GET /api/v1/health` are unchanged):
+
+- **The sentence** counts what needs a look without the vulnerability scores, then says them apart:
+  "2 of 21 modules need a look: 2 with a warning. 17 have known vulnerabilities, 4 of them critical."
+  Acknowledged conditions are in neither count. It keeps "of 21", and speaks of every kind whatever
+  the filter.
+- **Sections**: What is open (an open condition that is not a vulnerability score, or stopped, or the
+  checks' findings where the site has no conditions; worst first; one short line where the module
+  also has scores), Known vulnerabilities (critical first, acknowledged last; a module with both is
+  in each section), Nothing open. A module's health word and dot follow the conditions its section
+  shows; with conditions the site's health badge is no longer used, since it counts the scores.
+- **The filter** is a list above the sections: every kind, then each kind open on some module in the
+  site's order (`CONDITION_TYPES`; one it does not know after), "upkeep, on 2 modules". Acknowledged
+  conditions count there, so picking the kind shows them. One kind shows only its modules and their
+  conditions, in its one section. The address carries it (`/health?kind=upkeep`).
+- **The fallback** is as before: the recorded health has no conditions, so it offers no filter.
