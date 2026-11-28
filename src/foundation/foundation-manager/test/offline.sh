@@ -70,8 +70,12 @@ echo "== reads, through the peer =="
 s="$(fm status --json 2>&1)"
 [[ "$(jq -r '"\(.answers) \(.environment) \(.groups | join(","))"' <<<"${s}")" == "true home home-admins,home-users" ]] && ok "status: the peer answers for home, with its groups" || bad "status: ${s}"
 u="$(fm user list --json)"
-[[ "$(jq -r '[.[] | "\(.name):\(.shared):\(.email // "-")"] | join(" ")' <<<"${u}")" == "anna:false:anna@x.dk lars:true:-" ]] && ok "user list: its users; one also elsewhere by name only" || bad "user list: ${u}"
+[[ "$(jq -r '[.[] | "\(.name):\(.shared):\(.email // "-")"] | join(" ")' <<<"${u}")" == "anna:false:anna@x.dk lars:true:l@x.dk" ]] && ok "user list: its users; one also elsewhere marked, with who they are" || bad "user list: ${u}"
 fm module list | grep -c '^jellyfin' >/dev/null && ok "module list: its modules" || bad "module list"
+# The Environment Console runs a verb with its service's PATH, which has no
+# curl: the system's is named outright, PATH is only the fallback.
+out="$(node -e 'const m = require(process.argv[1]); console.log([m.curlBin({}, () => true), m.curlBin({}, () => false), m.curlBin({ FOUNDATION_CURL: "/x/curl" }, () => true)].join(" "))' "${FM}")"
+[[ "${out}" == "/run/current-system/sw/bin/curl curl /x/curl" ]] && ok "curl: the system's by its path where there is one, else PATH, or the one named" || bad "curl: ${out}"
 r="$(fm report --json)"
 [[ "$(jq -r '[.objects[] | .class] | unique | join(",")' <<<"${r}")" == "foundation.module,foundation.role,foundation.user" ]] && ok "report: modules, users and roles in its own classes" || bad "report: ${r}"
 [[ "$(jq -r '[.relations[] | select(.type == "member-of") | "\(.from.name)>\(.to.name)"] | join(",")' <<<"${r}")" == "anna>home-users,lars>home-admins" ]] && ok "…a user member-of only this Environment's groups" || bad "report relations: ${r}"

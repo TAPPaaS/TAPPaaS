@@ -41,7 +41,7 @@ export const HELP: HelpSpec = {
     { usage: "report [--discover] [--json]", note: "Send its modules, users and roles to the Environment CMDB.", options: [["--discover", "Read everything (the same here: the foundation answers in full)."], ["--json", "Print the report instead of sending it."]] },
     { usage: "drift [--json]", note: "None: the foundation keeps its desired state on the mothership.", options: [["--json", "Print it as JSON."]] },
     { usage: "module list [--json]", note: "Its modules: kind, VM, state, health and what the checks found.", options: [["--json", "Print them as JSON."]] },
-    { usage: "user list [--json]", note: "The members of its groups. Someone also in a group that is not this environment's is shown by name only.", options: [["--json", "Print them as JSON."]] },
+    { usage: "user list [--json]", note: "The members of its groups. Someone also in a group that is not this environment's is marked: only their membership here is changed from here.", options: [["--json", "Print them as JSON."]] },
     { usage: "role list [--json]", note: "Its groups, and the roles they carry.", options: [["--json", "Print them as JSON."]] },
     { usage: "user add <name> --display-name <name> --email <address> --groups <group>[,<group>] [--apply]", note: "A new user, in this environment's groups.", options: [["--display-name N", "Their name as people read it."], ["--email E", "Their e-mail address."], ["--groups G", "This environment's groups to put them in, comma-separated."], apply("Make them")] },
     { usage: "user groups <name> [--join <group>[,<group>]] [--leave <group>[,<group>]] [--apply]", note: "Put someone in this environment's groups, or take them out.", options: [["--join G", "Groups to put them in."], ["--leave G", "Groups to take them out of."], apply("Change it")] },
@@ -66,6 +66,12 @@ export interface PeerAnswer {
   error?: string;
 }
 
+// curl, wherever this runs from. The Environment Console runs a manager with
+// its own service's PATH, which has no curl: the system's is named outright,
+// and PATH is the fallback (a development machine).
+const SYSTEM_CURL = "/run/current-system/sw/bin/curl";
+export const curlBin = (env: Record<string, string | undefined> = process.env, has: (f: string) => boolean = existsSync): string => env.FOUNDATION_CURL ?? (has(SYSTEM_CURL) ? SYSTEM_CURL : "curl");
+
 /** One call to the foundation peer: curl with env-control's client certificate,
  *  the site's CA from the system's trust (every guest has it). */
 export function callPeer(method: string, path: string, body?: unknown): PeerAnswer {
@@ -80,7 +86,7 @@ export function callPeer(method: string, path: string, body?: unknown): PeerAnsw
   if (existsSync(ca)) args.push("--cacert", ca);
   if (body !== undefined) args.push("-H", "Content-Type: application/json", "--data-binary", JSON.stringify(body));
   args.push(`${peerUrl()}/api/${PEER_API}/${path}`);
-  const r = captureResult(process.env.FOUNDATION_CURL ?? "curl", args);
+  const r = captureResult(curlBin(), args);
   if (!r.ran) return { status: 0, error: `curl did not run: ${r.stderr}` };
   const nl = r.stdout.lastIndexOf("\n");
   const status = Number(r.stdout.slice(nl + 1).trim()) || 0;
@@ -347,7 +353,7 @@ export async function run(args: string[]): Promise<number> {
     const us = read<User[]>("users");
     if (json) info(JSON.stringify(us, null, 2));
     else if (us.length === 0) info("no one is in this environment's groups yet");
-    else table([["USER", "NAME", "E-MAIL", "GROUPS"], ...us.map((u) => [u.name, u.shared ? "(also elsewhere)" : (u.displayName ?? ""), u.email ?? "", u.groups.join(", ")])]);
+    else table([["USER", "NAME", "E-MAIL", "GROUPS"], ...us.map((u) => [u.name, `${u.displayName ?? ""}${u.shared ? " (also elsewhere)" : ""}`.trim(), u.email ?? "", u.groups.join(", ")])]);
     return 0;
   }
 

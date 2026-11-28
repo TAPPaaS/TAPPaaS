@@ -62,7 +62,9 @@
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     unitConfig.ConditionPathExists = [ "/var/lib/tappaas/env-console/current/bin/console" "/var/lib/tappaas/env-console/env" ];
-    path = [ "/run/wrappers" ];
+    # A manager's verb runs with this PATH (sudo keeps it): what a manager
+    # calls must be on it, as on the sweep's below.
+    path = [ "/run/wrappers" pkgs.curl pkgs.jq ];
     serviceConfig = {
       User = "env-console";
       Group = "env-console";
