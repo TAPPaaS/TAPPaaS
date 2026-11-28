@@ -132,7 +132,7 @@ function create_vm_descriptions_html() {
   local TEXT="$1" SOURCE="${2:-}" REPO="https://codeberg.org/TAPPaaS/TAPPaaS" CODE
   CODE="${REPO}"
   if [[ "${SOURCE}" == */TAPPaaS/src/* ]]; then
-    CODE="${REPO}/src/branch/main/src/${SOURCE##*/TAPPaaS/src/}"
+    CODE="${REPO}/src/branch/stable/src/${SOURCE##*/TAPPaaS/src/}"
   fi
   DESCRIPTION_HTML=$(
     cat <<EOF

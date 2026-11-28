@@ -51,7 +51,7 @@
 # The TAPPaaS install on the node (asked when not given; --install follows from
 # the first question's answer):
 #   --install | --no-install start it over ssh when the node is up, or not
-#   --branch <b>             stable (default), or main for the newest work
+#   --branch <b>             the release line to install (default: stable)
 #   --organization <org>     the organisation controlling the Site (default: the
 #                            Site name)
 #   --domain <d>             the Site's domain (default: <site>.home.arpa)
@@ -1015,7 +1015,7 @@ ask_up_front() {
   if [[ "$INSTALL_ANSWER" == yes ]]; then
     WANT_INSTALL=1
     if [[ "$tty" == 1 ]]; then
-      [[ -n "$BRANCH"    ]] || BRANCH="$(prompt 'Branch (stable, or main for the newest work)' stable)"
+      [[ -n "$BRANCH"    ]] || BRANCH="$(prompt 'Branch (stable is the released version)' stable)"
       [[ -n "$SITE_CODE" ]] || SITE_CODE="$(prompt 'The TAPPaaS Site name (lowercase, at most 15 characters)')"
       [[ -n "$ORG"       ]] || ORG="$(prompt 'Name of Organisation controlling the Site' "$SITE_CODE")"
       # Blank: <site>.home.arpa, the site's own names with no public DNS; going

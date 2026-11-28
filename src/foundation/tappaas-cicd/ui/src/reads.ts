@@ -975,7 +975,9 @@ export class Reads {
     }
     const adrs = adrRefs(["DESIGN.md", "README.md"].map((f) => read(join(dir, f))).join("\n") + read(m.json)).map((name) => {
       const file = files.find((f) => f.startsWith(name) && !/[0-9a-z]/i.test(f.charAt(name.length)));
-      return { name, link: file && web ? `${web}/src/branch/main/docs/ADR/${encodeURIComponent(file)}` : null };
+      // The ADR as the site has it: on the branch the repository tracks. `stable` when none is
+      // recorded: the public line, the one branch every reader can open.
+      return { name, link: file && web ? `${web}/src/branch/${encodeURIComponent(r.branch ?? "stable")}/docs/ADR/${encodeURIComponent(file)}` : null };
     });
     return { name: m.name, version, issues: issuesUrl(web, m.name), adrs };
   }

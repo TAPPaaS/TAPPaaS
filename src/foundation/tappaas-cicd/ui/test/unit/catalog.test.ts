@@ -47,6 +47,9 @@ check(by("immich").instances.join() === "immich" && by("immich").stack === "home
 check(by("deconz").vmid === 213 && by("immich").vmid === null, "the VM id a module gives its guest, from its own JSON (none: null)");
 check(by("network").instances.join() === "firewall", "an instance with no moduleSource matches by name or legacy name");
 check(by("ghost").instances.length === 0 && by("ghost").description === null, "not installed; a module JSON that is missing leaves the catalogue's fields");
+check(t.branch === null, "a repository with no branch recorded has none (ADR links then go to stable)");
+check(repositoryCatalog({ name: "TAPPaaS", path: tap, branch: "production", catalog: "src/module-catalog.json" }, instances).branch === "production",
+  "the catalogue carries the branch the site tracks, which ADR links point at");
 const c = repositoryCatalog({ name: "Community", path: com, catalog: "src/module-catalog.json" }, instances);
 check(c.modules.length === 1 && c.modules[0].maturity === "Development" && c.modules[0].category === "network" && c.modules[0].instances.join() === "unifi-os", "a catalogue grouped by kind; the maturity from the entry");
 check(!t.modules.some((m) => m.instances.includes("unifi-os")), "an instance from another repository is not installed here");

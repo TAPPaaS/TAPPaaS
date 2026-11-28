@@ -26,6 +26,8 @@ export interface CatalogModule {
 export interface RepositoryCatalog {
   name: string;
   url: string | null;
+  // The branch the site tracks: what the checkout, and so the catalogue, was read from.
+  branch: string | null;
   path: string | null;
   catalog: string | null;
   error: string | null; // why the catalogue could not be read
@@ -56,7 +58,7 @@ export function catalogEntries(doc: unknown): Obj[] {
 
 // instances: each deployed module's name and its config's moduleSource.
 export function repositoryCatalog(repo: Obj, instances: { name: string; source: string | null }[]): RepositoryCatalog {
-  const base: RepositoryCatalog = { name: str(repo.name) ?? "?", url: str(repo.url), path: str(repo.path), catalog: str(repo.catalog), error: null, modules: [] };
+  const base: RepositoryCatalog = { name: str(repo.name) ?? "?", url: str(repo.url), branch: str(repo.branch), path: str(repo.path), catalog: str(repo.catalog), error: null, modules: [] };
   if (!base.path) return { ...base, error: "the repository has no path in site.json" };
   const cat = base.catalog ?? "src/module-catalog.json";
   const file = join(base.path, cat);
