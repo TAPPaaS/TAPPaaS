@@ -38,8 +38,16 @@ _c="$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localh
 _c="$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3000/healthz")"
 [[ "${_c}" == 2* ]] && pass "the agent is healthy (connected to the server)" || fail "the agent's /healthz answers ${_c:-nothing}"
 _grpc="$(remote "ss -Hltn 'sport = :9000'" | awk '{print $4}' | sort -u | paste -sd' ' -)"
-[[ "${_grpc}" == "127.0.0.1:9000" ]] && pass "the agents' gRPC port listens on 127.0.0.1 only" \
-    || fail "the agents' gRPC port listens on ${_grpc:-nothing}"
+# woodpeckerRemoteAgents (an image builder on another VM) opens it on the VM's
+# address; read from the configuration the VM was built from.
+if [[ "$(remote "jq -r '.woodpeckerRemoteAgents // false' /etc/nixos/woodpecker.json")" == true ]]; then
+    [[ "${_grpc}" == "*:9000" || "${_grpc}" == "0.0.0.0:9000" || "${_grpc}" == "[::]:9000" ]] \
+        && pass "the agents' gRPC port listens on the VM's address (${_grpc}): agents on other VMs may connect" \
+        || fail "woodpeckerRemoteAgents is set, but the agents' gRPC port listens on ${_grpc:-nothing}"
+else
+    [[ "${_grpc}" == "127.0.0.1:9000" ]] && pass "the agents' gRPC port listens on 127.0.0.1 only" \
+        || fail "the agents' gRPC port listens on ${_grpc:-nothing}"
+fi
 
 # 3. Sign-in goes to Forgejo.
 _forge="$(remote "sudo sed -n 's/^FORGEJO_URL=//p' /etc/secrets/forgejo-oauth.env")"
