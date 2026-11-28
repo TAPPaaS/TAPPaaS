@@ -1788,6 +1788,12 @@ function read_module_config() {
     error "Module config not found: $p" >&2
     return 1
   fi
+  # An empty file is not "a config with no fields": jq reads it as no input,
+  # prints nothing and succeeds, and every caller then saw no dependencies.
+  if [[ ! -s "$p" ]]; then
+    error "Module config is empty: $p — restore it from a backup" >&2
+    return 1
+  fi
   normalize_module_config < "$p"
 }
 
@@ -2320,11 +2326,16 @@ function jq_module_write() {
     declare -F regroup_to_pattern_a >/dev/null 2>&1 \
       || { error "convert-json-to-config.sh not found — required for Pattern A writes" >&2; return 1; }
   fi
-  local tmp; tmp="$(mktemp)"
+  # The temp file sits beside the config, so a full disk fails the write here,
+  # and only a non-empty JSON object replaces it (`jq empty` passes a 0-byte
+  # file).
+  [[ -s "$p" ]] || { error "Module config is empty: $p — restore it from a backup" >&2; return 1; }
+  local tmp; tmp="$(mktemp "${p}.new.XXXXXX")" || { error "jq_module_write: cannot create a temp file beside $p" >&2; return 1; }
+  chmod --reference="$p" "$tmp" 2>/dev/null
   if normalize_module_config < "$p" \
      | jq "$@" "$filter" \
      | regroup_to_pattern_a > "$tmp" 2>/dev/null \
-     && jq empty "$tmp" 2>/dev/null; then
+     && [[ -s "$tmp" ]] && jq -e 'type == "object"' "$tmp" >/dev/null 2>&1; then
     mv "$tmp" "$p"
   else
     rm -f "$tmp"

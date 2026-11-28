@@ -33,6 +33,7 @@ CONFIG_BACKUP=""; ORIG_BACKUP=""; KEEP_CONFIG_BACKUP=0; PRE_TEST_LOG=""; CONFIG_
 eval "$(sed -n '/^backup_module_config() {/,/^}/p' "${UM}")"
 eval "$(sed -n '/^restore_module_config() {/,/^}/p' "${UM}")"
 eval "$(sed -n '/^cleanup_update_files() {/,/^}/p' "${UM}")"
+eval "$(sed -n '/^_restore_file() {/,/^}/p' "${UM}")"
 declare -F backup_module_config >/dev/null || { echo "could not load the functions from ${UM}"; exit 2; }
 declare -F cleanup_update_files >/dev/null || { echo "could not load cleanup_update_files from ${UM}"; exit 2; }
 

@@ -174,6 +174,29 @@ if ! declare -F normalize_module_config >/dev/null 2>&1; then
     }
 fi
 
+# A config file worth reading: not empty, and one JSON object. `jq empty`
+# passes a 0-byte file, which is how a full disk turned configs into empty
+# files that every later step read as "no fields, no dependencies".
+_merge_json_ok() {
+    [[ -s "$1" ]] && jq -e 'type == "object"' "$1" >/dev/null 2>&1
+}
+
+# Stage <content-file> as a temp file BESIDE <dest> and check the copy. The
+# temp sits on the destination's filesystem, so a full disk fails here, while
+# nothing has been replaced yet; the later mv is a rename that needs no space.
+# Prints the temp path. Usage: _merge_stage <content-file> <dest>
+_merge_stage() {
+    local src="$1" dest="$2" t
+    t="$(mktemp "${dest}.new.XXXXXX" 2>/dev/null)" || return 1
+    [[ -e "${dest}" ]] && chmod --reference="${dest}" "${t}" 2>/dev/null
+    if cp "${src}" "${t}" 2>/dev/null && cmp -s "${src}" "${t}" && _merge_json_ok "${t}"; then
+        printf '%s\n' "${t}"
+        return 0
+    fi
+    rm -f "${t}"
+    return 1
+}
+
 # Public function: 3-way merge for a single module.
 #   $1 = effective module name (e.g. "openwebui" or "openwebui-staging")
 #   $2 = module source directory (where <base>.json lives)
@@ -198,6 +221,11 @@ apply_three_way_merge() {
 
     if [[ ! -f "${current}" ]]; then
         error "apply_three_way_merge: installed config not found: ${current}"
+        return 1
+    fi
+    if ! _merge_json_ok "${current}"; then
+        error "apply_three_way_merge: ${current} is empty or not a JSON object — refusing to merge into it"
+        error "  Restore it from a backup, then run the update again."
         return 1
     fi
 
@@ -264,9 +292,19 @@ apply_three_way_merge() {
     # Backfill missing .orig: use source as baseline so existing operator
     # customizations remain pinned (#207 decision: cp source → orig).
     local backfilled=0
+    if [[ -f "${orig}" ]] && ! _merge_json_ok "${orig}"; then
+        warn "  ${orig} is empty or not a JSON object — treating it as missing"
+        rm -f "${orig}"
+    fi
     if [[ ! -f "${orig}" ]]; then
         info "  No .orig present — backfilling from source (operator customizations preserved)"
-        cp "${source}" "${orig}"
+        local _ot
+        if ! _ot="$(_merge_stage "${source}" "${orig}")"; then
+            error "  Could not write ${orig} (is the disk full?) — leaving ${current} unchanged"
+            [[ -n "${sized_source}" ]] && rm -f "${sized_source}"
+            return 1
+        fi
+        mv "${_ot}" "${orig}"
         backfilled=1
     fi
 
@@ -502,14 +540,25 @@ apply_three_way_merge() {
         return 1
     fi
 
-    # Atomic replace.
-    local tmp
-    tmp="$(mktemp)"
-    printf '%s\n' "${merged_canonical}" > "${tmp}"
+    # Replace the config and advance the baseline together. Both are written
+    # and checked beside their targets first; only when both are good do the
+    # two renames run. A failed write (a full disk) leaves both as they were.
+    local tmp orig_tmp=""
+    if ! tmp="$(mktemp "${current}.new.XXXXXX" 2>/dev/null)"; then
+        error "  Could not create a temp file beside ${current} (is the disk full?) — leaving it unchanged"
+        [[ -n "${sized_source}" ]] && rm -f "${sized_source}"
+        return 1
+    fi
+    chmod --reference="${current}" "${tmp}" 2>/dev/null
+    if ! printf '%s\n' "${merged_canonical}" > "${tmp}" 2>/dev/null || ! _merge_json_ok "${tmp}" \
+       || ! orig_tmp="$(_merge_stage "${source}" "${orig}")"; then
+        rm -f "${tmp}"
+        error "  Could not write the merged config (is the disk full?) — leaving ${current} and its baseline unchanged"
+        [[ -n "${sized_source}" ]] && rm -f "${sized_source}"
+        return 1
+    fi
     mv "${tmp}" "${current}"
-
-    # Advance the baseline.
-    cp "${source}" "${orig}"
+    mv "${orig_tmp}" "${orig}"
     [[ -n "${sized_source}" ]] && rm -f "${sized_source}"
 
     if [[ "${backfilled}" -eq 1 ]]; then

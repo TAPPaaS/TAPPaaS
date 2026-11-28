@@ -1799,6 +1799,7 @@ run_delta() {
         resolve_provider_module(){ printf "%s\n" "$1"; }
         get_module_dir(){ printf "%s\n" "'"${PROV}"'"; }
         ensure_scripts_executable(){ :; }
+        run_provider_service(){ "$2" "${@:3}"; }
         fatal_with_rollback(){ echo "ROLLBACK:$3" >&2; exit 2; }
         . "'"$DFN"'"
         apply_dependson_delta "testmod" "false" "" "'"$before"'" "'"$after"'"
@@ -1819,6 +1820,15 @@ if grep -qx "delete testmod" "${MARKER}" 2>/dev/null && ! grep -q "install " "${
     ok "(b) removed dependsOn entry → delete-service.sh runs"
 else
     bad "(b) expected 'delete testmod'; got: $(tr '\n' ';' < "${MARKER}" 2>/dev/null)"
+fi
+
+# (b2) EVERY one of several dependencies gone → a damaged config, not a release
+# change: nothing is deleted and the update rolls back.
+b2_err="$(run_delta "prov:testsvc"$'\n'"prov:other" "" 2>&1 >/dev/null)"
+if [[ ! -s "${MARKER}" && "${b2_err}" == *"ROLLBACK:"*"no dependencies at all"* ]]; then
+    ok "(b2) all of several dependsOn entries gone → no delete-service.sh, rollback"
+else
+    bad "(b2) expected rollback and no markers; got: $(tr '\n' ';' < "${MARKER}" 2>/dev/null) / ${b2_err}"
 fi
 
 # (c) UNCHANGED → neither install nor delete (reconcile converges via update-service).
@@ -1952,6 +1962,7 @@ got="$(bash -c '. "$1"; printf "%s," "$(module_guest_host hue)" "$(module_guest_
 # config backup/restore (the rollback half that a VM-less module relies on)
 awk '/^backup_module_config\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$UPD_MOD" >  "${RB}/cfgfn.sh"
 awk '/^restore_module_config\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$UPD_MOD" >> "${RB}/cfgfn.sh"
+awk '/^_restore_file\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$UPD_MOD" >> "${RB}/cfgfn.sh"
 _cfg_out="$(bash -c '
     set -uo pipefail
     GN=""; CL=""; info(){ :; }; debug(){ :; }; warn(){ echo "WARN:$*"; }; fatal(){ echo "FATAL:$*"; }

@@ -177,9 +177,14 @@ backup_module_config() {
         orig_src="${TAPPAAS_PRE_MODIFY_ORIG:-}"
         CONFIG_BACKUP_WHAT="pre-modify"
     fi
-    CONFIG_BACKUP="$(mktemp "${TMPDIR:-/tmp}/tappaas-config-${module}.XXXXXX")" || { CONFIG_BACKUP=""; return 0; }
-    cp -p "${src}" "${CONFIG_BACKUP}" || CONFIG_BACKUP=""
-    [[ -n "${CONFIG_BACKUP}" ]] && debug "  Config backed up to ${CONFIG_BACKUP}"
+    # A copy that could not be written in full (a full disk) is no copy: the
+    # caller refuses the update rather than run it without a way back.
+    CONFIG_BACKUP="$(mktemp "${TMPDIR:-/tmp}/tappaas-config-${module}.XXXXXX")" || { CONFIG_BACKUP=""; return 1; }
+    if ! cp -p "${src}" "${CONFIG_BACKUP}" 2>/dev/null || ! cmp -s "${src}" "${CONFIG_BACKUP}"; then
+        rm -f "${CONFIG_BACKUP}"; CONFIG_BACKUP=""
+        return 1
+    fi
+    debug "  Config backed up to ${CONFIG_BACKUP}"
 
     # The merge baseline goes with it (#688). Step 0 advances <module>.json.orig
     # to the release it just merged; restoring the config alone leaves the
@@ -188,22 +193,43 @@ backup_module_config() {
     # release still declares, or rule 5 pins a value the operator never chose.
     ORIG_BACKUP=""
     if [[ -n "${orig_src}" && -f "${orig_src}" ]]; then
-        ORIG_BACKUP="$(mktemp "${TMPDIR:-/tmp}/tappaas-orig-${module}.XXXXXX")" || return 0
-        cp -p "${orig_src}" "${ORIG_BACKUP}" || ORIG_BACKUP=""
+        ORIG_BACKUP="$(mktemp "${TMPDIR:-/tmp}/tappaas-orig-${module}.XXXXXX")" || { ORIG_BACKUP=""; return 1; }
+        if ! cp -p "${orig_src}" "${ORIG_BACKUP}" 2>/dev/null || ! cmp -s "${orig_src}" "${ORIG_BACKUP}"; then
+            rm -f "${ORIG_BACKUP}"; ORIG_BACKUP=""
+            return 1
+        fi
     fi
     return 0
+}
+
+# Put <copy> back as <dest> without ever leaving <dest> half-written: copied
+# beside it, checked, then renamed over it. Usage: _restore_file <copy> <dest>
+_restore_file() {
+    local copy="$1" dest="$2" t
+    t="$(mktemp "${dest}.new.XXXXXX" 2>/dev/null)" || return 1
+    if cp -p "${copy}" "${t}" 2>/dev/null && cmp -s "${copy}" "${t}"; then
+        mv "${t}" "${dest}"
+        return 0
+    fi
+    rm -f "${t}"
+    return 1
+}
+
+# Free space on the filesystem holding the configs, in MiB (empty if unknown).
+config_fs_free_mb() {
+    df -Pm "${CONFIG_DIR}" 2>/dev/null | awk 'NR == 2 { print $4 }'
 }
 
 restore_module_config() {
     local module="$1"
     local dst="${CONFIG_DIR}/${module}.json"
     [[ -n "${CONFIG_BACKUP}" && -f "${CONFIG_BACKUP}" ]] || { warn "No pre-update config copy — ${dst} left as it is"; return 1; }
-    if cp -p "${CONFIG_BACKUP}" "${dst}"; then
+    if _restore_file "${CONFIG_BACKUP}" "${dst}"; then
         info "  ${GN}✓${CL} Config restored to its ${CONFIG_BACKUP_WHAT:-pre-update} content (${dst})"
         # …and with it the baseline, so the next merge judges against the state
         # the config is actually in (#688).
         if [[ -n "${ORIG_BACKUP}" && -f "${ORIG_BACKUP}" ]]; then
-            if cp -p "${ORIG_BACKUP}" "${dst}.orig"; then
+            if _restore_file "${ORIG_BACKUP}" "${dst}.orig"; then
                 info "     …and its merge baseline, so the next update re-adopts what this one discarded"
             else
                 KEEP_CONFIG_BACKUP=1
@@ -374,6 +400,13 @@ apply_dependson_delta() {
     if [[ -z "${deps_added}${deps_removed}" ]]; then
         debug "  No dependsOn changes — nothing to install or delete"
         return 0
+    fi
+
+    # A release does not drop several dependencies of a module and leave it
+    # with none; a config that lost them all was damaged, not changed. Tear
+    # nothing down for it.
+    if [[ -z "${deps_after}" && "$(grep -c . <<<"${deps_removed}")" -ge 2 ]]; then
+        fatal_with_rollback "${module}" "${snap_created}" "the merged config lists no dependencies at all — refusing to delete every integration of '${module}'"
     fi
 
     # Removed first: tear the old integration down before the module re-converges.
@@ -617,8 +650,21 @@ main() {
         exit 2
     fi
 
+    # A full disk turns every write of this update into an empty file, and an
+    # emptied config reads as "every dependency removed". Not tonight, then.
+    local free_mb min_mb="${TAPPAAS_UPDATE_MIN_FREE_MB:-256}"
+    free_mb="$(config_fs_free_mb)"
+    if [[ "${free_mb}" =~ ^[0-9]+$ && "${free_mb}" -lt "${min_mb}" ]]; then
+        error "Not updating '${module}': only ${free_mb} MiB free on the disk holding ${CONFIG_DIR} (needs ${min_mb} MiB)"
+        error "  Free space on this machine, then run the update again."
+        exit 1
+    fi
+
     # Before the first write to it (#584).
-    backup_module_config "${module}"
+    if ! backup_module_config "${module}"; then
+        error "Not updating '${module}': its config could not be copied for a rollback (is the disk full?)"
+        exit 1
+    fi
 
     info "${BOLD}╔══════════════════════════════════════════════╗${CL}"
     info "${BOLD}║  TAPPaaS Module Update: ${BL}${module}${CL}"
@@ -707,9 +753,18 @@ main() {
     # applied in Step 3.5. integ_after alone classifies which added coordinates
     # are OPTIONAL, so their install-service.sh failure warns instead of rolling
     # back the whole update (#501).
-    local deps_after integ_after
-    deps_after="$(read_module_config "${module}" 2>/dev/null | jq -r '((.dependsOn // []) + (.integratesWith // [])) | .[]' 2>/dev/null || true)"
-    integ_after="$(read_module_config "${module}" 2>/dev/null | jq -r '.integratesWith // [] | .[]' 2>/dev/null || true)"
+    # The merged config must read back as an object before anything acts on
+    # it: an unreadable one would look like "every dependency removed", and
+    # Step 3.5 would tear down each of them.
+    local deps_after integ_after cfg_after
+    if ! cfg_after="$(read_module_config "${module}" 2>/dev/null)" \
+       || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"${cfg_after}"; then
+        error "The merged config of '${module}' cannot be read back — stopping before anything acts on it."
+        restore_module_config "${module}"
+        exit 1
+    fi
+    deps_after="$(jq -r '((.dependsOn // []) + (.integratesWith // [])) | .[]' <<<"${cfg_after}")"
+    integ_after="$(jq -r '.integratesWith // [] | .[]' <<<"${cfg_after}")"
 
     # ── Step 1: Pre-update snapshot (only for modules with a VM) ─────
     local snapshot_created=false
