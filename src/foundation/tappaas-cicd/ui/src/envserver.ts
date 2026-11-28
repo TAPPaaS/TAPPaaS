@@ -18,6 +18,8 @@
 //   GET  /api/v1/cmdb/graph              every object (with its attributes) and relation, and the declared relations
 //   GET  /api/v1/cmdb/ci/<id>[/history]  one object's record (attributes, relations, events), its history
 //   GET  /api/v1/cmdb/sweep              the managers' last sweep: report --discover and drift (ADR-054 D13)
+//   GET  /api/v1/modules/<name>[/sections]          a module's page as the site console's (envsite.ts):
+//   GET  /api/v1/performance/levels | ci/<id>?range=   what the site knows of it, through the foundation-manager
 
 import { createServer, IncomingMessage, Server, ServerResponse } from "http";
 import { AccessConfig, Me, SetupState, decide, normalizeAddr, peerAllowed, routeHost, addrMatches } from "./access";
@@ -28,6 +30,7 @@ import { StackScan } from "./stack";
 import { securityHeaders, sendJson, serveStatic } from "./httputil";
 import { existsSync } from "fs";
 import { EnvCmdbReads, OBJECT_ID } from "./envcmdb";
+import { EnvSiteReads, NO_FOUNDATION } from "./envsite";
 import { join } from "path";
 
 export interface EnvServerConfig {
@@ -37,6 +40,7 @@ export interface EnvServerConfig {
   log: (line: string) => void;
   webDir?: string | null; // the built front end (the site console's, which knows it is in an Environment Console); absent: the plain page
   cmdb?: EnvCmdbReads | null; // the Environment CMDB on this VM; absent: its pages say there is none
+  site?: EnvSiteReads | null; // what the site knows of its modules, through the foundation-manager; absent: none
 }
 
 // An Environment Console has no setup of its own: the gate is proven before it
@@ -122,6 +126,14 @@ export class EnvConsoleServer {
         return sendJson(res, 200, { data: { jobs: this.jobs?.list() ?? [] }, at: new Date().toISOString() });
       case "cmdb":
         return this.cmdbApi(a, b, parts[3], parts.length, res);
+      case "modules":
+      case "performance": {
+        const site = this.cfg.site;
+        if (!site) return sendJson(res, 200, { data: null, at: null, error: NO_FOUNDATION });
+        const r = await site.route(head, a, b, parts.length, url);
+        if (r) return sendJson(res, r.status, r.body);
+        return sendJson(res, 404, { error: "modules/<name> | modules/<name>/sections | performance/levels | performance/ci/<id>?range=" });
+      }
       default:
         return sendJson(res, 404, { error: `no /api/v1/${head ?? ""} in an Environment Console` });
     }

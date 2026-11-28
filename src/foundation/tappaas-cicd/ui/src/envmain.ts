@@ -6,6 +6,7 @@ import { join } from "path";
 import { AccessConfig } from "./access";
 import { EnvConsoleServer } from "./envserver";
 import { EnvCmdbReads } from "./envcmdb";
+import { EnvSiteReads, FOUNDATION } from "./envsite";
 import { Cmdb } from "./cmdb";
 import { GateKeys, fileKeyFetch } from "./gate";
 import { Jobs } from "./jobs";
@@ -102,7 +103,14 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
   // The Environment CMDB on this VM (ADR-054 D13), read with the reader token;
   // its sweep's outcome is in the console's own state directory.
   const cmdb = new EnvCmdbReads(new Cmdb({ url: o.cmdbUrl, tokenFile: o.cmdbTokenFile, timeoutMs: 10_000 }), join(o.stateDir, "sweep"), Date.now, o.stackDir);
-  server = new EnvConsoleServer({ environment: o.environment, access, version, log, webDir, cmdb }, jobs);
+  // What the site knows of its modules (a module's page): the foundation-manager's
+  // reads, run as that manager, when it is installed.
+  const site = new EnvSiteReads({
+    run,
+    installed: () => components().some((c) => c.component === FOUNDATION),
+    modules: async () => (await cmdb.graph()).objects.filter((x) => x.class === "foundation.module" && !x.placeholder).map((x) => x.name),
+  });
+  server = new EnvConsoleServer({ environment: o.environment, access, version, log, webDir, cmdb, site }, jobs);
   const srv = server;
   // The stack directory is the registry: scanned at start and whenever a
   // manager's install or delete changes it; the manifests follow.
