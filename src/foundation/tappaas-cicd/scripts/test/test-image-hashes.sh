@@ -140,7 +140,7 @@ fi
 echo "── release/bump-version.sh: writes the hash from (signed) SHA256SUMS ──"
 R="${T}/repo"
 mkdir -p "${R}/release" "${R}/src/foundation/templates" "${R}/src/foundation/network" "${R}/.tappaas"
-cp "${ROOT}/release/bump-version.sh" "${ROOT}/release/lib.sh" "${ROOT}/release/sign-image-release.sh" "${R}/release/"
+cp "${ROOT}/release/bump-version.sh" "${ROOT}/release/lib.sh" "${ROOT}/release/sign-image-release.sh" "${ROOT}/release/image-hosts.sh" "${R}/release/"
 cp "${ROOT}/src/foundation/templates/tappaas-nixos.json" "${R}/src/foundation/templates/"
 cp "${ROOT}/src/foundation/network/network.json" "${R}/src/foundation/network/"
 printf '# no keys yet\n' >"${R}/.tappaas/allowed_signers"

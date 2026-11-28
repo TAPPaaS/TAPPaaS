@@ -19,9 +19,11 @@
 # Two locations serve each image. imageLocation is the site's artifact
 # repository (TAPPAAS_IMAGE_PRIMARY_BASE, default
 # https://artifacts.tappaas.org/general/tappaas-images); imageLocationFallback
-# is the GitHub Release the image was built into (TAPPAAS_IMAGE_RELEASE_BASE).
+# is the GitHub backup release (TAPPAAS_IMAGE_RELEASE_BASE, default the
+# unmirrored TAPPaaS/images; releases built before the move are in
+# TAPPaaS/TAPPaaS).
 # The repository is written only when it already serves the image with the same
-# hash (release/mirror-image-release.sh puts it there); set
+# hash (the image pipelines publish it there; mirror-image-release.sh repairs a gap); set
 # TAPPAAS_IMAGE_PRIMARY_BASE= (empty) to point at the GitHub Release alone.
 #
 # The image's SHA-256 is written next to its URL (ADR-033 D7): the install
@@ -60,7 +62,7 @@ CHECK_ONLY=0
 
 REL_NIXOS="src/foundation/templates/tappaas-nixos.json"
 REL_OPNSENSE="src/foundation/network/network.json"
-BASE_URL="${TAPPAAS_IMAGE_RELEASE_BASE:-https://github.com/TAPPaaS/TAPPaaS/releases/download}"
+BASE_URL="${TAPPAAS_IMAGE_RELEASE_BASE:-https://github.com/TAPPaaS/images/releases/download}"
 PRIMARY_BASE="${TAPPAAS_IMAGE_PRIMARY_BASE-https://artifacts.tappaas.org/general/tappaas-images}"
 SIGNERS=".tappaas/allowed_signers"
 REVOKED=".tappaas/revoked_signers"
@@ -186,13 +188,18 @@ locations() {
     echo "${prim} ${rel}"
 }
 
-# tag_missing_from <tag> — print the remotes without the tag. It must be on both:
-# the GitHub release's download URL needs it there, and the Codeberg→GitHub push
-# mirror deletes from GitHub a tag Codeberg lacks. Skipped for a test's own base URL.
+# tag_missing_from <tag> — print the remotes without the tag. The image tag is
+# the forge's (origin): the pipelines build from it. The GitHub backup releases
+# live in their own, unmirrored repository and make their tag there themselves,
+# so no git remote of this repository needs it any more. Releases built before
+# the move are in the mirrored TAPPaaS/TAPPaaS, whose tags must also be on the
+# remote `github` (the push mirror deletes a GitHub-only tag):
+# TAPPAAS_IMAGE_TAG_REMOTES="origin github" checks both. Skipped for a test's
+# own base URL.
 tag_missing_from() {
     local r
     [[ -z "${TAPPAAS_IMAGE_RELEASE_BASE:-}" ]] || return 0
-    for r in origin github; do
+    for r in ${TAPPAAS_IMAGE_TAG_REMOTES:-origin}; do
         git ls-remote --exit-code --tags "${r}" "refs/tags/$1" >/dev/null 2>&1 || echo "${r}"
     done
 }

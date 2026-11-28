@@ -2,8 +2,8 @@
 #
 # release/sign-image-release.sh — sign an image release's SHA256SUMS (ADR-033 D7).
 #
-# The image builds (.github/workflows/build-*-image.yml) publish SHA256SUMS with
-# every release. The signature cannot come from CI: the signing keys are the
+# The image pipelines (.woodpecker/image-*.yaml) publish SHA256SUMS with every
+# release, to the artifact repository and to the GitHub backup release. The signature cannot come from CI: the signing keys are the
 # signers' own, kept in their Bitwarden/Vaultwarden vault and used through its
 # SSH agent. A signer runs this on their own machine after the build, and before release/bump-version.sh points the
 # configs at the release:
@@ -13,7 +13,11 @@
 #      recorded for each upload,
 #   3. signs it: ssh-keygen -Y sign -n tappaas-image (approve it in your SSH agent),
 #   4. checks the signature against .tappaas/allowed_signers,
-#   5. uploads SHA256SUMS.sig to the release.
+#   5. uploads SHA256SUMS.sig to the release, and to the site's artifact
+#      repository when a token for it is set (AK_TOKEN or AK_TOKEN_FILE; the
+#      upload answers inside the site only), after checking that the
+#      repository's SHA256SUMS is the same file. Without a token it says how to
+#      copy the signature there later (mirror-image-release.sh --sig-only).
 #
 # Usage: sign-image-release.sh <tag> [options]
 #
@@ -25,7 +29,8 @@
 #   --generate        The release has no SHA256SUMS (built before they were
 #                     published): download every artefact, hash it, and upload
 #                     SHA256SUMS too.
-#   --repo <o/r>      GitHub repository (default TAPPaaS/TAPPaaS).
+#   --repo <o/r>      GitHub repository (default TAPPaaS/images; the releases
+#                     built before the move are in TAPPaaS/TAPPaaS).
 #   --dry-run         Sign and check, upload nothing.
 #   -h, --help        Show this help.
 #
@@ -37,11 +42,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 . "${SCRIPT_DIR}/lib.sh"
+# shellcheck source=image-hosts.sh
+. "${SCRIPT_DIR}/image-hosts.sh"
 
 TAG=""
 KEY=""
 GENERATE=0
-REPO="TAPPaaS/TAPPaaS"
+REPO="TAPPaaS/images"
 DRY_RUN=0
 NAMESPACE="tappaas-image"
 SIGNERS=".tappaas/allowed_signers"
@@ -150,4 +157,18 @@ step "Uploading"
 files=("${WORK}/SHA256SUMS.sig")
 [[ "${GENERATE}" -eq 1 ]] && files=("${WORK}/SHA256SUMS" "${files[@]}")
 run gh release upload "${TAG}" --repo "${REPO}" --clobber "${files[@]}"
+if [[ -n "$(token_from AK_TOKEN)" ]]; then
+    # shellcheck disable=SC2034  # read by image-hosts.sh
+    H_WORK="${WORK}"
+    if [[ "${DRY_RUN}" -eq 1 ]]; then
+        info "(dry run) would upload SHA256SUMS.sig to ${AK_URL}/general/${AK_REPO}/${TAG}/"
+    else
+        ak_get "${TAG}" SHA256SUMS "${WORK}/ak-sums" || die "the artifact repository has no SHA256SUMS for ${TAG}"
+        cmp -s "${WORK}/ak-sums" "${WORK}/SHA256SUMS" || die "SHA256SUMS in ${AK_URL} differs from GitHub's: the signature is on GitHub only"
+        ak_put "${WORK}/SHA256SUMS.sig" "${TAG}" SHA256SUMS.sig || die "the signature is on GitHub only"
+        info "${GN}✓${CL} SHA256SUMS.sig also in ${AK_URL}/general/${AK_REPO}/${TAG}/"
+    fi
+else
+    warn "no AK_TOKEN: the signature is on GitHub only — copy it from inside the site with release/mirror-image-release.sh ${TAG} --sig-only"
+fi
 info "Done. Next: release/bump-version.sh (it checks this signature before writing the hash)."
