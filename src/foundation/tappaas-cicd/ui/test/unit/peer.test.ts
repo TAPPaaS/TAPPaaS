@@ -8,9 +8,10 @@ import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
-import { FoundationPeer, IdentityRecords, addGroup, moduleForEnvironment, sectionsForEnvironment, perfForEnvironment, measuredIdsOf, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
+import { FoundationPeer, IdentityRecords, conditionForEnvironment, addGroup, moduleForEnvironment, sectionsForEnvironment, perfForEnvironment, measuredIdsOf, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
 import { Jobs } from "../../src/jobs";
 import { ModuleRow } from "../../src/model";
+import { ModuleHealth } from "../../src/health";
 import { PerfCi, PerfLevels } from "../../web/src/perftypes";
 import { check, done } from "./check";
 
@@ -162,6 +163,29 @@ async function main(): Promise<void> {
   r = await call("GET", "/api/v1/modules", "home");
   const jf = (r.json().data as { module: string; access: string; groups: string[] }[])[0];
   check(jf.module === "jellyfin" && jf.access === "groups" && jf.groups.join() === "home-users", "GET /modules: from the site's own record, who may sign in, by its own groups only");
+  // Its conditions, as the site's module summary has them, without what names the site.
+  const issue = (o: Record<string, unknown>) => ({ type: "reachability", status: "critical", reason: "timeout", message: "no answer on 8096", since: "2026-11-28T08:00:00Z", derived: false, rootCause: ["node-1"], acknowledged: false, maintenance: false, flapping: false, quiet: "rule-x", heldBy: "lars", hits: { n: 3 }, object: "ci-jf", label: "jellyfin", ...o });
+  const conds = new Map<string, ModuleHealth>([
+    ["jellyfin", { status: "critical", type: "reachability", reason: "no answer on 8096", since: "2026-11-28T08:00:00Z", acknowledged: false, maintenance: false, flapping: false, objects: 2, issues: [issue({}), issue({ type: "disk", status: "warning", message: null, reason: "82% used", acknowledged: true, object: "ci-jf-disk", label: "jellyfin data" })] } as unknown as ModuleHealth],
+    ["nextcloud-lab", { status: "critical", objects: 1, issues: [issue({ label: "nextcloud-lab" })] } as unknown as ModuleHealth],
+  ]);
+  const withC = envModules(rows, "home", { generated: "x", gates: [] } as never, null, {}, [], conds);
+  const jc = withC[0].condition!;
+  check(withC.length === 1 && jc.objects === 2 && jc.issues.length === 2 && jc.status === "critical", "GET /modules: each of its modules with its conditions, the objects counted and every issue; never another Environment's");
+  check(jc.issues[0].label === "jellyfin" && jc.issues[0].type === "reachability" && jc.issues[0].message === "no answer on 8096" && jc.issues[0].since === "2026-11-28T08:00:00Z" && jc.issues[1].acknowledged && jc.issues[1].reason === "82% used", "…each issue: what it is about, its type, what it says, since when, whether it is acknowledged");
+  const leaked = JSON.stringify(jc);
+  check(!/ci-jf|node-1|rule-x|"lars"|hits/.test(leaked), "…without the site's object ids, root causes, health rules or who held it");
+  check(withC[0].health === "fail", "…its health from its conditions, as the site's Modules page has it");
+  check(envModules(rows, "home", null, null)[0].condition === null, "…a module the site has no conditions for: none (its checks' findings are all there is)");
+  check(conditionForEnvironment(undefined) === null && conditionForEnvironment({ issues: [{}] })!.issues[0].status === "unknown", "…a malformed condition: none, or its issues with what they say");
+  const peerC = new FoundationPeer({ configDir: cfg, key: "", cert: "", ca: "", log: () => undefined }, { identity: async () => rec, refreshIdentity: async () => undefined, modules: async () => ({ rows, health: null, backup: null, conditions: conds }) }, null);
+  {
+    let out = "";
+    const res = { statusCode: 200, headersSent: false, setHeader: () => undefined, write: () => true, on: () => undefined, end(d?: string) { out = d ?? ""; } };
+    await peerC.handle({ method: "GET", url: "/api/v1/modules", headers: {}, socket: {} } as unknown as IncomingMessage, res as unknown as ServerResponse, "home");
+    const data = (JSON.parse(out) as { data: { name: string; condition: { issues: unknown[] } | null }[] }).data;
+    check(data.length === 1 && data[0].condition?.issues.length === 2 && !out.includes("nextcloud-lab") && !out.includes("ci-jf"), "GET /modules through the peer: its own modules' conditions only, filtered");
+  }
   r = await call("GET", "/api/v1/environment", "home");
   check(r.status === 200 && (r.json().data as { name: string }).name === "home", "GET /environment: the certificate's Environment");
   r = await call("POST", "/api/v1/users", "home", { name: "bo", displayName: "Bo", email: "bo@x.dk", groups: ["home-users"], environment: "lab" }, { "x-tappaas-actor": "erik" });
@@ -187,6 +211,9 @@ async function main(): Promise<void> {
     activity: [{ line: { text: "x" } }],
     jobs: [{ id: "site-job" }],
   };
+  const withCond = moduleForEnvironment({ ...detail, summary: { ...detail.summary, condition: conds.get("jellyfin") } });
+  const sc = (withCond.summary as { condition: { issues: Record<string, unknown>[] } }).condition;
+  check(sc.issues.length === 2 && sc.issues[0].object === undefined && sc.issues[0].rootCause === undefined && sc.issues[0].label === "jellyfin", "a module's page: its conditions as GET /modules tells them, no site object ids or root causes");
   const env1 = moduleForEnvironment(detail);
   const show1 = (env1.show as { data: Record<string, unknown> }).data;
   check(show1.description === "Media" && show1.version === "0.3.0" && show1.moduleSource === undefined && show1.config === undefined && show1.node === undefined, "a module's record: what About shows, not its config, source or node");

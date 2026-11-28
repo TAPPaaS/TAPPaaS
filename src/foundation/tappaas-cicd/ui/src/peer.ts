@@ -11,7 +11,8 @@
 //   GET  /api/v1/versions                 the API versions this peer serves
 //   GET  /api/v1/environment              the Environment, its groups
 //   GET  /api/v1/modules                  its modules: kind, VM, state, health, findings (the console's own reads);
-//                                         catalogue name, who may sign in, the modules of its own it depends on
+//                                         catalogue name, who may sign in, the modules of its own it depends on;
+//                                         the open conditions of its objects, as the site's module summary has them
 //   GET  /api/v1/users                    the members of its groups, with name, address and state
 //   GET  /api/v1/roles                    its groups and the roles they carry
 //   GET  /api/v1/modules/<name>           one of its modules as the site console's page reads it: summary and
@@ -37,7 +38,8 @@ import { existsSync, readFileSync } from "fs";
 import { join, basename } from "path";
 import { Me, SetupState } from "./access";
 import { Jobs } from "./jobs";
-import { moduleSummaries } from "./badges";
+import { moduleSummaries, withConditions } from "./badges";
+import { ModuleHealth } from "./health";
 import { ModuleRow } from "./model";
 import { readJsonBody, sendJson } from "./httputil";
 import { Entry } from "./cache";
@@ -156,6 +158,53 @@ export interface EnvModule {
   groups: string[]; // the Environment's groups its sign-in admits (access groups); never another's
   dependsOn: string[]; // the modules of this Environment it depends on or integrates with
   findings: { gate: string; status: string; text: string }[];
+  condition: EnvCondition | null; // the conditions of its objects, when the site's CMDB holds any (null: its checks' findings are all there is)
+}
+
+// A module's conditions as its Environment is told them: the site console's
+// module summary (badges.ts withConditions) without the site's object ids, root
+// causes, health rules or who held a condition, which name what the
+// Environment cannot open.
+export interface EnvConditionIssue {
+  label: string; // what it is about: the module's object, by its name
+  type: string;
+  status: string;
+  message: string | null;
+  reason: string | null;
+  since: string | null;
+  acknowledged: boolean;
+  maintenance: boolean;
+}
+
+export interface EnvCondition {
+  status: string; // the worst that counts (as the site's colour)
+  acknowledged: boolean; // the colour is only what an acknowledgement silenced
+  maintenance: boolean;
+  flapping: boolean;
+  objects: number; // its objects the site judges
+  issues: EnvConditionIssue[];
+}
+
+export function conditionForEnvironment(c: unknown): EnvCondition | null {
+  if (!isRec(c)) return null;
+  const s = (v: unknown): string | null => (typeof v === "string" ? v : null);
+  return {
+    status: s(c.status) ?? "unknown",
+    acknowledged: c.acknowledged === true,
+    maintenance: c.maintenance === true,
+    flapping: c.flapping === true,
+    objects: typeof c.objects === "number" ? c.objects : 0,
+    issues: (Array.isArray(c.issues) ? c.issues : []).filter(isRec).map((i) => ({
+      label: s(i.label) ?? "",
+      type: s(i.type) ?? "",
+      status: s(i.status) ?? "unknown",
+      message: s(i.message),
+      reason: s(i.reason),
+      since: s(i.since),
+      acknowledged: i.acknowledged === true,
+      maintenance: i.maintenance === true,
+    })),
+  };
 }
 
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -212,13 +261,14 @@ export function providerOf(dep: string, env: string, names: Set<string>, catalog
  *  with what the site's records say of each: its catalogue name, who may sign
  *  in (only the Environment's own groups are named), and the modules of this
  *  same Environment it depends on or integrates with. */
-export function envModules(rows: ModuleRow[], env: string, health: Parameters<typeof moduleSummaries>[1], backup: Parameters<typeof moduleSummaries>[2], records: Record<string, Rec> = {}, envGroupNames: string[] = []): EnvModule[] {
+export function envModules(rows: ModuleRow[], env: string, health: Parameters<typeof moduleSummaries>[1], backup: Parameters<typeof moduleSummaries>[2], records: Record<string, Rec> = {}, envGroupNames: string[] = [], conditions: Map<string, ModuleHealth> = new Map()): EnvModule[] {
   const mine = rows.filter((m) => m.environment === env);
   const mineNames = new Set(mine.map((m) => m.name));
   const all = new Set(rows.map((m) => m.name));
   const catalogueOf = (n: string): string => catalogueNameOf(n, records[n]);
   const groups = new Set(envGroupNames);
-  return moduleSummaries(mine, health, backup)
+  // The health badge from its conditions where the site has them, as on the site's Modules page.
+  return withConditions(moduleSummaries(mine, health, backup), conditions)
     .map((s) => {
       const rec = records[s.name] ?? {};
       const { access, gate } = accessOf(rec, env);
@@ -240,6 +290,7 @@ export function envModules(rows: ModuleRow[], env: string, health: Parameters<ty
         groups: gate.filter((g) => groups.has(g)).sort(),
         dependsOn: [...deps].sort(),
         findings: s.findings.map((f) => ({ gate: f.gate, status: f.status, text: f.text })),
+        condition: conditionForEnvironment(s.condition),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -379,15 +430,17 @@ const pick = (r: unknown, keys: string[]): Rec => {
   return out;
 };
 
-/** The module's page document for its Environment: summary, findings, its
+/** The module's page document for its Environment: summary (its conditions as
+ *  conditionForEnvironment tells them), findings, its
  *  record's description (SHOW_FIELDS), its backup policy and PBS coverage. */
 export function moduleForEnvironment(doc: Rec): Rec {
   const show = isRec(doc.show) ? doc.show : {};
   const backup = isRec(doc.backup) ? doc.backup : null;
   const bdata = backup && isRec(backup.data) ? backup.data : {};
   const cov = isRec(bdata.coverage) ? bdata.coverage : {};
+  const summary = isRec(doc.summary) ? { ...doc.summary, condition: doc.summary.condition === undefined ? undefined : conditionForEnvironment(doc.summary.condition) ?? undefined } : null;
   return {
-    summary: doc.summary ?? null,
+    summary,
     findings: Array.isArray(doc.findings) ? doc.findings : [],
     show: { data: show.data === null || show.data === undefined ? null : pick(show.data, SHOW_FIELDS), at: show.at ?? null, error: show.error ?? null },
     backup: backup
@@ -458,7 +511,8 @@ export interface PeerConfig {
 export interface PeerReads {
   identity: () => Promise<IdentityRecords>;
   refreshIdentity: () => Promise<void>;
-  modules: () => Promise<{ rows: ModuleRow[]; health: Parameters<typeof moduleSummaries>[1]; backup: Parameters<typeof moduleSummaries>[2] }>;
+  // conditions: the worst condition per module (health.ts moduleHealth); absent: the site's CMDB holds none.
+  modules: () => Promise<{ rows: ModuleRow[]; health: Parameters<typeof moduleSummaries>[1]; backup: Parameters<typeof moduleSummaries>[2]; conditions?: Map<string, ModuleHealth> }>;
   // The site console's own module reads (server.ts, perf.ts); absent: not served.
   moduleDetail?: (name: string) => Promise<{ status: number; body: Rec }>;
   moduleSections?: (name: string) => Promise<{ status: number; body: Rec }>;
@@ -534,7 +588,7 @@ export class FoundationPeer {
         if (what === "modules" && !name) {
           const [m, rec] = await Promise.all([this.reads.modules(), this.reads.identity()]);
           const records = moduleRecords(this.cfg.configDir, m.rows.map((r) => r.name));
-          return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup, records, envGroups(rec, env).map((g) => g.name)) });
+          return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup, records, envGroups(rec, env).map((g) => g.name), m.conditions) });
         }
         if (what === "modules" && name) return await this.module(res, env, name, sub, parts[5], parts.length, url);
         return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles` });

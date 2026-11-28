@@ -23,6 +23,7 @@ import { GateKeys, authentikKeyFetch } from "./gate";
 import { Cmdb } from "./cmdb";
 import { FoundationPeer, IdentityRecords, PEER_PORT } from "./peer";
 import { HealthLive } from "./healthlive";
+import { moduleHealth } from "./health";
 import { Jobs, RESTART_MARKER, restartDue, takeRestartMarker } from "./jobs";
 import { KEY_FILE, LiteLLM } from "./litellm";
 import { Assistant } from "./assistant";
@@ -416,8 +417,8 @@ async function serve(o: ServeOpts): Promise<number> {
         await reads.identityRecords.refresh();
       },
       modules: async () => {
-        const [m, h, b] = await Promise.all([reads.modules.get(), reads.health.get(), reads.backup.get()]);
-        return { rows: m.value?.modules ?? [], health: h.value, backup: b.value };
+        const [m, h, b, g] = await Promise.all([reads.modules.get(), reads.health.get(), reads.backup.get(), healthLive.read()]);
+        return { rows: m.value?.modules ?? [], health: h.value, backup: b.value, conditions: moduleHealth(g.value) };
       },
       // A module's page, as this console's own routes answer it; the peer
       // answers an Environment only for its own modules, with less of it.
