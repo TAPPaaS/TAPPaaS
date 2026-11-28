@@ -28,7 +28,7 @@
         "displayName": { "type": "string", "required": false, "description": "Their name; absent for someone also in other groups." },
         "email": { "type": "string", "required": false, "description": "Their address; absent for someone also in other groups." },
         "state": { "type": "string", "required": false, "description": "active, suspended …" },
-        "shared": { "type": "boolean", "required": false, "description": "Also in a group that is not this Environment's: changed from here only in their membership." }
+        "shared": { "type": "boolean", "required": false, "label": "Also in groups outside this environment", "description": "They are also in a group that is not this environment's (a site group, or another environment's). From here only their membership of this environment's groups can be changed, and their name and address are not shown." }
       }
     },
     "foundation.role": {

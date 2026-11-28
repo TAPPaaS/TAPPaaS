@@ -21,7 +21,7 @@ export interface GNode {
   head?: boolean; // the column's title: pinned to the top
   after?: string; // kept directly below this node of its column
   parent?: string; // a sub-flow: drawn inside that node, at `at`, which is sized to hold it
-  at?: { x: number; y: number };
+  at?: { x: number; y: number }; // also on a node without a parent: when every such node has one, the page places them and dagre is not asked
 }
 
 export interface GEdge {
@@ -32,6 +32,7 @@ export interface GEdge {
   color?: string;
   dashed?: boolean;
   arrow?: boolean;
+  side?: boolean; // from the source's right side into the target's left: a line along a row of cards
 }
 
 type BoxData = { g: GNode; vertical: boolean };
@@ -50,6 +51,7 @@ function Box({ data }: NodeProps<Node<BoxData, "box">>) {
       <Handle type="target" id="l" position={Position.Left} style={{ ...hidden, top: 22 }} />
       {g.content}
       <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} style={hidden} />
+      <Handle type="source" id="r" position={Position.Right} style={{ ...hidden, top: 22 }} />
     </div>
   );
 }
@@ -120,7 +122,8 @@ export function layout(nodes: GNode[], edges: GEdge[], rankdir: "TB" | "LR", nod
     if (rep(e.source) !== rep(e.target)) g.setEdge(rep(e.source), rep(e.target), {}, `e${i}`);
   });
   const columns = !grid && nodes.length > 0 && nodes.every((n) => n.col !== undefined);
-  const fixed = grid ? gridPositions(nodes, grid, nodesep, ranksep) : columns ? columnPositions(nodes, live, ranksep, nodesep) : null;
+  const placed = !grid && !columns && top.length > 0 && top.every((n) => n.at !== undefined);
+  const fixed = grid ? gridPositions(nodes, grid, nodesep, ranksep) : columns ? columnPositions(nodes, live, ranksep, nodesep) : placed ? new Map(top.map((n) => [n.id, n.at!])) : null;
   const bus = !!grid; // a tree's lines; dagre keeps React Flow's own
   const routes = columns && fixed ? routeEdges(nodes, fixed, live) : null;
   if (!fixed) dagre.layout(g);
@@ -143,7 +146,8 @@ export function layout(nodes: GNode[], edges: GEdge[], rankdir: "TB" | "LR", nod
       id: e.id ?? `e${i}-${e.source}-${e.target}`,
       source: e.source,
       target: e.target,
-      targetHandle: bus ? "l" : undefined,
+      sourceHandle: e.side ? "r" : undefined,
+      targetHandle: bus || e.side ? "l" : undefined,
       label: e.label,
       type: bus ? "bus" : routes ? "route" : "default",
       data: routes ? { route: routes[i] } : undefined,

@@ -16,7 +16,7 @@ export interface EnvModelClass {
   description: string | null;
   stack: string;
   owner: string | null; // the manager whose own class it is; null: a stub, its manager not installed
-  fields: { name: string; description: string | null }[];
+  fields: { name: string; label?: string | null; description: string | null }[]; // label: the field in plain words, where its name does not say it
   objects: number;
   placeholders: number;
 }
@@ -170,8 +170,8 @@ export const fieldWords = (name: string): string => name.replace(/([a-z0-9])([A-
 
 export function attributeRows(cls: EnvModelClass | undefined, o: Pick<EnvGraphObject, "attributes">): { name: string; label: string; value: string; description: string | null }[] {
   const has = (k: string): boolean => o.attributes[k] !== undefined && o.attributes[k] !== null && o.attributes[k] !== "";
-  const fields = cls?.fields.length ? cls.fields.filter((f) => f.name !== "name") : Object.keys(o.attributes).sort().map((name) => ({ name, description: null }));
-  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: fieldWords(f.name), value: showValue(o.attributes[f.name]), description: f.description }));
+  const fields: EnvModelClass["fields"] = cls?.fields.length ? cls.fields.filter((f) => f.name !== "name") : Object.keys(o.attributes).sort().map((name) => ({ name, description: null }));
+  return fields.filter((f) => has(f.name)).map((f) => ({ name: f.name, label: f.label || fieldWords(f.name), value: showValue(o.attributes[f.name]), description: f.description }));
 }
 
 /** A module's access, in words, knowing how many of this environment's
@@ -193,12 +193,18 @@ export const BOX_PAD = 12;
 export const BOX_HEAD = 48;
 export const BOX_GAP = 12;
 
+export const ROW_GAP = 84; // between two classes of a row: room for the name of a line between them
+export const TIER_GAP = 120; // between the managers' row and the foundation's: room for the lines and their names
+export const BOX_SPACE = 36; // between two boxes of a row
+export const FOUNDATION = "foundation";
+
 export interface ModelBox {
   id: string; // m:<manager>, or s:<stack> for the classes of a Stack whose manager is not installed
   manager: EnvManager | null;
   stack: string;
   w: number;
   h: number;
+  at: { x: number; y: number }; // where it stands: the foundation's at the bottom, the others in a row above
 }
 
 export interface ModelCard {
@@ -215,6 +221,7 @@ export interface ModelLine {
   target: string;
   label: string;
   description: string | null;
+  within: boolean; // both ends in one box: drawn along the row, not down to another box
 }
 
 export interface ModelView {
@@ -253,16 +260,45 @@ export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
     if (seen.has(key) || !boxOf.has(d.from) || !boxOf.has(d.to)) continue;
     seen.add(key);
     if (d.from === d.to) self.set(d.from, [...(self.get(d.from) ?? []), d.type]);
-    else lines.push({ id: `r:${key}`, source: `c:${d.from}`, target: `c:${d.to}`, label: d.type, description: d.description });
+    else lines.push({ id: `r:${key}`, source: `c:${d.from}`, target: `c:${d.to}`, label: d.type, description: d.description, within: boxOf.get(d.from) === boxOf.get(d.to) });
   }
   const boxes: ModelBox[] = [];
   const cards: ModelCard[] = [];
   for (const b of order) {
-    const cls = [...b.classes].sort((x, y) => (x.label ?? x.name).localeCompare(y.label ?? y.name));
-    cls.forEach((c, i) => cards.push({ id: `c:${c.name}`, cls: c, box: b.id, at: { x: BOX_PAD, y: BOX_HEAD + i * (CLASS_H + BOX_GAP) }, self: self.get(c.name) ?? [] }));
-    const h = cls.length ? BOX_HEAD + cls.length * (CLASS_H + BOX_GAP) - BOX_GAP + BOX_PAD : BOX_HEAD + 24;
-    boxes.push({ id: b.id, manager: b.manager, stack: b.stack, w: CLASS_W + 2 * BOX_PAD, h });
+    // The classes in a row. One that another of the box is joined from stands
+    // left of it, so a line inside the box runs left to right between
+    // neighbours; otherwise by label.
+    const byLabel = [...b.classes].sort((x, y) => (x.label ?? x.name).localeCompare(y.label ?? y.name));
+    const inside = lines.filter((l) => l.within && boxOf.get(l.source.slice(2)) === b.id);
+    const cls: EnvModelClass[] = [];
+    const left = new Set(byLabel.map((c) => c.name));
+    while (left.size) {
+      const free = byLabel.filter((c) => left.has(c.name) && !inside.some((l) => l.target === `c:${c.name}` && left.has(l.source.slice(2))));
+      const next = free[0] ?? byLabel.find((c) => left.has(c.name))!; // a ring of relations: by label
+      cls.push(next);
+      left.delete(next.name);
+    }
+    cls.forEach((c, i) => cards.push({ id: `c:${c.name}`, cls: c, box: b.id, at: { x: BOX_PAD + i * (CLASS_W + ROW_GAP), y: BOX_HEAD }, self: self.get(c.name) ?? [] }));
+    const w = Math.max(1, cls.length) * (CLASS_W + ROW_GAP) - ROW_GAP + 2 * BOX_PAD;
+    const h = cls.length ? BOX_HEAD + CLASS_H + BOX_PAD : BOX_HEAD + 24;
+    boxes.push({ id: b.id, manager: b.manager, stack: b.stack, w, h, at: { x: 0, y: 0 } });
   }
+  // Two rows: every manager joins its objects to the foundation's, so the
+  // foundation stands at the bottom and the others in a row above it, each
+  // row centred on the wider one.
+  const top = boxes.filter((b) => b.stack !== FOUNDATION);
+  const bottom = boxes.filter((b) => b.stack === FOUNDATION);
+  const width = (row: ModelBox[]): number => row.reduce((n, b) => n + b.w, 0) + Math.max(0, row.length - 1) * BOX_SPACE;
+  const wide = Math.max(width(top), width(bottom));
+  const place = (row: ModelBox[], y: number): void => {
+    let x = (wide - width(row)) / 2;
+    for (const b of row) {
+      b.at = { x, y };
+      x += b.w + BOX_SPACE;
+    }
+  };
+  place(top, 0);
+  place(bottom, top.length ? Math.max(...top.map((b) => b.h)) + TIER_GAP : 0);
   return { boxes, cards, lines };
 }
 
@@ -466,6 +502,13 @@ export function sharedReason(reasons: (string | null)[]): string | null {
 // ── the pages and their routes ────────────────────────────────────────
 
 export type EnvPage = "users" | "modules";
+
+/** The page an object belongs on: a user or a group on Users, a module on
+ *  Modules. Anything else (an account, a space) stays on the page it was
+ *  reached from. */
+export function pageFrom(cls: string, from: EnvPage): EnvPage {
+  return cls === USER || cls === GROUP ? "users" : cls === MODULE ? "modules" : from;
+}
 
 export type EnvRoute =
   | { page: "stacks" }

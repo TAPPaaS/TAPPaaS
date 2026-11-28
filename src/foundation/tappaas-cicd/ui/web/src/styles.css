@@ -762,6 +762,8 @@ button.mod-tile:hover { background: var(--info-bg); }
    phone the view on top and the graph under it, both on the page. */
 .env-split .env-side { width: 340px; }
 .env-view h2 { margin: var(--sp-8) 0 0; font-size: 17px; overflow-wrap: anywhere; }
+.env-view .env-kind { margin: 0; }
+.env-view .env-kind + h2 { margin-top: 0; }
 .env-view h3 { margin: var(--sp-16) 0 var(--sp-8); font-size: 13.5px; }
 .env-view .kv { margin: var(--sp-8) 0; }
 .env-ops { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: flex-start; margin: var(--sp-8) 0; }

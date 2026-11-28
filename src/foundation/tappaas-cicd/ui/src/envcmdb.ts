@@ -78,7 +78,7 @@ export interface EnvModelClass {
   description: string | null;
   stack: string; // the prefix before the dot
   owner: string | null; // the Stack manager that declares it as its own; null: only a stub, its manager not installed
-  fields: { name: string; description: string | null }[]; // the attributes its owner's model declares
+  fields: { name: string; label?: string | null; description: string | null }[]; // the attributes its owner's model declares
   objects: number; // live objects of it
   placeholders: number; // of which stand in for an object not reported yet
 }
@@ -127,7 +127,7 @@ export interface EnvModel {
 // One manager's model file, as read.
 export interface ModelFile {
   manager: string;
-  own: { name: string; label: string | null; description: string | null; fields: { name: string; description: string | null }[] }[];
+  own: { name: string; label: string | null; description: string | null; fields: { name: string; label?: string | null; description: string | null }[] }[];
   stubs: string[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
@@ -284,7 +284,7 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
         name,
         label: str(c.label),
         description: str(c.description),
-        fields: fields.map(([fname, fv]) => ({ name: fname, description: fv && typeof fv === "object" ? str((fv as Obj).description) : null })),
+        fields: fields.map(([fname, fv]) => ({ name: fname, label: fv && typeof fv === "object" ? str((fv as Obj).label) : null, description: fv && typeof fv === "object" ? str((fv as Obj).description) : null })),
       });
     }
     const relations = m.relations && typeof m.relations === "object" ? (m.relations as Record<string, Obj>) : {};

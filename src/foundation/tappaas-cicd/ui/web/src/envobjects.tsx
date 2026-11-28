@@ -9,15 +9,15 @@
 // CI panel and, on a module, Details. Each object is its own address, so the
 // browser's back returns to the one before.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
 import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvPage, GROUP, MODULE, USER, attributeRows, classLabel, detailsPath, driftRows, listOf, listPath, newOperations, objectPath, operationsOn, plural } from "./envmodel";
+import { EnvModel, EnvPage, GROUP, MODULE, USER, attributeRows, classLabel, detailsPath, driftRows, listOf, listPath, newOperations, objectPath, operationsOn, pageFrom, plural } from "./envmodel";
 import { Operations } from "./envoperate";
 import { CiRecord } from "./types";
-import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, since } from "./ui";
+import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, replacePath, since } from "./ui";
 
 const LISTS: Record<EnvPage, string[]> = { users: [USER, GROUP], modules: [MODULE] };
 const BACK: Record<EnvPage, string> = { users: "Users and groups", modules: "Modules" };
@@ -79,7 +79,7 @@ function ObjectGraph({ g, centre, page, model }: { g: EnvGraph; centre: string; 
         c.kind === "object"
           ? c.centre
             ? undefined
-            : () => navigate(objectPath(page, c.id))
+            : () => navigate(objectPath(pageFrom(c.object!.class, page), c.id))
           : c.kind === "group"
             ? () =>
                 setOpenGroups((o) => {
@@ -141,7 +141,7 @@ function ObjectList({ page, g, model }: { page: EnvPage; g: EnvGraph | null; mod
   );
 }
 
-function ObjectView({ page, o, g, model, record }: { page: EnvPage; o: EnvGraphObject; g: EnvGraph | null; model: EnvModel | null; record: () => void }) {
+function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | null; model: EnvModel | null; record: () => void }) {
   const rec = useRead<CiRecord>(`cmdb/ci/${encodeURIComponent(o.id)}`, 60_000);
   const cls = model?.classes.find((c) => c.name === o.class);
   const rows = attributeRows(cls, o);
@@ -150,13 +150,15 @@ function ObjectView({ page, o, g, model, record }: { page: EnvPage; o: EnvGraphO
   return (
     <div className="env-view">
       {o.class === MODULE ? <DetailsLinks targets={[{ label: "Details", to: detailsPath(o.name) }]} /> : null}
-      <Link to={listPath(page)} className="hlink">← {BACK[page]}</Link>
+      <p className="muted small env-kind">{classLabel(model, o.class)}</p>
       <h2>{objectLabel(o)}</h2>
-      <p className="muted small">
-        {classLabel(model, o.class)}
-        {o.displayName && o.displayName !== o.name ? ` · ${o.name}` : ""}
-        {o.placeholder ? " · not reported yet: another Stack refers to it" : ""}
-      </p>
+      {(o.displayName && o.displayName !== o.name) || o.placeholder ? (
+        <p className="muted small">
+          {o.displayName && o.displayName !== o.name ? o.name : ""}
+          {o.displayName && o.displayName !== o.name && o.placeholder ? " · " : ""}
+          {o.placeholder ? "not reported yet: another Stack refers to it" : ""}
+        </p>
+      ) : null}
       {rows.length ? (
         <dl className="kv">
           {rows.map((r) => (
@@ -196,13 +198,19 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
   const model = m.env?.data ?? null;
   const [panel, setPanel] = useState<string | null>(null);
   const shown = g && id ? (g.objects.find((o) => o.id === id) ?? null) : null;
-  const title = page === "users" ? "Users" : "Modules";
+  // The heading follows what is in the middle: a user reached from a module's graph is on Users.
+  const at = shown ? pageFrom(shown.class, page) : page;
+  const title = at === "users" ? "Users" : "Modules";
+  // …and so does the address, so the menu marks the same page.
+  useEffect(() => {
+    if (shown && at !== page) replacePath(objectPath(at, shown.id));
+  }, [shown, at, page]);
   return (
     <div className="page page-wide">
       <div className="page-head">
         <h1>{title}</h1>
         <span className="muted">
-          {page === "users" ? "the people of this environment, their groups and what they have" : "the modules of this environment and what they hold"} · read {since(r.env?.at)}
+          {at === "users" ? "the people of this environment, their groups and what they have" : "the modules of this environment and what they hold"} · read {since(r.env?.at)}
         </span>
       </div>
       <ReadState env={r.env} failure={r.failure} what="the Environment CMDB" />
@@ -212,7 +220,7 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
         </p>
       ) : null}
       <div className="health-view env-split">
-        <div className="health-side env-side">{shown ? <ObjectView page={page} o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList page={page} g={g} model={model} />}</div>
+        <div className="health-side env-side">{shown ? <ObjectView o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList page={page} g={g} model={model} />}</div>
         <div className="health-centre">
           {shown && g ? <ObjectGraph key={shown.id} g={g} centre={shown.id} page={page} model={model} /> : g ? <p className="muted env-hint">Pick {page === "users" ? "a user or a group" : "a module"} to see what it is joined to.</p> : null}
         </div>

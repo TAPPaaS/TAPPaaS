@@ -140,6 +140,7 @@ export function EnvStacks() {
         id: b.id,
         w: b.w,
         h: b.h,
+        at: b.at,
         className: `env-box${picked?.kind === "manager" && picked.id === b.id ? " gcard-on" : ""}${b.manager ? "" : " ecb-missing"}`,
         content: (
           <>
@@ -169,7 +170,7 @@ export function EnvStacks() {
         onClick: () => setPicked({ kind: "class", name: c.cls.name }),
       })),
     ];
-    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: true }));
+    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: true, side: l.within }));
     return { nodes, edges };
   }, [view, picked]);
   const cls = picked?.kind === "class" ? model?.classes.find((c) => c.name === picked.name) : undefined;
@@ -178,7 +179,7 @@ export function EnvStacks() {
     <div className="page page-wide">
       <div className="page-head">
         <h1>Stacks</h1>
-        <span className="muted">what the Stack managers of this environment manage, and how it is joined · read {since(r.env?.at)}</span>
+        <span className="muted">installed Stack managers, what they manage and how the managed entities relate · read {since(r.env?.at)}</span>
       </div>
       <ReadState env={r.env} failure={r.failure} what="the Stack managers' models" />
       {env && env.managers.length === 0 ? <p className="muted">No Stack managers are installed in this environment.</p> : null}
@@ -192,7 +193,7 @@ export function EnvStacks() {
             <Overview view={view} pick={setPicked} />
           ) : null}
         </div>
-        <div className="health-centre">{nodes.length ? <Graph nodes={nodes} edges={edges} rankdir="LR" height="100%" nodesep={24} ranksep={90} fitMinZoom={0.5} /> : null}</div>
+        <div className="health-centre">{nodes.length ? <Graph nodes={nodes} edges={edges} rankdir="TB" height="100%" nodesep={24} ranksep={90} fitMinZoom={0.4} /> : null}</div>
       </div>
       <div className="legend">
         <span className="muted">a box: a Stack manager and the kinds of object it manages · a line: how one kind is joined to another · click a box or a card to see what it is</span>

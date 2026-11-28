@@ -330,15 +330,22 @@ async function main(): Promise<void> {
     const managers = [mgr("foundation-manager", "foundation"), mgr("household-manager", "home"), mgr("productivity-manager", "collaboration")];
     const mv = M.modelGraph(model, managers);
     check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager", "model graph: one box per installed manager");
-    check(mv.cards.filter((c) => c.box === "m:foundation-manager").map((c) => c.cls.label).join() === "Group,Module,User" && mv.cards.filter((c) => c.box === "m:household-manager").length === 3, "…holding the classes it owns, by label");
+    check(mv.cards.filter((c) => c.box === "m:foundation-manager").map((c) => c.cls.label).join() === "User,Group,Module" && mv.cards.filter((c) => c.box === "m:household-manager").map((c) => c.cls.label).join() === "Library,Account,Profile", "…holding the classes it owns in a row: one joined from another stands right of it, the rest by label");
     const fbox = mv.boxes[0];
     const fcards = mv.cards.filter((c) => c.box === fbox.id);
-    check(fcards.every((c) => c.at.x === M.BOX_PAD && c.at.y >= M.BOX_HEAD && c.at.y + M.CLASS_H <= fbox.h) && fbox.w === M.CLASS_W + 2 * M.BOX_PAD, "…each card inside its box, the box sized to hold them");
+    check(fcards.every((c) => c.at.y === M.BOX_HEAD && c.at.x >= M.BOX_PAD && c.at.x + M.CLASS_W <= fbox.w - M.BOX_PAD + 1) && fbox.w === 3 * M.CLASS_W + 2 * M.ROW_GAP + 2 * M.BOX_PAD && fbox.h === M.BOX_HEAD + M.CLASS_H + M.BOX_PAD, "…each card inside its box, the box sized to hold the row");
+    const upper = mv.boxes.filter((b) => b.stack !== "foundation");
+    check(upper.every((b) => b.at.y === 0) && fbox.at.y === Math.max(...upper.map((b) => b.h)) + M.TIER_GAP && upper[1].at.x === upper[0].at.x + upper[0].w + M.BOX_SPACE, "…the foundation's box at the bottom, the other managers in a row above it");
+    const mid = (b: M.ModelBox[]): number => (Math.min(...b.map((x) => x.at.x)) + Math.max(...b.map((x) => x.at.x + x.w))) / 2;
+    check(Math.abs(mid(upper) - mid([fbox])) < 1, "…the two rows centred on each other");
+    check(mv.lines.find((l) => l.label === "member-of")!.within && mv.lines.find((l) => l.label === "open-to")!.within && !mv.lines.find((l) => l.label === "held-by")!.within, "…a line inside a box runs along its row; one to the foundation runs down");
     check(mv.lines.some((l) => l.source === "c:foundation.user" && l.target === "c:foundation.role" && l.label === "member-of") && mv.lines.some((l) => l.source === "c:home.account" && l.target === "c:foundation.user" && l.label === "held-by"), "…a line per declared relation, inside a box or across");
     check(mv.lines.filter((l) => l.label === "part-of").length === 4 && mv.cards.find((c) => c.cls.name === "foundation.module")!.self.join() === "depends-on", "…each pair once; a relation of a class to itself on its card");
     const solo = M.modelGraph(model, [managers[1]]);
     check(solo.boxes.some((b) => b.id === "s:foundation" && b.manager === null) && solo.boxes.some((b) => b.id === "s:collaboration"), "…a Stack whose manager is not installed: a box of its own");
     check(M.modelGraph({ ...model, classes: [] }, [mgr("lonely", "x")]).boxes[0].h === M.BOX_HEAD + 24, "…a manager that records nothing still has its box");
+    check(M.pageFrom("foundation.user", "modules") === "users" && M.pageFrom("foundation.role", "modules") === "users" && M.pageFrom("foundation.module", "users") === "modules" && M.pageFrom("home.account", "modules") === "modules", "an object's page: a user or group on Users, a module on Modules, anything else where it was reached from");
+    check(M.attributeRows({ fields: [{ name: "shared", label: "Also in groups outside this environment", description: null }, { name: "displayName", description: null }] } as unknown as M.EnvModelClass, { attributes: { shared: true, displayName: "Anna" } }).map((r) => r.label).join("|") === "Also in groups outside this environment|display name", "a field's own label is used; one without is read from its name");
     const userVerbs = [{ verb: "user add" }, { verb: "status" }, { verb: "user groups" }] as ManifestVerb[];
     check(M.managerVerbs(userVerbs, "foundation-manager", model.operations).map((v) => v.verb).join() === "status", "the verbs no operation names belong to the manager");
 
