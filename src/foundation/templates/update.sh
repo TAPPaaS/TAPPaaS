@@ -48,6 +48,7 @@ VMNAME="$(jq -r '.vmname' <<< "$NIX_JSON_FLAT")"
 IMAGE="$(jq -r '.image' <<< "$NIX_JSON_FLAT")"
 IMAGE_LOCATION="$(jq -r '.imageLocation' <<< "$NIX_JSON_FLAT")"
 IMAGE_SHA256="$(jq -r '.imageSha256 // empty' <<< "$NIX_JSON_FLAT")"
+IMAGE_FALLBACK="$(jq -r '.imageLocationFallback // empty' <<< "$NIX_JSON_FLAT")"
 JSON_VERSION="$(jq -r '.version' "$NIX_JSON")"
 [[ -n "$VMID" && "$VMID" != "null" ]] || die "vmid missing from ${NIX_JSON}"
 [[ -n "$IMAGE" && "$IMAGE" != "null" ]] || die "image missing from ${NIX_JSON}"
@@ -93,17 +94,30 @@ debug "Update available: ${installed_tag:-<none>} -> ${TARGET_TAG}"
 [[ -n "$NODE" ]] || die "Could not determine a target node for the template."
 
 # ── 4. Pre-flight: confirm the release asset is fetchable BEFORE we destroy the
-#       existing template, so a bad/missing release leaves us untouched. ────────
-asset_url="${TAG_URL}/${IMAGE#/}"
-debug "Verifying release asset is reachable: ${asset_url}"
-http_code="$(curl -fsIL -o /dev/null -w '%{http_code}' "$asset_url" 2>/dev/null || echo 000)"
-[[ "$http_code" == "200" ]] || die "Release asset not reachable (HTTP ${http_code}): ${asset_url}"
+#       existing template, so a bad/missing release leaves us untouched. The
+#       primary location first, then the fallback (the same file, the same
+#       hash); a location that does not answer is left out. ────────────────────
+LOCATIONS=()
+for loc in "$TAG_URL" "${IMAGE_FALLBACK%/}"; do
+  [[ -n "$loc" ]] || continue
+  asset_url="${loc}/${IMAGE#/}"
+  debug "Verifying the release asset is reachable: ${asset_url}"
+  http_code="$(curl -fsIL -o /dev/null -w '%{http_code}' "$asset_url" 2>/dev/null || echo 000)"
+  if [[ "$http_code" == "200" ]]; then
+    LOCATIONS+=("$loc")
+  else
+    warn "Release asset not reachable (HTTP ${http_code}): ${asset_url}"
+  fi
+done
+[[ ${#LOCATIONS[@]} -gt 0 ]] || die "Release asset not reachable at any location (imageLocation${IMAGE_FALLBACK:+, imageLocationFallback}) — the template is unchanged."
 
 # prefetch_image <url> <image> <sha256> — download the image on the node and check
 # it against the pointer's hash (ADR-033 D7) while the old template still stands;
 # Create-TAPPaaS-VM.sh then moves the verified file into place instead of
 # fetching it again.
-# A mismatch removes the download and stops here, leaving the template untouched.
+# A mismatch or a failed download removes what was fetched and returns 1, so the
+# next location can be tried; the caller stops when none passes, leaving the
+# template untouched.
 # Without a recorded hash: warn, and leave the download to Create-TAPPaaS-VM.sh.
 prefetch_image() {
   local url="$1" image="$2" want="$3" dir="${IMAGE_PREFETCH_DIR:-/root/tappaas}"
@@ -116,19 +130,26 @@ prefetch_image() {
   debug "Downloading and checking ${image} on ${NODE} before the template is replaced..."
   if ! node_run "mkdir -p '${dir}' && cd '${dir}' && rm -f '${image}' && curl -fsSLo '${image}.part' '${url}' && printf '%s  %s\\n' '${want}' '${image}.part' | sha256sum -c --status - && mv '${image}.part' '${image}'"; then
     node_run "rm -f '${dir}/${image}.part'" || true
-    die "${image} failed its SHA-256 check (or did not download) — expected ${want}. The template is unchanged."
+    warn "${image} from ${url} failed its SHA-256 check (or did not download) — expected ${want}."
+    return 1
   fi
   debug "SHA-256 verified: ${image}"
 }
-prefetch_image "$asset_url" "${IMAGE##*/}" "$IMAGE_SHA256"
+CHOSEN=""
+for loc in "${LOCATIONS[@]}"; do
+  if prefetch_image "${loc}/${IMAGE#/}" "${IMAGE##*/}" "$IMAGE_SHA256"; then CHOSEN="$loc"; break; fi
+done
+[[ -n "$CHOSEN" ]] || die "${IMAGE##*/} failed its SHA-256 check (or did not download) at every location. The template is unchanged."
 
 # ── 5. Stage the current provisioner + module JSON on the node. ────────────────
 debug "Staging provisioner files to ${NODE}..."
 node_run "mkdir -p /root/tappaas"
-# Stage the module JSON with imageLocation pinned to the resolved release tag, so
-# Create-TAPPaaS-VM.sh downloads THIS stream's asset (not the repo-wide latest).
+# Stage the module JSON with imageLocation pinned to the location that served
+# the verified image, so Create-TAPPaaS-VM.sh downloads THIS stream's asset (not
+# the repo-wide latest) from where it worked; the fallback stays as declared.
 staged_json="$(mktemp)"
-jq --arg loc "${TAG_URL}/" '.imageLocation = $loc' "$NIX_JSON" > "$staged_json"
+jq --arg loc "${CHOSEN}/" 'if (.config // {}) | has("cluster:vm") then .config["cluster:vm"].imageLocation = $loc else .imageLocation = $loc end' \
+  "$NIX_JSON" > "$staged_json"
 scp -q "${SSH_OPTS[@]}" "$staged_json"  "root@${NODE}.mgmt.internal:/root/tappaas/tappaas-nixos.json"
 rm -f "$staged_json"
 scp -q "${SSH_OPTS[@]}" "$CREATE_VM"  "root@${NODE}.mgmt.internal:/root/tappaas/Create-TAPPaaS-VM.sh"

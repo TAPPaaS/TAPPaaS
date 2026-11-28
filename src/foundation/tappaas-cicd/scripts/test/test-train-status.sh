@@ -213,6 +213,16 @@ OUT="$(TAPPAAS_REPO_DIR="${TMP}/w" TAPPAAS_CONFIG_DIR="${TMP}/cfg" TAPPAAS_BIN_D
 [[ "${OUT}" == *"⧗ release image not verified"*"retry later, or accept it with --force-boundary"* \
    && "${OUT}" != *"✗ release image"* ]] \
     && ok "a boundary waits on an unverified image (forceable), it does not refuse it" || bad "preflight unverified: ${OUT}"
+# A pointer with a fallback: both locations must be published.
+printf '{"config":{"cluster:vm":{"imageType":"img","image":"t.qcow2.zst","imageLocation":"https://artifacts.example.invalid/x/nixos-template-v9.9/","imageLocationFallback":"https://example.invalid/fb/nixos-template-v9.9/"}}}\n' \
+    > "${TMP}/w/src/foundation/templates/tappaas-nixos.json"
+git -C "${TMP}/w" commit -qam "image with a fallback" && git -C "${TMP}/w" push -q origin main
+printf '#!/bin/sh\ncase "$1" in *"/fb/"*) exit 1 ;; esac\nexit 0\n' > "${TMP}/fetch-nofb"; chmod +x "${TMP}/fetch-nofb"
+img_status "${TMP}/fetch-nofb"
+[[ "${OUT}" == *"release image not published: tappaas-nixos https://example.invalid/fb/nixos-template-v9.9/t.qcow2.zst"* ]] \
+    && ok "a missing fallback is named, with its URL" || bad "missing fallback: ${OUT}"
+img_status true
+[[ "${OUT}" == *"release images: 2 named, all published"* ]] && ok "…and with both published, both are counted" || bad "both published: ${OUT}"
 git -C "${TMP}/w" rm -q "src/foundation/templates/tappaas-nixos.json" && git -C "${TMP}/w" commit -qm "drop" && git -C "${TMP}/w" push -q origin main
 OUT="$(PATH="${TMP}/bin:${PATH}" TAPPAAS_REPO_DIR="${TMP}/w" TAPPAAS_CONFIG_DIR="${TMP}/cfg" "${TRAIN}" fault --help 2>&1)"; RC=$?
 [[ "${RC}" -ne 0 && "${OUT}" == *"is not a description"* ]] && ok "fault --help records no fault" || bad "fault --help: ${OUT}"

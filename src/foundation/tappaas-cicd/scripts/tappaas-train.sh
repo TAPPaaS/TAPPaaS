@@ -993,8 +993,9 @@ record_secrets() {
        "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" || rm -f "${tmp}"
 }
 
-# Release images (template, firewall) a module downloads from imageLocation must
-# be published before the tree that names them is promoted: 2.2 named
+# Release images (template, firewall) a module downloads from imageLocation (and
+# its imageLocationFallback) must be published before the tree that names them
+# is promoted: 2.2 named
 # nixos-template-v1.4, whose tag never reached the GitHub repo that builds it, so
 # makerfloss's first night on 2.2 failed the templates update with a 404.
 # The URL is joined as Create-TAPPaaS-VM.sh joins it (one slash between).
@@ -1051,18 +1052,21 @@ image_probe() {   # $1 = url -> sets IP_STATE (ok|missing|unknown), IP_WHY
 images_check() {
     IMG_MISSING=(); IMG_UNVERIFIED=(); IMG_WHY=(); IMG_COUNT=0
     local f url
+    # Both locations: imageLocation and imageLocationFallback serve the same
+    # file, and an install falls back on the second only if it is there.
     while IFS= read -r f; do
-        url="$(jq -r '(.config["cluster:vm"] // .) | select((.imageType // "") == "img")
-                     | select((.imageLocation // "") | startswith("http"))
-                     | (.imageLocation | sub("/+$"; "")) + "/" + (.image | sub("^/+"; ""))' "${REPO_DIR}/${f}" 2>/dev/null)"
-        [[ -n "${url}" ]] || continue
-        IMG_COUNT=$((IMG_COUNT+1))
-        image_probe "${url}"
-        case "${IP_STATE}" in
-            ok) ;;
-            missing) IMG_MISSING+=("$(basename "${f}" .json) ${url}") ;;
-            *)       IMG_UNVERIFIED+=("$(basename "${f}" .json) ${url}"); IMG_WHY+=("${IP_WHY}") ;;
-        esac
+        while IFS= read -r url; do
+            [[ -n "${url}" ]] || continue
+            IMG_COUNT=$((IMG_COUNT+1))
+            image_probe "${url}"
+            case "${IP_STATE}" in
+                ok) ;;
+                missing) IMG_MISSING+=("$(basename "${f}" .json) ${url}") ;;
+                *)       IMG_UNVERIFIED+=("$(basename "${f}" .json) ${url}"); IMG_WHY+=("${IP_WHY}") ;;
+            esac
+        done < <(jq -r '(.config["cluster:vm"] // .) | select((.imageType // "") == "img") | . as $c
+                     | ($c.imageLocation, $c.imageLocationFallback) | select((. // "") | startswith("http"))
+                     | sub("/+$"; "") + "/" + ($c.image | sub("^/+"; ""))' "${REPO_DIR}/${f}" 2>/dev/null)
     done < <(g ls-files -- 'src/*.json' | grep -v -e '/test' -e 'fields.json$' -e 'schemas/')
 }
 

@@ -65,12 +65,46 @@ ck "no recorded hash passes (transition)" "0" "${rc}"
 cp "${T}/img.qcow2.zst" "${T}/a"; out="$(check "${T}/a" "deadbeef")"; rc=$?
 ck "a malformed hash is refused" "1" "${rc}"
 
-echo "── Create-TAPPaaS-VM.sh: every download is checked, the hash is read from the JSON ──"
-# The downloads go through fetch_dots (curl with progress dots); its definition is not one.
-_dl="$(grep -E '^\s+fetch_dots ' "${CREATE}" | grep -c .)"
-_ck="$(grep -E -A1 '^\s+fetch_dots ' "${CREATE}" | grep -c 'image_sha256_check')"
-[[ "${_dl}" -ge 4 && "${_dl}" -eq "${_ck}" ]] && ok "all ${_dl} downloads are followed by the check" \
-    || bad "${_ck} of ${_dl} downloads are checked"
+echo "── Create-TAPPaaS-VM.sh: image_fetch — the primary, then the fallback, always by hash ──"
+fetch() { ( eval "${STUBS}"; info_n() { echo "INFO $*"; }; fetch_dots() { curl -fsSL -o "$1" "$2"; }
+            eval "${CB}"; image_fetch "$@" ) 2>&1; }
+mkdir -p "${T}/p" "${T}/f" "${T}/x"
+cp "${T}/img.qcow2.zst" "${T}/p/"; cp "${T}/img.qcow2.zst" "${T}/f/"; printf 'tampered\n' >"${T}/x/img.qcow2.zst"
+rm -f "${T}/o"; out="$(fetch "${T}/o" img.qcow2.zst "${GOOD}" "file://${T}/p/" "file://${T}/f/")"; rc=$?
+ck "primary serves it: used" "0" "${rc}"
+[[ "${out}" == *"file://${T}/p/img.qcow2.zst"* && "${out}" != *"file://${T}/f/"* ]] && ok "… and the fallback is not asked" || bad "fetch log: ${out}"
+[[ "$(sha "${T}/o" 2>/dev/null)" == "${GOOD}" ]] && ok "… the verified file is in place" || bad "no verified file"
+rm -f "${T}/o"; out="$(fetch "${T}/o" img.qcow2.zst "${GOOD}" "file://${T}/missing/" "file://${T}/f/")"; rc=$?
+ck "primary down: the fallback serves it" "0" "${rc}"
+[[ "${out}" == *"WARN Could not download file://${T}/missing/img.qcow2.zst"* ]] && ok "… the failed primary is reported" || bad "fetch log: ${out}"
+rm -f "${T}/o"; out="$(fetch "${T}/o" img.qcow2.zst "${GOOD}" "file://${T}/x/" "file://${T}/f/")"; rc=$?
+ck "primary serves another file: the fallback serves the right one" "0" "${rc}"
+[[ "${out}" == *"WARN SHA-256 mismatch for file://${T}/x/img.qcow2.zst"* ]] && ok "… the mismatch is reported" || bad "fetch log: ${out}"
+[[ "$(sha "${T}/o" 2>/dev/null)" == "${GOOD}" ]] && ok "… and the file in place is the verified one" || bad "wrong file in place"
+rm -f "${T}/o"; out="$(fetch "${T}/o" img.qcow2.zst "${GOOD}" "file://${T}/x/" "file://${T}/missing/")"; rc=$?
+ck "no location serves it with the hash: the run stops" "1" "${rc}"
+[[ ! -e "${T}/o" ]] && ok "… and nothing is left to import" || bad "a file was left: ${T}/o"
+rm -f "${T}/o"; out="$(fetch "${T}/o" img.qcow2.zst "${GOOD}" "file://${T}/x/" "")"; rc=$?
+ck "an empty fallback is no location" "1" "${rc}"
+rm -f "${T}/o"; out="$(fetch "${T}/o" img.qcow2.zst "" "file://${T}/x/" "file://${T}/f/")"; rc=$?
+ck "no recorded hash: the first download is used (transition)" "0" "${rc}"
+[[ "${out}" == *"WARN No imageSha256"* ]] && ok "… with a warning" || bad "no warning: ${out}"
+out="$(fetch "${T}/o" img.qcow2.zst "deadbeef" "file://${T}/p/")"; rc=$?
+ck "a malformed hash is refused before any download" "1" "${rc}"
+out="$(fetch "${T}/o" img.qcow2.zst "${GOOD}" "" "")"; rc=$?
+ck "no location at all stops the run" "1" "${rc}"
+
+echo "── Create-TAPPaaS-VM.sh: every download goes through image_fetch, both locations read from the JSON ──"
+# Outside the hash block, nothing calls fetch_dots or curl for an image itself.
+_bare="$(sed "/^# >>> image-sha256/,/^# <<< image-sha256/d" "${CREATE}" | grep -cE '^\s+fetch_dots ')"
+ck "no download bypasses image_fetch" "0" "${_bare}"
+_calls="$(grep -cE '^\s+image_fetch .*"\$IMAGELOCATION" "\$\{IMAGELOCATIONFALLBACK:-\}"' "${CREATE}")"
+[[ "${_calls}" -ge 4 ]] && ok "all ${_calls} downloads pass the primary and the fallback" || bad "only ${_calls} image_fetch calls pass both locations"
+_fread="$(grep -m1 '^  IMAGELOCATIONFALLBACK=' "${CREATE}")"
+JSON='{"vmname":"x","config":{"cluster:vm":{"image":"i","imageLocation":"https://a/","imageLocationFallback":"https://b/"}}}'
+eval "${_fread}"; ck "imageLocationFallback is read from a Pattern-A config block" "https://b/" "${IMAGELOCATIONFALLBACK}"
+JSON='{"vmname":"x","config":{"cluster:vm":{"image":"i"}}}'
+eval "${_fread}"; ck "… and is empty when absent" "" "${IMAGELOCATIONFALLBACK}"
 _read="$(grep -m1 '^  IMAGESHA256=' "${CREATE}")"
 JSON='{"vmname":"x","config":{"cluster:vm":{"image":"i","imageLocation":"https://e/","imageSha256":"'"${GOOD}"'"}}}'
 eval "${_read}"; ck "imageSha256 is read from a Pattern-A config block" "${GOOD}" "${IMAGESHA256}"
@@ -81,7 +115,7 @@ eval "${_read}"; ck "… and is empty when absent" "" "${IMAGESHA256}"
 
 echo "── templates/update.sh: download + check before the template is destroyed ──"
 PF="$(sed -n '/^prefetch_image() {/,/^}/p' "${TUPDATE}")"
-_pf_line="$(grep -n '^prefetch_image "' "${TUPDATE}" | cut -d: -f1)"
+_pf_line="$(grep -n '^  if prefetch_image "' "${TUPDATE}" | cut -d: -f1)"
 _destroy_line="$(grep -n 'qm destroy' "${TUPDATE}" | head -1 | cut -d: -f1)"
 [[ -n "${_pf_line}" && -n "${_destroy_line}" && "${_pf_line}" -lt "${_destroy_line}" ]] \
     && ok "the image is checked before qm destroy" || bad "prefetch (${_pf_line:-none}) is not before qm destroy (${_destroy_line:-none})"
@@ -118,7 +152,9 @@ mkrel() {  # mkrel <tag> <asset> — a release dir with the asset and SHA256SUMS
     mkdir -p "${REL}/$1"; printf 'image of %s\n' "$1" >"${REL}/$1/$2"
     ( cd "${REL}/$1" && printf '%s  %s\n' "$(sha "$2")" "$2" >SHA256SUMS )
 }
-bump() { ( cd "${R}" && TAPPAAS_IMAGE_RELEASE_BASE="file://${REL}" ./release/bump-version.sh "$@" ) 2>&1; }
+# PRIM: the artifact repository's base (empty: the GitHub Release alone).
+PRIM=""
+bump() { ( cd "${R}" && TAPPAAS_IMAGE_RELEASE_BASE="file://${REL}" TAPPAAS_IMAGE_PRIMARY_BASE="${PRIM}" ./release/bump-version.sh "$@" ) 2>&1; }
 field() { jq -r ".config.\"cluster:vm\".$2 // empty" "$1"; }
 
 mkrel nixos-template-v9.1 tappaas-nixos.qcow2.zst
@@ -151,6 +187,39 @@ out="$(bump --nixos 9.3)"; rc=$?
 ck "SHA256SUMS that does not list the image is refused" "1" "${rc}"
 out="$(bump --nixos-sha256 "${GOOD}")"; rc=$?
 ck "--nixos-sha256 without --nixos is a usage error" "1" "${rc}"
+ck "without a repository there is no fallback" "" "$(field "${NJ}" imageLocationFallback)"
+
+echo "── … the artifact repository first, the GitHub Release as the fallback ──"
+MIR="${T}/mirror"
+PRIM="file://${MIR}"
+mkrel nixos-template-v9.7 tappaas-nixos.qcow2.zst
+before="$(cat "${NJ}")"
+out="$(bump --nixos 9.7)"; rc=$?
+ck "a release the repository does not serve yet is refused" "1" "${rc}"
+[[ "${out}" == *"mirror-image-release.sh nixos-template-v9.7"* ]] && ok "… pointing at mirror-image-release.sh" || bad "refusal text: ${out}"
+ck "… and the pointer is unchanged" "${before}" "$(cat "${NJ}")"
+mkdir -p "${MIR}/nixos-template-v9.7"
+printf 'not the image\n' >"${MIR}/nixos-template-v9.7/tappaas-nixos.qcow2.zst"
+cp "${REL}/nixos-template-v9.7/SHA256SUMS" "${MIR}/nixos-template-v9.7/"
+printf '%s  tappaas-nixos.qcow2.zst\n' "${OTHER}" >"${MIR}/nixos-template-v9.7/SHA256SUMS"
+out="$(bump --nixos 9.7)"; rc=$?
+ck "a repository listing another hash is refused" "1" "${rc}"
+cp "${REL}/nixos-template-v9.7/"* "${MIR}/nixos-template-v9.7/"
+out="$(bump --nixos 9.7)"; rc=$?
+ck "a mirrored release is accepted" "0" "${rc}"
+ck "imageLocation is the repository" "file://${MIR}/nixos-template-v9.7/" "$(field "${NJ}" imageLocation)"
+ck "imageLocationFallback is the GitHub Release" "file://${REL}/nixos-template-v9.7/" "$(field "${NJ}" imageLocationFallback)"
+ck "the order is imageLocation, imageSha256, imageLocationFallback" "imageLocation imageSha256 imageLocationFallback" \
+    "$(jq -r '.config."cluster:vm" | keys_unsorted | . as $k | (index("imageLocation")) as $i | "\($k[$i]) \($k[$i+1]) \($k[$i+2])"' "${NJ}")"
+out="$(bump --check)"; rc=$?
+[[ "${out}" == *"fallback file://${REL}/nixos-template-v9.7/"* ]] && ok "--check names both locations" || bad "--check: ${out}"
+rm -f "${MIR}/nixos-template-v9.7/tappaas-nixos.qcow2.zst"
+out="$(bump --check)"; rc=$?
+[[ "${out}" == *"does not serve tappaas-nixos.qcow2.zst"* ]] && ok "--check flags a repository that lost the image" || bad "--check: ${out}"
+PRIM=""
+out="$(bump --nixos 9.7)"; rc=$?
+ck "TAPPAAS_IMAGE_PRIMARY_BASE= points at the GitHub Release alone" "file://${REL}/nixos-template-v9.7/" "$(field "${NJ}" imageLocation)"
+ck "… with no fallback" "" "$(field "${NJ}" imageLocationFallback)"
 
 echo "── … once allowed_signers lists a key, SHA256SUMS must be signed ──"
 ssh-keygen -q -t ed25519 -N '' -C test-signer -f "${T}/key" >/dev/null

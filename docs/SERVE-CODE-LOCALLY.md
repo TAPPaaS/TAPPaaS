@@ -81,7 +81,7 @@ copy-paste, no editing:
 macOS:
 
 ```bash
-sed -i '' "s#https://github.com/TAPPaaS/TAPPaaS/releases/download/#http://$(ipconfig getifaddr en0):8000/images/#" \
+sed -i '' -E "s#https://(github.com/TAPPaaS/TAPPaaS/releases/download|artifacts.tappaas.org/general/tappaas-images)/#http://$(ipconfig getifaddr en0):8000/images/#" \
   /tmp/tappaas-serve/ADR007/src/foundation/network/network.json \
   /tmp/tappaas-serve/ADR007/src/foundation/templates/tappaas-nixos.json
 ```
@@ -89,7 +89,7 @@ sed -i '' "s#https://github.com/TAPPaaS/TAPPaaS/releases/download/#http://$(ipco
 Debian/Linux:
 
 ```bash
-sed -i "s#https://github.com/TAPPaaS/TAPPaaS/releases/download/#http://$(hostname -I | awk '{print $1}'):8000/images/#" \
+sed -i -E "s#https://(github.com/TAPPaaS/TAPPaaS/releases/download|artifacts.tappaas.org/general/tappaas-images)/#http://$(hostname -I | awk '{print $1}'):8000/images/#" \
   /tmp/tappaas-serve/ADR007/src/foundation/network/network.json \
   /tmp/tappaas-serve/ADR007/src/foundation/templates/tappaas-nixos.json
 ```

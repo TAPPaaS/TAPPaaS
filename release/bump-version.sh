@@ -11,8 +11,18 @@
 #
 #   templates/tappaas-nixos.json : .version + .config."cluster:vm".imageLocation
 #                                  + .config."cluster:vm".imageSha256
+#                                  + .config."cluster:vm".imageLocationFallback
 #   network/network.json         : .config."cluster:vm".imageLocation
 #                                  + .config."cluster:vm".imageSha256
+#                                  + .config."cluster:vm".imageLocationFallback
+#
+# Two locations serve each image. imageLocation is the site's artifact
+# repository (TAPPAAS_IMAGE_PRIMARY_BASE, default
+# https://artifacts.tappaas.org/general/tappaas-images); imageLocationFallback
+# is the GitHub Release the image was built into (TAPPAAS_IMAGE_RELEASE_BASE).
+# The repository is written only when it already serves the image with the same
+# hash (release/mirror-image-release.sh puts it there); set
+# TAPPAAS_IMAGE_PRIMARY_BASE= (empty) to point at the GitHub Release alone.
 #
 # The image's SHA-256 is written next to its URL (ADR-033 D7): the install
 # compares every download against it before importing. It comes from the
@@ -51,6 +61,7 @@ CHECK_ONLY=0
 REL_NIXOS="src/foundation/templates/tappaas-nixos.json"
 REL_OPNSENSE="src/foundation/network/network.json"
 BASE_URL="${TAPPAAS_IMAGE_RELEASE_BASE:-https://github.com/TAPPaaS/TAPPaaS/releases/download}"
+PRIMARY_BASE="${TAPPAAS_IMAGE_PRIMARY_BASE-https://artifacts.tappaas.org/general/tappaas-images}"
 SIGNERS=".tappaas/allowed_signers"
 REVOKED=".tappaas/revoked_signers"
 
@@ -87,6 +98,7 @@ normalise() {
 get_loc() { jq -r '.config."cluster:vm".imageLocation // empty' "$1"; }
 get_image() { jq -r '.config."cluster:vm".image // empty' "$1"; }
 get_sha() { jq -r '.config."cluster:vm".imageSha256 // empty' "$1"; }
+get_fallback() { jq -r '.config."cluster:vm".imageLocationFallback // empty' "$1"; }
 get_tag() { local l="${1%/}"; echo "${l##*/}"; }  # last path segment of the URL
 
 set_json() {  # set_json <file> <jq-filter> ...args
@@ -96,12 +108,14 @@ set_json() {  # set_json <file> <jq-filter> ...args
     mv "${tmp}" "${file}"
 }
 
-# The jq that sets imageLocation and, right after it, imageSha256 ($l, $h).
+# The jq that sets imageLocation and, right after it, imageSha256 and
+# imageLocationFallback ($l, $h, $f; no fallback when $f is empty).
 # shellcheck disable=SC2016  # jq variables, not shell
 readonly SET_IMAGE='.config."cluster:vm" |= (to_entries
-    | map(select(.key != "imageSha256"))
+    | map(select(.key != "imageSha256" and .key != "imageLocationFallback"))
     | map(if .key == "imageLocation"
-          then {key: "imageLocation", value: $l}, {key: "imageSha256", value: $h}
+          then {key: "imageLocation", value: $l}, {key: "imageSha256", value: $h},
+               ({key: "imageLocationFallback", value: $f} | select($f != ""))
           else . end)
     | from_entries)'
 
@@ -150,6 +164,28 @@ release_sha() {
     normalise_sha "${h}"
 }
 
+# primary_serves <loc> <image> <sha> — 0 when <loc> serves <image> and its
+# SHA256SUMS lists it with <sha> (what mirror-image-release.sh leaves there).
+primary_serves() {
+    local loc="$1" image="$2" sha="$3" h
+    h="$(curl -fsSL --max-time 30 "${loc}SHA256SUMS" 2>/dev/null \
+         | awk -v f="${image}" '{n=$2; sub(/^\*/, "", n)} n == f {print tolower($1); exit}')"
+    [[ "${h}" == "${sha}" ]] || return 1
+    curl -fsIL --max-time 30 -o /dev/null "${loc}${image}" 2>/dev/null
+}
+
+# locations <tag> <image> <sha> — "<imageLocation> <imageLocationFallback>": the
+# repository and the GitHub Release, or the GitHub Release alone when no
+# repository is configured. Dies when the repository does not serve the image.
+locations() {
+    local tag="$1" image="$2" sha="$3" rel="${BASE_URL}/$1/"
+    [[ -n "${PRIMARY_BASE}" ]] || { echo "${rel}"; return 0; }
+    local prim="${PRIMARY_BASE%/}/${tag}/"
+    primary_serves "${prim}" "${image}" "${sha}" \
+        || die "${prim} does not serve ${image} with sha256 ${sha} — run release/mirror-image-release.sh ${tag} first (or TAPPAAS_IMAGE_PRIMARY_BASE= for the GitHub Release alone)"
+    echo "${prim} ${rel}"
+}
+
 # tag_missing_from <tag> — print the remotes without the tag. It must be on both:
 # the GitHub release's download URL needs it there, and the Codeberg→GitHub push
 # mirror deletes from GitHub a tag Codeberg lacks. Skipped for a test's own base URL.
@@ -169,6 +205,13 @@ if [[ "${CHECK_ONLY}" -eq 1 || ( -z "${NIXOS_ARG}" && -z "${OPNSENSE_ARG}" ) ]];
     info "NixOS template : version=${nver}  image=${ntag}  sha256=$(get_sha "${REL_NIXOS}")"
     info "OPNsense image : image=${otag}  sha256=$(get_sha "${REL_OPNSENSE}")"
     drift=0
+    for f in "${REL_NIXOS}" "${REL_OPNSENSE}"; do
+        fb="$(get_fallback "${f}")"
+        [[ -n "${fb}" ]] || continue
+        info "  ${f##*/}: ${GN}$(get_loc "${f}")${CL}, fallback ${fb}"
+        primary_serves "$(get_loc "${f}")" "$(get_image "${f}")" "$(get_sha "${f}")" \
+            || { warn "$(get_loc "${f}") does not serve $(get_image "${f}") with the recorded hash — installs use the fallback"; drift=1; }
+    done
     for f in "${REL_NIXOS}" "${REL_OPNSENSE}"; do
         [[ -n "$(get_sha "${f}")" ]] || warn "${f} records no imageSha256 — downloads are not checked (ADR-033 D7)"
     done
@@ -199,10 +242,12 @@ if [[ -n "${NIXOS_ARG}" ]]; then
     loc="${BASE_URL}/${tag}/"
     if [[ -n "${NIXOS_SHA}" ]]; then sha="$(normalise_sha "${NIXOS_SHA}")"
     else sha="$(release_sha "${loc}" "$(get_image "${REL_NIXOS}")")"; fi
+    read -r l f < <(locations "${tag}" "$(get_image "${REL_NIXOS}")" "${sha}") || exit 1
+    [[ -n "${l}" ]] || exit 1
     # shellcheck disable=SC2016  # $v is a jq variable, not shell — keep single quotes
-    set_json "${REL_NIXOS}" --arg v "${ver}" --arg l "${loc}" --arg h "${sha}" \
+    set_json "${REL_NIXOS}" --arg v "${ver}" --arg l "${l}" --arg h "${sha}" --arg f "${f:-}" \
         ".version = \$v | ${SET_IMAGE}"
-    info "NixOS template -> version ${ver}, image ${tag}, sha256 ${sha}"
+    info "NixOS template -> version ${ver}, image ${tag}, sha256 ${sha}${f:+, from ${l} (fallback ${f})}"
 fi
 
 if [[ -n "${OPNSENSE_ARG}" ]]; then
@@ -212,8 +257,10 @@ if [[ -n "${OPNSENSE_ARG}" ]]; then
     loc="${BASE_URL}/${tag}/"
     if [[ -n "${OPNSENSE_SHA}" ]]; then sha="$(normalise_sha "${OPNSENSE_SHA}")"
     else sha="$(release_sha "${loc}" "$(get_image "${REL_OPNSENSE}")")"; fi
-    set_json "${REL_OPNSENSE}" --arg l "${loc}" --arg h "${sha}" "${SET_IMAGE}"
-    info "OPNsense image -> ${tag}, sha256 ${sha}"
+    read -r l f < <(locations "${tag}" "$(get_image "${REL_OPNSENSE}")" "${sha}") || exit 1
+    [[ -n "${l}" ]] || exit 1
+    set_json "${REL_OPNSENSE}" --arg l "${l}" --arg h "${sha}" --arg f "${f:-}" "${SET_IMAGE}"
+    info "OPNsense image -> ${tag}, sha256 ${sha}${f:+, from ${l} (fallback ${f})}"
 fi
 
 info "Done. Review with: git diff -- ${REL_NIXOS} ${REL_OPNSENSE}"

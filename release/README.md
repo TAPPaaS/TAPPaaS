@@ -30,6 +30,7 @@ flowchart LR
 | `test-roadmap-roundtrip.py` | All of them against a fake Vikunja (and a fake Forgejo for the public seed): seed, generate, compare with ROADMAP.md, the relay's rewrite, `--cut` against `roadmap-cut.py`, titles, the public list and `--public`, the editing CLI. Run by `scripts/test/test-roadmap-generate.sh`. |
 | `changelog.sh` | Release notes between two refs: the issues delivered and the changes, grouped, plus the config migrations added (ADR-025 D6). `--enrich` adds issue titles from the forge. |
 | `bump-version.sh` | Repoints `templates/tappaas-nixos.json` and `network/network.json` at newly built VM images and writes each image's SHA-256 beside its URL, from the release's signed `SHA256SUMS`; `--check` reports drift. Tested by `scripts/test/test-image-hashes.sh`. |
+| `mirror-image-release.sh` | Copies an image release (each file `SHA256SUMS` lists, checked first; `SHA256SUMS` and its signature) into the public repository `tappaas-images` at `artifacts.tappaas.org`, then reads it back anonymously. Run from inside the site with a write token. Tested by `scripts/test/test-mirror-image-release.sh`. |
 | `sign-image-release.sh` | Signs an image release's `SHA256SUMS` with a release manager's key and uploads `SHA256SUMS.sig` — the step CI cannot do. See `src/foundation/tappaas-cicd/SIGNING.md`, *Signing an image release*. |
 | `lib.sh` | Logging helpers shared by the release scripts (sourced, not run). |
 
@@ -176,5 +177,11 @@ that is not on both:
 git tag nixos-template-v1.5 && git push origin nixos-template-v1.5 && git push github nixos-template-v1.5
 # … wait for the GitHub Release …
 release/sign-image-release.sh nixos-template-v1.5
+AK_TOKEN_FILE=~/.tappaas/artifacts-token release/mirror-image-release.sh nixos-template-v1.5
 release/bump-version.sh --nixos 1.5      # then commit and push to main
 ```
+
+Installs download from `artifacts.tappaas.org` first (`imageLocation`) and from the GitHub
+Release when that fails (`imageLocationFallback`); either way the file must match
+`imageSha256`. `bump-version.sh` writes both, and refuses until the mirror serves the image with
+the release's hash (`TAPPAAS_IMAGE_PRIMARY_BASE=` points at the GitHub Release alone).

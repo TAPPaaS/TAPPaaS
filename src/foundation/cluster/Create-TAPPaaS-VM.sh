@@ -118,6 +118,44 @@ function image_sha256_check() {
   fi
   info "SHA-256 verified: ${file##*/}"
 }
+
+# image_fetch <out> <image> <sha256> <location>... — download <image> into <out>
+# from the first location that serves it with the recorded hash: imageLocation,
+# then imageLocationFallback. A location that does not answer, answers an error
+# or serves another file is reported and the next one is tried; the hash, not
+# the host, is what is trusted. Without a recorded hash the first download is
+# used, with a warning. When no location serves it, the run stops.
+function image_fetch() {
+  local out="$1" image="$2" raw="$3" want loc url have n=0
+  shift 3
+  want="$(image_sha256_want "$raw")"
+  [[ -z "$want" || "$want" =~ ^[0-9a-f]{64}$ ]] || die "imageSha256 '${raw}' is not a SHA-256 hash; refusing ${image##*/}."
+  for loc in "$@"; do
+    [[ -n "$loc" ]] || continue
+    n=$((n + 1))
+    url="${loc%/}/${image#/}"
+    (( n == 1 )) || info "Trying the next location for ${image##*/}"
+    info_n "Downloading ${image##*/}: ${url}"
+    if ! fetch_dots "$out" "$url"; then
+      rm -f "$out"
+      warn "Could not download ${url}"
+      continue
+    fi
+    if [[ -z "$want" ]]; then
+      warn "No imageSha256 recorded for ${image##*/} — the download is used without a checksum check."
+      return 0
+    fi
+    have="$(image_sha256_of "$out")"
+    if [[ "$have" == "$want" ]]; then
+      info "SHA-256 verified: ${image##*/}"
+      return 0
+    fi
+    rm -f "$out"
+    warn "SHA-256 mismatch for ${url}: expected ${want}, got ${have:-nothing}. The download was removed and not imported."
+  done
+  (( n > 0 )) || die "No location to download ${image##*/} from: set imageLocation."
+  die "${image##*/} could not be downloaded with the recorded SHA-256 from any location ($*)."
+}
 # <<< image-sha256
 
 # The VM's Proxmox summary note (#764): the TAPPaaS turtle, the module's
@@ -532,6 +570,8 @@ if [ "${IMAGETYPE:-}" != "clone" ]; then
   IMAGELOCATION="$(get_config_value 'imageLocation' '')"
   # Optional (ADR-033 D7), so read directly: get_config_value treats '' as no default.
   IMAGESHA256="$(echo "$JSON" | jq -r '[.imageSha256?, (.config // {} | .[]? | .imageSha256?)] | map(select(type == "string" and . != "")) | .[0] // empty' 2>/dev/null)"
+  # A second location with the same file, tried when imageLocation fails. Optional.
+  IMAGELOCATIONFALLBACK="$(echo "$JSON" | jq -r '[.imageLocationFallback?, (.config // {} | .[]? | .imageLocationFallback?)] | map(select(type == "string" and . != "")) | .[0] // empty' 2>/dev/null)"
 fi
 BRIDGE0="$(get_config_value 'bridge0' 'lan')"
 GEN_MAC0=02:$(openssl rand -hex 5 | awk '{print toupper($0)}' | sed 's/\(..\)/\1:/g; s/.$//')
@@ -582,29 +622,24 @@ if [ "${IMAGETYPE:-}" != "clone" ]; then
       ISO_NAME="$(basename "$IMAGE")"
       info "ISO already present locally: /var/lib/vz/template/iso/${IMAGE} — skipping download"
     elif [ -n "${IMAGELOCATION:-}" ]; then
-      URL="${IMAGELOCATION%/}/${IMAGE#/}"
-      info_n "Downloading ISO file: $URL"
       mkdir -p /var/lib/vz/template/iso
       # Support compressed installer ISOs (e.g. the OPNsense dvd .iso.bz2).
       # Decompress to a plain .iso under template/iso; ISO_NAME is what qm attaches.
       if [[ "$IMAGE" == *.bz2 ]]; then
         ISO_NAME="$(basename "${IMAGE%.bz2}")"
-        fetch_dots "${TEMP_DIR}/${IMAGE##*/}" "$URL"
-        image_sha256_check "${TEMP_DIR}/${IMAGE##*/}" "${IMAGESHA256:-}"
+        image_fetch "${TEMP_DIR}/${IMAGE##*/}" "$IMAGE" "${IMAGESHA256:-}" "$IMAGELOCATION" "${IMAGELOCATIONFALLBACK:-}"
         info "Decompressing ISO, have patience"
         bzip2 -dc "${TEMP_DIR}/${IMAGE##*/}" > "/var/lib/vz/template/iso/${ISO_NAME}"
         rm -f "${TEMP_DIR}/${IMAGE##*/}"
       elif [[ "$IMAGE" == *.xz ]]; then
         ISO_NAME="$(basename "${IMAGE%.xz}")"
-        fetch_dots "${TEMP_DIR}/${IMAGE##*/}" "$URL"
-        image_sha256_check "${TEMP_DIR}/${IMAGE##*/}" "${IMAGESHA256:-}"
+        image_fetch "${TEMP_DIR}/${IMAGE##*/}" "$IMAGE" "${IMAGESHA256:-}" "$IMAGELOCATION" "${IMAGELOCATIONFALLBACK:-}"
         info "Decompressing ISO, have patience"
         xz -dc "${TEMP_DIR}/${IMAGE##*/}" > "/var/lib/vz/template/iso/${ISO_NAME}"
         rm -f "${TEMP_DIR}/${IMAGE##*/}"
       else
         ISO_NAME="$(basename "$IMAGE")"
-        fetch_dots "/var/lib/vz/template/iso/${ISO_NAME}" "$URL"
-        image_sha256_check "/var/lib/vz/template/iso/${ISO_NAME}" "${IMAGESHA256:-}"
+        image_fetch "/var/lib/vz/template/iso/${ISO_NAME}" "$IMAGE" "${IMAGESHA256:-}" "$IMAGELOCATION" "${IMAGELOCATIONFALLBACK:-}"
       fi
       info "Downloaded ISO file to /var/lib/vz/template/iso/${ISO_NAME}"
     else
@@ -612,7 +647,6 @@ if [ "${IMAGETYPE:-}" != "clone" ]; then
       exit 1
     fi
   elif [ "$IMAGETYPE" = "img" ]; then
-    URL="${IMAGELOCATION%/}/${IMAGE#/}"
     # templates/update.sh downloads and checks the image into /root/tappaas before
     # it replaces a template; a file there that matches the recorded hash is
     # moved into place instead of being fetched again.
@@ -622,9 +656,7 @@ if [ "${IMAGETYPE:-}" != "clone" ]; then
       mv "$PREFETCHED" "$IMAGE"
       info "Using the downloaded, hash-verified Disk Image: ${PREFETCHED}"
     else
-      info_n "Retrieving the Disk Image: $URL"
-      fetch_dots "$IMAGE" "$URL"
-      image_sha256_check "$IMAGE" "${IMAGESHA256:-}"
+      image_fetch "$IMAGE" "$IMAGE" "${IMAGESHA256:-}" "$IMAGELOCATION" "${IMAGELOCATIONFALLBACK:-}"
     fi
     if [[ "$IMAGE" == *.bz2 ]]; then
       TARGET_IMAGE="${IMAGE%.bz2}"

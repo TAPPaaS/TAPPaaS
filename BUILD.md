@@ -79,8 +79,11 @@ cloned from.
 - **Trigger:** push a tag `nixos-template-v<version>` (or manual `workflow_dispatch`).
 - **Result:** a GitHub Release asset with the **stable, unversioned** name
   `tappaas-nixos.qcow2.zst` — the release *tag* carries the version. The consumer
-  pointer is [tappaas-nixos.json](src/foundation/templates/tappaas-nixos.json)
-  (`imageLocation` → `releases/download/nixos-template-v<version>/`).
+  pointer is [tappaas-nixos.json](src/foundation/templates/tappaas-nixos.json):
+  `release/mirror-image-release.sh` copies the release to the site's artifact repository,
+  which becomes `imageLocation`
+  (`artifacts.tappaas.org/general/tappaas-images/nixos-template-v<version>/`); the GitHub
+  Release (`releases/download/nixos-template-v<version>/`) stays as `imageLocationFallback`.
 
 ```mermaid
 flowchart LR

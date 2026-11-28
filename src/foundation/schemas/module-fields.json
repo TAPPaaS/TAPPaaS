@@ -48,6 +48,7 @@
     "image",
     "imageLocation",
     "imageSha256",
+    "imageLocationFallback",
     "os",
     "cloudInit",
     "sshAccess",

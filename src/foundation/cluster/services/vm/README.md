@@ -28,7 +28,7 @@ entirely, which is why it normalizes as `optional`.
 
 ## Fields
 
-`cluster:vm` owns **33** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`cluster:vm` owns **34** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `vmname`
 
@@ -624,6 +624,22 @@ SHA-256 of the file downloaded from imageLocation. A download that does not matc
 | Used by | `cluster:vm` |
 | Change class | `immutable` |
 | Apply mode | `none` |
+
+### `imageLocationFallback`
+
+A second location serving the same file as imageLocation, tried when imageLocation does not answer, answers an error or serves a file whose SHA-256 is not imageSha256. Written by release/bump-version.sh for TAPPaaS-built images (the GitHub Release the image was built into, behind the site's artifact repository).
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Format | `^(https?://.+|/.+)$` |
+| Example | `https://github.com/TAPPaaS/TAPPaaS/releases/download/nixos-template-v1.4/` |
+| Required by | *(none)* |
+| Used by | `cluster:vm` |
+| Change class | `immutable` |
+| Apply mode | `none` |
+
+**About the field.** Every download is checked against imageSha256, whichever location served it, so the fallback needs no more trust than the primary.
 
 ### `cloudInit`
 

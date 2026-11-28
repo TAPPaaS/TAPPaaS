@@ -349,6 +349,19 @@
       "class": "immutable",
       "apply": "none"
     },
+    "imageLocationFallback": {
+      "description": "A second location serving the same file as imageLocation, tried when imageLocation does not answer, answers an error or serves a file whose SHA-256 is not imageSha256. Written by release/bump-version.sh for TAPPaaS-built images (the GitHub Release the image was built into, behind the site's artifact repository).",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "cluster:vm"
+      ],
+      "format": "^(https?://.+|/.+)$",
+      "example": "https://github.com/TAPPaaS/TAPPaaS/releases/download/nixos-template-v1.4/",
+      "note": "Every download is checked against imageSha256, whichever location served it, so the fallback needs no more trust than the primary.",
+      "class": "immutable",
+      "apply": "none"
+    },
     "cloudInit": {
       "description": "Whether the VM supports cloud-init for initial configuration",
       "type": "string",
