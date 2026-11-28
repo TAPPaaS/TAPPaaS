@@ -2160,8 +2160,10 @@ EVIDENCE
 
         # (b) Split-horizon: internal DNS must resolve the FQDN to the DMZ gateway
         #     (NOT the public IP), and the service must be reachable that way.
+        # The IPv4 answer: the inside record is dual-stack, and `getent hosts`
+        # returns the AAAA (the DMZ's IPv6 gateway) first where there is one.
         DMZ_GW="$(dmz_gateway_ip 2>/dev/null || echo '')"
-        INTERNAL_IP="$(getent hosts "${PROXY_FQDN}" 2>/dev/null | awk '{print $1}' | head -1)"
+        INTERNAL_IP="$(getent ahostsv4 "${PROXY_FQDN}" 2>/dev/null | awk '{print $1}' | head -1)"
         if [[ -n "${DMZ_GW}" && "${INTERNAL_IP}" == "${DMZ_GW}" ]]; then
             pass "Deep 11b: internal DNS resolves ${PROXY_FQDN} -> ${DMZ_GW} (split-horizon)"
         else
