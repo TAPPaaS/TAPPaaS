@@ -419,6 +419,12 @@ async function serve(o: ServeOpts): Promise<number> {
         const [m, h, b] = await Promise.all([reads.modules.get(), reads.health.get(), reads.backup.get()]);
         return { rows: m.value?.modules ?? [], health: h.value, backup: b.value };
       },
+      // A module's page, as this console's own routes answer it; the peer
+      // answers an Environment only for its own modules, with less of it.
+      moduleDetail: (name) => server!.moduleDetail(name),
+      moduleSections: (name) => server!.moduleSectionsDetail(name),
+      perfLevels: () => perf.levels.get(),
+      perfCi: (id, range) => perf.ci(id, range),
     }, jobs);
     await peer.listen(peerHost, PEER_PORT).then(
       () => info(`  foundation peer on ${peerHost}:${PEER_PORT} (client certificates of the internal CA)`),

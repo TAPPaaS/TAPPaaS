@@ -8,9 +8,10 @@ import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
-import { FoundationPeer, IdentityRecords, addGroup, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
+import { FoundationPeer, IdentityRecords, addGroup, moduleForEnvironment, sectionsForEnvironment, perfForEnvironment, measuredIdsOf, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
 import { Jobs } from "../../src/jobs";
 import { ModuleRow } from "../../src/model";
+import { PerfCi, PerfLevels } from "../../web/src/perftypes";
 import { check, done } from "./check";
 
 async function main(): Promise<void> {
@@ -172,6 +173,84 @@ async function main(): Promise<void> {
   check(r.status === 403 && created.length === 2, "a refused change never becomes a job");
   r = await call("PUT", "/api/v1/modules", "home", {});
   check(r.status === 404, "nothing but users changes");
+  // ── one of its modules, as the site console's page reads it ────────
+  const JF_VM = "8efd3a92-3e11-4aa4-a2ff-ba32e72ebf4b";
+  const JF_WEB = "2a32fa87-4fbd-486d-9bee-4d8a681aa1c0";
+  const LAB_VM = "11111111-2222-4333-8444-555555555555";
+  const NODE = "99999999-2222-4333-8444-555555555555";
+  const detail = {
+    summary: { name: "jellyfin", kind: "vm", environment: "home", badges: { run: "running" } },
+    findings: [{ gate: "guest-memory", status: "pass", text: "jellyfin 2.0G" }],
+    show: { data: { description: "Media", version: "0.3.0", maintainer: "@x", moduleSource: "/home/tappaas/TAPPaaS/src/home/jellyfin", config: { "identity:identity": { secret: "s" } }, node: "tappaas1" }, at: "2026-11-01T00:00:00Z", error: null },
+    resolve: { data: { config: { db: { password: "p" } } } },
+    backup: { data: { policy: { enabled: true, schedule: "daily", membershipSource: "job" }, coverage: { reachable: true, jobs: [{ jobId: "j", how: "explicit", storage: "pbs", schedule: "21:00", enabled: true, managed: true }] } }, at: null, error: null },
+    activity: [{ line: { text: "x" } }],
+    jobs: [{ id: "site-job" }],
+  };
+  const env1 = moduleForEnvironment(detail);
+  const show1 = (env1.show as { data: Record<string, unknown> }).data;
+  check(show1.description === "Media" && show1.version === "0.3.0" && show1.moduleSource === undefined && show1.config === undefined && show1.node === undefined, "a module's record: what About shows, not its config, source or node");
+  check(env1.resolve === undefined && env1.activity === undefined && env1.jobs === undefined, "…not its resolved config, nor the site's activity and jobs");
+  const bk = env1.backup as { data: { policy: Record<string, unknown>; coverage: { jobs: Record<string, unknown>[] } } };
+  check(bk.data.policy.schedule === "daily" && bk.data.policy.membershipSource === undefined && bk.data.coverage.jobs[0].storage === "pbs" && bk.data.coverage.jobs[0].managed === undefined, "…its backup policy and coverage");
+  const secs = sectionsForEnvironment([
+    { id: "health", generic: true, blocks: [] },
+    { id: "resources", source: "CMDB · health-manager guests", blocks: [{ kind: "kv", rows: [{ label: "node", value: "tappaas1", format: "module" }, { label: "db", value: "postgres-home", format: "module" }, { label: "run state", value: "running", format: "status" }] }, { kind: "table", columns: [{ key: "m", label: "m", format: "module" }], rows: [{ m: "identity" }] }], operations: [{ bin: "module-manager", verb: "snapshot-vm" }], operationErrors: ["x"] },
+    { id: "operate", generic: true, blocks: [] },
+  ], new Set(["jellyfin", "postgres-home"]));
+  check(secs.map((x) => x.id).join() === "health,resources", "its sections: no Operate");
+  const kv = (secs[1].blocks as { rows: { format?: string }[] }[])[0].rows;
+  check(secs[1].source === null && (secs[1].operations as unknown[]).length === 0 && (secs[1].operationErrors as unknown[]).length === 0, "…no operations, no manager's name as their source");
+  check(kv[0].format === undefined && kv[1].format === "module" && kv[2].format === "status", "…a site's module (a node) is no link; the Environment's own module stays one");
+  check(((secs[1].blocks as { columns: { format?: string }[] }[])[1].columns[0].format) === undefined, "…a table column naming a site module is no link");
+  check([...measuredIdsOf({ ciId: JF_VM, routes: [{ id: JF_WEB, label: "jellyfin.x" }] })].join() === `${JF_VM},${JF_WEB}`, "measured: its object and its web names");
+  const ci = { ci: { id: JF_VM, class: "vm", name: "jellyfin", label: "Jellyfin" }, range: "24h", store: "on", storeError: null, level: { level: "basic", resolution: "normal", from: "investigation", until: "x", by: "erik", cascaded: "basic" }, series: [], annotations: [], links: { grafana: "https://logging.x/d", traces: "https://t", rootCause: { id: NODE, label: "tappaas1" } }, note: null } as unknown as PerfCi;
+  const ci1 = perfForEnvironment(ci, new Set([JF_VM]));
+  check(ci1.links.grafana === null && ci1.links.traces === null && ci1.links.rootCause === null && ci1.level.by === null, "its numbers: no links into the site's views, no root cause of the site's, not who raised its level");
+
+  const levels = { rows: [{ scope: "module", name: "jellyfin", environment: "home", ciId: JF_VM, routes: [{ id: JF_WEB, label: "jellyfin.x" }] }, { scope: "module", name: "nextcloud-lab", environment: "lab", ciId: LAB_VM, routes: [] }] } as unknown as PerfLevels;
+  const asked: string[] = [];
+  const peer2 = new FoundationPeer(
+    { configDir: cfg, key: "", cert: "", ca: "", log: () => undefined },
+    {
+      identity: async () => rec, refreshIdentity: async () => undefined,
+      modules: async () => ({ rows: [...rows, { name: "nextcloud-lab", kind: "vm", environment: "lab" } as unknown as ModuleRow], health: null, backup: null }),
+      moduleDetail: async (n) => (asked.push(`show ${n}`), { status: 200, body: { data: detail, at: "2026-11-01T00:00:00Z", error: null } }),
+      moduleSections: async (n) => (asked.push(`sections ${n}`), { status: 200, body: { data: [{ id: "resources", blocks: [], operations: [{ bin: "x" }] }], at: null, error: null } }),
+      perfLevels: async () => ({ value: levels, at: 1, error: null, loading: false }),
+      perfCi: async (id, range) => (asked.push(`ci ${id} ${range}`), { value: { ...ci, ci: { ...ci.ci, id } }, at: 1, error: null, loading: false }),
+    },
+    null,
+  );
+  const call2 = async (url: string, env: string) => {
+    let out = "";
+    const res = { statusCode: 200, headersSent: false, setHeader: () => undefined, write: () => true, on: () => undefined, end(d?: string) { out = d ?? ""; } };
+    await peer2.handle({ method: "GET", url, headers: {}, socket: {} } as unknown as IncomingMessage, res as unknown as ServerResponse, env);
+    return { status: res.statusCode, json: () => JSON.parse(out) as { data?: Record<string, unknown> | null; error?: string } };
+  };
+  let q = await call2("/api/v1/modules/jellyfin", "home");
+  check(q.status === 200 && (q.json().data?.summary as { name: string }).name === "jellyfin" && q.json().data?.resolve === undefined, "GET /modules/<name>: its own module's page, without its config");
+  q = await call2("/api/v1/modules/nextcloud-lab", "home");
+  const unknown = await call2("/api/v1/modules/nothing", "home");
+  check(q.status === 404 && unknown.status === 404 && !asked.includes("show nextcloud-lab"), "…another Environment's module: 404, as an unknown one, and the site's page is never read");
+  q = await call2("/api/v1/modules/nextcloud-lab/sections", "home");
+  check(q.status === 404 && !asked.includes("sections nextcloud-lab"), "…nor its sections");
+  q = await call2("/api/v1/modules/jellyfin/sections", "home");
+  check(q.status === 200 && ((q.json().data as unknown as { operations: unknown[] }[])[0].operations.length === 0), "GET /modules/<name>/sections: its sections, without operations");
+  q = await call2("/api/v1/modules/jellyfin/performance", "home");
+  check(q.status === 200 && q.json().data?.ciId === JF_VM, "GET /modules/<name>/performance: what is measured of it");
+  q = await call2(`/api/v1/modules/jellyfin/performance/${JF_WEB}?range=7d`, "home");
+  check(q.status === 200 && asked.includes(`ci ${JF_WEB} 7d`) && (q.json().data?.links as { grafana: unknown }).grafana === null, "GET /modules/<name>/performance/<id>: one of its web names, over the range asked");
+  q = await call2(`/api/v1/modules/jellyfin/performance/${LAB_VM}?range=24h`, "home");
+  check(q.status === 403 && !asked.includes(`ci ${LAB_VM} 24h`), "…another Environment's object through its own module: 403, never read");
+  q = await call2(`/api/v1/modules/jellyfin/performance/${NODE}`, "home");
+  check(q.status === 403, "…a site's object (its node): 403");
+  q = await call2(`/api/v1/modules/nextcloud-lab/performance/${LAB_VM}`, "home");
+  check(q.status === 404, "…another Environment's module's own object: 404, the module is unknown to it");
+  q = await call2(`/api/v1/modules/nextcloud-lab/performance/${LAB_VM}`, "lab");
+  check(q.status === 200, "…which that Environment reads");
+  q = await call2(`/api/v1/modules/jellyfin/performance/${JF_VM}?range=1y`, "home");
+  check(q.status === 400, "…a range it does not know: 400");
   done("peer");
 }
 

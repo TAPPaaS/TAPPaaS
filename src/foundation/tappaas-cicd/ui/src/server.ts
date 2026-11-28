@@ -578,10 +578,57 @@ export class ConsoleServer {
     });
   }
 
-  private async modules(name: string | undefined, sub: string | undefined, url: URL, res: ServerResponse): Promise<void> {
+  private async moduleList() {
     const r = this.reads;
     const [m, h, bk, g, sec] = await Promise.all([r.modules.get(), r.health.get(), r.backup.get(), this.graph(), r.security.get()]);
     const list = withConditions(moduleSummaries(m.value?.modules ?? [], h.value, bk.value, sec.value), moduleHealth(g.value));
+    return { m, h, list };
+  }
+
+  /** A module's page as `GET /modules/<name>` answers it (the foundation peer
+   *  reads it too, and answers an Environment with less of it). */
+  async moduleDetail(name: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    const r = this.reads;
+    if (!MODULE_NAME.test(name)) return { status: 400, body: { error: "not a module name" } };
+    const { m, h, list } = await this.moduleList();
+    const summary = list.find((x) => x.name === name);
+    if (!summary) return { status: 404, body: { error: `no deployed module '${name}'` } };
+    const [show, resolve, backup, act] = await Promise.all([
+      r.moduleShow.of(name).get(),
+      r.moduleResolve.of(name).get(),
+      summary.vmid !== null ? r.moduleBackup.of(name).get() : Promise.resolve(null),
+      r.activity.get(),
+    ]);
+    return {
+      status: 200,
+      body: {
+        ...envelope(m),
+        data: {
+          summary,
+          findings: findingsFor(h.value, name),
+          show: envelope(show),
+          resolve: envelope(resolve),
+          backup: backup ? envelope(backup) : null,
+          activity: act.value ? linesNaming(act.value.runs, name) : null,
+          jobs: this.jobs ? jobsNaming(this.jobs.list(), name) : [],
+        },
+      },
+    };
+  }
+
+  /** A module's Overview sections as `GET /modules/<name>/sections` answers them. */
+  async moduleSectionsDetail(name: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    if (!MODULE_NAME.test(name)) return { status: 400, body: { error: "not a module name" } };
+    const m = await this.reads.modules.get();
+    const row = (m.value?.modules ?? []).find((x) => x.name === name);
+    if (!row) return { status: 404, body: { error: `no deployed module '${name}'` } };
+    const value = await this.reads.moduleSections(row, this.manifests);
+    return { status: 200, body: envelope({ value, at: Date.now(), error: null, loading: false }) };
+  }
+
+  private async modules(name: string | undefined, sub: string | undefined, url: URL, res: ServerResponse): Promise<void> {
+    const r = this.reads;
+    const { m, h, list } = await this.moduleList();
     if (!name) return sendJson(res, 200, { ...envelope(m), data: m.value ? list : null, orphans: m.value?.orphans ?? [], healthAt: envelope(h).at });
     // Only a module the list names reaches a manager's argv.
     if (!MODULE_NAME.test(name)) return sendJson(res, 400, { error: "not a module name" });
@@ -594,10 +641,8 @@ export class ConsoleServer {
     }
     if (sub === "fields") return sendJson(res, 200, envelope(await r.moduleFieldsOf(name)));
     if (sub === "sections") {
-      const row = (m.value?.modules ?? []).find((x) => x.name === name);
-      if (!row) return sendJson(res, 404, { error: `no deployed module '${name}'` });
-      const value = await r.moduleSections(row, this.manifests);
-      return sendJson(res, 200, envelope({ value, at: Date.now(), error: null, loading: false }));
+      const d = await this.moduleSectionsDetail(name);
+      return sendJson(res, d.status, d.body);
     }
     if (sub === "icon") {
       // The module's icon (icons.ts), or 404: the page draws its initial.
@@ -612,24 +657,8 @@ export class ConsoleServer {
       return;
     }
     if (sub !== undefined) return sendJson(res, 404, { error: `modules/${name}/${sub}` });
-    const [show, resolve, backup, act] = await Promise.all([
-      r.moduleShow.of(name).get(),
-      r.moduleResolve.of(name).get(),
-      summary.vmid !== null ? r.moduleBackup.of(name).get() : Promise.resolve(null),
-      r.activity.get(),
-    ]);
-    return sendJson(res, 200, {
-      ...envelope(m),
-      data: {
-        summary,
-        findings: findingsFor(h.value, name),
-        show: envelope(show),
-        resolve: envelope(resolve),
-        backup: backup ? envelope(backup) : null,
-        activity: act.value ? linesNaming(act.value.runs, name) : null,
-        jobs: this.jobs ? jobsNaming(this.jobs.list(), name) : [],
-      },
-    });
+    const d = await this.moduleDetail(name);
+    return sendJson(res, d.status, d.body);
   }
 
   // ── jobs (ADR-034 D4) ─────────────────────────────────────────────

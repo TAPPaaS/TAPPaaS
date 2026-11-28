@@ -14,6 +14,11 @@
 //                                         catalogue name, who may sign in, the modules of its own it depends on
 //   GET  /api/v1/users                    the members of its groups, with name, address and state
 //   GET  /api/v1/roles                    its groups and the roles they carry
+//   GET  /api/v1/modules/<name>           one of its modules as the site console's page reads it: summary and
+//                                         badges, what the checks found, its record (no config), its backup
+//   GET  /api/v1/modules/<name>/sections  its Overview sections, without their operations
+//   GET  /api/v1/modules/<name>/performance        what is measured of it: its object, the web names it publishes
+//   GET  /api/v1/modules/<name>/performance/<id>?range=24h|7d|30d|90d   one of those objects' numbers
 //   POST /api/v1/users                    {name, displayName, email, groups}: a new user, in its groups
 //   POST /api/v1/users/<name>/groups      {add?: [], remove?: []}: in or out of its groups
 //   PATCH /api/v1/users/<name>            {displayName?, email?}: a user who is only its own
@@ -35,6 +40,8 @@ import { Jobs } from "./jobs";
 import { moduleSummaries } from "./badges";
 import { ModuleRow } from "./model";
 import { readJsonBody, sendJson } from "./httputil";
+import { Entry } from "./cache";
+import { PerfCi, PerfLevelRow, PerfLevels, RANGES, PerfRange } from "../web/src/perftypes";
 
 export const PEER_PORT = 9443;
 export const PEER_VERSIONS = [1];
@@ -353,6 +360,91 @@ export function removeUser(rec: IdentityRecords, env: string, name: string): Cha
   return { ok: true, argv: ["identity-manager", "user", "delete", name], confirm: name };
 }
 
+// ── what an Environment may see of one of its modules ───────────────────
+//
+// The site console's own answers (server.ts moduleDetail, moduleSectionsDetail;
+// perf.ts), with what is the site's alone left out: the module's config and
+// where its source is, the site's jobs and activity, every operation, the
+// managers' names, links into the site's views, and anything that names
+// another module than the Environment's own.
+
+// What About shows of a module's record; never its config, source or placement.
+export const SHOW_FIELDS = ["displayName", "description", "version", "appVersion", "releaseDate", "status", "maintainer", "installTime", "updateTime", "kind", "vmname", "environment", "stack"];
+const POLICY_FIELDS = ["enabled", "optedIn", "inPbsJob", "schedule", "retention", "residency", "target", "offsite"];
+
+const pick = (r: unknown, keys: string[]): Rec => {
+  const out: Rec = {};
+  if (!isRec(r)) return out;
+  for (const k of keys) if (r[k] !== undefined) out[k] = r[k];
+  return out;
+};
+
+/** The module's page document for its Environment: summary, findings, its
+ *  record's description (SHOW_FIELDS), its backup policy and PBS coverage. */
+export function moduleForEnvironment(doc: Rec): Rec {
+  const show = isRec(doc.show) ? doc.show : {};
+  const backup = isRec(doc.backup) ? doc.backup : null;
+  const bdata = backup && isRec(backup.data) ? backup.data : {};
+  const cov = isRec(bdata.coverage) ? bdata.coverage : {};
+  return {
+    summary: doc.summary ?? null,
+    findings: Array.isArray(doc.findings) ? doc.findings : [],
+    show: { data: show.data === null || show.data === undefined ? null : pick(show.data, SHOW_FIELDS), at: show.at ?? null, error: show.error ?? null },
+    backup: backup
+      ? {
+          data: {
+            policy: pick(bdata.policy, POLICY_FIELDS),
+            coverage: {
+              ...pick(cov, ["reachable", "error"]),
+              ...(Array.isArray(cov.jobs) ? { jobs: cov.jobs.map((j) => pick(j, ["jobId", "how", "storage", "schedule", "enabled"])) } : {}),
+            },
+          },
+          at: backup.at ?? null,
+          error: backup.error ?? null,
+        }
+      : null,
+  };
+}
+
+/** Its Overview sections for its Environment: no operations, no Operate, no
+ *  manager's name as a source, and a value that names a module only as a link
+ *  when that module is one of the Environment's own. */
+export function sectionsForEnvironment(sections: unknown, own: Set<string>): Rec[] {
+  if (!Array.isArray(sections)) return [];
+  const plainUnlessOwn = (v: unknown, format: unknown): Rec => (format === "module" && !own.has(String(v)) ? {} : format !== undefined ? { format } : {});
+  const block = (b: Rec): Rec => {
+    if (b.kind === "kv" && Array.isArray(b.rows)) return { ...b, rows: (b.rows as Rec[]).map(({ format, ...r }) => ({ ...r, ...plainUnlessOwn(r.value, format) })) };
+    if (b.kind === "table" && Array.isArray(b.columns) && Array.isArray(b.rows)) {
+      const cols = b.columns as Rec[];
+      const linkCols = cols.filter((c) => c.format === "module").map((c) => String(c.key));
+      if (linkCols.length === 0) return b;
+      // A column of module links stays one only when every value in it is the Environment's own.
+      const keep = new Set(linkCols.filter((k) => (b.rows as Rec[]).every((r) => r[k] === null || r[k] === undefined || r[k] === "" || own.has(String(r[k])))));
+      return { ...b, columns: cols.map(({ format, ...c }) => ({ ...c, ...(format === "module" && !keep.has(String(c.key)) ? {} : format !== undefined ? { format } : {}) })) };
+    }
+    return b;
+  };
+  return sections
+    .filter((x): x is Rec => isRec(x) && x.id !== "operate")
+    .map((x) => ({ ...x, source: null, operations: [], operationErrors: [], blocks: Array.isArray(x.blocks) ? (x.blocks as unknown[]).filter(isRec).map(block) : [] }));
+}
+
+/** The objects of a module whose numbers its Environment may read: its own
+ *  VM, container or machine, and each web name it publishes. */
+export function measuredIdsOf(row: Pick<PerfLevelRow, "ciId" | "routes"> | null): Set<string> {
+  return new Set([...(row?.ciId ? [row.ciId] : []), ...(row?.routes ?? []).map((r) => r.id)]);
+}
+
+/** One object's numbers for its Environment: no links into the site's views,
+ *  a root cause only when it is the module's own, no name of who raised it. */
+export function perfForEnvironment(ci: PerfCi, own: Set<string>): PerfCi {
+  const root = ci.links.rootCause && own.has(ci.links.rootCause.id) ? ci.links.rootCause : null;
+  return { ...ci, level: { ...ci.level, by: null }, links: { grafana: null, traces: null, rootCause: root } };
+}
+
+const PEER_OBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isRange = (s: string | null): s is PerfRange => s !== null && (RANGES as string[]).includes(s);
+
 // ── the server ──────────────────────────────────────────────────────────
 
 export interface PeerConfig {
@@ -367,6 +459,11 @@ export interface PeerReads {
   identity: () => Promise<IdentityRecords>;
   refreshIdentity: () => Promise<void>;
   modules: () => Promise<{ rows: ModuleRow[]; health: Parameters<typeof moduleSummaries>[1]; backup: Parameters<typeof moduleSummaries>[2] }>;
+  // The site console's own module reads (server.ts, perf.ts); absent: not served.
+  moduleDetail?: (name: string) => Promise<{ status: number; body: Rec }>;
+  moduleSections?: (name: string) => Promise<{ status: number; body: Rec }>;
+  perfLevels?: () => Promise<Entry<PerfLevels>>;
+  perfCi?: (id: string, range: PerfRange) => Promise<Entry<PerfCi>>;
 }
 
 const PEER_SETUP: SetupState = { active: false, tokenPresent: false, identityInstalled: true };
@@ -439,6 +536,7 @@ export class FoundationPeer {
           const records = moduleRecords(this.cfg.configDir, m.rows.map((r) => r.name));
           return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup, records, envGroups(rec, env).map((g) => g.name)) });
         }
+        if (what === "modules" && name) return await this.module(res, env, name, sub, parts[5], parts.length, url);
         return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles` });
       }
       if (what !== "users" && what !== "groups") return sendJson(res, 404, { error: "a change is to /api/v1/users or /api/v1/groups" });
@@ -462,6 +560,45 @@ export class FoundationPeer {
       this.cfg.log(`peer ${env ?? "?"} ${method} ${url.pathname}: ${(e as Error).message}`);
       if (!res.headersSent) sendJson(res, 500, { error: (e as Error).message });
     }
+  }
+
+  // One of its modules: refused as unknown (404) when it is not the
+  // Environment's, whatever the site has; a performance object only of its own.
+  private async module(res: ServerResponse, env: string, name: string, sub: string | undefined, id: string | undefined, depth: number, url: URL): Promise<void> {
+    const m = await this.reads.modules();
+    const own = new Set(m.rows.filter((r) => r.environment === env).map((r) => r.name));
+    if (!own.has(name)) return sendJson(res, 404, { error: `no module ${name} in ${env}` });
+    const r = this.reads;
+    const failed = (status: number, body: Rec): void => sendJson(res, status, { error: typeof body.error === "string" ? body.error : `HTTP ${status}` });
+    if (depth === 4) {
+      if (!r.moduleDetail) return sendJson(res, 503, { error: "this site does not answer for a module's page" });
+      const d = await r.moduleDetail(name);
+      if (d.status !== 200) return failed(d.status, d.body);
+      if (!isRec(d.body.data)) return sendJson(res, 502, { error: typeof d.body.error === "string" ? d.body.error : `the site has not read ${name} yet` });
+      return sendJson(res, 200, { data: moduleForEnvironment(d.body.data), at: d.body.at ?? null, error: d.body.error ?? null });
+    }
+    if (depth === 5 && sub === "sections") {
+      if (!r.moduleSections) return sendJson(res, 503, { error: "this site does not answer for a module's sections" });
+      const d = await r.moduleSections(name);
+      if (d.status !== 200) return failed(d.status, d.body);
+      return sendJson(res, 200, { data: sectionsForEnvironment(d.body.data, own), at: d.body.at ?? null, error: d.body.error ?? null });
+    }
+    if (sub === "performance" && (depth === 5 || depth === 6)) {
+      if (!r.perfLevels || !r.perfCi) return sendJson(res, 503, { error: "this site reads no performance data" });
+      const lv = await r.perfLevels();
+      if (!lv.value) return sendJson(res, 502, { error: lv.error ?? "the site has not read its performance levels yet" });
+      const row = lv.value.rows.find((x) => x.scope === "module" && x.name === name) ?? null;
+      if (depth === 5) return sendJson(res, 200, { data: row, at: lv.at === null ? null : new Date(lv.at).toISOString(), error: lv.error });
+      if (!id || !PEER_OBJECT_ID.test(id)) return sendJson(res, 400, { error: "not an object id" });
+      const ids = measuredIdsOf(row);
+      if (!ids.has(id)) return sendJson(res, 403, { error: `${id} is not one of the objects measured for ${name}` });
+      const range = url.searchParams.get("range") ?? "24h";
+      if (!isRange(range)) return sendJson(res, 400, { error: "range is 24h, 7d, 30d or 90d" });
+      const ci = await r.perfCi(id, range);
+      if (!ci.value) return sendJson(res, 502, { error: ci.error ?? "the site has not read its numbers yet" });
+      return sendJson(res, 200, { data: perfForEnvironment(ci.value, ids), at: ci.at === null ? null : new Date(ci.at).toISOString(), error: ci.error });
+    }
+    return sendJson(res, 404, { error: `GET /api/v1/modules/${name}/${sub ?? ""}: sections | performance | performance/<id>` });
   }
 
   // The change as a site job, waited for: its outcome is the answer.
