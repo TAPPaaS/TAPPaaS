@@ -8,5 +8,8 @@
   "user add": { "preview": "would add {0} to the foundation, in {args}", "apply": "added {0}; reported to the Environment CMDB" },
   "user groups": { "preview": "would change {0}'s groups: {args}", "apply": "changed {0}'s groups; reported to the Environment CMDB" },
   "user remove": { "preview": "would remove {0} (only this environment's: their account goes)", "apply": "removed {0}; reported to the Environment CMDB" },
-  "group remove": { "preview": "would remove the group {0} (no one is in it)", "apply": "removed the group {0}; reported to the Environment CMDB" }
+  "group remove": { "preview": "would remove the group {0} (no one is in it)", "apply": "removed the group {0}; reported to the Environment CMDB" },
+  "module show": { "file": "modules/{0}/show.json", "missing": "[Error] the site could not be reached: the foundation peer did not answer: curl: (28) Connection timed out" },
+  "module sections": { "file": "modules/{0}/sections.json", "missing": "[Error] the site could not be reached: the foundation peer did not answer: curl: (28) Connection timed out" },
+  "module performance": { "file": "modules/{0}/performance.json", "fileWith": { "--id": "modules/{0}/performance-{--id}-{--range}.json" }, "defaults": { "--range": "24h" }, "shiftTime": true, "missing": "[Error] the site could not be reached: the foundation peer did not answer: curl: (28) Connection timed out" }
 }

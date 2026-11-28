@@ -1,0 +1,1 @@
+{"scope":"module","name":"jellyfin","environment":"demo","ciId":"8efd3a92-3e11-4aa4-a2ff-ba32e72ebf4b","routes":[{"id":"2a32fa87-4fbd-486d-9bee-4d8a681aa1c0","label":"jellyfin.holm.example"}],"level":"basic","set":false,"from":"the site","resolution":"normal","resolutionSet":false,"cost":{"series":45,"diskMBPerDay":0.0972,"diskGB":0.001423828125,"memoryMB":1.318359375}}

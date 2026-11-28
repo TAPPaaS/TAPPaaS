@@ -32,6 +32,36 @@ if (!verb) {
 const rest = args.slice(verb.keys[0].length).filter((a) => a !== "--apply" && a !== "--json");
 const said = (answers[verb.verb] ?? {});
 const fill = (t) => t.replace(/\{(\d+)\}/g, (_, i) => rest[Number(i)] ?? "").replace(/\{args\}/g, rest.join(" "));
+const optOf = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 && i + 1 < args.length ? args[i + 1] : (said.defaults ?? {})[name];
+};
+const positional = args.slice(verb.keys[0].length).filter((a, i, all) => !a.startsWith("--") && !(i > 0 && all[i - 1].startsWith("--") && all[i - 1] !== "--json" && all[i - 1] !== "--apply"));
+const fillFile = (t) => t.replace(/\{(\d+)\}/g, (_, i) => positional[Number(i)] ?? "").replace(/\{(--[a-z-]+)\}/g, (_, o) => optOf(o) ?? "");
+// A performance answer captured at another time, moved so its last point is now.
+function shifted(doc) {
+  const ts = (doc.series ?? []).flatMap((s) => s.points.map((p) => p.t));
+  if (!ts.length) return doc;
+  const by = Date.now() - Math.max(...ts);
+  return {
+    ...doc,
+    series: doc.series.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, t: p.t + by })) })),
+    annotations: (doc.annotations ?? []).map((a) => ({ ...a, at: new Date(Date.parse(a.at) + by).toISOString() })),
+  };
+}
+if (verb.preview.kind === "read" && said.file) {
+  const withOpt = Object.keys(said.fileWith ?? {}).find((o) => args.includes(o));
+  const rel = fillFile(withOpt ? said.fileWith[withOpt] : said.file);
+  const file = path.join(dir, rel);
+  if (rel.split("/").includes("..") || !fs.existsSync(file)) {
+    process.stderr.write(fillFile(said.missing ?? `${verb.verb}: nothing in the fixture`) + "\n");
+    process.exit(1);
+  }
+  const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  // Written at once: a large answer through a pipe is cut short by exit otherwise.
+  fs.writeSync(1, JSON.stringify(said.shiftTime && doc ? shifted(doc) : doc) + "\n");
+  process.exit(0);
+}
 if (verb.preview.kind === "read") {
   process.stdout.write(fill(said.read ?? `${verb.verb}: nothing to show in the fixture`) + "\n");
   process.exit(0);

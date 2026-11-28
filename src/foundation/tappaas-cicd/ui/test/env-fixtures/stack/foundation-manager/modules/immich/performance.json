@@ -1,0 +1,1 @@
+{"scope":"module","name":"immich","environment":"demo","ciId":"813802d8-e8ed-4a4b-aeb0-444e501571d9","routes":[{"id":"6d5636df-e127-4cfc-a27a-9750d086e033","label":"immich.holm.example"}],"level":"basic","set":false,"from":"the site","resolution":"normal","resolutionSet":false,"cost":{"series":45,"diskMBPerDay":0.0972,"diskGB":0.001423828125,"memoryMB":1.318359375}}

@@ -1,0 +1,1 @@
+{"scope":"module","name":"vaultwarden","environment":"demo","ciId":"d8ad20d4-199b-4be6-8a4f-de02dacf86ee","routes":[{"id":"3b72c066-e3e1-46c8-8c13-8c44db872e55","label":"vaultwarden.holm.example"}],"level":"basic","set":false,"from":"the site","resolution":"normal","resolutionSet":false,"cost":{"series":45,"diskMBPerDay":0.0972,"diskGB":0.001423828125,"memoryMB":1.318359375}}
