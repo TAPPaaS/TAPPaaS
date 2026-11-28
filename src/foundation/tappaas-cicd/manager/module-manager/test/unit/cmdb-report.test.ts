@@ -3,9 +3,10 @@
 // control plane's components; and the change a verb reports, with its job.
 
 import { run } from "../../src/main";
-import { hostInstance, moduleChangeObjects } from "../../src/cmdb-report";
+import { hostInstance, mergeChangeObjects, moduleChangeObjects } from "../../src/cmdb-report";
 import { FakeModuleClient } from "./fake-client";
 import { cmdbProblems } from "../../../../lib/ts/test/cmdb-check";
+import { withStubs } from "../../../../lib/ts/src/cmdb-source";
 import { DeleteOptions, ModifyOptions } from "../../src/types";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -228,6 +229,22 @@ function spooled(cfg: string): Obj[] {
   // The change report of one manager carries its host, by its instance.
   const c = moduleChangeObjects(cfg, "home-mgr-test", null);
   check(c.objects.some((o) => o.class === "vm" && o.name === "env-control-test") && !JSON.stringify(c).includes('"class":"machine","name":"env-control"'), "a manager's change report names its Environment's env-control, not a machine");
+}
+
+// ── one change, two instances of one module ──────────────────────────────
+// Parallel updates touch both; each has an identity:sso on its own node. The
+// merged report keeps both, so every provides names an object it holds.
+{
+  const cfg = fixture();
+  const m = mergeChangeObjects(["identity", "identity-test"].map((n) => moduleChangeObjects(cfg, n, null)));
+  const sso = m.objects.filter((o) => o.class === "service" && o.name === "identity:sso");
+  check(sso.length === 2 && new Set(sso.map((o) => o.ref)).size === 2, `both instances' identity:sso are in the report (${sso.map((o) => o.ref).join(", ")})`);
+  const refs = new Set(m.objects.map((o) => o.ref).filter(Boolean));
+  const dangling = m.relations.filter((r) => typeof r.to === "object" && "ref" in r.to && !refs.has(r.to.ref as string));
+  check(dangling.length === 0, `every relation names an object of the report (${JSON.stringify(dangling)})`);
+  check(m.objects.filter((o) => o.class === "machine" && o.name === "tappaas1").length <= 1, "a node both run on is in it once");
+  const r = withStubs({ source: "module-manager", kind: "change", objects: m.objects, relations: m.relations, complete: m.complete });
+  check(cmdbProblems(r).length === 0, `cmdb-controller's metamodel takes it: ${cmdbProblems(r).join("; ")}`);
 }
 
 // ── report --end: what delete-module.sh sends, while the config is there ──

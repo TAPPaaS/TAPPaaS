@@ -46,9 +46,8 @@ import {
 import { NOT_INSTALLABLE, StackModule, catalogueEntries, deprecated, hasHandSteps, planStack, withoutSkipped } from "./stack";
 import { defaultNodeCandidates, queryClusterGuests, reachableNodes as clusterReachableNodes } from "../../../lib/ts/src/cluster";
 import { moduleScope } from "../../../lib/ts/src/scope";
-import { CmdbObject, CmdbRelation } from "../../../lib/ts/src/cmdb";
 import { reportChange, sendObservation } from "../../../lib/ts/src/cmdb-source";
-import { SOURCE as REPORT_SOURCE, moduleChangeObjects, moduleEndObjects, moduleObservation, moduleStamps } from "./cmdb-report";
+import { SOURCE as REPORT_SOURCE, mergeChangeObjects, moduleChangeObjects, moduleEndObjects, moduleObservation, moduleStamps } from "./cmdb-report";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
 import { CL, GN, RD, YW, die, guarded, info, preflightGuard, warn } from "../../../lib/ts/src/cli";
 import {
@@ -1579,15 +1578,7 @@ function withChangeReport(verb: string, opts: Opts, client: ModuleClient, fn: ()
   // read back from its config, so the report carries the values as applied.
   const vmids = guestVerb ? [...touched].map((n) => after.get(n)?.m.vmid).filter((v): v is number => typeof v === "number") : [];
   const confs = client.guestConfs(vmids);
-  const objects: CmdbObject[] = [];
-  const relations: CmdbRelation[] = [];
-  const complete: { type: string; from: CmdbRelation["from"]; toClass?: string }[] = [];
-  for (const name of touched) {
-    const c = moduleChangeObjects(opts.configDir, name, before.get(name)?.m ?? null, confs);
-    objects.push(...c.objects.filter((o) => !objects.some((x) => x.class === o.class && x.name === o.name)));
-    relations.push(...c.relations);
-    complete.push(...(c.complete ?? []));
-  }
+  const { objects, relations, complete } = mergeChangeObjects([...touched].map((name) => moduleChangeObjects(opts.configDir, name, before.get(name)?.m ?? null, confs)));
   reportChange({ source: REPORT_SOURCE, verb: [verb, ...opts.rest].join(" "), objects, relations, complete, configDir: opts.configDir });
   return rc;
 }

@@ -268,6 +268,32 @@ export function moduleChangeObjects(
   return { objects: b.objects, relations: b.relations, complete: b.complete };
 }
 
+/** The change objects of several instances as one report. An object comes
+ *  once per ref, not per class and name: two instances of one module each
+ *  have a <module>:<service> of that name, on their own node, and dropping
+ *  the second left its `provides` naming a ref the report did not hold. */
+export function mergeChangeObjects(parts: ReturnType<typeof moduleChangeObjects>[]): {
+  objects: CmdbObject[];
+  relations: CmdbRelation[];
+  complete: NonNullable<CmdbReport["complete"]>;
+} {
+  const objects: CmdbObject[] = [];
+  const seen = new Set<string>();
+  const relations: CmdbRelation[] = [];
+  const complete: NonNullable<CmdbReport["complete"]> = [];
+  for (const c of parts) {
+    for (const o of c.objects) {
+      const key = o.ref ?? `${o.class}/${o.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      objects.push(o);
+    }
+    relations.push(...c.relations);
+    complete.push(...(c.complete ?? []));
+  }
+  return { objects, relations, complete };
+}
+
 /** config/<name>.json's modification time, per module: what a verb changed. */
 export function moduleStamps(configDir: string): Map<string, { mtime: number; m: ModuleConfig }> {
   const out = new Map<string, { mtime: number; m: ModuleConfig }>();
