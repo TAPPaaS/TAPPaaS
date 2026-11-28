@@ -79,6 +79,11 @@
     "oauth",
     "issues"
   ],
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 3000,
+    "contract": "forgejo-reader/1"
+  },
   "config": {
     "cluster:vm": {
       "coresSmallLarge": [1, 4],

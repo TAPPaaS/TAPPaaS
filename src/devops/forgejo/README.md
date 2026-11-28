@@ -48,6 +48,16 @@ What Forgejo serves directly, without a service contract:
 - SSH git access from outside the `work` VLAN requires an NAT port-forwarding rule (alternative port). Not configured by default.
 - Forgejo Actions (CI/CD runners) are not included in this module.
 
+## For a Stack manager
+
+Forgejo offers a Stack manager of its Environment a credential (`stackCredential`,
+`stack-credential.sh`): a dedicated account `stack-<manager>` with one token, handed straight to the
+manager's `credentials/` on `env-control` and kept nowhere else. The token can only read
+(`read:admin`, `read:organization`, `read:repository`, `read:user`). The account is a site
+administrator all the same: only an administrator can list every account and organisation and read
+the branch protections, push mirrors and webhooks of every repository. Its password is random and
+never kept. Removing the manager, or Forgejo, deletes the account and its token.
+
 ## Dependencies
 
 | Depends on | Purpose |
