@@ -121,7 +121,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 3 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
 | 4 | G4.6 Backup operations & buddy health | M | M | – | – | 5 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 6 | 3 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 7 | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
@@ -410,7 +410,7 @@ The backup server's own housekeeping and the weekly window it runs in: garbage c
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 6 · open: 3
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 7 · open: 3
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -419,6 +419,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
+| ✅ #998 | Full disk during the nightly update empties module configs, and the update then deletes their services | M | H | **Closed 2026-11-28** (`2bccfb5e8`): config and baseline writes are staged beside the file and checked before the rename, so a failed write replaces nothing; an empty config is refused instead of read as "no dependencies"; no module update below 256 MiB free; a config that lost all of several dependencies rolls back instead of deleting them. Real ENOSPC proven on Linux; not live-tested |
 | ✅ #976 | live-ok: approves an Intel to AMD live move that crashes a Linux guest | M | H | **Closed 2026-11-25** (`261dccb21`): nodes' address bits are recorded; live-ok and the matrix refuse a move across vendors or to fewer address bits; phys-bits is set to the cluster minimum only below 40; haCpu common on mixed vendors stops and starts. hrossen (all AMD, 48 bits): inventory gains only the new fields, no cpu line changes, live-ok answers as before |
 | ✅ #977 | snapshot-vm: restored snapshot of a running DB VM keeps a stale lock | M | M | **Closed 2026-11-25** (`6647a1f4b`): opt-in `snapshotMode: shutdown` takes the pre-update snapshot of a cleanly stopped guest; set on no module yet; not live-tested |
 | ✅ #978 | cluster:ha: adds failback 1 before it defers an unsafe move | L | H | **Closed 2026-11-25** (`1437096f0`): placement is decided before the HA add; failback 0 and no primary-preferring rule while a move is deferred; leftover migration snapshots reported, not deleted; HA stop/start wait out a move. Not live-tested (no safe deferred move on hrossen) |
