@@ -105,7 +105,7 @@ jobs:
             { gsub(/@APIKEYS@/,     ENVIRON["APIKEYS_VALUE"]);
               gsub(/@ROOT_PW_HASH@/, ENVIRON["ROOT_PW_HASH"]);
               print }
-          ' src/foundation/firewall/firewall-config.xml.template > config.xml
+          ' src/foundation/network/firewall-config.xml.template > config.xml
           # Enable SSH in the BOOTSTRAP image only (not the shared template), so
           # config-firewall.sh can scp the per-deploy unique config in. The
           # deployed firewall gets the plain template (SSH off) pushed over it.

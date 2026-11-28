@@ -108,7 +108,7 @@ template.
 - **Source:** a base installed OPNsense qcow2 (pinned upstream:
   `maurice-w/opnsense-vm-images`) with TAPPaaS management config injected into
   `/conf/config.xml` from
-  [src/foundation/firewall/firewall-config.xml.template](src/foundation/firewall/).
+  [src/foundation/network/firewall-config.xml.template](src/foundation/network/).
   It boots fully configured (LAN `10.0.0.1`, DNS/DHCP, hostname `firewall`, API).
 - **Runner / CI:** GitHub Actions,
   [.github/workflows/build-opnsense-image.yml](.github/workflows/build-opnsense-image.yml).
