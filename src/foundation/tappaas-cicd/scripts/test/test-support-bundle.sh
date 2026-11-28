@@ -56,7 +56,9 @@ done
 cat > "${d}/notify" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "${d}/notify-args"
-cat > /dev/null
+# Like site-notify.sh: a send reads its body from stdin, --list-open reads
+# nothing. Reading stdin there hung the deep run on its terminal.
+[[ " \$* " == *" --list-open "* ]] || cat > /dev/null
 EOF
 chmod +x "${d}/notify"
 export PATH="${d}/bin:${PATH}" TAPPAAS_CONFIG_DIR="${c}" TAPPAAS_LOG_DIR="${d}/logs" \

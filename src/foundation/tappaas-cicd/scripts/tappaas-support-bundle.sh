@@ -164,7 +164,7 @@ fi
 systemctl --failed --no-pager 2>&1 | strip > "${stage}/state/failed-units.txt"
 timeout 60 module-manager list 2>&1 | strip > "${stage}/state/modules.txt" || true
 df -h / /home /var > "${stage}/state/disk.txt" 2>&1
-"${SITE_NOTIFY}" --list-open > "${stage}/state/alerts-open.txt" 2>&1 || true
+"${SITE_NOTIFY}" --list-open < /dev/null > "${stage}/state/alerts-open.txt" 2>&1 || true
 for b in update-tappaas.failures alerts.log; do
     [[ -f "${CONFIG_DIR}/${b}" ]] && tail -n 50 "${CONFIG_DIR}/${b}" > "${stage}/state/${b}.tail"
 done
