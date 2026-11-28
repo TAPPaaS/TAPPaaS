@@ -112,9 +112,9 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
 | 7 | G7.1 DevOps stack | H | M | 5 | – | 6 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 3 | 16 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 17 | 3 | 17 |
 | 6 | G6.2 User interface & physical view | H | L | 8 | – | 2 |
-| 6 | G6.3 Data model | M | M | 9 | 1 | 2 |
+| 6 | G6.3 Data model | M | M | 9 | 1 | 3 |
 | 5 | G5.1 Satellite & off-site | H | M | 8 | – | 7 |
 | 5 | G5.2 Test coverage & conventions | H | L | – | – | 6 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
@@ -126,7 +126,7 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
-| 3 | G3.6 Update speed | M | M | – | 2 | 2 |
+| 3 | G3.6 Update speed | M | M | – | 2 | 3 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 4 | 7 |
 | 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 7 |
@@ -285,7 +285,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 3 · open: 16
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 17 · done for 2.6: 3 · open: 17
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -310,6 +310,7 @@ The links a site stands on: node uplinks bonded under `lan`, switch ports and tr
 | ✅ #982 | health: a module that is not backed up on purpose is reported critical | L | L | **Closed 2026-11-25** (`9c1cd096a`): `backup-manager modify --enabled false --reason …`; with a reason health passes it as "not backed up on purpose". Proven on hrossen with deconz-test |
 | ✅ #983 | health: a suspended module still counts in HostSilent, probes, DNS targets and CVE scans | M | L | **Closed 2026-11-25** (`e534029ba`): suspended modules leave HostSilent, the route probes and the CVE scan; suspend/resume re-apply the alert rules. Alert rules proven on hrossen against a config copy; dns-no-target is not caused by suspension |
 | ✅ #986 | switch-manager interrogate fails: jq argument list too long | L | L | **Closed 2026-11-26** (`bf8f774b3`): the controller's state reaches jq as a file, not one argument (128 KiB cap). Unit test with a 1.2 MiB state; not live-tested (no UniFi controller on hrossen) |
+| #1001 | mikrotik: Ansible logs every task call into the update journal | L | L | **Opened 2026-11-28** from the hrossen nightly (56 lines): `ANSIBLE_NO_TARGET_SYSLOG` written on a Community branch; live check queued |
 
 ### G6.2 User interface & physical view — Ease H · Risk L · released: 8 · open: 2
 
@@ -320,7 +321,7 @@ A general TAPPaaS user experience, starting with a physical view of the site: no
 | #885 | console: agents act through the identity gate | M | M | **Opened 2026-10-26** from #839 P4: a service identity per agent in Authentik, a group limiting its jobs, every job recorded under its name. Builds on #142 |
 | #887 | console: a status page and badges for the site's users | M | L | **Opened 2026-10-26** from #839 P4: `status.<domain>` with each published app up or down, and badges; needs gated `proxyRoutes` |
 
-### G6.3 Data model — Ease M · Risk M · released: 9 · done for 2.6: 1 · open: 2
+### G6.3 Data model — Ease M · Risk M · released: 9 · done for 2.6: 1 · open: 3
 
 The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DATAMODEL.md): every JSON, which field names which object, and the places where the model says one thing twice, fixed or parked. Where a thing is becomes two things, a location and a placement (ADR-036). Linked to G6.2: the console's Physical view draws what this group models.
 
@@ -329,6 +330,7 @@ The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DA
 | #866 | Data model: parked simplifications (backup cascade, module placement, `module:service`) | – | – | **Parked** (operator, 2026-10-23): findings 5–7 of `src/DATAMODEL.md`, recorded so they are not lost |
 | #906 | Asset lifecycle and CMDB: the actual state of the site (assets, nodes, guests, modules, zones, environments, people) in a CMDB along the IT4IT backbone; an asset from procured to disposed, whether or not it is a node, switch or device at the time; ports and Wi-Fi on the asset; an asset-manager beside or replacing position-manager | H | M | **Opened 2026-10-29.** ADR-040 **Accepted v1.0 2026-10-29**; mostly built and live-tested on hrossen (cmdb-controller on PostgreSQL, asset-manager, the sweep, the console's Assets and Physical views); alerts carry no CI id yet: assets as resources beside the CIs, an asset reused and a CI never; a module is a node of its kind with software in it; a class hierarchy with inheritance, cmdb-controller a 24/7 API with the CLI in front, the metamodel as data in PostgreSQL, OpenTelemetry identity on every CI; build cmdb-controller, borrow IT4IT, UCMDB, CIM, NetBox models; event management a later ADR |
 | ✅ #985 | compose-fields: the same field in two modules fails the compose | L | M | **Closed 2026-11-26** (`0120c2590`): two modules may define the same field when only example and description differ (Community `devices` in sonos and reolink); a real clash still fails and names the field and both files, and the schema-cache warning prints that reason. Proven against Community main offline |
+| #1000 | CMDB: change reports and route reports refused when two instances share a service name | M | M | **Opened 2026-11-28** from the hrossen nightly (forgejo + forgejo-tappaas): report merge by ref written; own-instance reports, the refusal reason, network-manager's reference by VM and retiring three placeholders to do |
 
 ## Wave 5 — enterprise scale and tests
 
@@ -474,7 +476,7 @@ A first install that is easier to get through: a first node that can be run agai
 |---|-------|:-:|:-:|------|
 | #941 | Install plan: say which modules need the operator, and what; restructure INSTALL.md | M | L | Opened 2026-11-19: every module shows "INSTALL.md has steps for you" (template heading); `afterInstall` in module JSON, new INSTALL.md layout |
 
-### G3.6 Update speed — Ease M · Risk M · done for 2.6: 2 · open: 2
+### G3.6 Update speed — Ease M · Risk M · done for 2.6: 2 · open: 3
 
 A site update that spends its time on what changed: builds, restarts and re-applies only on change, modules side by side. Left for 2.7: a site cache and parallel guest builds, a cheaper foundation phase and pre-update test.
 
@@ -484,6 +486,7 @@ A site update that spends its time on what changed: builds, restarts and re-appl
 | ✅ #943 | update: restart and wait only on change, and settle modules in the background by dependency | H | M | **Done 2026-11-25:** restarts and re-applies only on change, apps four at a time by `dependsOn`, nodes side by side, provider locks. Quiet update 54:00 → 13:42 on hrossen |
 | #995 | update: a site build cache (ncps), parallel guest builds, systems in Attic | M | M | **Opened 2026-11-27**, planned for 2.7, split from #942: a pin move costs ~4½ min over a quiet update. Cross-site publishing stays with #931 |
 | #997 | update: foundation applies compare before writing; the pre-update test reused from the last update | M | M | **Opened 2026-11-27**, planned for 2.7: options 3 and 4 of `docs/plans/update-tests-and-foundation.md`; 4 changes what counts as a known failure, design note first |
+| #999 | identity test: a lost ssh reads as a consumer without OIDC config; known_hosts rewritten without a lock | L | M | **Opened 2026-11-28** from the hrossen nightly (karakeep, two nights): retry and "NOT verified" in the test written, known_hosts lock and trim to do; live check queued |
 
 ---
 
