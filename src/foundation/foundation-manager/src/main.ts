@@ -8,7 +8,7 @@
 //   status [--json]                         the Environment, and whether the peer answers
 //   report [--discover] [--json]            its modules, users and roles, and who may use what, to the Environment CMDB
 //   drift [--json]                          none: the foundation keeps its desired state on the mothership
-//   module list [--json]                    its modules: state, health, findings
+//   module list [--json]                    its modules: state, health, findings, open conditions
 //   module show <name> [--json]             one of its modules as the site console's page reads it
 //   module sections <name> --json           its Overview sections
 //   module performance <name> [--id <id>] [--range 24h|7d|30d|90d] --json
@@ -44,7 +44,7 @@ export const HELP: HelpSpec = {
     { usage: "status [--json]", note: "The environment, and whether the foundation answers.", options: [["--json", "Print it as JSON."]] },
     { usage: "report [--discover] [--json]", note: "Send its modules, users and roles to the Environment CMDB.", options: [["--discover", "Read everything (the same here: the foundation answers in full)."], ["--json", "Print the report instead of sending it."]] },
     { usage: "drift [--json]", note: "None: the foundation keeps its desired state on the mothership.", options: [["--json", "Print it as JSON."]] },
-    { usage: "module list [--json]", note: "Its modules: kind, VM, state, health and what the checks found.", options: [["--json", "Print them as JSON."]] },
+    { usage: "module list [--json]", note: "Its modules: kind, VM, state, health, what the checks found and the conditions open on them.", options: [["--json", "Print them as JSON."]] },
     { usage: "module show <name> [--json]", note: "One of its modules as the site shows it: its state, health, what the checks found, what it is and its backup.", options: [["--json", "Print it as JSON."]], effect: "read" },
     { usage: "module sections <name> --json", note: "What the site shows on a module's overview: its resources, backups and what the module itself brings.", options: [["--json", "Print them as JSON."]], effect: "read" },
     { usage: "module performance <name> [--id <id>] [--range <range>] --json", note: "What is measured of a module: its VM or container and the web names it publishes; with --id, that one's numbers over the range.", options: [["--id ID", "One of the objects measured for it."], ["--range R", "24h (default), 7d, 30d or 90d."], ["--json", "Print it as JSON."]], effect: "read" },
@@ -155,6 +155,26 @@ export interface Module {
   groups?: string[]; // the Environment's groups its sign-in admits
   dependsOn?: string[]; // the modules of this Environment it depends on
   findings: { gate: string; status: string; text: string }[];
+  condition?: Condition | null; // the conditions of its objects, as the site's module summary has them (a peer before 2026-11-28 does not say; null: none)
+}
+
+export interface Condition {
+  status: string;
+  acknowledged: boolean;
+  maintenance: boolean;
+  flapping: boolean;
+  objects: number;
+  issues: { label: string; type: string; status: string; message: string | null; reason: string | null; since: string | null; acknowledged: boolean; maintenance: boolean }[];
+}
+
+/** How many conditions are open on a module, in a table cell: "-" for none,
+ *  "2", "2 (1 acknowledged)"; "?" when the site does not say. */
+export function openOf(m: Module): string {
+  if (m.condition === undefined) return "?";
+  const issues = m.condition?.issues ?? [];
+  if (issues.length === 0) return "-";
+  const acked = issues.filter((i) => i.acknowledged).length;
+  return acked ? `${issues.length} (${acked} acknowledged)` : String(issues.length);
 }
 
 export interface Report {
@@ -358,7 +378,7 @@ export async function run(args: string[]): Promise<number> {
     const ms = read<Module[]>("modules");
     if (json) info(JSON.stringify(ms, null, 2));
     else if (ms.length === 0) info("no modules in this environment");
-    else table([["MODULE", "KIND", "STATE", "HEALTH", "BACKUP"], ...ms.map((m) => [m.name, m.kind, m.running, m.health, m.backup])]);
+    else table([["MODULE", "KIND", "STATE", "HEALTH", "BACKUP", "OPEN"], ...ms.map((m) => [m.name, m.kind, m.running, m.health, m.backup, openOf(m)])]);
     return 0;
   }
 

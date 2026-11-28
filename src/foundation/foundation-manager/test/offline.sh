@@ -59,7 +59,14 @@ node -e '
   };
   new FoundationPeer({ configDir: d + "/cfg", key: d + "/server.key", cert: d + "/server.pem", ca: d + "/ca.pem", log: () => {} }, {
     identity: async () => rec(), refreshIdentity: async () => {},
-    modules: async () => ({ rows: ["jellyfin:home", "immich:home", "identity:mgmt", "nextcloud-lab:lab"].map((x) => { const [name, environment] = x.split(":"); return { name, kind: "vm", vmname: name, environment, stack: "home", running: "running" }; }), health: null, backup: null }),
+    modules: async () => ({ rows: ["jellyfin:home", "immich:home", "identity:mgmt", "nextcloud-lab:lab"].map((x) => { const [name, environment] = x.split(":"); return { name, kind: "vm", vmname: name, environment, stack: "home", running: "running" }; }), health: null, backup: null,
+      // The worst condition per module (health.ts moduleHealth): jellyfin failing, one of its two issues acknowledged; another Environment'"'"'s nextcloud.
+      conditions: new Map([
+        ["jellyfin", { status: "critical", objects: 2, acknowledged: false, maintenance: false, flapping: false, issues: [
+          { object: "ci-1", label: "jellyfin", type: "reachability", status: "critical", reason: "timeout", message: "no answer on 8096", since: "2026-11-28T08:00:00Z", rootCause: ["node-1"], acknowledged: false, maintenance: false, heldBy: "lars" },
+          { object: "ci-2", label: "jellyfin data", type: "disk", status: "warning", reason: "82% used", message: null, since: "2026-11-27T10:00:00Z", rootCause: [], acknowledged: true, maintenance: false }] }],
+        ["nextcloud-lab", { status: "warning", objects: 1, issues: [{ object: "ci-9", label: "nextcloud-lab", type: "disk", status: "warning", acknowledged: false }] }],
+      ]) }),
     // The module reads of the site console, as its routes answer them.
     moduleDetail: async (name) => ({ status: 200, body: { data: { summary: { name, kind: "vm", badges: { run: "running", health: "pass", backup: "covered" } }, findings: [{ gate: "guest-memory", status: "pass", text: name + "  2.0G" }],
       show: { data: { description: "Media for " + name, version: "0.3.0", config: { secret: "s" }, moduleSource: "/home/tappaas/TAPPaaS/src/home/" + name }, at: null, error: null }, resolve: { data: { config: {} } }, backup: null, activity: [], jobs: [{ id: "j" }] }, at: "2026-11-28T00:00:00.000Z", error: null } }),
@@ -78,6 +85,12 @@ s="$(fm status --json 2>&1)"
 u="$(fm user list --json)"
 [[ "$(jq -r '[.[] | "\(.name):\(.shared):\(.email // "-")"] | join(" ")' <<<"${u}")" == "anna:false:anna@x.dk lars:true:l@x.dk" ]] && ok "user list: its users; one also elsewhere marked, with who they are" || bad "user list: ${u}"
 fm module list | grep -c '^jellyfin' >/dev/null && ok "module list: its modules" || bad "module list"
+ml="$(fm module list --json)"
+[[ "$(jq -r '[.[] | "\(.name):\(.health):\(.condition.objects // "-"):\([.condition.issues[]? | "\(.label)/\(.type)/\(.acknowledged)"] | join(";"))"] | join(" ")' <<<"${ml}")" == "immich:unknown:-: jellyfin:fail:2:jellyfin/reachability/false;jellyfin data/disk/true" ]] \
+    && ok "module list --json: each module's open conditions, acknowledged ones marked; none of another environment's" || bad "module list conditions: ${ml}"
+[[ "$(jq -r '[.[] | select(.name == "jellyfin") | .condition.issues[0] | "\(.message) \(.since) \(.object // "-") \(.rootCause // "-") \(.heldBy // "-")"] | join("")' <<<"${ml}")" == "no answer on 8096 2026-11-28T08:00:00Z - - -" ]] \
+    && ok "…what each says and since when, without the site's object ids, root causes or who held it" || bad "module list issue: ${ml}"
+fm module list | grep -E '^jellyfin .* 2 \(1 acknowledged\)$' >/dev/null && fm module list | grep -E '^immich .* -$' >/dev/null && ok "module list: how many conditions are open on each" || bad "module list open: $(fm module list)"
 # The Environment Console runs a verb with its service's PATH, which has no
 # curl: the system's is named outright, PATH is only the fallback.
 out="$(node -e 'const m = require(process.argv[1]); console.log([m.curlBin({}, () => true), m.curlBin({}, () => false), m.curlBin({ FOUNDATION_CURL: "/x/curl" }, () => true)].join(" "))' "${FM}")"

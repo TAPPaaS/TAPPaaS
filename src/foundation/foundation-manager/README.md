@@ -46,6 +46,11 @@ foundation-manager group add <environment>-<name> --display-name <name> [--apply
 foundation-manager group remove <environment>-<name> [--apply]
 ```
 
+`module list --json` carries, per module, the conditions open on its objects as the site console's
+module summary has them (what each is about, its type, what it says, since when, whether it is
+acknowledged), without the site's object ids, root causes or health rules; the Environment
+Console's Health page draws from it.
+
 `module show`, `module sections` and `module performance` are what the Environment Console draws a
 module's Overview and Performance from. The peer answers them only for a module of this Environment
 (404 otherwise) and only for the objects measured for that module (403 otherwise); it leaves out the
