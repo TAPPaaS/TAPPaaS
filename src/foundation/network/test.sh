@@ -1667,11 +1667,21 @@ else
         warn "Could not find the firewall VM's node — test VMs use their fixture's node (DHCP fails if that is another node)"
     fi
 
-    install_with_retry() {
+    # The online node with the most free memory. A VM in a zone every node
+    # carries (the environment's own) does not need the firewall's node, which
+    # by then holds the other test VMs; there the capacity pre-flight refused it.
+    roomiest_node() {
+        ssh -o BatchMode=yes -o ConnectTimeout=10 "root@$(get_node_hostname 0).mgmt.internal" \
+            "pvesh get /cluster/resources --type node --output-format json" 2>/dev/null \
+            | jq -r '[.[] | select(.status == "online" and .maxmem != null)] | max_by(.maxmem - .mem) | .node // empty' 2>/dev/null
+    }
+
+    install_with_retry() {   # <module> <dir> [<node>] — default: the firewall's node
         local mod="$1"
         local mod_dir="$2"
+        local node="${3:-${FW_NODE}}"
         local node_args=()
-        [[ -n "${FW_NODE}" ]] && node_args=(--node "${FW_NODE}")
+        [[ -n "${node}" ]] && node_args=(--node "${node}")
         # Source layout: most fixtures live flat in FIXTURES_DIR, but
         # test-fw-c lives in its own subdir (test-fw-c/) because it ships a
         # services/web/{install,update,delete}-service.sh + pinhole.json.
@@ -2336,7 +2346,10 @@ EVIDENCE
             && mv "${_zones_tmp}" "${CONFIG_DIR}/zones.json"
 
         install_with_retry test-fw-iot "${_snat_tmp}" || true
-        install_with_retry test-fw-svc "${_snat_tmp}" || true
+        # The client is in the environment's zone, which every node carries.
+        _svc_node="$(roomiest_node)"
+        [[ -n "${_svc_node}" ]] && info "  test-fw-svc goes to ${_svc_node}, the node with the most free memory"
+        install_with_retry test-fw-svc "${_snat_tmp}" "${_svc_node}" || true
 
         _svc_fqdn="test-fw-svc.${SNAT_SRC_ZONE}.internal"
         info "  Waiting up to 90s for both probe VMs in DNS..."
@@ -2386,9 +2399,22 @@ EVIDENCE
             _iot_live=0
         fi
 
+        # The client must exist too: with no client VM the probe returns nothing,
+        # and "unreachable without masquerade" passed for a VM that was never
+        # installed (hrossen, 2026-11-28).
+        if ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o BatchMode=yes \
+                "tappaas@${_svc_fqdn}" true >/dev/null 2>&1; then
+            _svc_live=1
+        else
+            fail "client VM ${_svc_fqdn} is not reachable — the source-NAT reachability checks below are not run"
+            _svc_live=0
+        fi
+
         # ── half 1: no masquerade declared -> the device must NOT answer ──
         if [[ "${_iot_live}" != "1" ]]; then
             skip "source-NAT reachability (device never came up — see above)"
+        elif [[ "${_svc_live}" != "1" ]]; then
+            skip "source-NAT reachability without masquerade (no client VM — see above)"
         elif _probe | grep -c "tappaas-snat-test-iot-ok" >/dev/null; then
             fail "device answered from ${SNAT_SRC_ZONE} WITHOUT masquerade — the subnet filter is not in effect, so the test proves nothing"
         else
@@ -2447,7 +2473,9 @@ EVIDENCE
         fi
 
         # ── half 2: same device, same client, masquerade in place ──
-        if _probe | grep -c "tappaas-snat-test-iot-ok" >/dev/null; then
+        if [[ "${_iot_live}" != "1" || "${_svc_live}" != "1" ]]; then
+            skip "source-NAT reachability with masquerade (no device or no client VM — see above)"
+        elif _probe | grep -c "tappaas-snat-test-iot-ok" >/dev/null; then
             pass "device reachable from ${SNAT_SRC_ZONE} WITH masquerade (#239 closed)"
         else
             fail "device still unreachable from ${SNAT_SRC_ZONE} with masquerade applied"
