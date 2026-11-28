@@ -440,3 +440,28 @@ A value shown in a manager's row is not repeated among the object's own rows abo
 value cannot be read yet (the object it comes from is not recorded) says so and keeps its button.
 This holds for every kind of object, not only a user: a group's members, a space's access and size
 limit, an account's limits.
+
+### As built (2026-11-28)
+
+Built as above, checked offline and in fixture mode. Where it differs:
+
+- **An attribute the value lacks reads "none"**, in `show` and in `fields` alike: "none, 36 KB used",
+  "Age rating limit: none" (no limit). `fields` lists every field it names, one line each; an object
+  lacking all of them says the `none` words.
+- **`from` needs its `class`.** A `now` with only a `title` joins the row of an operation that reads
+  the value (Remove a member joins Members). A `now` on a `new` operation, or with a key it does not
+  know, is left out and listed with the model's problems.
+- **A row that cannot be read** says "not reported yet": the object is a placeholder, or every object
+  it reads is. One reported and one not: the one, and "1 more not reported yet".
+- **`unit: "bytes"` also holds for the object's own rows** (a profile's picture quota reads 10 GB).
+- **A space's access reads its own `grants`** ("group demo-family (write)", "everyone (read)"): who
+  and how, everyone included. The graph does not carry `granted-to`'s read or write. Its `everyone`
+  field is hidden, since `grants` says it.
+- **"Change" says which** to a screen reader: "Change picture storage" (`OperateButton` takes an
+  `ariaLabel`).
+- **Field labels in the models** ("Full name", "Age rating limit", "Limit on streams at once") also
+  name the object's own rows.
+- **Plain buttons**, no value of their own: Remove, Home Assistant password, New shared space, Stop
+  managing, New library, What is used. Not reported today, so plain too: a Nextcloud's **Sharing
+  policy** and **Default storage limit** (the productivity-manager keeps them in its desired state,
+  not in the Environment CMDB).
