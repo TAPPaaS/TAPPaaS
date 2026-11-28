@@ -487,3 +487,34 @@ last recorded for each module, with when.
 
 Left for later: acknowledging a condition from here (it is the site's operation), and the health of
 what is not a module (an account, a space).
+
+### As built (2026-11-28)
+
+Built as above, checked offline and in fixture mode. Where it differs:
+
+- **The field is the site's `condition`**, per module in `GET modules` and `module list --json`: its
+  colour, acknowledged, maintenance, flapping, the objects judged and each issue with what it is about
+  (`label`), its type, status, message, reason, since and acknowledged or in maintenance. Left out:
+  the site's object ids, root causes, the health rule that quieted it, who held it, its hits. `null`
+  when the site's CMDB has no conditions for the module.
+- **The peer's `health` follows the conditions**, as on the site's Modules page (an acknowledged
+  condition reads pass), where it read only the gates before. So does what the foundation-manager
+  reports to `foundation.module`.
+- **A module's page is told its conditions the same way**: `GET modules/<name>`'s summary no longer
+  carries the site's object ids or root causes either.
+- **Worst first** is: failing, stopped, with a warning, then those whose only open conditions are
+  acknowledged or in maintenance (listed under What is open, marked). "Need a look" counts the first
+  three; the acknowledged are said after ("what is open on 1 other module is acknowledged"). A module
+  whose health is not known and has nothing open is in the short list, said so.
+- **What its checks found** shows only the findings that do not pass, and not the CVE scan's (the
+  health badge does not count them either).
+- **When the site cannot be reached**, "when" is the CMDB's `lastSeen` of each `foundation.module`
+  (the foundation-manager's last report). A read that fails after a good one keeps the last answer
+  and says when it was read and why the refresh failed; the recorded health is shown only when the
+  site has not answered since the console started.
+- **`module list`'s table** has an OPEN column ("2", "1 (1 acknowledged)", "-").
+- **Fixture mode** shows the fallback with `env-fixture-server.sh --site-unreachable`, or by touching
+  `site-unreachable` in the copied foundation-manager directory while it runs.
+
+The peer's part is in the site console (`peer.ts`, `main.ts`): the site console, the foundation Stack
+and env-control are updated together; against an older peer the page shows the checks' findings only.
