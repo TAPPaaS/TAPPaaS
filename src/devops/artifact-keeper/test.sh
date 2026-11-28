@@ -97,6 +97,127 @@ else
     skipt "not published — checked on the VM only"
 fi
 
+# 8. Paths only: from outside the site, the VM serves reads of the internet
+#    paths and nothing else. The VM's own address stands in for the proxy's hop
+#    (it is in the VM's zone, a trusted hop); the caller is in X-Forwarded-For.
+_env="$(remote "sudo cat /var/lib/artifact-keeper/caddy.env")"
+_trusted="$(sed -n 's/^AK_TRUSTED_PROXIES=//p' <<<"${_env}")"; _site="$(sed -n 's/^AK_SITE_NETWORKS=//p' <<<"${_env}")"
+[[ -n "${_trusted}" && -n "${_site}" ]] && pass "the VM knows the proxy's hop (${_trusted}) and the site (${_site:0:80})" \
+    || fail "caddy.env lacks the proxy's hop or the site's networks (the module's update writes them)"
+[[ "$(remote "sudo grep -c '^AK_GUEST_ACCESS_ENABLED=true' /run/artifact-keeper/backend.env")" -ge 1 ]] \
+    && pass "guest access is on (a public repository is readable without signing in)" || fail "guest access is not pinned on"
+VMIP="$(remote "hostname -I" | awk '{print $1}')"
+OUTSIDE=(-H 'X-Forwarded-For: 203.0.113.9')
+vcode() { remote "curl -s -o /dev/null -w '%{http_code}' --max-time 10 $*"; }
+if [[ "${_site}" == "0.0.0.0/0 ::/0" ]]; then
+    skipt "outside callers: not published, whoever reaches the VM is the site"
+elif [[ -n "${VMIP}" ]]; then
+    for p in / /api/v1/repositories /v2/; do
+        _c="$(vcode "${OUTSIDE[*]@Q}" "http://${VMIP}${p}")"
+        [[ "${_c}" == 403 ]] && pass "outside: ${p} answers 403 on the VM" || fail "outside: ${p} answers ${_c:-nothing} on the VM"
+    done
+    _c="$(vcode -X POST "${OUTSIDE[*]@Q}" "http://${VMIP}/api/v1/auth/login")"
+    [[ "${_c}" == 403 ]] && pass "outside: the password sign-in answers 403 on the VM" || fail "outside: the password sign-in answers ${_c:-nothing}"
+    mapfile -t IPATHS < <(remote "jq -r '(.config[\"network:proxy\"].proxyAccess // .proxyAccess // [])[] | select((.zones // []) | index(\"internet\")) | .paths[]' /etc/nixos/artifact-keeper.json")
+    for p in "${IPATHS[@]+"${IPATHS[@]}"}"; do
+        _probe="${p%\*}tappaas-test-absent"
+        _c="$(vcode "${OUTSIDE[*]@Q}" "http://${VMIP}${_probe}")"
+        [[ "${_c}" != 403 ]] && pass "outside: a read of ${p} reaches Artifact Keeper (${_c})" || fail "outside: a read of ${p} is refused on the VM"
+        _c="$(vcode -X DELETE "${OUTSIDE[*]@Q}" "http://${VMIP}${_probe}")"
+        [[ "${_c}" == 403 ]] && pass "outside: a write on ${p} answers 403" || fail "outside: a write on ${p} answers ${_c:-nothing}"
+    done
+fi
+if [[ -n "${VMIP}" ]]; then
+    # A wrong password: answered by the VM's Caddy, so it never counts towards
+    # locking the account.
+    _c="$(vcode -u admin:tappaas-test-wrong "http://${VMIP}/general/tappaas-test/x")"
+    [[ "${_c}" == 403 ]] && pass "the built-in admin's password is refused on package paths (${_c})" || fail "the admin's password on a package path answers ${_c:-nothing}"
+fi
+
+# 9. Declared repositories, end to end. A canary file in the first public and
+#    the first private repository; a read token scoped to the private one,
+#    valid one day; both removed at the end.
+REPOS="$(remote "jq -c '.artifactKeeperRepositories // []' /etc/nixos/artifact-keeper.json")"
+# akapi <method> <path> [<json body>] — the API on the VM as the built-in admin.
+akapi() {
+    remote "sudo bash -s" -- "$1" "$2" "$(base64 -w0 <<<"${3:-}")" <<'REMOTE'
+p=$(cat /var/lib/artifact-keeper/secrets/admin)
+t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+b="$(base64 -d <<<"$3")"
+if [ -n "$b" ]; then
+  curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $t" -H 'content-type: application/json' --data-binary "$b" "http://localhost$2"
+else
+  curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $t" "http://localhost$2"
+fi
+REMOTE
+}
+while read -r _k _v; do
+    [[ -n "${_k}" ]] || continue
+    _r="$(akapi GET "/api/v1/repositories/${_k}")"
+    if [[ "${_r##*$'\n'}" == 200 && "$(jq -r .visibility <<<"${_r%$'\n'*}")" == "${_v}" ]]; then
+        pass "repository ${_k} exists, ${_v}"
+    else
+        fail "repository ${_k}: HTTP ${_r##*$'\n'}, visibility $(jq -r '.visibility // "?"' <<<"${_r%$'\n'*}" 2>/dev/null) (declared ${_v})"
+    fi
+done < <(jq -r '.[] | "\(.key) \(.visibility // "private")"' <<<"${REPOS}")
+
+PUBREPO="$(jq -r '[.[] | select(.visibility == "public")][0].key // empty' <<<"${REPOS}")"
+PRIVREPO="$(jq -r '[.[] | select((.visibility // "private") == "private")][0].key // empty' <<<"${REPOS}")"
+if [[ -n "${PUB}" && -n "${FW4}" && -n "${PUBREPO}" && -n "${PRIVREPO}" ]]; then
+    CANARY="tappaas-canary-$$.txt"
+    _body="TAPPaaS canary $(date -u +%FT%TZ)"
+    _sha="$(printf '%s' "${_body}" | sha256sum | awk '{print $1}')"
+    for _k in "${PUBREPO}" "${PRIVREPO}"; do
+        _c="$(remote "sudo bash -s" -- "${_k}" "${CANARY}" "$(base64 -w0 <<<"${_body}")" <<'REMOTE'
+p=$(cat /var/lib/artifact-keeper/secrets/admin)
+t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+printf '%s' "$(base64 -d <<<"$3")" | curl -s -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer $t" --data-binary @- "http://localhost/api/v1/repositories/$1/artifacts/$2"
+REMOTE
+)"
+        [[ "${_c}" == 2* ]] && pass "canary uploaded to ${_k} from inside (${_c})" || fail "canary upload to ${_k} answers ${_c:-nothing}"
+    done
+    pcurl() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "${PUB}:443:${FW4}" "$@"; }
+    _c="$(pcurl "https://${PUB}/general/${PUBREPO}/${CANARY}")"
+    [[ "${_c}" == 200 ]] && pass "anonymous download from ${PUBREPO} through the proxy (200)" || fail "anonymous download from ${PUBREPO} answers ${_c:-nothing}"
+    _c="$(pcurl "https://${PUB}/general/${PRIVREPO}/${CANARY}")"
+    [[ "${_c}" == 401 || "${_c}" == 403 || "${_c}" == 404 ]] && pass "anonymous download from ${PRIVREPO} is refused (HTTP ${_c})" \
+        || fail "anonymous download from ${PRIVREPO} answers ${_c:-nothing}"
+    _rid="$(akapi GET "/api/v1/repositories/${PRIVREPO}" | sed '$d' | jq -r .id)"
+    _t="$(akapi POST /api/v1/auth/tokens "{\"name\":\"tappaas-test-$$\",\"scopes\":[\"read:artifacts\"],\"expires_in_days\":1,\"repo_selector\":{\"match_repos\":[\"${_rid}\"]}}" | sed '$d')"
+    TOKEN="$(jq -r '.token // empty' <<<"${_t}")"; TOKEN_ID="$(jq -r '.id // empty' <<<"${_t}")"
+    if [[ -n "${TOKEN}" ]]; then
+        _c="$(pcurl -H "Authorization: Bearer ${TOKEN}" "https://${PUB}/general/${PRIVREPO}/${CANARY}")"
+        [[ "${_c}" == 200 ]] && pass "token download from ${PRIVREPO} through the proxy (200)" || fail "token download from ${PRIVREPO} answers ${_c:-nothing}"
+        _c="$(pcurl -H "Authorization: Bearer ${TOKEN}" "https://${PUB}/general/${PUBREPO}/${CANARY}")"
+        [[ "${_c}" == 200 ]] && pass "the scoped token still reads the public repository (200)" || fail "the scoped token on ${PUBREPO} answers ${_c:-nothing}"
+    else
+        fail "no scoped read token could be made: ${_t:0:120}"
+    fi
+    # From outside, when an outside host is named: TAPPAAS_OUTSIDE_PROBE=<ssh destination>.
+    if [[ -n "${TAPPAAS_OUTSIDE_PROBE:-}" ]]; then
+        info "  From outside (${TAPPAAS_OUTSIDE_PROBE}):"
+        HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        _o="$({ printf 'AK_TOKEN=%q\n' "${TOKEN}"; cat "${HERE}/test-public.sh"; } \
+              | ssh -o BatchMode=yes -o ConnectTimeout=15 "${TAPPAAS_OUTSIDE_PROBE}" bash -s -- \
+                  "https://${PUB}" "/general/${PUBREPO}/${CANARY}" "/general/${PRIVREPO}/${CANARY}" "${_sha}" 2>&1)"
+        sed 's/^/  /' <<<"${_o}"
+        _p="$(sed -n 's/^Results: \([0-9]*\) passed, \([0-9]*\) failed$/\1 \2/p' <<<"${_o}")"
+        if [[ -n "${_p}" && "${_p#* }" == 0 ]]; then pass "from outside: ${_p% *} checks passed"
+        else fail "from outside: ${_p#* } failed (or the probe did not run)"; fi
+    else
+        skipt "from outside: set TAPPAAS_OUTSIDE_PROBE=<ssh destination outside the site> (test-public.sh runs there)"
+    fi
+    # Teardown: the token and the canaries.
+    [[ -n "${TOKEN_ID}" ]] && { [[ "$(akapi DELETE "/api/v1/auth/tokens/${TOKEN_ID}" | tail -1)" == 2* ]] \
+        && pass "the test token is revoked" || fail "the test token ${TOKEN_ID} could not be revoked"; }
+    for _k in "${PUBREPO}" "${PRIVREPO}"; do
+        [[ "$(akapi DELETE "/api/v1/repositories/${_k}/artifacts/${CANARY}" | tail -1)" == 2* ]] \
+            && pass "canary removed from ${_k}" || fail "canary ${CANARY} could not be removed from ${_k}"
+    done
+else
+    skipt "canary download: needs a published name and a public and a private repository in artifactKeeperRepositories"
+fi
+
 echo ""
 info "Results: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]

@@ -58,6 +58,124 @@ REMOTE
     done <<<"${_out}"
 fi
 
+# ── Who is "the site" for the VM's Caddy ──────────────────────────────────────
+# From outside the site the VM serves only reads of the paths the proxy opens to
+# the internet. caddy.env tells its Caddy which hop to believe (the networks of
+# the VM's own zone, where the proxy's interface is) and which callers are the
+# site (the route's own access list on the proxy, IPv4 and IPv6). Not published:
+# whoever reaches the VM is the site, its firewall decides.
+MODNAME="${1:-artifact-keeper}"
+trusted="$(vm "ip -j addr show scope global" 2>/dev/null | python3 -c '
+import ipaddress, json, sys
+nets = []
+for i in json.load(sys.stdin):
+    for a in i.get("addr_info", []):
+        n = str(ipaddress.ip_interface(a["local"] + "/" + str(a["prefixlen"])).network)
+        if n not in nets: nets.append(n)
+print(" ".join(nets))' 2>/dev/null || true)"
+# The route's catch-all handler on the proxy ("TAPPaaS: <module>") and the
+# access list attached to it. Proxy unreadable: caddy.env is left as it is.
+site=""
+if _caddy="$(caddy-manager list --json --no-ssl-verify 2>/dev/null)" && [[ -n "${_caddy}" ]]; then
+    site="$(jq -r --arg d "TAPPaaS: ${MODNAME}" '
+        . as $c | [.handlers[]? | select(.description == $d)] as $h
+        | if ($h | length) == 0 then "unpublished"
+          else ([$c.accessLists[]? | select(.uuid == $h[0].access_list_uuid)][0].client_ips // [] | join(" "))
+          end' <<<"${_caddy}" 2>/dev/null || true)"
+    case "${site}" in
+        unpublished) site="0.0.0.0/0 ::/0" ;;
+        "")          warn "  the route has no access list on the proxy (open to the internet?): only the VM's own zone may upload or use the API"
+                     site="${trusted}" ;;
+    esac
+else
+    warn "  the proxy's routes could not be read: the site's networks on the VM are left as they were"
+fi
+[[ -n "${trusted}" ]] || warn "  could not read the VM's own networks: the proxy's hop is not trusted, every caller counts as outside the site"
+want="$(printf 'AK_TRUSTED_PROXIES=%s\nAK_SITE_NETWORKS=%s\n' "${trusted}" "${site}")"
+if [[ -n "${site}" && "$(vm "sudo cat /var/lib/artifact-keeper/caddy.env" 2>/dev/null)" != "${want}" ]]; then
+    if printf '%s\n' "${want}" | vm "sudo install -m 0644 /dev/stdin /var/lib/artifact-keeper/caddy.env && sudo systemctl restart caddy"; then
+        info "  ${GN}✓${CL} The site's networks set on the VM: ${site}"
+    else
+        warn "  could not write the site's networks to the VM (caddy.env)"
+    fi
+fi
+
+# ── Repositories (artifactKeeperRepositories) ─────────────────────────────────
+# Created when missing, visibility brought to what is declared, group grants
+# added. Nothing is ever deleted. Then: every public repository, so none is
+# public by accident.
+REPOS="$(get_config_value 'artifactKeeperRepositories' '[]')"
+[[ "$(jq -r 'type' <<<"${REPOS}" 2>/dev/null)" == array ]] || { warn "  artifactKeeperRepositories is not a list — ignored"; REPOS='[]'; }
+_out="$(vm "sudo bash -s" -- "$(base64 -w0 <<<"${REPOS}")" <<'REMOTE' 2>/dev/null || true
+set -uo pipefail
+want="$(base64 -d <<<"$1")"
+p=$(cat /var/lib/artifact-keeper/secrets/admin)
+t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+[ -n "$t" ] && [ "$t" != null ] || { echo "nologin - -"; exit 0; }
+api() { curl -s -o /tmp/ak-api.json -w '%{http_code}' -H "Authorization: Bearer $t" -H 'content-type: application/json' "$@"; }
+n=$(jq length <<<"$want")
+for ((i = 0; i < n; i++)); do
+  r=$(jq -c ".[$i]" <<<"$want")
+  key=$(jq -r .key <<<"$r"); vis=$(jq -r '.visibility // "private"' <<<"$r")
+  code=$(api "http://localhost/api/v1/repositories/$key")
+  if [ "$code" = 404 ]; then
+    body=$(jq -c --arg v "$vis" '{key, name: (.name // .key), description: (.description // null), format: (.format // "generic"), repo_type: "local", visibility: $v}' <<<"$r")
+    code=$(api -X POST -d "$body" http://localhost/api/v1/repositories)
+    echo "created $key $code $(jq -r '.message // empty' /tmp/ak-api.json | tr ' ' _)"
+    [ "${code#2}" != "$code" ] || continue
+    api "http://localhost/api/v1/repositories/$key" >/dev/null
+  elif [ "$code" != 200 ]; then
+    echo "unreadable $key $code"; continue
+  fi
+  repo=$(cat /tmp/ak-api.json); rid=$(jq -r .id <<<"$repo")
+  if [ "$(jq -r .visibility <<<"$repo")" != "$vis" ]; then
+    code=$(api -X PATCH -d "{\"visibility\":\"$vis\"}" "http://localhost/api/v1/repositories/$key")
+    echo "visibility $key $code $vis"
+  fi
+  for kind in read write; do
+    acts=$([ $kind = read ] && echo '["read"]' || echo '["read","write"]')
+    while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      api "http://localhost/api/v1/groups?search=$(jq -rn --arg g "$g" '$g|@uri')&per_page=100" >/dev/null
+      gid=$(jq -r --arg g "$g" '.items[]? | select(.name == $g) | .id' /tmp/ak-api.json | head -1)
+      [ -n "$gid" ] || { echo "nogroup $key ${g// /_}"; continue; }
+      api "http://localhost/api/v1/permissions?target_type=repository&target_id=$rid&principal_type=group&principal_id=$gid&per_page=100" >/dev/null
+      have=$(jq -c '[.items[]?.actions[]] | unique' /tmp/ak-api.json)
+      [ "$(jq -n --argjson h "${have:-[]}" --argjson w "$acts" '$w - $h | length')" = 0 ] && continue
+      code=$(api -X POST -d "{\"principal_type\":\"group\",\"principal_id\":\"$gid\",\"target_type\":\"repository\",\"target_id\":\"$rid\",\"actions\":$acts}" http://localhost/api/v1/permissions)
+      echo "grant $key $code ${g// /_}:$kind"
+    done < <(jq -r --arg k "${kind}Groups" '.[$k] // [] | .[]' <<<"$r")
+  done
+done
+for pg in $(seq 1 20); do
+  api "http://localhost/api/v1/repositories?per_page=100&page=$pg" >/dev/null
+  [ "$(jq '.items | length' /tmp/ak-api.json 2>/dev/null)" -gt 0 ] 2>/dev/null || break
+  jq -r '.items[] | select(.visibility == "public") | "public \(.key) -"' /tmp/ak-api.json
+done
+rm -f /tmp/ak-api.json
+REMOTE
+)"
+declared_public="$(jq -r '.[] | select(.visibility == "public") | .key' <<<"${REPOS}" 2>/dev/null)"
+while read -r _what _key _code _rest; do
+    case "${_what}" in
+        created)    [[ "${_code}" == 2* ]] && info "  ${GN}✓${CL} Repository ${_key} created" \
+                                           || warn "  could not create repository ${_key} (HTTP ${_code}${_rest:+: ${_rest//_/ }})" ;;
+        visibility) [[ "${_code}" == 2* ]] && info "  ${GN}✓${CL} Repository ${_key} is ${_rest}" \
+                                           || warn "  could not make repository ${_key} ${_rest} (HTTP ${_code})" ;;
+        grant)      _g="${_rest%:*}"; _g="${_g//_/ }"
+                    [[ "${_code}" == 2* ]] && info "  ${GN}✓${CL} Repository ${_key}: ${_g} may ${_rest##*:}" \
+                                           || warn "  could not let ${_g} ${_rest##*:} ${_key} (HTTP ${_code})" ;;
+        nogroup)    info "  Repository ${_key}: group ${_code//_/ } appears after one of its members signs in; the grant follows at the next update" ;;
+        unreadable) warn "  repository ${_key} cannot be read (HTTP ${_code})" ;;
+        nologin)    warn "  the built-in admin could not sign in on the VM: repositories not checked" ;;
+        public)     if grep -qxF -- "${_key}" <<<"${declared_public}"; then
+                        debug "  public repository ${_key} (declared)"
+                    else
+                        warn "  repository ${_key} is public, not declared so: anyone in the site's zones reads it without signing in"
+                    fi ;;
+    esac
+done <<<"${_out}"
+
 URL="$(vm "sudo sed -n 's/^AK_EXTERNAL_URL=//p' /run/artifact-keeper/backend.env" 2>/dev/null || true)"
 if [[ "$(vm "sudo grep -c '^OIDC_ISSUER=' /run/artifact-keeper/backend.env" 2>/dev/null)" == 1 ]]; then
     install_note "  Open ${URL:-http://${HOST}} — Sign in with Authentik"

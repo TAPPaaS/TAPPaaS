@@ -2,7 +2,7 @@
   "$schema": "../../foundation/schemas/fields-schema.json",
   "scope": "module",
   "description": "Fields of the artifact-keeper module.",
-  "_note": "MODULE TIER (#567). Artifact Keeper provides no service yet; update.sh reads this field from the module's config.",
+  "_note": "MODULE TIER (#567). Artifact Keeper provides no service yet; update.sh reads these fields from the module's config.",
   "fields": {
     "artifactKeeperAdmins": {
       "description": "Authentik usernames that are Artifact Keeper administrators: they create repositories, grant access and see every repository. They become administrators at the first update after their first sign-in. Anyone else in the site's user groups may sign in and gets what the repositories' grants give them.",
@@ -15,6 +15,31 @@
       "example": [
         "lars"
       ]
+    },
+    "artifactKeeperRepositories": {
+      "description": "Repositories the module keeps: each {key, visibility, format, description, readGroups, writeGroups}. A missing one is created as a local repository; its visibility is brought to what is declared (public: anyone may read it without signing in; internal: anyone signed in; private, the default: only grants); each group in readGroups may read, each in writeGroups may read and write. Nothing is deleted: a repository or grant left out of the list stays, and is changed in the web UI.",
+      "type": "array",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": [],
+      "example": [
+        {
+          "key": "tappaas-images",
+          "visibility": "public",
+          "description": "TAPPaaS images, public downloads"
+        },
+        {
+          "key": "tappaas-private",
+          "visibility": "private",
+          "readGroups": [
+            "tappaas-customers"
+          ],
+          "description": "Closed-source assets, a token or a grant to read"
+        }
+      ],
+      "note": "format defaults to generic (files at /general/<key>/<path>). A group named in a grant exists in Artifact Keeper once one of its members has signed in with Authentik; the grant follows at the next update. A public repository is reachable from the internet only on the paths the route's proxyAccess opens to it."
     }
   }
 }

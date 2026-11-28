@@ -33,13 +33,57 @@ serves release assets at their GitHub path
   repository can be granted to a group. With sign-in configured, local passwords are refused,
   except the built-in `admin` account's break-glass login (its password is on the VM,
   `/var/lib/artifact-keeper/secrets/admin`).
-- **Not on the internet by default.** The site's proxy lets in the site's own zones only. A
-  repository meant for the public needs `proxyAllowedZones` to include `internet`.
+- **Not on the internet by default.** The site's proxy lets in the site's own zones only. To
+  offer downloads to the public, open just their paths (below); never set the route's
+  `proxyAllowedZones` to `internet`, which would publish the web UI, the API and sign-in too.
+- **Guest access is on**, so a repository marked `public` is readable without signing in.
+  Artifact Keeper creates repositories `private`; the update lists every public repository that
+  is not declared public.
+- **The built-in `admin`'s password** (the break-glass when sign-in with Authentik is broken)
+  works at the sign-in page only, from inside the site. Artifact Keeper would also take it as
+  HTTP Basic credentials on every package path; the VM's Caddy refuses that from anywhere but
+  the VM itself, so a wrong guess never counts towards locking the account.
 - **Left out on purpose:** OpenSearch (search uses PostgreSQL's full text instead), and the
   Trivy, Grype-adapter, OpenSCAP and Dependency-Track scanners: the site's own CVE work stays
   the one that counts.
 - Data: artifacts in `/var/lib/artifact-keeper/storage`, metadata in PostgreSQL, both on the
   VM's disk and in its backup. Artifact Keeper's own export (`ak` backups) is not used.
+
+### Public downloads: the paths only
+
+One instance can serve the public and the site. The internet reaches only the download paths
+you name; the web UI, sign-in, the API (uploads included) and the admin pages stay with the
+site's zones. Two layers enforce it: the site's proxy opens the named paths to `internet`
+(`proxyAccess`), and the VM's own Caddy serves outside callers nothing but reads (`GET`,
+`HEAD`) of those same paths, whatever the proxy lets through.
+
+```bash
+module-manager module modify artifact-keeper --set 'proxyAccess=[{"paths":["/general/tappaas-images/*","/general/tappaas-private/*"],"zones":["internet"],"description":"Image downloads: anonymous for the public repository, a token for the private one"}]'
+module-manager module modify artifact-keeper --set 'artifactKeeperRepositories=[{"key":"tappaas-images","visibility":"public","description":"TAPPaaS images, public downloads"},{"key":"tappaas-private","visibility":"private","readGroups":["tappaas-customers"],"description":"Closed-source assets"}]'
+```
+
+| Repository | Visibility | Download from the internet | Upload |
+|---|---|---|---|
+| `tappaas-images` | public | `https://<name>/general/tappaas-images/<path>`, anonymous | from the site, a token that may write |
+| `tappaas-private` | private | the same path, with `Authorization: Bearer <token>`; anonymous is refused | from the site, an administrator or a group with write |
+
+`artifactKeeperRepositories` creates a missing repository, brings its visibility to what is
+declared and grants each group in `readGroups` (read) and `writeGroups` (read and write). It
+never deletes a repository or a grant. An Authentik group appears in Artifact Keeper when one of
+its members first signs in; its grant follows at the next update.
+
+**Tokens.** Each person makes their own under their profile in the web UI: scoped to
+one repository (read-only for downloads), with an expiry, revocable one by one. A machine that
+downloads closed-source assets gets a token of its own, never a person's password.
+
+**Uploads** go through the API, so from inside the site only:
+`curl -T <file> -H "Authorization: Bearer <token>" https://<name>/api/v1/repositories/<repo>/artifacts/<path>`.
+Neither the site's proxy nor the VM's Caddy limits the size of an upload or times a slow one
+out; Artifact Keeper's own limit is 10 GiB (see Troubleshooting in INSTALL.md).
+
+From outside the site, `test-public.sh` checks what the internet reaches (anonymous public
+download, a refused anonymous private one, a token download, 403 for everything else); the
+module's `test.sh` runs it on another host when `TAPPAAS_OUTSIDE_PROBE=<ssh destination>` is set.
 
 ### Making someone an administrator
 
@@ -66,7 +110,7 @@ their first sign-in.
 |---|---|
 | `cluster:vm`, `templates:nixos` | the VM and its NixOS configuration |
 | `backup:vm` | the VM, the artifacts and the database, backed up |
-| `network:proxy` | `artifact-keeper.<domain>` through Caddy, for the site's zones |
+| `network:proxy` | `artifact-keeper.<domain>` through Caddy, for the site's zones, and the download paths opened to the internet |
 | `network:rules` | the firewall rules for port 80 |
 | `identity:identity` | Sign in with Authentik |
 | `logging:logs` (optional) | the VM's logs in Loki |

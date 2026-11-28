@@ -24,7 +24,14 @@
 #     OpenSCAP or Dependency-Track: the site's CVE work stays authoritative;
 #   - sign-in with Authentik (identity:identity writes
 #     /etc/secrets/artifact-keeper.env); with it, local passwords are refused
-#     except the built-in admin's break-glass login;
+#     except the built-in admin's break-glass login, which the VM's Caddy
+#     keeps to the sign-in page (site-only): its password is refused on
+#     every other path, from anywhere but the VM itself;
+#   - guest access on, so a repository marked public is readable without a
+#     credential; each repository's visibility decides;
+#   - from outside the site (the caller in X-Forwarded-For, which the site's
+#     proxy sets, is not in the networks update.sh writes to caddy.env), only
+#     reads of the paths the proxy opens to the internet are served;
 #   - secrets made once on the VM (/var/lib/artifact-keeper/secrets).
 # ============================================================================
 
@@ -48,6 +55,14 @@ let
   zone0 = let z = moduleCfg.zone0 or null; in if z == null then "" else z;  # `or` misses an explicit null
   publicUrl = if published then "https://${proxyDomain}"
               else "http://${vmname}${lib.optionalString (zone0 != "") ".${zone0}"}.internal";
+
+  # The paths the site's proxy opens to the internet: the proxyAccess rules
+  # whose zones include `internet` (network:proxy applies the same rules).
+  # From outside the site, the VM's Caddy serves reads of these and nothing else.
+  orNull = v: if v == null then [] else v;
+  proxyAccess = orNull (proxyCfg.proxyAccess or (moduleCfg.proxyAccess or null));
+  internetPaths = lib.unique (lib.concatMap (r: orNull (r.paths or null))
+    (builtins.filter (r: builtins.elem "internet" (orNull (r.zones or null))) proxyAccess));
 
   # The API and every package protocol go to the backend; the rest is the UI.
   backendPaths = [
@@ -118,6 +133,10 @@ let
       echo "ADMIN_PASSWORD=$(cat $s/admin)"
       echo "AK_EXTERNAL_URL=${publicUrl}"
       echo "CORS_ORIGINS=${publicUrl}"
+      # Anonymous reads of repositories marked public (a repository is
+      # private unless it says otherwise). Pinned: the admin setting cannot
+      # switch it off under a public repository.
+      echo "AK_GUEST_ACCESS_ENABLED=true"
 
       # Sign in with Authentik (identity:identity). Its groups are reflected as
       # local groups, so a repository can be granted to an Authentik group.
@@ -245,16 +264,48 @@ in
   };
 
   # -- Caddy: one port for the UI, the API and the package protocols ----------
+  # One `route`, so the order below is the order Caddy applies: the refusals
+  # first, then the backend, then the UI. (Bare `handle` blocks are re-sorted by
+  # Caddy, path matchers first, which would put the backend before a refusal.)
   services.caddy = {
     enable = true;
     # Restart, not reload, on a config change: reload goes through the admin
-    # API, which is off below.
+    # API, which is off below. update.sh restarts it when caddy.env changes.
     enableReload = false;
+    # The site's proxy is the trusted hop: the caller's address is the one it
+    # puts in X-Forwarded-For (it discards whatever the caller sent; strict
+    # takes the rightmost address that is not a trusted hop, so a forged value
+    # on the left never counts). update.sh writes caddy.env: the networks of
+    # the VM's own zone, where the proxy's interface is (AK_TRUSTED_PROXIES),
+    # and the site's networks, read from the route's access list on the proxy
+    # (AK_SITE_NETWORKS). Without them only the VM itself is "the site".
     globalConfig = ''
       auto_https off
       admin off
+      servers {
+        trusted_proxies static 127.0.0.0/8 ::1 {$AK_TRUSTED_PROXIES}
+        trusted_proxies_strict
+      }
     '';
     virtualHosts.":80".extraConfig = ''
+      # The built-in admin's password (HTTP Basic, user "admin"; "YWRtaW46" is
+      # "admin:" in base64) from anywhere but the VM itself. Artifact Keeper
+      # takes Basic credentials on every package path, and its admin keeps a
+      # password as the break-glass; that stays at the sign-in page.
+      @adminBasic {
+        header_regexp Authorization ^[Bb]asic[[:space:]]+YWRtaW46
+        not remote_ip 127.0.0.0/8 ::1
+      }
+      # From outside the site: everything but a read of an internet path.
+      @offsite {
+        not client_ip 127.0.0.0/8 ::1 {$AK_SITE_NETWORKS:127.0.0.1/32}
+      ${lib.optionalString (internetPaths != []) ''
+        not {
+          method GET HEAD
+          path ${lib.concatStringsSep " " internetPaths}
+        }
+      ''}
+      }
       @backend path ${lib.concatStringsSep " " backendPaths}
       # The web app's own background requests (a browser marks them
       # Sec-Fetch-Dest: empty) get a 401 without the Basic challenge: with it
@@ -265,22 +316,23 @@ in
         path ${lib.concatStringsSep " " backendPaths}
         header Sec-Fetch-Dest empty
       }
-      handle @browserApi {
-        reverse_proxy 127.0.0.1:8080 {
+      route {
+        respond @adminBasic "The built-in admin account signs in at the sign-in page, from inside the site." 403
+        respond @offsite "Only the public download paths are reachable from outside the site." 403
+        reverse_proxy @browserApi 127.0.0.1:8080 {
           flush_interval -1
           header_down -Www-Authenticate
         }
-      }
-      handle @backend {
-        reverse_proxy 127.0.0.1:8080 {
+        reverse_proxy @backend 127.0.0.1:8080 {
           flush_interval -1
         }
-      }
-      handle {
         reverse_proxy 127.0.0.1:3000
       }
     '';
   };
+  # AK_TRUSTED_PROXIES and AK_SITE_NETWORKS, written by update.sh. Optional: a
+  # first boot before the update serves the VM itself only.
+  systemd.services.caddy.serviceConfig.EnvironmentFile = "-${state}/caddy.env";
 
   environment.systemPackages = with pkgs; [ jq curl ];
 

@@ -32,6 +32,7 @@
   },
   "appVersion": "1.12.4",
   "artifactKeeperAdmins": [],
+  "artifactKeeperRepositories": [],
   "config": {
     "cluster:vm": {
       "cores": 4,

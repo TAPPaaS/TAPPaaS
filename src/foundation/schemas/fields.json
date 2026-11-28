@@ -265,6 +265,11 @@
       "apply": "none",
       "changeNote": "Read by artifact-keeper's update: a name added becomes an administrator at the next update after that person's first sign-in. Nothing else on the guest changes."
     },
+    "artifactKeeperRepositories": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by artifact-keeper's update: a repository added is created, a visibility changed is applied, a group added is granted. Nothing is deleted, and nothing else on the guest changes."
+    },
     "mailRelay": {
       "class": "in-place",
       "apply": "none",

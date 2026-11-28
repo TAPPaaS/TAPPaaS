@@ -46,6 +46,12 @@ cd src/devops/artifact-keeper && ./test.sh artifact-keeper
 | sign-in | Authentik configured |
 | an anonymous repository create | refused |
 | `https://artifact-keeper.<domain>/health` and `/v2/` | answer through the site's proxy |
+| the VM knows the proxy's hop and the site's networks; guest access on | yes |
+| from outside: the UI, the API, sign-in, a write on a download path | 403 |
+| the built-in admin's password on a package path | 403 |
+| each declared repository | exists, with its visibility |
+| with a public and a private repository: a canary anonymously, refused without a token, with a scoped token | 200, refused (the code is shown), 200; token revoked, canaries removed |
+| from outside (`TAPPAAS_OUTSIDE_PROBE=<ssh destination>`) | `test-public.sh` passes there |
 
 ## Troubleshooting
 
@@ -56,6 +62,11 @@ cd src/devops/artifact-keeper && ./test.sh artifact-keeper
 (`MAX_UPLOAD_SIZE`); set a larger one in `/var/lib/artifact-keeper/local.env` and restart
 `artifact-keeper.service`. Upload with a streaming client (`curl -T`), not `--data-binary`,
 which reads the whole file into memory.
+
+**Uploads or the API answer 403 "Only the public download paths are reachable from outside the
+site" from inside.** The VM does not know the site's networks yet, or they changed:
+`module-manager module update artifact-keeper` reads them from the proxy and writes
+`/var/lib/artifact-keeper/caddy.env`.
 
 **The log says a tag is "hollow".** After an upgrade the reindex flags multi-platform images
 whose other platforms were never fetched. The image still pulls; nothing to do.
