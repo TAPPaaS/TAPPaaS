@@ -3,7 +3,7 @@
 // backbone and where it stops, and what is read of the repository for it.
 
 import { CmdbHistory, CmdbShow } from "../../src/cmdb";
-import { Backbone, ModuleRef, adrRefs, backboneSteps, ciHistory, ciRecord, issuesUrl, openEvents, walkTrace, webUrlOf } from "../../src/cipanel";
+import { Backbone, ModuleRef, adrLink, adrRefs, backboneSteps, ciHistory, ciRecord, issuesUrl, openEvents, walkTrace, webUrlOf } from "../../src/cipanel";
 import { check, done } from "./check";
 
 const NOW = Date.parse("2026-10-31T12:00:00Z");
@@ -163,6 +163,13 @@ function backbone(): void {
   check(webUrlOf("https://codeberg.org/TAPPaaS/Community/") === "https://codeberg.org/TAPPaaS/Community", "an https remote without .git");
   check(webUrlOf(null) === null && webUrlOf("/srv/repo") === null, "no remote, or a path: no web address");
   check(issuesUrl("https://codeberg.org/TAPPaaS/TAPPaaS", "home assistant") === "https://codeberg.org/TAPPaaS/TAPPaaS/issues?state=open&q=home%20assistant", "the open issues naming the module");
+  const adrFile = "ADR-028 - Release Cadence and Patching.md";
+  const adrPublic = "https://codeberg.org/TAPPaaS/TAPPaaS/src/branch/stable/docs/ADR/ADR-028%20-%20Release%20Cadence%20and%20Patching.md";
+  check(adrLink("TAPPaaS", "https://codeberg.org/TAPPaaS/TAPPaaS", "stable", adrFile) === adrPublic, "a platform ADR opens in the public repository, on stable");
+  check(adrLink("TAPPaaS", "https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS", "production", adrFile) === adrPublic, "…the same link on a subscriber site: never into the private repository");
+  check(adrLink("TAPPaaS", "https://forgejo.tappaas.org/TAPPaaS/TAPPaaS", "main", adrFile) === adrPublic && adrLink("TAPPaaS", null, null, adrFile) === adrPublic, "…and on a site that tracks main, or has no remote");
+  check(adrLink("Community", "https://codeberg.org/TAPPaaS/Community", "main", "ADR-001 - X.md") === "https://codeberg.org/TAPPaaS/Community/src/branch/main/docs/ADR/ADR-001%20-%20X.md", "another repository's ADR opens where the site tracks it");
+  check(adrLink("Community", null, "main", "ADR-001 - X.md") === null, "…and has no link without a web address");
 }
 
 async function main(): Promise<void> {

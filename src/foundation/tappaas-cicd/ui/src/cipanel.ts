@@ -234,6 +234,17 @@ export function adrRefs(text: string): string[] {
 }
 
 // A git remote as the forge's web address: ssh or https, with or without .git.
+// Where a reader opens an ADR. The platform's own ADRs are always read in the public
+// repository, on its released branch: that link opens for everyone, whichever remote the
+// site itself updates from (the public repository, or a private one a person cannot sign in
+// to). An ADR newer than the public release is a dead link until that release. Another
+// repository's ADRs are read where the site tracks it.
+export const PUBLIC_ADRS = "https://codeberg.org/TAPPaaS/TAPPaaS/src/branch/stable/docs/ADR";
+export function adrLink(repository: string, web: string | null, branch: string | null, file: string): string | null {
+  if (repository === "TAPPaaS") return `${PUBLIC_ADRS}/${encodeURIComponent(file)}`;
+  return web ? `${web}/src/branch/${encodeURIComponent(branch ?? "stable")}/docs/ADR/${encodeURIComponent(file)}` : null;
+}
+
 export function webUrlOf(remote: string | null): string | null {
   if (!remote) return null;
   const ssh = /^(?:ssh:\/\/)?[^@/]+@([^:/]+)[:/](?:\d+\/)?(.+?)(?:\.git)?\/?$/.exec(remote);

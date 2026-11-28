@@ -17,7 +17,7 @@ import { parseJournal, parseLedger, sweepRuns, SweepRun } from "./activity";
 import { Cached, CachedMap, Entry } from "./cache";
 import { Cmdb, CmdbClassRow, CmdbError, CmdbHistory, CmdbRelationRow, CmdbShow } from "./cmdb";
 import { AssetPositions, AssetTree, DiskFacts, DiskPlacement, assetTree, diskPlacements } from "./assets";
-import { Backbone, CiHistoryRow, CiRecord, ModuleRef, TraceStep, adrRefs, ciHistory, ciRecord, issuesUrl, walkTrace, webUrlOf } from "./cipanel";
+import { Backbone, CiHistoryRow, CiRecord, ModuleRef, TraceStep, adrRefs, ciHistory, ciRecord, adrLink, issuesUrl, walkTrace, webUrlOf } from "./cipanel";
 import { RootChanges, SweepRunner, rootChanges } from "./openevents";
 import { RepositoryCatalog, moduleSourceOf, repositoryCatalog } from "./catalog";
 import { ModuleFields, moduleFieldRows, moduleSchema, schemaDoc } from "./fields";
@@ -975,9 +975,7 @@ export class Reads {
     }
     const adrs = adrRefs(["DESIGN.md", "README.md"].map((f) => read(join(dir, f))).join("\n") + read(m.json)).map((name) => {
       const file = files.find((f) => f.startsWith(name) && !/[0-9a-z]/i.test(f.charAt(name.length)));
-      // The ADR as the site has it: on the branch the repository tracks. `stable` when none is
-      // recorded: the public line, the one branch every reader can open.
-      return { name, link: file && web ? `${web}/src/branch/${encodeURIComponent(r.branch ?? "stable")}/docs/ADR/${encodeURIComponent(file)}` : null };
+      return { name, link: file ? adrLink(r.name, web, r.branch, file) : null };
     });
     return { name: m.name, version, issues: issuesUrl(web, m.name), adrs };
   }
