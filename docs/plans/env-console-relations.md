@@ -539,3 +539,59 @@ peer, the foundation-manager and `GET /api/v1/health` are unchanged):
   conditions count there, so picking the kind shows them. One kind shows only its modules and their
   conditions, in its one section. The address carries it (`/health?kind=upkeep`).
 - **The fallback** is as before: the recorded health has no conditions, so it offers no filter.
+
+## 11. Lists a Stack manager declares (design, 2026-11-28)
+
+Users and Modules are the two lists the console has of its own. A Stack manager with many kinds of
+object an administrator opens directly (the devops Stack's repositories, accounts and tokens,
+pipelines) declares further lists, each a menu entry of its own, in its `cmdb-model.json` beside
+`classes`, `relations` and `operations` (the CMDB reads none of it):
+
+```json
+"lists": [
+  { "title": "Repositories", "path": "repositories", "classes": ["devops.organisation", "devops.repository"] },
+  { "title": "Accounts and tokens", "path": "accounts", "classes": ["devops.account", "devops.token"] }
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `title` | The menu entry and the page's heading |
+| `path` | Its address segment: `/lists/<path>`, `/lists/<path>/<object id>` (lower case letters, digits, hyphens) |
+| `classes` | The kinds listed, in that order, each under its plural label |
+| `about` | Optional: one sentence under the heading |
+
+- **The menu**: the lists after Modules, in the managers' order; where several managers declare
+  lists, each manager's under its Stack's name, a small heading.
+- **The page** is the page Users and Modules are: the list on the left with the search box and the
+  `new` operations of its classes, the graph of the object picked, its view with its operations and
+  what they have set now.
+- **Where an object belongs**: put in the middle, an object is shown on the page that lists its
+  class, wherever it was reached from; the heading, the menu's mark and the address follow. A class
+  no page lists stays on the page it was reached from.
+- **Stacks**: a class's view says which list holds it, a link, and its objects open there.
+- A malformed entry, a path that is one of the console's own pages or another list's, or a class no
+  installed model has, is left out and listed with the model's problems.
+
+### As built (2026-11-28)
+
+Built as above, checked offline and in fixture mode (`forge-manager`, a fixture manager of the
+console's own with Repositories and Access keys). Where it differs or says more:
+
+- **One page, three kinds**: Users and Modules are two `ListPage`s (`envmodel.ts`), a declared
+  list another; `envobjects.tsx` draws them all. Their addresses and words are as before. The
+  search box and the graph's hint name a declared list's kinds from their labels ("Find a
+  repository or an organisation").
+- **A class no installed model has is left out of its list**, not the whole list; a list left with
+  no class is left out. A class of another installed manager's model, its own or a stub, may be
+  listed.
+- **The console's own pages** a path may not take: stacks, users, modules, health, activity,
+  lists, cmdb. Of two lists with one path the first is kept, in the managers' order (their
+  directory names), its own lists first.
+- **Users and Modules come first**: a user, a group or a module stays on its page even when a
+  declared list names its class; otherwise the first list that holds a class is its page.
+- **Health is set apart** in the menu when the lists have headings, so it does not read as the last
+  Stack's. At phone width the menu wraps onto more rows, the Stack's name in the row.
+- **A module's page** links an object to the page `pageOf` gives without the lists (the module page
+  is unchanged); the page it opens moves the object to its list, the address replaced.
+- **A list no installed manager declares** (`/lists/<path>` after the manager is removed) says so.
