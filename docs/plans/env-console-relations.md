@@ -397,3 +397,46 @@ Built as above, checked offline and in fixture mode. Where it differs:
   Environment CMDB (section 4's State) in place of the site's panes; What it holds, Who may use it
   and What it needs follow either way. A failed read is asked again after 30 seconds, not at
   every poll.
+
+## 9. What is set now, beside the button that changes it (design, 2026-11-28)
+
+An object's view lists, per Stack manager, buttons: Groups, Profile, Film limits, Storage limit. An
+administrator first wants to see what is set, and only then change it. Each manager's part of the
+view becomes a short list: what it is, its value now, and the button that changes it.
+
+| | Now | |
+|---|---|---|
+| **foundation-manager** | | |
+| Groups | Rossen administrators, Rossen users | Change |
+| Name and email | Anna Holm, anna@holm.example | Change |
+| **household-manager** | | |
+| Profile | child | Change |
+| Film limits | rated up to 11, from home only, 1 at once, no downloads | Change |
+| Picture storage | 20 GB, 6.1 GB used | Change |
+| **productivity-manager** | | |
+| Storage limit | none, 36 KB used | Change |
+
+Operations that have no value of their own (Remove, New shared space) stay plain buttons under the
+list.
+
+An operation says where its value is read, in its manager's model, as `now`:
+
+```json
+{ "on": "foundation.user", "verb": "profile set", "label": "Profile", "args": ["{name}"],
+  "now": { "from": { "relation": "applies-to", "class": "home.profile" }, "show": "{label}", "none": "none of their own" } }
+```
+
+| Key | Meaning |
+|---|---|
+| `from` | The objects the value is read from: those joined to the opened object by `relation` (either way), of `class`, matching `where`. Left out: the opened object itself. |
+| `show` | What each such object says: text with `{name}`, `{label}` (its name as people read it) and `{attributes.<field>}`. Several objects are joined with commas. |
+| `fields` | In place of `show`: attributes to list, each with its field's label and its value as the view formats it |
+| `none` | The words when there is nothing ("none of their own", "no Jellyfin account") |
+| `title` | The row's name where it is not the operation's label. Operations with the same title share one row, each with its own button (Members: Add a member, Remove a member). |
+
+A field of a class may say its `unit` (`bytes`), so a size reads as 20 GB, not 21474836480.
+
+A value shown in a manager's row is not repeated among the object's own rows above it. A row whose
+value cannot be read yet (the object it comes from is not recorded) says so and keeps its button.
+This holds for every kind of object, not only a user: a group's members, a space's access and size
+limit, an account's limits.
