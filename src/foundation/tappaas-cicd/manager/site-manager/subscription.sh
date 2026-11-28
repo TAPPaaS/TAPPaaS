@@ -50,6 +50,12 @@ sub_url() { printf 'https://%s/%s' "$1" "${2:-$(sub_field repo)}"; }
 # CHECK_WHY); 3 unreachable — a forge outage is not a lapsed subscription.
 check_access() {
     local host="$1" repo="${2:-$(sub_field repo)}" branch="${3:-$(sub_field branch)}" out rc
+    # Tests stand in for the forge: the command's exit code is the answer.
+    if [[ -n "${SUBSCRIPTION_CHECK_BIN:-}" ]]; then
+        rc=0; "${SUBSCRIPTION_CHECK_BIN}" "${host}" || rc=$?
+        CHECK_WHY="the forge refused the token"; (( rc == 3 )) && CHECK_WHY="the forge did not answer"
+        return "${rc}"
+    fi
     out="$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --heads "$(sub_url "${host}" "${repo:-${SUB_REPO_PATH}}")" "${branch:-production}" 2>&1)"; rc=$?
     CHECK_WHY=""
     (( rc == 0 )) && return 0
@@ -92,21 +98,39 @@ cmd_set() {
     token="$(tr -d '[:space:]' <<<"${token}")"
     [[ -n "${token}" ]] || die "set: no token given"
     mkdir -p "${SECRETS_DIR}" && chmod 700 "${SECRETS_DIR}" 2>/dev/null
+    # What was there before, so a token the forge refuses leaves nothing changed.
+    local prev="" prev_helper
+    prev_helper="$(git config --global --get "credential.https://${host}.helper" 2>/dev/null || true)"
+    if [[ -s "${SUB_FILE}" ]]; then
+        prev="$(mktemp "${SECRETS_DIR}/.subscription.prev.XXXXXX")" || die "cannot write in ${SECRETS_DIR}"
+        chmod 600 "${prev}"; cat "${SUB_FILE}" > "${prev}"
+    fi
     local tmp; tmp="$(mktemp "${SECRETS_DIR}/.subscription.XXXXXX")" || die "cannot write in ${SECRETS_DIR}"
     chmod 600 "${tmp}"
     jq -n --arg h "${host}" --arg u "${user}" --arg t "${token}" --arg d "$(date -u +%Y-%m-%d)" \
         --arg r "${repo}" --arg b "${branch}" \
         '{host: $h, user: $u, token: $t, since: $d, repo: $r, branch: $b}' > "${tmp}" && mv -f "${tmp}" "${SUB_FILE}" \
-        || { rm -f "${tmp}"; die "could not store the token"; }
+        || { rm -f "${tmp}" "${prev}"; die "could not store the token"; }
     # The helper answers only for this host; every other remote is untouched.
     git config --global --replace-all "credential.https://${host}.helper" "$(helper_cmd)" \
-        || die "could not register the credential helper in git"
+        || { rm -f "${prev}"; die "could not register the credential helper in git"; }
+    local rc=0
+    if (( check )); then check_access "${host}" "${repo}" "${branch}" || rc=$?; fi
+    if (( rc == 1 )); then
+        # Refused: back to what was there, the helper's registration included.
+        if [[ -n "${prev}" ]]; then mv -f "${prev}" "${SUB_FILE}"; else rm -f "${SUB_FILE}"; fi
+        if [[ -n "${prev_helper}" ]]; then git config --global --replace-all "credential.https://${host}.helper" "${prev_helper}"
+        else git config --global --unset-all "credential.https://${host}.helper" 2>/dev/null; fi
+        error "${CHECK_WHY} — check the token with whoever issued it"
+        if [[ -s "${SUB_FILE}" ]]; then error "  nothing was changed: the subscription stored before is kept"
+        else error "  nothing was stored"; fi
+        return 1
+    fi
+    rm -f "${prev}"
     info "Subscription stored for ${user}@${host} (token in ${SUB_FILE}, readable by this account only)"
     if (( check )); then
-        local rc=0; check_access "${host}" "${repo}" "${branch}" || rc=$?
         case "${rc}" in
             0) info "  the forge accepts it: $(sub_url "${host}" "${repo}") is readable" ;;
-            1) error "  ${CHECK_WHY} — check the token with whoever issued it"; return 1 ;;
             *) warn "  ${CHECK_WHY}; the token is stored, and the next update tries again" ;;
         esac
     fi

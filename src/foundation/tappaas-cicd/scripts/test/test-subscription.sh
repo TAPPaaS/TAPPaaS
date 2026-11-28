@@ -59,4 +59,24 @@ grep -q "repository modify TAPPaaS --url https://forge.example/TAPPaaS/TAPPaaS -
 out="$("${SUB}" show --offline 2>&1)"; grep -q "reads: https://forge.example/TAPPaaS/TAPPaaS (staging)" <<<"${out}" && ok "show names what it reads" || bad "show staging: ${out}"
 out="$(echo t | "${SUB}" set --repo 'bad repo' --no-check 2>&1)"; [[ $? != 0 ]] && ok "a malformed --repo is refused" || bad "bad repo accepted"
 
+# A token the forge refuses changes nothing.
+"${SUB}" clear >/dev/null 2>&1
+out="$(echo "bad-token" | SUBSCRIPTION_CHECK_BIN=false "${SUB}" set --user site-hr --host forge.example 2>&1)"
+[[ $? == 1 ]] && grep -q "nothing was stored" <<<"${out}" && ok "a refused first token fails" || bad "refused first set: ${out}"
+[[ ! -e "${TAPPAAS_SECRETS_DIR}/subscription.json" ]] && ok "…and leaves no token file" || bad "a refused token was stored"
+git config --global --get credential.https://forge.example.helper >/dev/null && bad "the helper stayed registered for a refused token" || ok "…and no helper"
+echo "good-token" | SUBSCRIPTION_CHECK_BIN=true "${SUB}" set --user site-hr --host forge.example >/dev/null 2>&1
+out="$(echo "bad-token" | SUBSCRIPTION_CHECK_BIN=false "${SUB}" set --host forge.example 2>&1)"
+[[ $? == 1 ]] && grep -q "stored before is kept" <<<"${out}" && ok "a refused renewal fails" || bad "refused renewal: ${out}"
+[[ "$(jq -r .token "${TAPPAAS_SECRETS_DIR}/subscription.json")" == good-token ]] && ok "…and the working token is kept" || bad "the working token was overwritten"
+git config --global --get credential.https://forge.example.helper >/dev/null && ok "…with its helper" || bad "the helper was dropped"
+ls -A "${TAPPAAS_SECRETS_DIR}" | grep -v '^subscription.json$' | grep . >/dev/null && bad "a temporary file was left in secrets: $(ls -A "${TAPPAAS_SECRETS_DIR}")" || ok "no temporary file is left"
+cat > "${TMP}/down" <<'DOWN'
+#!/usr/bin/env bash
+exit 3
+DOWN
+chmod +x "${TMP}/down"
+echo "later-token" | SUBSCRIPTION_CHECK_BIN="${TMP}/down" "${SUB}" set --host forge.example >/dev/null 2>&1
+[[ "$(jq -r .token "${TAPPAAS_SECRETS_DIR}/subscription.json")" == later-token ]] && ok "an unreachable forge still stores the token" || bad "outage dropped the token"
+
 echo; echo "${PASS} passed, ${FAIL} failed"; (( FAIL == 0 ))
