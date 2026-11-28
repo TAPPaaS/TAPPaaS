@@ -70,28 +70,34 @@ cloned from.
   format module supplies disk/fs/EFI). Output: `packages.x86_64-linux.image`, an
   EFI qcow2 (`nix build .#image`, i.e. `nixos-rebuild build-image
   --image-variant qemu-efi`).
-- **Runner / CI:** GitHub Actions,
-  [.github/workflows/build-nixos-template-image.yml](.github/workflows/build-nixos-template-image.yml),
-  on a hosted `ubuntu-latest`. Nix is installed via
-  `DeterminateSystems/nix-installer-action`; the image is built with `nix build`,
-  compressed with `zstd -19 --long=27`, and published with
-  `softprops/action-gh-release`.
-- **Trigger:** push a tag `nixos-template-v<version>` (or manual `workflow_dispatch`).
-- **Result:** a GitHub Release asset with the **stable, unversioned** name
-  `tappaas-nixos.qcow2.zst` — the release *tag* carries the version. The consumer
-  pointer is [tappaas-nixos.json](src/foundation/templates/tappaas-nixos.json):
-  `release/mirror-image-release.sh` copies the release to the site's artifact repository,
-  which becomes `imageLocation`
-  (`artifacts.tappaas.org/general/tappaas-images/nixos-template-v<version>/`); the GitHub
-  Release (`releases/download/nixos-template-v<version>/`) stays as `imageLocationFallback`.
+- **Runner / CI:** the forge's Woodpecker,
+  [.woodpecker/image-nixos.yml](.woodpecker/image-nixos.yml), on the image builder (the
+  [woodpecker-builder](src/devops/woodpecker-builder/) module: a VM with KVM that takes only
+  this repository's image pipelines). The build is
+  [templates/build-image.sh](src/foundation/templates/build-image.sh): `nix build` of the
+  pinned flake (`--no-write-lock-file`), `zstd -19 --long=27`, `SHA256SUMS`; it runs by hand
+  on any Linux host whose nix daemon offers `kvm`.
+- **Trigger:** a tag `nixos-template-v<version>` on the forge (release managers only). A
+  manual run with `IMAGE=nixos` and `IMAGE_VERSION=<test version>` is a test: it publishes to
+  `tappaas-images-test` and a GitHub draft, and removes both.
+- **Result:** the asset with the **stable, unversioned** name `tappaas-nixos.qcow2.zst` (the
+  tag carries the version) and `SHA256SUMS`, published by
+  [release/publish-image-release.sh](release/publish-image-release.sh) to
+  `artifacts.tappaas.org/general/tappaas-images/nixos-template-v<version>/` and, as the backup,
+  to the GitHub release `nixos-template-v<version>` in `TAPPaaS/images`; both are read back. A
+  release manager signs `SHA256SUMS`, then `release/bump-version.sh` points
+  [tappaas-nixos.json](src/foundation/templates/tappaas-nixos.json) at it: the repository as
+  `imageLocation`, GitHub as `imageLocationFallback`, the hash as `imageSha256`.
 
 ```mermaid
 flowchart LR
-  TAG[git tag nixos-template-vX] --> GHA[GitHub Actions ubuntu-latest]
-  GHA -->|nix build .#image| QCOW[EFI qcow2]
+  TAG[forge tag nixos-template-vX] --> WP[Woodpecker image builder, KVM]
+  WP -->|nix build .#image| QCOW[EFI qcow2]
   QCOW -->|zstd -19| ZST[tappaas-nixos.qcow2.zst]
-  ZST -->|action-gh-release| REL[(GitHub Release)]
-  REL -->|Create-TAPPaaS-VM.sh: curl + zstd -d| NODE[Proxmox node]
+  ZST -->|publish-image-release.sh| AK[(artifacts.tappaas.org)]
+  ZST -->|publish-image-release.sh| REL[(GitHub release, backup)]
+  AK -->|Create-TAPPaaS-VM.sh: curl, hash check, zstd -d| NODE[Proxmox node]
+  REL -.->|fallback| NODE
   NODE -->|qm importdisk → tanka1| DISK[imported disk]
   DISK -->|qm template vmid 8080| TPL[VM template]
 ```
@@ -112,14 +118,17 @@ template.
   `maurice-w/opnsense-vm-images`) with TAPPaaS management config injected into
   `/conf/config.xml` from
   [src/foundation/network/firewall-config.xml.template](src/foundation/network/).
-  It boots fully configured (LAN `10.0.0.1`, DNS/DHCP, hostname `firewall`, API).
-- **Runner / CI:** GitHub Actions,
-  [.github/workflows/build-opnsense-image.yml](.github/workflows/build-opnsense-image.yml).
-  The config injection runs **inside a FreeBSD VM** (`vmactions/freebsd-vm`)
-  because Linux cannot write UFS2; `zstd`-compressed and Release-published like the
-  NixOS image.
-- **Trigger:** push a tag `opnsense-firewall-v<version>` (or manual).
-- **Result:** GitHub Release asset `tappaas-firewall.qcow2.zst`.
+  It boots fully configured (LAN `10.0.0.1`, DNS/DHCP, hostname `network`, API).
+- **Runner / CI:** the forge's Woodpecker,
+  [.woodpecker/image-opnsense.yml](.woodpecker/image-opnsense.yml), on the image builder. The
+  build is [network/build-image.sh](src/foundation/network/build-image.sh): the base image is
+  checked against its pinned SHA-256 and its release's digest; the config injection runs
+  **inside a FreeBSD VM** under KVM (a pinned FreeBSD cloud image, the inject script on a
+  NoCloud seed, its result on a marker disk) because Linux cannot write UFS2; then
+  `zstd`, `SHA256SUMS`.
+- **Trigger:** a tag `opnsense-firewall-v<version>` on the forge (or a manual test run,
+  `IMAGE=opnsense`).
+- **Result:** `tappaas-firewall.qcow2.zst`, published like the NixOS image.
 - **Secrets model — bootstrap-then-rotate:** the public image bakes a well-known
   bootstrap API key + root password; on first deploy `config-firewall.sh` rotates
   both to unique values over the API and deletes the bootstrap key. Never leave a

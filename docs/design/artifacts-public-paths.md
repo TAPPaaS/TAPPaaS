@@ -113,13 +113,15 @@ same file. It is tried when the primary does not answer, answers an error, or
 serves a file whose hash does not match. Only when both fail does the
 installation stop.
 
-The images are still built by GitHub Actions and published as GitHub Releases.
-`release/mirror-image-release.sh <tag>` copies a release's image,
-`SHA256SUMS` and its signature into `tappaas-images`, checking the hash first,
-and `release/bump-version.sh` writes the repository as `imageLocation` and the
-GitHub Release as `imageLocationFallback`.
+The images are built on the forge, by the image pipelines on the image builder (a VM with KVM
+that takes only this repository's image pipelines), from a tag only release managers may push.
+`release/publish-image-release.sh` puts each release in `tappaas-images` and in a GitHub release
+in the unmirrored `TAPPaaS/images` (the backup), and reads both back. A release manager signs
+`SHA256SUMS`; `release/bump-version.sh` then writes the repository as `imageLocation` and the
+GitHub release as `imageLocationFallback`. `release/mirror-image-release.sh` repairs a release
+the repository lacks.
 
 | Pointer | `imageLocation` | `imageLocationFallback` |
 |---|---|---|
-| NixOS template | `https://artifacts.tappaas.org/general/tappaas-images/nixos-template-v<v>/` | `https://github.com/TAPPaaS/TAPPaaS/releases/download/nixos-template-v<v>/` |
-| OPNsense image | `https://artifacts.tappaas.org/general/tappaas-images/opnsense-firewall-v<v>/` | `https://github.com/TAPPaaS/TAPPaaS/releases/download/opnsense-firewall-v<v>/` |
+| NixOS template | `https://artifacts.tappaas.org/general/tappaas-images/nixos-template-v<v>/` | `https://github.com/TAPPaaS/images/releases/download/nixos-template-v<v>/` |
+| OPNsense image | `https://artifacts.tappaas.org/general/tappaas-images/opnsense-firewall-v<v>/` | `https://github.com/TAPPaaS/images/releases/download/opnsense-firewall-v<v>/` |

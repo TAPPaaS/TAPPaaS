@@ -30,7 +30,9 @@ flowchart LR
 | `test-roadmap-roundtrip.py` | All of them against a fake Vikunja (and a fake Forgejo for the public seed): seed, generate, compare with ROADMAP.md, the relay's rewrite, `--cut` against `roadmap-cut.py`, titles, the public list and `--public`, the editing CLI. Run by `scripts/test/test-roadmap-generate.sh`. |
 | `changelog.sh` | Release notes between two refs: the issues delivered and the changes, grouped, plus the config migrations added (ADR-025 D6). `--enrich` adds issue titles from the forge. |
 | `bump-version.sh` | Repoints `templates/tappaas-nixos.json` and `network/network.json` at newly built VM images and writes each image's SHA-256 beside its URL, from the release's signed `SHA256SUMS`; `--check` reports drift. Tested by `scripts/test/test-image-hashes.sh`. |
-| `mirror-image-release.sh` | Copies an image release (each file `SHA256SUMS` lists, checked first; `SHA256SUMS` and its signature) into the public repository `tappaas-images` at `artifacts.tappaas.org`, then reads it back anonymously. Run from inside the site with a write token. Tested by `scripts/test/test-mirror-image-release.sh`. |
+| `publish-image-release.sh` | Publishes a built image release (a build script's output directory) to `artifacts.tappaas.org` and to the GitHub backup release in `TAPPaaS/images`, then reads both back; `--draft` and `--remove` for test runs. The image pipelines run it. Tested by `scripts/test/test-publish-image-release.sh`. |
+| `mirror-image-release.sh` | The repair tool: copies an image release from GitHub into `artifacts.tappaas.org` (each file checked against `SHA256SUMS` first), or with `--sig-only` its signature alone. Run from inside the site with a write token. Tested by `scripts/test/test-mirror-image-release.sh`. |
+| `image-hosts.sh` | What those scripts and `sign-image-release.sh` share: uploads, downloads and read-backs on both hosts. |
 | `sign-image-release.sh` | Signs an image release's `SHA256SUMS` with a release manager's key and uploads `SHA256SUMS.sig` — the step CI cannot do. See `src/foundation/tappaas-cicd/SIGNING.md`, *Signing an image release*. |
 | `lib.sh` | Logging helpers shared by the release scripts (sourced, not run). |
 
@@ -167,21 +169,32 @@ release/changelog.sh --from v2.1 --to v2.2 --enrich > NOTES.md
 
 ## New VM images
 
-Images are built from a tag pushed to the **`github`** remote (that fires the Actions build; the
-mirror does not trigger it promptly), then the configs are repointed and the change travels the
-train like any other commit. The tag goes to **`origin` first**: the push mirror deletes a tag
-that is only on GitHub, which breaks the image's download URL. `bump-version.sh` refuses a tag
-that is not on both:
+Images are built on the forge by the image pipelines (`.woodpecker/image-nixos.yml`,
+`.woodpecker/image-opnsense.yml`), on the image builder (`src/devops/woodpecker-builder`), from a
+tag only release managers may push to the forge (`origin`). The pipeline publishes the release
+to `artifacts.tappaas.org` and, as the backup, to a GitHub release in the unmirrored
+`TAPPaaS/images`, and reads both back. Then the release is signed and the configs are
+repointed; the change travels the train like any other commit:
 
 ```bash
-git tag nixos-template-v1.5 && git push origin nixos-template-v1.5 && git push github nixos-template-v1.5
-# … wait for the GitHub Release …
-release/sign-image-release.sh nixos-template-v1.5
-AK_TOKEN_FILE=~/.tappaas/artifacts-token release/mirror-image-release.sh nixos-template-v1.5
+git tag nixos-template-v1.5      # then send the tag to origin (the forge) only
+# … wait for the image pipeline on ci.tappaas.org …
+AK_TOKEN_FILE=~/.tappaas/artifacts-token release/sign-image-release.sh nixos-template-v1.5
 release/bump-version.sh --nixos 1.5      # then commit and push to main
 ```
 
+`sign-image-release.sh` puts `SHA256SUMS.sig` on both hosts (the artifact repository only from
+inside the site, with its token; otherwise `mirror-image-release.sh <tag> --sig-only` copies it
+later).
+
+A test run first, when the build itself changed: run the pipeline by hand with `IMAGE=nixos` (or
+`opnsense`) and `IMAGE_VERSION=0.0-<something>`. It publishes to `tappaas-images-test` and a
+GitHub draft, reads both back and removes both.
+
 Installs download from `artifacts.tappaas.org` first (`imageLocation`) and from the GitHub
-Release when that fails (`imageLocationFallback`); either way the file must match
-`imageSha256`. `bump-version.sh` writes both, and refuses until the mirror serves the image with
-the release's hash (`TAPPAAS_IMAGE_PRIMARY_BASE=` points at the GitHub Release alone).
+release when that fails (`imageLocationFallback`); either way the file must match
+`imageSha256`. `bump-version.sh` writes both, and refuses until the repository serves the image
+with the release's hash (`TAPPAAS_IMAGE_PRIMARY_BASE=` points at the GitHub release alone). The
+releases built before the move are in `TAPPaaS/TAPPaaS`: for those, set
+`TAPPAAS_IMAGE_RELEASE_BASE=https://github.com/TAPPaaS/TAPPaaS/releases/download` and
+`TAPPAAS_IMAGE_TAG_REMOTES="origin github"`.
