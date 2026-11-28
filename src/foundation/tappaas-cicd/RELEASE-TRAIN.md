@@ -838,12 +838,11 @@ tappaas-train line close 2.4                                 # once both tips ar
 | `patch-day.yml` | a push to `main` | `patch-day` |
 | `embargo-port.yml` | the cron `embargo-port`, daily, set on the forge's Woodpecker | `port`, `embargo-check` |
 | `publish.yml` | the cron `publish`, every 15 minutes on the forge's Woodpecker (reads only the forge unless something is due) | `forge-publish.sh publish`: Codeberg gets public `stable` and its release tags, `TAPPaaSBiz/TAPPaaS` the newest subscriber tag of the release in production that has had its days on staging, and patched staging as its `staging` branch |
-| `design.yml` | a push to `main` touching `docs/ADR/` | `forge-publish.sh design`: Codeberg's `design` branch, the ADRs only |
-| `docs-trigger-forge.yml` | a push touching the synced docs | the docs site's build |
+| `docs-trigger-forge.yml` | a push to `main` touching the synced docs | the documentation site's build: tappaas.org is built from the forge's `main` |
 
 Secrets on the repository: `forge_train_token` (push to `rel/*` and `sub/*`), `forge_publish_token`
-(push to `TAPPaaSBiz/TAPPaaS`), `codeberg_publish_token` (push to Codeberg's `stable`, tags
-and `design`), `woodpecker_token` and `docs_pipeline_url`; and where to publish, `public_remote`
+(push to `TAPPaaSBiz/TAPPaaS`), `codeberg_publish_token` (push to Codeberg's `stable` and
+tags), `woodpecker_token` and `docs_pipeline_url` (the docs trigger); and where to publish, `public_remote`
 (`https://codeberg.org/TAPPaaS/TAPPaaS.git`) and `subscriber_remote`
 (`https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS.git`), so a rehearsal repository publishes to
 stand-ins and never to Codeberg. Woodpecker fails a whole pipeline when one secret it names is missing, so a

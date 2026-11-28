@@ -91,13 +91,8 @@ git -C "${S}" push -q -f origin origin/main:refs/heads/stable
 out="$(pub publish)"; [[ $? != 0 ]] && grep -q "embargoed patch" <<<"${out}" && ok "a stable holding an embargoed fix is refused" || bad "embargo leak: ${out}"
 [[ "$(git -C "${CB}" rev-parse stable)" == "$(git -C "${F}" rev-parse 'v2.4^{commit}')" ]] && ok "Codeberg kept its stable" || bad "Codeberg moved"
 
-echo "== design"
-out="$(pub design)"; [[ $? == 0 ]] && ok "design runs" || bad "design: ${out}"
-[[ "$(git -C "${CB}" ls-tree -r --name-only design)" == "docs/ADR/ADR-001.md" ]] && ok "design holds docs/ADR only" || bad "design tree: $(git -C "${CB}" ls-tree -r --name-only design)"
-out="$(pub design)"; grep -q "unchanged" <<<"${out}" && ok "an unchanged ADR set pushes nothing" || bad "design rerun: ${out}"
-c docs/ADR/ADR-002.md "two" "docs(adr): two" >/dev/null; git -C "${W}" push -q origin main
-D1="$(git -C "${CB}" rev-parse design)"; pub design >/dev/null
-[[ "$(git -C "${CB}" rev-parse design^)" == "${D1}" ]] && ok "a new ADR is a new commit on design's own history" || bad "design history"
-git -C "${CB}" merge-base --is-ancestor design "$(git -C "${F}" rev-parse main)" 2>/dev/null && bad "design shares history with main" || ok "design shares no history with main"
+echo "== no design branch"
+git -C "${CB}" rev-parse -q --verify refs/heads/design >/dev/null && bad "a design branch reached Codeberg" || ok "Codeberg gets no design branch"
+(cd "${S}" && bash "${PUB}" design >/dev/null 2>&1); [[ $? == 2 ]] && ok "the design mode is gone" || bad "design mode still answers"
 
 echo; echo "${PASS} passed, ${FAIL} failed"; (( FAIL == 0 ))

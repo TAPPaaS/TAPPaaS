@@ -22,7 +22,7 @@ Everything below is the operator's, or needs the operator's yes.
    |---|---|
    | `forge_train_token` | a token of a CI account with write to `TAPPaaS/TAPPaaS` (`rel/*`, `sub/*`) |
    | `forge_publish_token` | a token with write to `TAPPaaSBiz/TAPPaaS` and tags on `TAPPaaS/TAPPaaS` |
-   | `codeberg_publish_token` | a Codeberg token that can push `stable`, tags and `design` to `TAPPaaS/TAPPaaS` |
+   | `codeberg_publish_token` | a Codeberg token that can push `stable` and tags to `TAPPaaS/TAPPaaS` |
    | `public_remote` | `https://codeberg.org/TAPPaaS/TAPPaaS.git` |
    | `subscriber_remote` | `https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaS.git` |
    | `woodpecker_token`, `docs_pipeline_url` | for `docs-trigger-forge.yml` |

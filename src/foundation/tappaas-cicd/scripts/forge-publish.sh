@@ -17,12 +17,10 @@
 #             subscribers: the subscriber repository's production := the newest
 #             subscriber tag of the release in production that has had its
 #             days on staging; its staging := the forge's patched staging.
-#   design    Codeberg's design branch := docs/ADR/ of main, on a history of its
-#             own that can hold nothing else.
 #
 # Remotes (git URLs; credentials come from git's own configuration):
-#   PUBLIC_REMOTE      Codeberg's TAPPaaS/TAPPaaS        (publish, design)
-#   SUBSCRIBER_REMOTE  the forge's TAPPaaSBiz/TAPPaaS (publish)
+#   PUBLIC_REMOTE      Codeberg's TAPPaaS/TAPPaaS
+#   SUBSCRIBER_REMOTE  the forge's TAPPaaSBiz/TAPPaaS
 # Either may be unset: that half is skipped and says so.
 #
 # Exit: 0 published or nothing to do · 1 refused · 2 usage
@@ -32,7 +30,6 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 REPO_DIR="${TAPPAAS_REPO_DIR:-$(pwd)}"
 DRY_RUN="${DRY_RUN:-0}"
-DESIGN_PATH="docs/ADR"
 # shellcheck source=../lib/verify-repo.sh
 . "${HERE}/../lib/verify-repo.sh"
 # shellcheck source=../lib/patch-lines.sh
@@ -179,37 +176,7 @@ cmd_publish() {
     return "${rc}"
 }
 
-# The design branch: exactly docs/ADR/ of main, nothing else, ever.
-cmd_design() {
-    [[ -n "${PUBLIC_REMOTE:-}" ]] || { error "PUBLIC_REMOTE unset"; return 1; }
-    fetch_forge || return 1
-    local main tree have parent idx commit bad
-    main="$(g rev-parse refs/remotes/origin/main)"
-    g rev-parse -q --verify "${main}:${DESIGN_PATH}" >/dev/null || { error "main has no ${DESIGN_PATH}"; return 1; }
-    idx="$(mktemp)"; rm -f "${idx}"
-    GIT_INDEX_FILE="${idx}" g read-tree --empty
-    GIT_INDEX_FILE="${idx}" g read-tree --prefix="${DESIGN_PATH}/" "${main}:${DESIGN_PATH}"
-    tree="$(GIT_INDEX_FILE="${idx}" g write-tree)"; rm -f "${idx}"
-    bad="$(g ls-tree -r --name-only "${tree}" | grep -v "^${DESIGN_PATH}/" | head -1)"
-    [[ -z "${bad}" ]] || { error "the design tree would carry ${bad} — refused"; return 1; }
-    have="$(remote_ref "${PUBLIC_REMOTE}" refs/heads/design)"
-    parent=()
-    if [[ -n "${have}" ]]; then
-        g fetch --quiet "${PUBLIC_REMOTE}" "+refs/heads/design:refs/remotes/public/design" || { error "cannot fetch design"; return 1; }
-        [[ "$(g rev-parse "${have}^{tree}")" == "${tree}" ]] && { info "design: unchanged"; return 0; }
-        bad="$(g ls-tree -r --name-only "${have}" | grep -v "^${DESIGN_PATH}/" | head -1)"
-        [[ -z "${bad}" ]] || { error "Codeberg's design already holds ${bad} — look before publishing"; return 1; }
-        parent=(-p "${have}")
-    fi
-    commit="$(g -c user.name=tappaas-forge -c user.email=forge@tappaas.invalid commit-tree "${tree}" ${parent[@]+"${parent[@]}"} \
-        -m "docs: the ADRs as of main $(pl_short "${main}")")"
-    info "design: → $(pl_short "${commit}") (main $(pl_short "${main}"))"
-    [[ "${DRY_RUN}" == "1" ]] && { info "  dry run: not pushed"; return 0; }
-    g push --quiet "${PUBLIC_REMOTE}" "${commit}:refs/heads/design" || { error "push of design failed"; return 1; }
-}
-
 case "${1:-}" in
     publish) cmd_publish ;;
-    design)  cmd_design ;;
     *) sed -n '3,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
