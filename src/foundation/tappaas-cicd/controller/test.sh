@@ -48,7 +48,7 @@ for d in "${serial[@]}"; do
     name="controller/$(basename "${d}")"
     echo "==> ${name}/test.sh"
     t0=${SECONDS}
-    "${d}test.sh" "$@" || rc=$?
+    "${d}test.sh" "$@" < /dev/null || rc=$?
     times+=("$(( SECONDS - t0 )) ${name}")
     echo "<== ${name}: $(( SECONDS - t0 ))s"
 done

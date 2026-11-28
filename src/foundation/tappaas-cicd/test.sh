@@ -741,7 +741,9 @@ else
             # would otherwise be skipped here and vanish from the count.
             fail "${_tt_name} is not executable (commit it 100755)"
         else
-            _tt_out="$("${_tt}" 2>&1)" && _tt_rc=0 || _tt_rc=$?
+            # No stdin: run by hand from a terminal, a suite (or a stub) that
+            # reads it would wait on the terminal for good; the nightly has none.
+            _tt_out="$("${_tt}" 2>&1 < /dev/null)" && _tt_rc=0 || _tt_rc=$?
             tabletop_verdict "${_tt_name}" "${_tt_rc}" "${_tt_out}"
         fi
     done
