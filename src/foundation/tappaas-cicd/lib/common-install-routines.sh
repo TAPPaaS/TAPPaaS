@@ -2090,6 +2090,60 @@ tappaas_ssh_target_host() {
     printf '%s\n' "${a%%:*}"
 }
 
+# tappaas_known_hosts_locked <cmd...> — run <cmd> holding ~/.ssh/known_hosts.lock.
+# Modules update in parallel, and ssh-keygen -R rewrites the whole file through
+# a temp file and a rename: two unserialised rewrites, or an append landing
+# during one, lose a host's pin, and the next ssh to it fails "Host key
+# verification failed". Every TAPPaaS writer of known_hosts goes through here.
+# Without flock, or where the lock cannot be opened (a sandbox that can write
+# only known_hosts itself), <cmd> runs unlocked; a holder stuck past 30 s is
+# not waited for.
+tappaas_known_hosts_locked() {
+    local lock="${HOME}/.ssh/known_hosts.lock" fd rc=0
+    if ! command -v flock >/dev/null 2>&1 || ! { exec {fd}>>"${lock}"; } 2>/dev/null; then
+        "$@"
+        return $?
+    fi
+    flock -w 30 "${fd}" 2>/dev/null || true
+    "$@" || rc=$?
+    exec {fd}>&-
+    return "${rc}"
+}
+
+# tappaas_known_hosts_prune <file> — drop the "# <host>:22 SSH-2.0-…" banner
+# lines older ssh-keyscan appends left behind. Never read back, they had grown a
+# site's known_hosts to half comments. Atomic: a temp file renamed over it.
+# Call it holding the lock.
+tappaas_known_hosts_prune() {
+    local kh="$1" tmp
+    [[ -f "${kh}" ]] && grep -q '^#' "${kh}" 2>/dev/null || return 0
+    tmp="$(mktemp "${kh}.XXXXXX" 2>/dev/null)" || return 0
+    if grep -v '^#' "${kh}" > "${tmp}"; then
+        chmod 600 "${tmp}" && mv -f "${tmp}" "${kh}" && return 0
+    fi
+    rm -f "${tmp}"
+    return 0
+}
+
+_tappaas_repin_locked() {
+    local host="$1" kh="$2"
+    ssh-keygen -R "${host}" -f "${kh}" >/dev/null 2>&1 || true
+    ssh-keyscan -H -T 10 -t "${TAPPAAS_KEYSCAN_TYPES}" "${host}" 2>/dev/null | grep -v '^#' >> "${kh}" || true
+    tappaas_known_hosts_prune "${kh}"
+}
+
+_tappaas_forget_locked() {
+    local kh="$1" h
+    shift
+    for h in "$@"; do
+        [[ -n "${h}" ]] || continue
+        ssh-keygen -F "${h}" -f "${kh}" >/dev/null 2>&1 || continue
+        ssh-keygen -R "${h}" -f "${kh}" >/dev/null 2>&1 || true
+        debug "  dropped the known_hosts entry for ${h}" >&2
+    done
+    tappaas_known_hosts_prune "${kh}"
+}
+
 # tappaas_ssh_repin_host <host-or-ip> — drop every known_hosts entry for a host
 # and pin what it presents now. The ssh-keyscan banner comments are stripped:
 # they are pure noise and had grown one operator's known_hosts to 90% comments.
@@ -2098,8 +2152,7 @@ tappaas_ssh_repin_host() {
     [[ -n "${host}" ]] || return 1
     old="$(ssh-keygen -F "${host}" -f "${kh}" 2>/dev/null | grep -v '^#' \
            | ssh-keygen -lf - 2>/dev/null | awk '{print $2}' | head -1)" || true
-    ssh-keygen -R "${host}" -f "${kh}" >/dev/null 2>&1 || true
-    ssh-keyscan -H -T 10 -t "${TAPPAAS_KEYSCAN_TYPES}" "${host}" 2>/dev/null | grep -v '^#' >> "${kh}" || true
+    tappaas_known_hosts_locked _tappaas_repin_locked "${host}" "${kh}"
     new="$(ssh-keygen -F "${host}" -f "${kh}" 2>/dev/null | grep -v '^#' \
            | ssh-keygen -lf - 2>/dev/null | awk '{print $2}' | head -1)" || true
     # Narration goes to STDERR: these helpers are called inside command
@@ -2117,14 +2170,9 @@ tappaas_ssh_repin_host() {
 # "Host key verification failed" (nomad's move to dmz, 2026-10-17). Nothing is
 # scanned — the guest may still be booting. Always returns 0.
 tappaas_forget_guest_host_keys() {
-    local kh="${HOME}/.ssh/known_hosts" h
+    local kh="${HOME}/.ssh/known_hosts"
     [[ -f "${kh}" ]] || return 0
-    for h in "$@"; do
-        [[ -n "${h}" ]] || continue
-        ssh-keygen -F "${h}" -f "${kh}" >/dev/null 2>&1 || continue
-        ssh-keygen -R "${h}" -f "${kh}" >/dev/null 2>&1 || true
-        debug "  dropped the known_hosts entry for ${h}" >&2
-    done
+    tappaas_known_hosts_locked _tappaas_forget_locked "${kh}" "$@"
     return 0
 }
 
@@ -2154,6 +2202,27 @@ tappaas_ssh_host_key_changed() {
     # Any overlap means the pin still matches something on offer (a host may
     # present ed25519 + rsa while only one of them is pinned).
     grep -qxF -f <(printf '%s\n' "${pinned}") <(printf '%s\n' "${offered}") && return 1
+    return 0
+}
+
+# tappaas_forget_changed_host_key <host>... — drop a host's known_hosts entry
+# only when the host now presents a different key (a recreated or rebuilt
+# guest), so the next accept-new learns the new one. A valid pin stays:
+# dropping it unconditionally, as service scripts did before each ssh, failed
+# every ssh a parallel check made to that host in the gap (BatchMode does not
+# accept a new key). The probe is one ordinary login as tappaas, not a keyscan:
+# keyscan connections never authenticate and count against the guest's
+# per-source penalties. Always returns 0.
+tappaas_forget_changed_host_key() {
+    local h err
+    for h in "$@"; do
+        [[ -n "${h}" ]] || continue
+        err="$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new \
+               -o LogLevel=ERROR "tappaas@${h}" true 2>&1 >/dev/null)" && continue
+        grep -q 'REMOTE HOST IDENTIFICATION HAS CHANGED' <<<"${err}" || continue
+        tappaas_forget_guest_host_keys "${h}"
+        info "  ${h} presents a new host key: its old pin is dropped" >&2
+    done
     return 0
 }
 

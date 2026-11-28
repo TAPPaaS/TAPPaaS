@@ -93,11 +93,14 @@ in
   # every login (update-os sat 16 min, 2026-11-08). The keys are files, so no
   # agent at all. Scoped to tappaas and internal names: the agent still serves
   # git to the forge, a satellite's public address and tag signing (ssh-keygen
-  # -Y sign asks it directly). `Match all` closes the block.
+  # -Y sign asks it directly). `Match all` closes the block. UpdateHostKeys no:
+  # with it, a login that learns a guest's other key types rewrites the whole
+  # known_hosts, unlocked, and a module updating beside it loses its pins.
   programs.ssh.extraConfig = ''
     Match localuser tappaas host "*.internal,10.*,localhost,127.0.0.1,tappaas-cicd,tappaas?"
       IdentitiesOnly yes
       IdentityAgent none
+      UpdateHostKeys no
     Match all
   '';
 
@@ -390,7 +393,7 @@ in
       ProtectSystem = "strict";
       # config/ for the breadcrumb, /var/lib/tappaas for the heartbeat file; the
       # health hook (ADR-041 D2) runs assess, which may meet a new host's key.
-      ReadWritePaths = [ "/home/tappaas/config" "/var/lib/tappaas" "-/home/tappaas/.ssh/known_hosts" ];
+      ReadWritePaths = [ "/home/tappaas/config" "/var/lib/tappaas" "-/home/tappaas/.ssh/known_hosts" "-/home/tappaas/.ssh/known_hosts.lock" ];
     };
   };
 
@@ -591,7 +594,7 @@ in
     script = ''
       ${pkgs.coreutils}/bin/mkdir -p /home/tappaas/config/.cmdb-spool
       ${pkgs.coreutils}/bin/install -d -m 0700 /home/tappaas/.ssh
-      ${pkgs.coreutils}/bin/touch /home/tappaas/.ssh/known_hosts
+      ${pkgs.coreutils}/bin/touch /home/tappaas/.ssh/known_hosts /home/tappaas/.ssh/known_hosts.lock
     '';
   };
 
@@ -640,6 +643,7 @@ in
       ReadWritePaths = [
         "-/home/tappaas/config/.cmdb-spool"
         "-/home/tappaas/.ssh/known_hosts"
+        "-/home/tappaas/.ssh/known_hosts.lock"
       ];
       PrivateTmp = true;
       NoNewPrivileges = true;
@@ -701,6 +705,7 @@ in
         "/home/tappaas/config"
         "/var/lib/tappaas"
         "-/home/tappaas/.ssh/known_hosts"
+        "-/home/tappaas/.ssh/known_hosts.lock"
       ];
       PrivateTmp = true;
       NoNewPrivileges = true;
@@ -821,6 +826,7 @@ in
       ReadWritePaths = [
         "/home/tappaas/config"
         "-/home/tappaas/.ssh/known_hosts"
+        "-/home/tappaas/.ssh/known_hosts.lock"
       ];
       PrivateTmp = true;
       NoNewPrivileges = true;

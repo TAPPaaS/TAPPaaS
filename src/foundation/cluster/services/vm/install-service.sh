@@ -44,7 +44,7 @@ MGMT="mgmt"
 # hostname path that modules actually connect on.)
 for _z in "${ZONE0NAME}" "$(get_config_value 'zone1' '')" "$(get_config_value 'zone2' '')"; do
     [[ -n "${_z}" ]] || continue
-    ssh-keygen -R "${VMNAME}.${_z}.internal" >/dev/null 2>&1 || true
+    tappaas_forget_guest_host_keys "${VMNAME}.${_z}.internal"
 done
 
 # Read the VM's primary-NIC (net0) MAC from the Proxmox config. Used to turn a

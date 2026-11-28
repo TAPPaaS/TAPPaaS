@@ -286,11 +286,11 @@ esac
 # eagerly initialise SSO on startup. Fail here rather than produce a broken
 # deployment (issue #369).
 # A freshly (re)created or rebuilt VM can come back with a NEW host key under the
-# same name; clear any stale known_hosts entry first so StrictHostKeyChecking=
-# accept-new doesn't refuse the CHANGED key (same approach as update-os.sh
-# update_ssh_known_hosts). Done before the check, not only before the write: a
-# refused key made the check fail and blame the firewall (#738).
-ssh-keygen -R "${UPSTREAM}" >/dev/null 2>&1 || true
+# same name; a changed key's stale entry is dropped first so StrictHostKeyChecking=
+# accept-new doesn't refuse it. Only a changed one: a valid pin stays, or a check
+# running beside this one loses it. Done before the check, not only before the
+# write: a refused key made the check fail and blame the firewall (#738).
+tappaas_forget_changed_host_key "${UPSTREAM}"
 debug "  VM: verifying OIDC discovery URI reachable from ${UPSTREAM}"
 _oidc_ok=0 _oidc_rc=0
 for _attempt in 1 2 3; do

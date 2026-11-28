@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-identity-discovery-check.sh — identity's OIDC discovery check names an ssh
-# failure as one, and clears a changed host key before it runs (#738).
+# failure as one, and heals a changed host key before it runs (#738).
 #
 # After a guest's reboot or rebuild its ssh host key can change. The stale
 # known_hosts entry was cleared only before the WRITE step, so the check before it
@@ -22,7 +22,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/idcheck.XXXXXX")"
 trap 'rm -rf "${TMP}"' EXIT INT TERM
 
 # From the known_hosts clearing to the end of the check.
-awk '/^ssh-keygen -R "\$\{UPSTREAM\}"/{f=1} f{print} f&&/^    die "OIDC discovery URI unreachable/{getline; print; exit}' "${SRC}" > "${TMP}/block.sh"
+awk '/^tappaas_forget_changed_host_key "\$\{UPSTREAM\}"/{f=1} f{print} f&&/^    die "OIDC discovery URI unreachable/{getline; print; exit}' "${SRC}" > "${TMP}/block.sh"
 ck "the check block extracts" "yes" \
    "$(grep -q 'for _attempt in 1 2 3' "${TMP}/block.sh" && grep -q 'firewall rule' "${TMP}/block.sh" && echo yes || echo no)"
 
@@ -33,7 +33,7 @@ run() {
         : > "${T}/calls"
         info(){ :; }; debug(){ :; }; warn(){ echo "WARN $*"; }
         die(){ echo "DIE $*"; exit 1; }; sleep(){ :; }
-        ssh-keygen(){ echo keygen >> "${T}/calls"; }
+        tappaas_forget_changed_host_key(){ echo keygen >> "${T}/calls"; }
         ssh(){ echo ssh >> "${T}/calls"; local n rcs=(${RCS}); n=$(grep -c ssh "${T}/calls"); return "${rcs[$((n-1))]:-0}"; }
         UPSTREAM=nextcloud.rossen.internal VMNAME=nextcloud DISCOVERY_URI=https://auth.example/.well-known
         '"$(cat "${TMP}/block.sh")"'

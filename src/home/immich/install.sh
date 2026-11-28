@@ -98,7 +98,7 @@ if [[ "${HTTP_CODE}" == "201" ]]; then
     fi
 
     if [[ -n "${API_KEY}" ]]; then
-        ssh-keygen -R "${IMMICH_HOST}" >/dev/null 2>&1 || true
+        tappaas_forget_guest_host_keys "${IMMICH_HOST}"
         if printf '%s' "${API_KEY}" | ssh -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=accept-new "tappaas@${IMMICH_HOST}" \
             "{ [ -d /etc/secrets ] || sudo install -d -m 700 /etc/secrets; } && \

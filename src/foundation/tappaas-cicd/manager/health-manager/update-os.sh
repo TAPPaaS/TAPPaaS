@@ -237,8 +237,16 @@ update_ssh_known_hosts() {
     # updated.", "Original contents retained…") and route it to [Debug] — it is
     # noise on the console, useful only when troubleshooting.
     local _kh_out
-    _kh_out="$(ssh-keygen -R "${ip}" 2>/dev/null || true)"
+    _kh_out="$(tappaas_known_hosts_locked _update_ssh_known_hosts_locked "${ip}")"
     [[ -n "${_kh_out}" ]] && while IFS= read -r _kh_l; do debug "  ${_kh_l}"; done <<<"${_kh_out}"
+    return 0
+}
+
+# The rewrite and the append, under the shared known_hosts lock: a module
+# updating beside this one rewrites the same file.
+_update_ssh_known_hosts_locked() {
+    local ip="$1"
+    ssh-keygen -R "${ip}" 2>/dev/null || true
     # Best-effort: if the VM's sshd is mid-restart, ssh-keyscan returns non-zero
     # and the next wait_for_ssh/rebuild attempt will retry. Don't let a transient
     # failure here trip set -e and abort the retry loop.
@@ -246,6 +254,7 @@ update_ssh_known_hosts() {
     # which is never read back. Appending them every run had grown one operator's
     # known_hosts to 5711 lines of which 90% were these comments.
     ssh-keyscan -H "${ip}" 2>/dev/null | grep -v '^#' >> ~/.ssh/known_hosts || true
+    tappaas_known_hosts_prune ~/.ssh/known_hosts
 }
 
 # Wait for SSH to become available (cloud-init may still be setting up keys)

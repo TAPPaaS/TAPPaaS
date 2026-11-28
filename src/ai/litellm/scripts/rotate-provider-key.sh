@@ -87,7 +87,7 @@ fi
 # ── Step 1: Update env file + restart LiteLLM ────────────────────────────────
 info "  ${BOLD}Step 1${CL}: updating OPENROUTER_API_KEY in ${SECRETS_FILE}"
 
-ssh-keygen -R "${LITELLM_HOST}" >/dev/null 2>&1 || true
+tappaas_forget_changed_host_key "${LITELLM_HOST}"
 
 # Write a helper script on the remote VM via stdin to avoid quoting issues
 STEP1_SCRIPT=$(cat <<'EOSH'

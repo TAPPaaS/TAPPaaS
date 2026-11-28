@@ -296,6 +296,51 @@ else
     echo "  (ssh-keygen not found — tappaas_forget_guest_host_keys not tested here)"
 fi
 
+echo "known_hosts lock, prune and changed-key heal:"
+kl_home="$(mktemp -d)"; mkdir -p "$kl_home/.ssh"; KL_OLD_HOME="$HOME"; HOME="$kl_home"
+kl_kh="$kl_home/.ssh/known_hosts"
+# prune: banner comments go, keys stay, mode 600, nothing else touched
+printf '# 10.0.0.5:22 SSH-2.0-OpenSSH_10.0\na.internal ssh-ed25519 AAAA1\n# 10.0.0.5:22 SSH-2.0-OpenSSH_10.0\nb.internal ssh-ed25519 AAAA2\n' > "$kl_kh"
+tappaas_known_hosts_prune "$kl_kh"
+[[ "$(grep -c '^#' "$kl_kh")" -eq 0 && "$(grep -c ssh-ed25519 "$kl_kh")" -eq 2 ]] \
+    && ok "prune drops the banner lines and keeps every key" || bad "prune: $(tr '\n' '|' < "$kl_kh")"
+[[ "$(stat -c %a "$kl_kh" 2>/dev/null || stat -f %Lp "$kl_kh")" == 600 ]] && ok "pruned file is 0600" || bad "pruned file mode"
+[[ -z "$(find "$kl_home/.ssh" -name 'known_hosts.*' ! -name known_hosts.lock)" ]] && ok "no temp file left" || bad "temp file left"
+# the lock: runs its command and hands back its exit code
+rc=0; tappaas_known_hosts_locked bash -c 'exit 3' || rc=$?
+[[ "$rc" -eq 3 ]] && ok "locked command's exit code comes back" || bad "locked rc ($rc)"
+if command -v flock >/dev/null 2>&1; then
+    # A holder keeps the lock 2 s; a second writer waits for it.
+    ( exec 9>>"$kl_kh.lock"; flock 9; sleep 2 ) & kl_pid=$!
+    sleep 0.3; t0=$SECONDS
+    tappaas_known_hosts_locked true
+    [[ $((SECONDS - t0)) -ge 1 ]] && ok "a second writer waits for the holder" || bad "the lock did not serialise"
+    wait "$kl_pid" 2>/dev/null || true
+else
+    echo "  (flock not found — serialisation not tested here)"
+fi
+# forget prunes comments too
+printf '# banner\nc.internal ssh-ed25519 AAAA3\n' >> "$kl_kh"
+tappaas_forget_guest_host_keys not-pinned.internal
+[[ "$(grep -c '^#' "$kl_kh")" -eq 0 ]] && ok "a forget also prunes banner lines" || bad "forget left banner lines"
+# changed-key heal: only a changed key drops the pin
+fc_calls="$kl_home/fc"
+tappaas_forget_guest_host_keys() { echo "forget $*" >> "$fc_calls"; }
+ssh() { return 0; }
+: > "$fc_calls"; tappaas_forget_changed_host_key a.internal
+[[ ! -s "$fc_calls" ]] && ok "a host that logs in keeps its pin" || bad "a valid pin was dropped"
+ssh() { echo "Host key verification failed." >&2; return 255; }
+: > "$fc_calls"; tappaas_forget_changed_host_key a.internal
+[[ ! -s "$fc_calls" ]] && ok "a failure that is not a changed key keeps the pin" || bad "pin dropped on a plain failure"
+ssh() { printf '@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\nHost key verification failed.\n' >&2; return 255; }
+: > "$fc_calls"; rc=0; tappaas_forget_changed_host_key a.internal "" b.internal 2>/dev/null || rc=$?
+[[ "$rc" -eq 0 && "$(cat "$fc_calls")" == $'forget a.internal\nforget b.internal' ]] \
+    && ok "a changed key drops that host's pin (empty names skipped)" || bad "changed key: rc $rc, $(tr '\n' '|' < "$fc_calls")"
+unset -f ssh tappaas_forget_guest_host_keys
+# shellcheck source=common-install-routines.sh disable=SC1091
+. "${HERE}/common-install-routines.sh" >/dev/null 2>&1
+HOME="$KL_OLD_HOME"; rm -rf "$kl_home"
+
 echo "restart_units_on_change (guest side):"
 # A stub systemctl: `cat` prints the unit's definition (DEF_<unit> overrides it),
 # `show` reads its state from $UT/state.<unit>, `restart` logs and makes it active

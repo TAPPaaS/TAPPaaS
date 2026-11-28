@@ -92,9 +92,9 @@ _authentik_write_credentials() {
     done
 
     info "${BOLD}Fetching AUTHENTIK_BOOTSTRAP_TOKEN from ${fqdn}${CL}"
-    # Clear any stale host key (the VM may have been re-created with a new
-    # ed25519 key) so StrictHostKeyChecking=accept-new accepts the current one.
-    ssh-keygen -R "${fqdn}" 2>/dev/null || true
+    # Drop the pin if the VM presents a new key (re-created), so
+    # StrictHostKeyChecking=accept-new accepts the current one.
+    tappaas_forget_changed_host_key "${fqdn}"
     token="$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
         "tappaas@${fqdn}" \
         "sudo grep '^AUTHENTIK_BOOTSTRAP_TOKEN=' /etc/secrets/authentik.env | cut -d= -f2-" 2>/dev/null || true)"

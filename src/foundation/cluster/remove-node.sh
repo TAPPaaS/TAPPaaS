@@ -301,7 +301,7 @@ if [[ -n "${_ip}" ]]; then
         warn "  could not remove the DNS entry ${_fqdn} — dns-manager delete ${NODE} ${_fqdn#*.}"
     fi
 fi
-for _h in "${NODE}" "${_fqdn}" ${_ip}; do ssh-keygen -R "${_h}" >/dev/null 2>&1 || true; done
+tappaas_forget_guest_host_keys "${NODE}" "${_fqdn}" ${_ip}
 # Its network-install record (node-provisioner's consumed registration): the
 # console reads it as the node's install progress, so a node that is gone must
 # not seem to be installing.

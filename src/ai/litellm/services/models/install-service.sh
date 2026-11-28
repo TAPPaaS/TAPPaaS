@@ -71,8 +71,8 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
 fi
 
 # ── SSH helpers (all remote ops via heredoc to avoid quoting issues) ──────────
-ssh-keygen -R "${LITELLM_HOST}" >/dev/null 2>&1 || true
-ssh-keygen -R "${CONSUMING_HOST}" >/dev/null 2>&1 || true
+tappaas_forget_changed_host_key "${LITELLM_HOST}"
+tappaas_forget_changed_host_key "${CONSUMING_HOST}"
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ConnectTimeout=10)
 
 litellm_run() {

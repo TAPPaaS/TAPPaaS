@@ -70,7 +70,7 @@ if ! getent hosts "${HPB_HOST}" >/dev/null 2>&1; then
 Check that the zone's VLAN reaches the node hosting VMID $(jq -r '.vmid' "${EFFECTIVE_JSON}") (switch trunk, firewall VM trunks=), \
 or place the HPB in Nextcloud's zone ($(jq -r '.zone0 // "?"' "${NC_JSON}")) — see INSTALL.md."
 fi
-ssh-keygen -R "${HPB_HOST}" >/dev/null 2>&1 || true   # recreate-safe: a redeployed VM has a new host key
+tappaas_forget_guest_host_keys "${HPB_HOST}"   # recreate-safe: a redeployed VM has a new host key
 if ! ssh "${SSH_OPTS[@]}" "tappaas@${HPB_HOST}" true >/dev/null 2>&1; then
     die "${HPB_HOST} resolves but does not answer ssh — templates:nixos should have rebuilt it; check the engine log above"
 fi

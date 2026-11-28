@@ -57,7 +57,7 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
     exit 0
 fi
 
-ssh-keygen -R "${LITELLM_HOST}" >/dev/null 2>&1 || true
+tappaas_forget_changed_host_key "${LITELLM_HOST}"
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ConnectTimeout=10)
 
 # ── Wait for the provider to be able to answer ───────────────────────────────
