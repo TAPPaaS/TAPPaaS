@@ -508,7 +508,10 @@ Everything between a push and a signature runs on woodpecker-tappaas, from `.woo
 | `publish` | a cron on the forge, every 15 minutes; a due subscriber tag goes to `canary` first and to `production` once `canary/<commit>` records the canary's pass; `production` in the subscriber repository gets the newest subscriber tag that has had its two days on staging, its `staging` gets patched staging; it reads only the forge and contacts Codeberg only when the forge holds something not yet published (tags `published/*` record what was). Not the tag event: a pipeline builds from the tagged commit, and a release line's tree may predate the pipeline | `vX.Y.N+sK`: to `TAPPaaSBiz/TAPPaaS` `stable`; `-rc`: to its `canary` branch; a public tag: `rel/X.Y` to Codeberg `stable` with the tags reachable from it. GitHub follows Codeberg's own mirror |
 | docs | a push to `main` touching the synced documentation paths | starts the documentation site's build on the forge's Woodpecker; the site reads the forge's `main` with a read token of its own |
 
-The jobs hold no release key. A push token for Codeberg and one for `TAPPaaSBiz/TAPPaaS` are
+`publish` verifies before it pushes: a branch moves only to a release whose tag is signed by a
+key the target's own tip lists (ADR-033's check, with what the public or the subscribers already
+hold as the base), and only signed tags travel. Write access to the forge is therefore not
+enough to publish. The jobs hold no release key. A push token for Codeberg and one for `TAPPaaSBiz/TAPPaaS` are
 Woodpecker secrets, limited to the publish events.
 
 ## Consequences

@@ -23,6 +23,13 @@
 #   SUBSCRIBER_REMOTE  the forge's TAPPaaSBiz/TAPPaaS
 # Either may be unset: that half is skipped and says so.
 #
+# Nothing is pushed unsigned. A branch moves only to a release whose tag is
+# signed by a key the TARGET's own tip lists (lib/verify-repo.sh, as a site
+# checks an update): the forge is not trusted to say who may sign, what the
+# public and the subscribers already hold is. A target that holds nothing yet
+# takes its signers from the public repository's stable, or from
+# TAPPAAS_PUBLISH_TRUST_BASE=<commit> when that is empty too (the first publish).
+#
 # Exit: 0 published or nothing to do · 1 refused · 2 usage
 
 set -uo pipefail
@@ -59,6 +66,14 @@ remote_ref() { g ls-remote "$1" "$2" 2>/dev/null | awk 'NR==1 {print $1}'; }
 # remote_tags <remote> — the tags a remote has, one name per line.
 remote_tags() { g ls-remote --tags --refs "$1" 2>/dev/null | sed 's#.*refs/tags/##'; }
 
+# new_tags <remote> <tag>… — those the remote does not hold yet, in NEW_TAGS.
+new_tags() {
+    local remote="$1" t have; shift
+    have=" $(remote_tags "${remote}" | tr '\n' ' ') "
+    NEW_TAGS=()
+    for t in "$@"; do [[ "${have}" == *" ${t} "* ]] || NEW_TAGS+=("${t}"); done
+}
+
 # push_set <remote> <branch> <commit> <tags…> — push what differs, force-with-lease
 # on the branch: a line change at a boundary is not a fast-forward, and the lease
 # keeps a run from overwriting a move it did not see.
@@ -76,6 +91,65 @@ push_set() {
         || { error "  push to ${remote} failed"; return 1; }
 }
 
+# trust_base <remote> <branch> — the commit whose signers decide what may be
+# published to <remote>'s <branch>: what that branch holds now; for a branch
+# that does not exist yet, the public repository's stable; else the operator's
+# word. In TRUST_BASE; 1 with the reason in TRUST_WHY when there is none.
+trust_base() {
+    local remote="$1" branch="$2" c
+    TRUST_WHY="" TRUST_BASE=""
+    c="$(remote_ref "${remote}" "refs/heads/${branch}")"
+    if [[ -z "${c}" && -n "${PUBLIC_REMOTE:-}" ]]; then c="$(remote_ref "${PUBLIC_REMOTE}" refs/heads/stable)"; fi
+    [[ -n "${c}" ]] || c="${TAPPAAS_PUBLISH_TRUST_BASE:-}"
+    [[ -n "${c}" ]] || { TRUST_WHY="neither ${remote##*/} nor the public repository holds a release to take the signers from (first publish: TAPPAAS_PUBLISH_TRUST_BASE=<commit>)"; return 1; }
+    g cat-file -e "${c}^{commit}" 2>/dev/null || { TRUST_WHY="what the target holds, ${c:0:12}, is not in this repository"; return 1; }
+    TRUST_BASE="$(g rev-parse "${c}^{commit}")"
+}
+
+# signed_release <commit> <tag> <remote> <branch> — is <tag> on <commit> a
+# release the target's signers authorized? 0 yes, and SIGN_BASE is the commit
+# whose keys count for the tags that travel with it; 1 with SIGN_WHY.
+signed_release() {
+    local commit="$1" tag="$2" base rc=0 s r sig
+    SIGN_WHY="" SIGN_BASE=""
+    trust_base "$3" "$4" || { SIGN_WHY="${TRUST_WHY}"; return 1; }
+    base="${TRUST_BASE}"
+    VERIFY_AT=now verify_target "${REPO_DIR}" "${commit}" "${base}" || rc=$?
+    case "${rc}" in
+        0) ;;
+        4) SIGN_WHY="the target's tip $(pl_short "${base}") lists no signing keys"; return 1 ;;
+        *) SIGN_WHY="${VERIFY_REASON:-not a signed release}"; return 1 ;;
+    esac
+    SIGN_BASE="${VERIFY_BASE}"
+    [[ "${VERIFY_TAG}" == "${tag}" ]] && return 0
+    # Another tag on the same commit verified: this one must too.
+    tag_signed "${tag}" || { SIGN_WHY="${tag}: ${TAG_WHY}"; return 1; }
+}
+
+# tag_signed <tag> — signed by a key SIGN_BASE lists as valid today? TAG_WHY says why not.
+tag_signed() {
+    local s r sig rc=0
+    s="$(mktemp)"; r="$(mktemp)"
+    if VERIFY_AT=now verify_keyring "${REPO_DIR}" "${SIGN_BASE}" "${s}" "${r}"; then
+        sig="$(verify_tag_signature "${REPO_DIR}" "$1" "${s}" "${r}")" || rc=1
+    else sig="no signing keys at $(pl_short "${SIGN_BASE}")"; rc=1; fi
+    rm -f "${s}" "${r}"
+    TAG_WHY="${sig}"
+    return "${rc}"
+}
+
+# signed_tags <tag>… — those of the tags that are signed (SIGN_BASE's keys), in
+# SIGNED_TAGS. An unsigned one never travels: old releases from before signing
+# stay where they already are.
+signed_tags() {
+    local t skipped=0
+    SIGNED_TAGS=()
+    for t in "$@"; do
+        if tag_signed "${t}"; then SIGNED_TAGS+=("${t}"); else skipped=$((skipped + 1)); fi
+    done
+    (( skipped == 0 )) || info "  ${skipped} tag(s) without a valid signature are not sent"
+}
+
 # What was last published, as a tag on the forge; and recording it there.
 marker() { g rev-parse -q --verify "refs/tags/published/$1^{commit}" 2>/dev/null; }
 mark() {
@@ -90,8 +164,13 @@ publish_public() {
     tip="$(g rev-parse -q --verify refs/remotes/origin/stable)" || { error "the forge has no stable"; return 1; }
     t="$(g tag --points-at "${tip}" | grep -E "${PUBLIC_RE}" | sort -V | tail -1)"
     [[ -n "${t}" ]] || { error "stable $(pl_short "${tip}") is not a public release tag — nothing published"; return 1; }
+    if [[ "$(marker public)" == "${tip}" ]]; then info "public: ${t} is published already"; return 0; fi
+    # Signed first: only a signed tag's fields are a statement to rely on.
+    signed_release "${tip}" "${t}" "${PUBLIC_REMOTE}" stable \
+        || { error "stable ${t} is not a release the public repository's signers signed: ${SIGN_WHY} — nothing published"; return 1; }
     # A patch tag may not carry an embargoed patch (D3 rule 7). A boundary's
-    # feature release (no line field) ends the embargo of what it holds.
+    # feature release (a signed tag with no line field) ends the embargo of what
+    # it holds.
     if [[ -n "$(verify_tag_field "${REPO_DIR}" "${t}" line)" ]] && ! pl_publishable "${tip}"; then
         error "stable ${t} holds an embargoed patch: ${PL_WHY} — nothing published"; return 1
     fi
@@ -101,9 +180,9 @@ publish_public() {
         [[ "$(g cat-file -t "refs/tags/${c}")" == tag ]] || continue
         tags+=("${c}")
     done < <(g tag --merged "${tip}")
-    if [[ "$(marker public)" == "${tip}" ]]; then info "public: ${t} is published already"; return 0; fi
-    info "public: Codeberg stable → ${t} ($(pl_short "${tip}")), ${#tags[@]} release tag(s)"
-    push_set "${PUBLIC_REMOTE}" stable "${tip}" "${tags[@]}" && mark public "${tip}"
+    new_tags "${PUBLIC_REMOTE}" "${tags[@]}"; signed_tags ${NEW_TAGS[@]+"${NEW_TAGS[@]}"}
+    info "public: Codeberg stable → ${t} ($(pl_short "${tip}")), ${#SIGNED_TAGS[@]} new release tag(s)"
+    push_set "${PUBLIC_REMOTE}" stable "${tip}" ${SIGNED_TAGS[@]+"${SIGNED_TAGS[@]}"} && mark public "${tip}"
 }
 
 publish_subscriber() {
@@ -131,6 +210,9 @@ publish_subscriber() {
         [[ "$(g cat-file -t "refs/tags/${t}")" == tag ]] && tags+=("${t}")
     done < <(g tag --merged "${c}")
     if [[ "$(marker subscriber)" == "${c}" ]]; then info "subscribers: ${top} is published already"; return 0; fi
+    signed_release "${c}" "${top}" "${SUBSCRIBER_REMOTE}" production \
+        || { error "subscribers: ${top} is not a release the subscribers' signers signed: ${SIGN_WHY} — nothing published"; return 1; }
+    new_tags "${SUBSCRIBER_REMOTE}" "${tags[@]}"; signed_tags ${NEW_TAGS[@]+"${NEW_TAGS[@]}"}; tags=(${SIGNED_TAGS[@]+"${SIGNED_TAGS[@]}"})
     # The production canary takes it first, from the canary branch; production
     # moves for everyone else when the staging site has recorded its pass.
     # The gate is on from the day a canary site is recorded (the tag canary-site,
@@ -138,14 +220,14 @@ publish_subscriber() {
     if g rev-parse -q --verify refs/tags/canary-site >/dev/null && [[ "${TAPPAAS_CANARY_GATE:-on}" != off ]]; then
         if [[ "$(marker subscriber-canary)" != "${c}" ]]; then
             info "subscribers: canary → ${top} ($(pl_short "${c}"))"
-            push_set "${SUBSCRIBER_REMOTE}" canary "${c}" "${tags[@]}" && mark subscriber-canary "${c}" || return 1
+            push_set "${SUBSCRIBER_REMOTE}" canary "${c}" ${tags[@]+"${tags[@]}"} && mark subscriber-canary "${c}" || return 1
         fi
         if ! g rev-parse -q --verify "refs/tags/canary/$(pl_short "${c}")" >/dev/null; then
             info "subscribers: ${top} waits for the production canary"; return 0
         fi
     fi
-    info "subscribers: production → ${top} ($(pl_short "${c}")), ${#tags[@]} release tag(s)"
-    push_set "${SUBSCRIBER_REMOTE}" production "${c}" "${tags[@]}" && mark subscriber "${c}"
+    info "subscribers: production → ${top} ($(pl_short "${c}")), ${#tags[@]} new release tag(s)"
+    push_set "${SUBSCRIBER_REMOTE}" production "${c}" ${tags[@]+"${tags[@]}"} && mark subscriber "${c}"
 }
 
 # Patched staging is a paid branch too: the subscriber repository's `staging`
@@ -158,13 +240,16 @@ publish_staging() {
     t="$(g tag --points-at "${tip}" | grep -E "${PUBLIC_RE}|${SUB_RE}" | sort -V | tail -1)"
     [[ -n "${t}" ]] || { info "staging: its tip $(pl_short "${tip}") is not a signed release yet — nothing to publish"; return 0; }
     if [[ "$(marker subscriber-staging)" == "${tip}" ]]; then info "staging: ${t} is published already"; return 0; fi
+    signed_release "${tip}" "${t}" "${SUBSCRIBER_REMOTE}" staging \
+        || { error "staging: ${t} is not a release the subscribers' signers signed: ${SIGN_WHY} — nothing published"; return 1; }
     x="$(cut -d. -f1-2 <<<"${t#v}")"
     while IFS= read -r c; do
         { [[ "${c}" =~ ${SUB_RE} && "${c}" == "v${x}."* ]] || [[ "${c}" =~ ${PUBLIC_RE} ]]; } || continue
         [[ "$(g cat-file -t "refs/tags/${c}")" == tag ]] && tags+=("${c}")
     done < <(g tag --merged "${tip}")
-    info "staging: subscriber staging → ${t} ($(pl_short "${tip}")), ${#tags[@]} release tag(s)"
-    push_set "${SUBSCRIBER_REMOTE}" staging "${tip}" "${tags[@]}" && mark subscriber-staging "${tip}"
+    new_tags "${SUBSCRIBER_REMOTE}" "${tags[@]}"; signed_tags ${NEW_TAGS[@]+"${NEW_TAGS[@]}"}
+    info "staging: subscriber staging → ${t} ($(pl_short "${tip}")), ${#SIGNED_TAGS[@]} new release tag(s)"
+    push_set "${SUBSCRIBER_REMOTE}" staging "${tip}" ${SIGNED_TAGS[@]+"${SIGNED_TAGS[@]}"} && mark subscriber-staging "${tip}"
 }
 
 cmd_publish() {
@@ -178,5 +263,5 @@ cmd_publish() {
 
 case "${1:-}" in
     publish) cmd_publish ;;
-    *) sed -n '3,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '3,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

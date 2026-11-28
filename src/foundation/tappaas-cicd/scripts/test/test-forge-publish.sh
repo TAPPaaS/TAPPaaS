@@ -6,6 +6,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRAIN="${HERE}/../tappaas-train.sh"; PUB="${HERE}/../forge-publish.sh"
 command -v jq >/dev/null || { echo "jq not found — cannot run here."; exit 77; }
+command -v ssh-keygen >/dev/null || { echo "ssh-keygen not found — cannot run here."; exit 77; }
+# shellcheck source=../../lib/verify-repo.sh
+. "${HERE}/../../lib/verify-repo.sh"
 PASS=0; FAIL=0
 ok()  { echo "  ok: $1"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
@@ -19,16 +22,33 @@ mkdir -p "${TMP}/cfg"
 export TAPPAAS_CONFIG_DIR="${TMP}/cfg" TAPPAAS_BIN_DIR="${TMP}/bin" PUBLIC_REMOTE="${CB}" SUBSCRIBER_REMOTE="${PR}"
 c() { mkdir -p "$(dirname "${W}/$1")"; echo "$2" > "${W}/$1"; git -C "${W}" add -A; git -C "${W}" commit -qm "$3" ${4:+-m "$4"}; git -C "${W}" rev-parse HEAD; }
 git clone -q "${F}" "${W}" 2>/dev/null; git -C "${W}" checkout -q -B main
-c docs/ADR/ADR-001.md "one" "docs(adr): one" >/dev/null; c src/app "a" "feat(app): a" >/dev/null
-git -C "${W}" tag -a v2.4 -m "TAPPaaS 2.4"; git -C "${W}" branch -f stable HEAD
-c src/app "b" "feat(app): b" >/dev/null; git -C "${W}" tag -a v2.5 -m "TAPPaaS 2.5"; git -C "${W}" branch -f staging HEAD
+# Releases are signed: alice is the release key the repository lists, eve is nobody.
+ssh-keygen -q -t ed25519 -N '' -C alice -f "${TMP}/alice" </dev/null
+ssh-keygen -q -t ed25519 -N '' -C eve   -f "${TMP}/eve"   </dev/null
+# stag <repo> <key> <tag> <commit> [<fields>] — a signed release tag as tappaas-train writes it.
+stag() {
+    local lines; lines="$(verify_tag_lines "$1" "$4")"
+    git -C "$1" -c gpg.format=ssh -c user.signingkey="${TMP}/$2" tag -s "$3" -m "TAPPaaS ${3#v}" ${5:+-m "$5"} -m "${lines}" "$4"
+}
+c docs/ADR/ADR-001.md "one" "docs(adr): one" >/dev/null
+printf 'alice@x namespaces="git,tappaas-image" %s\n' "$(cut -d' ' -f1-2 "${TMP}/alice.pub")" > "${TMP}/signers"
+mkdir -p "${W}/.tappaas"; cp "${TMP}/signers" "${W}/.tappaas/allowed_signers"; git -C "${W}" add -A; git -C "${W}" commit -qm "chore: signers"
+ROOT="$(git -C "${W}" rev-parse HEAD)"
+c src/app "a" "feat(app): a" >/dev/null
+stag "${W}" alice v2.4 HEAD; git -C "${W}" branch -f stable HEAD
+git -C "${W}" tag -a v2.3 -m "TAPPaaS 2.3, from before signing" HEAD~1
+c src/app "b" "feat(app): b" >/dev/null; stag "${W}" alice v2.5 HEAD; git -C "${W}" branch -f staging HEAD
 git -C "${W}" push -q origin main staging stable --tags
 git clone -q "${F}" "${S}" 2>/dev/null
 pub() { (cd "${S}" && TAPPAAS_REPO_DIR="${S}" bash "${PUB}" "$@" 2>&1); }
 train() { TAPPAAS_REPO_DIR="${S}" "${TRAIN}" "$@" 2>&1; }
 
 echo "== the public half"
-out="$(pub publish)"; [[ $? == 0 ]] && ok "publish runs" || bad "publish: ${out}"
+out="$(pub publish)"; [[ $? != 0 ]] && grep -q "first publish" <<<"${out}" && ok "with nothing published yet and no trust base, nothing is published" || bad "first publish without a base: ${out}"
+git -C "${CB}" rev-parse -q --verify refs/heads/stable >/dev/null && bad "Codeberg got a stable without a trust base" || ok "…and Codeberg stays empty"
+out="$(TAPPAAS_PUBLISH_TRUST_BASE="${ROOT}" pub publish)"; [[ $? == 0 ]] && ok "the first publish, on the operator's trust base" || bad "publish: ${out}"
+git -C "${CB}" rev-parse -q --verify refs/tags/v2.4 >/dev/null && ok "the signed release tag is sent" || bad "v2.4 missing on Codeberg"
+git -C "${CB}" rev-parse -q --verify refs/tags/v2.3 >/dev/null && bad "an unsigned tag was sent" || ok "an unsigned tag in the history is not sent"
 [[ "$(git -C "${CB}" rev-parse stable)" == "$(git -C "${F}" rev-parse 'v2.4^{commit}')" ]] && ok "Codeberg stable = v2.4" || bad "Codeberg stable wrong"
 git -C "${CB}" rev-parse -q --verify refs/tags/v2.5 >/dev/null && bad "v2.5 (staging) reached Codeberg" || ok "the staging release stays on the forge"
 git -C "${CB}" rev-parse -q --verify refs/heads/main >/dev/null && bad "main reached Codeberg" || ok "main stays on the forge"
@@ -42,11 +62,11 @@ train line open 2.4 >/dev/null
 FIX="$(c src/app2 "x" "fix(app): data loss" "Patch: data")"; git -C "${W}" push -q origin main
 train patch-day >/dev/null; git -C "${S}" fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
 SUBTIP="$(git -C "${F}" rev-parse sub/2.4)"
-git -C "${S}" tag -a 'v2.4.0+s1' -m "TAPPaaS 2.4.0+s1" -m "line: 2.4
+stag "${S}" alice 'v2.4.0+s1' "${SUBTIP}" "line: 2.4
 line-base: $(git -C "${F}" rev-parse 'v2.4^{commit}')
 ring: release
 patches: 
-embargoed: ${FIX:0:12}" "${SUBTIP}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
+embargoed: ${FIX:0:12}"; git -C "${S}" push -q origin 'refs/tags/v2.4.0+s1'
 out="$(DRY_RUN=1 pub publish)"; grep -q "production → v2.4.0+s1" <<<"${out}" && ok "with no canary site recorded, production would move at once" || bad "no-canary publish: ${out}"
 cat > "${TMP}/fakessh" <<FAKE
 #!/usr/bin/env bash
@@ -86,10 +106,36 @@ out="$(pub publish)"; grep -q "is due yet" <<<"${out}" && ok "a fresh staging-er
 out="$(TAPPAAS_GATE2_DAYS=0 pub publish)"; [[ "$(git -C "${PR}" rev-parse production 2>/dev/null)" == "${SUBTIP}" ]] && ok "…and published once it has had its days" || bad "soaked tag not published: ${out}"
 
 echo "== nothing embargoed leaves (D3 rule 7)"
-git -C "${S}" tag -a v2.4.9 -m "bad" -m "line: 2.4" origin/main; git -C "${S}" push -q origin refs/tags/v2.4.9
+stag "${S}" alice v2.4.9 origin/main "line: 2.4
+line-base: $(git -C "${F}" rev-parse 'v2.4^{commit}')"; git -C "${S}" push -q origin refs/tags/v2.4.9
 git -C "${S}" push -q -f origin origin/main:refs/heads/stable
 out="$(pub publish)"; [[ $? != 0 ]] && grep -q "embargoed patch" <<<"${out}" && ok "a stable holding an embargoed fix is refused" || bad "embargo leak: ${out}"
 [[ "$(git -C "${CB}" rev-parse stable)" == "$(git -C "${F}" rev-parse 'v2.4^{commit}')" ]] && ok "Codeberg kept its stable" || bad "Codeberg moved"
+
+echo "== nothing unsigned leaves"
+V24="$(git -C "${F}" rev-parse 'v2.4^{commit}')"
+git -C "${W}" fetch -q origin; git -C "${W}" checkout -q -B rogue origin/main
+ROGUE="$(c src/app9 "rogue" "feat(app): pushed by someone who can push")"
+# an unsigned annotated tag with no line field: what skipped every check before
+git -C "${W}" tag -a v2.6 -m "TAPPaaS 2.6" "${ROGUE}"; git -C "${W}" push -q -f origin "${ROGUE}:refs/heads/stable" refs/tags/v2.6
+git -C "${S}" fetch -q --tags -f origin '+refs/heads/*:refs/remotes/origin/*'
+CBTIP="$(git -C "${CB}" rev-parse stable)"
+out="$(pub publish)"; [[ $? != 0 ]] && grep -q "not a release the public repository's signers signed" <<<"${out}" && ok "an unsigned tag on stable is refused" || bad "unsigned stable published: ${out}"
+[[ "$(git -C "${CB}" rev-parse stable)" == "${CBTIP}" ]] && ok "…and Codeberg keeps its stable" || bad "Codeberg moved to an unsigned release"
+git -C "${W}" tag -d v2.6 >/dev/null; git -C "${W}" push -q origin :refs/tags/v2.6; git -C "${S}" tag -d v2.6 >/dev/null
+stag "${W}" eve v2.6 "${ROGUE}"; git -C "${W}" push -q origin refs/tags/v2.6; git -C "${S}" fetch -q --tags -f origin
+out="$(pub publish)"; [[ $? != 0 ]] && [[ "$(git -C "${CB}" rev-parse stable)" == "${CBTIP}" ]] && ok "a tag signed by a key the public repository does not list is refused" || bad "unknown signer published: ${out}"
+# the same commit adding eve to the signers does not help: the target's tip decides who may sign
+git -C "${W}" tag -d v2.6 >/dev/null; git -C "${W}" push -q origin :refs/tags/v2.6; git -C "${S}" tag -d v2.6 >/dev/null
+printf 'eve@x namespaces="git" %s\n' "$(cut -d' ' -f1-2 "${TMP}/eve.pub")" >> "${W}/.tappaas/allowed_signers"; git -C "${W}" commit -qam "chore: eve adds herself"
+ROGUE2="$(git -C "${W}" rev-parse HEAD)"; stag "${W}" eve v2.6 "${ROGUE2}"; git -C "${W}" push -q -f origin "${ROGUE2}:refs/heads/stable" refs/tags/v2.6; git -C "${S}" fetch -q --tags -f origin '+refs/heads/*:refs/remotes/origin/*'
+out="$(pub publish)"; [[ $? != 0 ]] && [[ "$(git -C "${CB}" rev-parse stable)" == "${CBTIP}" ]] && ok "a signer who enrols herself in the release she signs is refused" || bad "self-enrolled signer published: ${out}"
+git -C "${W}" tag -d v2.6 >/dev/null; git -C "${W}" push -q origin :refs/tags/v2.6; git -C "${S}" tag -d v2.6 >/dev/null
+git -C "${W}" push -q -f origin "${V24}:refs/heads/stable"; git -C "${S}" fetch -q --tags -f origin '+refs/heads/*:refs/remotes/origin/*'; git -C "${W}" checkout -q main
+# staging: an unsigned tag on the forge's staging does not reach subscribers either
+PRST="$(git -C "${PR}" rev-parse staging 2>/dev/null)"
+git -C "${W}" tag -a v2.7 -m "TAPPaaS 2.7" "${ROGUE}"; git -C "${W}" push -q -f origin "${ROGUE}:refs/heads/staging" refs/tags/v2.7; git -C "${S}" fetch -q --tags -f origin '+refs/heads/*:refs/remotes/origin/*'
+out="$(pub publish)"; [[ $? != 0 ]] && grep -q "staging: v2.7 is not a release" <<<"${out}" && [[ "$(git -C "${PR}" rev-parse staging 2>/dev/null)" == "${PRST}" ]] && ok "an unsigned tag on staging is refused" || bad "unsigned staging published: ${out}"
 
 echo "== no design branch"
 git -C "${CB}" rev-parse -q --verify refs/heads/design >/dev/null && bad "a design branch reached Codeberg" || ok "Codeberg gets no design branch"

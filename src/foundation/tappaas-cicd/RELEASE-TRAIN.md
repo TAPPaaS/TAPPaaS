@@ -850,6 +850,14 @@ rehearsal repository sets `codeberg_publish_token` too (any value: its stand-ins
 `sign-day` runs on the signer's own machine. Gate 1 runs on the staging site
 (`tappaas-train gate run <X.Y>`), which builds the systems.
 
+**Nothing leaves unsigned.** `publish` moves a branch only to a release whose tag is signed by
+a key the target's own tip lists, checked as a site checks an update: Codeberg's `stable` decides
+who may sign for the public, the subscriber repository's branch for subscribers. A tag pushed to
+the forge by someone without a release key is refused, an unsigned tag in the history is not
+sent, and a key cannot enrol itself in the release it signs. A target that holds nothing yet
+takes its signers from the public repository's `stable`; the very first publish of all names
+them: `TAPPAAS_PUBLISH_TRUST_BASE=<commit>`.
+
 **First cut limits.** The signed decision feed, the
 licence service and the boundary's port of release faults are not built yet. A fault found while
 a release soaks goes through `patch-day` like any other patch.
