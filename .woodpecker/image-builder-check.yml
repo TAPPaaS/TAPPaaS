@@ -1,0 +1,16 @@
+# Is the image builder ready? A manual run with IMAGE=check: KVM for qemu and a
+# nix build that requires the kvm system feature, on the builder (the
+# woodpecker-builder module). No secrets, nothing published.
+
+when:
+  - event: manual
+    evaluate: 'CI_FORGE_URL != "https://codeberg.org" && IMAGE == "check"'
+
+labels:
+  image-builder: "true"
+
+steps:
+  - name: check
+    image: bash
+    commands:
+      - bash .woodpecker/image-steps.sh check
