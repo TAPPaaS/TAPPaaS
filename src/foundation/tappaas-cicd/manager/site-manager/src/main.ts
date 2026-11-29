@@ -370,7 +370,7 @@ export const HELP: HelpSpec = {
       note: "(the token is read from the terminal, never from the command line; account and token come on the hand-over sheet with the forge token)",
       options: [
         ["--user <account>", "The Artifact Keeper account the token was issued to (needed the first time)."],
-        ["--host <h>", "The TAPPaaS Artifact Keeper (default artifact-keeper.tappaas.org)."],
+        ["--host <h>", "The TAPPaaS Artifact Keeper (default artifacts.tappaas.org)."],
         ["--no-check", "Do not ask Artifact Keeper whether it accepts the token."],
       ] },
     { usage: "subscription clear-artifact-keeper", effect: { noPreview: "removes the Artifact Keeper token" } },
