@@ -48,6 +48,11 @@
       "stack": "foundation"
     },
     {
+      "moduleName": "foundation-manager",
+      "moduleJson": "src/foundation/foundation-manager/foundation-manager.json",
+      "stack": "foundation"
+    },
+    {
       "moduleName": "backup",
       "moduleJson": "src/foundation/backup/backup.json",
       "stack": "foundation"
