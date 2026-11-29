@@ -95,10 +95,12 @@ req() {
     printf '%s %s' "${code}" "$(head -c 40 "${TMP}/body" | awk '{print $1}')"
 }
 OUT=(-H 'X-Forwarded-For: 203.0.113.9')
-SITE4=(-H 'X-Forwarded-For: 10.0.0.5')
+SITE4=(-H 'X-Forwarded-For: 10.250.0.5')
 SITE6=(-H 'X-Forwarded-For: 2a13:e747:a210:1::5')
 ADMIN=(-H "Authorization: Basic $(printf 'admin:secret' | base64)")
-NETS="10.0.0.0/24 10.3.10.0/24 2a13:e747:a210:1::/64"
+# The site's ranges must not hold this machine's own address (the hop below):
+# on a mothership that is 10.0.0.x, so the IPv4 site range is one no site uses.
+NETS="10.250.0.0/24 10.3.10.0/24 2a13:e747:a210:1::/64"
 # The proxy's hop: this machine's non-loopback address stands in for it.
 HOP="${LOCAL_IP:+${LOCAL_IP}/32}"; HOP="${HOP:--}"
 PUBLIC='{"vmname":"artifact-keeper","config":{"network:proxy":{"proxyDomain":"artifacts.example.org","proxyPort":80,
@@ -131,7 +133,7 @@ ck "outside over IPv6: the API is refused"                  "403 Only"    "$(req
 ck "a private address that is not one of the site's (a guest zone) is refused" "403 Only" \
    "$(req ${H} GET /api/v1/repositories -H 'X-Forwarded-For: 10.4.0.5')"
 ck "a forged site address left of the real one is refused"  "403 Only" \
-   "$(req ${H} GET /api/v1/repositories -H 'X-Forwarded-For: 10.0.0.5, 203.0.113.9')"
+   "$(req ${H} GET /api/v1/repositories -H 'X-Forwarded-For: 10.250.0.5, 203.0.113.9')"
 ck "site (IPv4): an upload reaches the backend"             "200 backend" "$(req ${H} PUT  /general/tappaas-images/x "${SITE4[@]}" --data x)"
 ck "site (IPv4): the UI is served"                          "200 ui"      "$(req ${H} GET  / "${SITE4[@]}")"
 ck "site (IPv6): the API is served"                         "200 backend" "$(req ${H} GET  /api/v1/repositories "${SITE6[@]}")"
