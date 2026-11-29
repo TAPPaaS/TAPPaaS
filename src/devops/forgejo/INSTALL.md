@@ -67,7 +67,8 @@ ssh "$FJ" sudo forgejo-admin admin user create --admin \
     --username tappaas-admin --email tappaas-admin@forgejo.internal --random-password
 ```
 
-The command prints the generated password; sign in on the local form at
+The command prints the generated password; sign in on the local form (it is there only while
+`forgejoPasswordSignin` is on, see [Forge-wide settings](#forge-wide-settings)) at
 `https://forgejo.<domain>/user/login` (Forgejo asks for a new password at the first login).
 Other things the same CLI does from tappaas-cicd:
 
@@ -87,6 +88,67 @@ reset its password to one nobody keeps:
 ssh "$FJ" sudo forgejo-admin admin user change-password \
     --username tappaas-admin --password "$(head -c 32 /dev/urandom | base64)"
 ```
+
+## Forge-wide settings
+
+Three fields, all off by default (Forgejo's own behaviour). Set one on tappaas-cicd. The update
+that follows rebuilds the VM with the new `app.ini` and restarts Forgejo. Use the instance's name,
+e.g. `forgejo-tappaas` for the forge of the `tappaas` environment:
+
+```bash
+module-manager module modify forgejo --set forgejoExploreRequireSignin=true
+```
+
+```bash
+module-manager module modify forgejo --set forgejoDefaultUserVisibility=limited
+```
+
+```bash
+module-manager module modify forgejo --set forgejoPasswordSignin=false
+```
+
+Set a field back to its default to undo it. The fields are declared in this
+module's `fields.json`. The mothership adds them to its field schema (`compose-fields.sh`) when it
+updates itself. Until then `modify` refuses them as unknown, so run `update-tappaas` first if it
+does.
+
+**`forgejoExploreRequireSignin`** (`[service.explore] REQUIRE_SIGNIN_VIEW`). With the field on, a
+visitor who is not signed in gets a sign-in page from `/explore/users`, `/explore/organizations`
+and `/explore/repos`, and 401 from `GET /api/v1/users/search`: the list of accounts is no longer
+public. Forgejo's site-wide `[service] REQUIRE_SIGNIN_VIEW` is not used, because it also refuses
+anonymous clones of public repositories. Still open to anyone:
+- a public repository: browsing, cloning, its issues;
+- a public account's profile by its exact name (`/<name>`, `/api/v1/users/<name>`).
+
+To hide those profiles as well, make the accounts `limited`.
+
+**`forgejoDefaultUserVisibility`** (`[service] DEFAULT_USER_VISIBILITY`). This is the visibility
+every account made from then on gets: by an Authentik sign-in, and by TAPPaaS (subscriber accounts,
+`tappaas-sites`, `push-<vmname>`, `stack-<manager>`). An account that already exists keeps its
+visibility. Change it on the account's settings page, or as an admin in *Site administration →
+User accounts → Edit*.
+
+A `limited` account, and every repository it owns, public ones included, is shown to signed-in
+users only. Visitors cannot clone those repositories anonymously: keep any repository that must be
+clonable without signing in under a `public` account or organisation.
+
+**`forgejoPasswordSignin`** (`[service] ENABLE_INTERNAL_SIGNIN` and `ENABLE_BASIC_AUTHENTICATION`).
+With the field off, the login page shows only *Sign in with authentik*, a password sent to
+`/user/login` is refused, and HTTP basic auth on git and the API accepts tokens only, not a
+username and password. These keep working:
+- an access token or OAuth token as the basic-auth password (how git over HTTPS sends one), as
+  `Authorization: token …`, or as a bearer token;
+- SSH keys;
+- sign-in through Authentik.
+
+The services' accounts all use tokens. Before turning the field off, check:
+- **Local admin.** The [local admin](#local-admin) signs in with a password, so it cannot sign in on
+  the web. Set the field back to `true` for as long as one is needed.
+- **Unpublished name.** While `forgejo.<domain>` is not published there is no Authentik sign-in,
+  so nobody can sign in on the web.
+- **Git credentials.** A person who pushes over HTTPS with their Forgejo password must switch to an
+  access token (*Settings → Applications*) or SSH. An account made by an Authentik sign-in has no
+  usable password anyway.
 
 ## Verification
 

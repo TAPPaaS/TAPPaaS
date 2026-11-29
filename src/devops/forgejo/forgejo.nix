@@ -31,6 +31,19 @@ let
   internalHost = "${moduleCfg.vmname or "forgejo"}.${let z = moduleCfg.zone0 or null; in if z == null then "srvWork" else z}.internal";
   rootUrl     = if published then "https://${proxyDomain}/" else "http://${internalHost}:3000/";
 
+  # Forge-wide settings, from the module's fields (fields.json). At its default
+  # a field writes nothing, so app.ini keeps Forgejo's own defaults.
+  boolField = name: default:
+    let v = moduleCfg.${name} or default; in
+    assert lib.assertMsg (builtins.isBool v)
+      "forgejo.json: ${name} must be true or false, not ${builtins.toJSON v}";
+    v;
+  exploreSignin  = boolField "forgejoExploreRequireSignin" false;
+  passwordSignin = boolField "forgejoPasswordSignin" true;
+  userVisibility = let v = moduleCfg.forgejoDefaultUserVisibility or "public"; in
+    assert lib.assertOneOf "forgejoDefaultUserVisibility" v [ "public" "limited" "private" ];
+    v;
+
   fcfg = config.services.forgejo;
   # The forgejo CLI as the service runs it: its user, work path and app.ini.
   forgejoCli = pkgs.writeShellScriptBin "forgejo-admin" ''
@@ -118,6 +131,13 @@ in
         DISABLE_REGISTRATION             = !published;
         ALLOW_ONLY_EXTERNAL_REGISTRATION = true;
         SHOW_REGISTRATION_BUTTON         = false;
+      } // lib.optionalAttrs (userVisibility != "public") {
+        DEFAULT_USER_VISIBILITY = userVisibility;
+      } // lib.optionalAttrs (!passwordSignin) {
+        # People sign in with Authentik only: no password form, and basic auth
+        # takes tokens only (Forgejo tries access and OAuth tokens before it).
+        ENABLE_INTERNAL_SIGNIN      = false;
+        ENABLE_BASIC_AUTHENTICATION = false;
       };
 
       oauth2_client = {
@@ -148,6 +168,11 @@ in
       webhook = {
         ALLOWED_HOST_LIST = lib.mkDefault "loopback,private";
       };
+    } // lib.optionalAttrs exploreSignin {
+      # Listing accounts, organisations and repositories needs a sign-in (the
+      # explore pages and GET /api/v1/users/search). Not [service]
+      # REQUIRE_SIGNIN_VIEW: that also refuses anonymous clones of public repos.
+      "service.explore" = { REQUIRE_SIGNIN_VIEW = true; };
     };
   };
 

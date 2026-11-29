@@ -1,0 +1,46 @@
+{
+  "$schema": "../../foundation/schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the forgejo module.",
+  "_note": "MODULE TIER (#567). Forge-wide settings no service owns; forgejo.nix reads them from the module's companion JSON and writes them into app.ini. A field at its default writes nothing, so app.ini stays as Forgejo's own defaults make it.",
+  "fields": {
+    "forgejoExploreRequireSignin": {
+      "description": "Only signed-in users may list the forge's accounts, organisations and repositories: the explore pages (/explore/users, /explore/organizations, /explore/repos) and the account search of the API (GET /api/v1/users/search) answer a visitor who is not signed in with a sign-in page or 401. Public repositories stay readable and clonable without signing in; tokens and Authentik sign-in work as before.",
+      "type": "boolean",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": false,
+      "example": true,
+      "note": "Sets [service.explore] REQUIRE_SIGNIN_VIEW. Forgejo's site-wide [service] REQUIRE_SIGNIN_VIEW is deliberately not set: it also refuses anonymous clones of public repositories. A profile page or API lookup by an exact account name (/<name>, /api/v1/users/<name>) still answers for a public account; forgejoDefaultUserVisibility limited hides those as well."
+    },
+    "forgejoDefaultUserVisibility": {
+      "description": "The visibility a NEW account gets: public (anyone, signed in or not, sees it), limited (only signed-in users see it and its repositories, public ones included) or private (only the account itself and admins). Accounts that already exist keep theirs; change one on its settings page or with the admin API.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "public",
+      "values": {
+        "public": "Visible to everyone, including visitors who are not signed in (Forgejo's default)",
+        "limited": "Visible to signed-in users only",
+        "private": "Visible to the account itself and to admins only"
+      },
+      "example": "limited",
+      "note": "Sets [service] DEFAULT_USER_VISIBILITY. Applies to accounts made by an Authentik sign-in and by TAPPaaS (tappaas-sites, push-<vmname>, stack-<manager>, subscriber accounts) alike."
+    },
+    "forgejoPasswordSignin": {
+      "description": "People may sign in with a Forgejo password: the password form on the login page, and a username and password over HTTP basic auth on git and the API. Off: the login page offers only the Authentik button, and basic auth accepts tokens only. Access tokens and OAuth tokens (over git HTTPS and the API) keep working either way.",
+      "type": "boolean",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": true,
+      "example": false,
+      "note": "Sets [service] ENABLE_INTERNAL_SIGNIN and ENABLE_BASIC_AUTHENTICATION together. Off, a local admin made for an emergency cannot sign in on the web: turn the field back on for as long as one is needed. With the forge's name unpublished there is no Authentik sign-in, so off leaves nobody able to sign in on the web."
+    }
+  }
+}

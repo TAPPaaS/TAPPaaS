@@ -173,6 +173,71 @@ else
     fi
 fi
 
+# ── Test 12: forge-wide settings (fields.json) ───────────────────────────────
+# What the module's fields ask for is what Forgejo does: read the deployed
+# values, then ask Forgejo as a visitor who is not signed in, and with the
+# tappaas-sites token (kept on the mothership) as a signed-in client would.
+echo ""
+echo "[ Forge-wide settings ]"
+on_vm() { ssh ${SSH_OPTS} "tappaas@${VM_HOST}" "$@"; }
+field() { on_vm "jq -r '.$1 | if . == null then \"$2\" else tostring end' /etc/nixos/forgejo.json" 2>/dev/null || echo "$2"; }
+EXPLORE="$(field forgejoExploreRequireSignin false)"
+VISIBILITY="$(field forgejoDefaultUserVisibility public)"
+PASSWORD="$(field forgejoPasswordSignin true)"
+TOKEN_FILE="${FSVC_SECRETS_DIR:-${HOME}/secrets}/forgejo-sites.${1:-forgejo}.token"
+SITES_TOKEN="$(cat "${TOKEN_FILE}" 2>/dev/null || true)"
+# curl on the VM, the credential on stdin (a curl config), never in argv.
+anon_code() { on_vm "curl -s -o /dev/null -w '%{http_code}' 'http://localhost:3000$1'" 2>/dev/null || echo 000; }
+tok_code() { printf '%s\n' "$1" | on_vm "curl -s -K - -o /dev/null -w '%{http_code}' 'http://localhost:3000$2'" 2>/dev/null || echo 000; }
+
+CODE="$(anon_code /api/v1/users/search)"
+if [[ "${EXPLORE}" == true ]]; then
+    [[ "${CODE}" == 401 ]] && pass "Account search refused to a visitor (forgejoExploreRequireSignin)" \
+        || fail "forgejoExploreRequireSignin is set, but GET /api/v1/users/search answered a visitor ${CODE}"
+    CODE="$(anon_code /explore/users)"
+    [[ "${CODE}" == 30* ]] && pass "Explore pages send a visitor to sign in (${CODE})" \
+        || fail "forgejoExploreRequireSignin is set, but /explore/users answered a visitor ${CODE}"
+else
+    [[ "${CODE}" == 200 ]] && pass "Account search open to visitors (forgejoExploreRequireSignin off)" \
+        || fail "GET /api/v1/users/search answered a visitor ${CODE} (expected 200 with the field off)"
+fi
+
+INI_VIS="$(on_vm "sudo sed -n 's/^DEFAULT_USER_VISIBILITY *= *//p' /var/lib/forgejo/custom/conf/app.ini" 2>/dev/null || true)"
+[[ "${INI_VIS:-public}" == "${VISIBILITY}" ]] && pass "New accounts are ${VISIBILITY} (forgejoDefaultUserVisibility)" \
+    || fail "forgejoDefaultUserVisibility is ${VISIBILITY}, but app.ini says '${INI_VIS:-public}'"
+
+FORM="$(on_vm "curl -s http://localhost:3000/user/login | grep -c 'name=\"password\"' || true" 2>/dev/null || echo 0)"
+if [[ "${PASSWORD}" == false ]]; then
+    [[ "${FORM}" == 0 ]] && pass "Login page has no password form (forgejoPasswordSignin off)" \
+        || fail "forgejoPasswordSignin is off, but the login page still has a password field"
+else
+    [[ "${FORM}" =~ ^[1-9] ]] && pass "Login page has the password form (forgejoPasswordSignin on)" \
+        || fail "forgejoPasswordSignin is on, but the login page has no password field"
+fi
+
+# Tokens work whatever the fields say: as a token header, and as the password
+# of HTTP basic auth (how git over HTTPS sends one).
+if [[ -n "${SITES_TOKEN}" ]]; then
+    CODE="$(tok_code "header = \"Authorization: token ${SITES_TOKEN}\"" /api/v1/users/search)"
+    [[ "${CODE}" == 200 ]] && pass "A token may search accounts" || fail "GET /api/v1/users/search with the tappaas-sites token: ${CODE}"
+    CODE="$(tok_code "user = \"tappaas-sites:${SITES_TOKEN}\"" /api/v1/user)"
+    [[ "${CODE}" == 200 ]] && pass "A token works as a basic-auth password" || fail "The tappaas-sites token over basic auth: ${CODE}"
+    # A visitor may still clone a public repository (the explore setting must
+    # not reach git): the first public repository the token can see.
+    PUBLIC_REPO="$(printf '%s\n' "header = \"Authorization: token ${SITES_TOKEN}\"" \
+        | on_vm "curl -s -K - 'http://localhost:3000/api/v1/repos/search?limit=50'" 2>/dev/null \
+        | jq -r '[.data[]? | select(.private == false and .internal != true and .owner.visibility == "public")][0].full_name // empty' 2>/dev/null || true)"
+    if [[ -n "${PUBLIC_REPO}" ]]; then
+        on_vm "GIT_TERMINAL_PROMPT=0 git ls-remote 'http://localhost:3000/${PUBLIC_REPO}.git' >/dev/null 2>&1" \
+            && pass "A visitor may clone the public repository ${PUBLIC_REPO}" \
+            || fail "A visitor cannot clone the public repository ${PUBLIC_REPO}"
+    else
+        skip "No public repository to try an anonymous clone on"
+    fi
+else
+    skip "No tappaas-sites token (${TOKEN_FILE}) — token and anonymous-clone checks"
+fi
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "─────────────────────────────────────────────────────────────"

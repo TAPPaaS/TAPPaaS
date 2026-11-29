@@ -85,4 +85,20 @@ no `forgejo-admins` member yet — the operator creates it over SSH from tappaas
 `forgejo.<domain>` has no public DNS record there is no route and no SSO (#778): the source is
 removed and only local accounts work.
 
+## Forge-wide settings
+
+Three module fields decide what a visitor who is not signed in may see and how people sign in.
+Their defaults are Forgejo's own, so an update changes nothing until one is set:
+
+| Field | Default | Set to change |
+|---|---|---|
+| `forgejoExploreRequireSignin` | `false` | `true`: only signed-in users may list the forge's accounts, organisations and repositories (the explore pages and the API's account search). Public repositories stay readable and clonable without signing in. |
+| `forgejoDefaultUserVisibility` | `public` | `limited` (only signed-in users see a new account and its repositories) or `private` (only the account itself and admins). Existing accounts keep theirs. |
+| `forgejoPasswordSignin` | `true` | `false`: people sign in with Authentik only. No password form, and basic auth on git and the API accepts tokens only. |
+
+Access tokens and OAuth tokens keep working with every combination, so neither the services' accounts
+(`tappaas-sites`, `push-<vmname>`, `stack-<manager>`) nor Woodpecker are affected. How to set them,
+and what each one means for the people and services using the forge:
+[INSTALL.md → Forge-wide settings](INSTALL.md#forge-wide-settings).
+
 For installation steps see [INSTALL.md](./INSTALL.md).
