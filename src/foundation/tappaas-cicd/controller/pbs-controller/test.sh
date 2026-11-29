@@ -214,6 +214,20 @@ rm -rf "${FIX}"
 echo ""
 echo "== key escrow: export -> media -> import onto a fresh escrow =="
 _ke_src="$(mktemp -d)"; _ke_media="$(mktemp -d)"; _ke_dst="$(mktemp -d)/escrow"
+# Every file here is this test's own, so sudo needs no password anywhere: a
+# stand-in drops sudo's options and runs the command as this user. Without it
+# the cases ran only on a mothership (passwordless sudo) and failed elsewhere.
+_ke_sudo="$(mktemp -d)"
+cat > "${_ke_sudo}/sudo" <<'SUDO'
+#!/usr/bin/env bash
+while [[ "${1:-}" == -* ]]; do case "$1" in -u|-g) shift 2 ;; --) shift; break ;; *) shift ;; esac; done
+# Ownership is asserted only where a tappaas user exists; elsewhere a chown to
+# root by this user cannot work and proves nothing.
+[[ "$1" == chown && "$(id -u)" != 0 ]] && exit 0
+exec "$@"
+SUDO
+chmod +x "${_ke_sudo}/sudo"
+PATH="${_ke_sudo}:${PATH}"
 printf 'FAKE-KEY-CONTENT\n' > "${_ke_src}/demo.key"
 chmod 600 "${_ke_src}/demo.key"
 
