@@ -57,14 +57,20 @@ than importing the member lights individually (see UPGRADE.md → grouping).
 
 ## Performance — diyHue latency patch (required)
 
-Upstream diyHue's deCONZ adapter (`lights/protocols/deconz.py`) has an
-**unconditional `sleep(0.7)`** after each state write — it fires on every
-on/off/dim, so one light = 0.7 s and a 24-light group action ≈ 17 s (diyHue
-iterates per-light; it does *not* groupcast). `deconz.nix` ships a patched adapter
-(bind-mounted via `environment.etc."diyhue/deconz.py"`) that only waits when a
-colour change follows. **Measured: single light 0.707 s → 0.007 s, group of 24
-16.9 s → 0.10 s; colour change keeps its 0.71 s power-on delay.** Because the patch
-tracks the upstream file, the diyHue image is **pinned by digest** (not `:latest`).
+Upstream diyHue's deCONZ adapter (`lights/protocols/deconz.py`) writes the state,
+waits `sleep(0.7)`, then writes the colour. The wait costs 0.7 s per light (diyHue
+iterates per-light; it does *not* groupcast), and lamps change colour visibly
+after they turn on. `deconz.nix` ships a patched adapter (bind-mounted via
+`environment.etc."diyhue/deconz.py"`) that sends **state and colour in one write,
+without a wait**. Because the patch tracks the upstream file, the diyHue image is
+**pinned by digest** (not `:latest`).
+
+## Performance — diyHue TLS handshake fix
+
+diyHue's web server runs each TLS handshake in the loop that accepts connections,
+so one slow client (such as a SysAP) makes all other HTTPS connections wait.
+`deconz.nix` mounts a small startup module (`tappaas_tls`) that moves the
+handshake into the thread of each connection.
 
 ## Device support
 

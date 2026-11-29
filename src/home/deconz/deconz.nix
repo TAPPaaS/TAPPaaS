@@ -162,26 +162,47 @@ in
       # GROUP ACTION FIX (see environment.etc below): patch genStreamEvent IndexError
       # when dead weakrefs cause enumerate() index to exceed actual list length.
       "/etc/diyhue/Group.py:/opt/hue-emulator/HueObjects/Group.py:ro"
+      # TLS HANDSHAKE FIX (see environment.etc below): handshake in the request
+      # thread, so a slow client does not block every other HTTPS connection.
+      "/etc/diyhue/tappaas_tls.py:/usr/local/lib/python3.13/dist-packages/tappaas_tls.py:ro"
+      "/etc/diyhue/tappaas_tls.pth:/usr/local/lib/python3.13/dist-packages/tappaas_tls.pth:ro"
     ];
   };
 
   systemd.tmpfiles.rules = [ "d /var/lib/diyhue 0750 root root -" ];
 
+  # ── diyHue TLS HANDSHAKE FIX ─────────────────────────────────────────────────
+  # werkzeug wraps the LISTENING socket in TLS, so each handshake runs inside the
+  # single accept loop. A client that needs 0.3s (up to seconds) to finish its
+  # handshake makes every other connection wait: wall-switch commands queue.
+  # Deferring the handshake moves it to the first read, in the per-request thread.
+  # Loaded through a .pth file at Python start, so no upstream file is copied.
+  # The python3.13 path is tied to the pinned image; re-check it on a digest bump.
+  environment.etc."diyhue/tappaas_tls.pth".text = "import tappaas_tls\n";
+  environment.etc."diyhue/tappaas_tls.py".text = ''
+    import werkzeug.serving
+
+    _init = werkzeug.serving.BaseWSGIServer.__init__
+
+    def __init__(self, *args, **kwargs):
+        _init(self, *args, **kwargs)
+        if self.ssl_context is not None:
+            self.socket.do_handshake_on_connect = False
+
+    werkzeug.serving.BaseWSGIServer.__init__ = __init__
+  '';
+
   # ── diyHue LATENCY PATCH — deconz protocol adapter ───────────────────────────
-  # RCA 2026-06-17: upstream lights/protocols/deconz.py does an UNCONDITIONAL
-  # `sleep(0.7)` after the state PUT, before an (often empty) colour PUT. It was
-  # meant to let a lamp power on before a colour is applied, but it fires on EVERY
-  # on/off/dim (the wall-switch path) even when no colour follows -> 1 light = 0.7s,
-  # a 24-light group action = 24 x 0.7 = ~16.9s (diyHue iterates per-light; it does
-  # NOT groupcast). MEASURED: single 0.707s->0.007s, group/0 16.9s->0.10s after the
-  # fix; colour change stays 0.71s (delay preserved). The patched file is bind-
-  # mounted over the image path above. Pinned digest (versions.diyhue) keeps the
-  # upstream file layout stable. Upstream candidate: make the sleep conditional.
+  # Upstream lights/protocols/deconz.py writes the state, waits `sleep(0.7)`, then
+  # writes the colour. Lamps turn on in the old colour and change 0.7s later, and
+  # the Hue client waits for the answer. The patch sends state and colour in one
+  # PUT, without a wait. The patched file is bind-mounted over the image path
+  # above. Pinned digest (versions.diyhue) keeps the upstream file layout stable.
+  # Upstream candidate for diyHue/diyhue.
   environment.etc."diyhue/deconz.py".text = ''
     import json
     import logManager
     import requests
-    from time import sleep
     logging = logManager.logger.get_logger(__name__)
 
     def _base(cfg):
@@ -209,12 +230,8 @@ in
         elif "sat" in payload:
             color["sat"] = payload["sat"]
             del(payload["sat"])
-        if len(payload) != 0:
-            requests.put(url, json=payload, timeout=3)
-            if len(color) != 0:          # TAPPaaS: only wait when a colour PUT follows
-                sleep(0.7)
-        if len(color) != 0:
-            requests.put(url, json=color, timeout=3)
+        if payload or color:             # TAPPaaS: state and colour in ONE write
+            requests.put(url, json={**payload, **color}, timeout=3)
 
     def get_light_state(light):
         cfg = light.protocol_cfg
@@ -610,6 +627,8 @@ in
     restartTriggers = [
       config.environment.etc."diyhue/deconz.py".source
       config.environment.etc."diyhue/Group.py".source
+      config.environment.etc."diyhue/tappaas_tls.py".source
+      config.environment.etc."diyhue/tappaas_tls.pth".source
     ];
   };
 

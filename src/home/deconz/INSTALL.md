@@ -87,7 +87,7 @@ advertise on UDP 1900). Remove the half-paired entry in the SysAP and re-add.
 timezone` / browser tz mismatch. Align all three to `Europe/Amsterdam`.
 
 **Lights respond after seconds / not at all** — upstream diyHue's deCONZ adapter
-has an unconditional `sleep(0.7)` per light (a 24-light room ≈ 17 s). `deconz.nix`
+has a `sleep(0.7)` per light (a 24-light room ≈ 17 s). `deconz.nix`
 ships a patched adapter (bind-mounted, image pinned by digest) — see README →
 Performance. Confirm `/etc/diyhue/deconz.py` is mounted into the container if slow.
 

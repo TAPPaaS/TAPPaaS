@@ -1,9 +1,9 @@
 {
   "description": "Zigbee gateway — deCONZ engine (ConBee II, native zigbee for HA) + diyHue front-end (hue-bridge for free@home/SysAP). See README.md / INSTALL.md.",
   "kind": "vm",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "stack": "home",
-  "releaseDate": "2026-07-02",
+  "releaseDate": "2026-11-29",
   "maintainer": "@ErikDaniel007",
   "status": "Development",
   "vmname": "deconz",
