@@ -8,6 +8,14 @@
 # CLI against temp fixtures — never the live config or PBS.
 # TAPPAAS_TEST_DEEP=1 adds nothing live here (the manager is pure config).
 set -uo pipefail
+# A run leaves nothing in /tmp: the suite runs once more inside a TMPDIR of
+# its own, which this outer run removes when it ends (whatever traps the
+# inner run sets, and however it ends). The temp files its tests make go there.
+if [[ -z "${_TAPPAAS_TEST_TMP:-}" ]]; then
+    _TAPPAAS_TEST_TMP="$(mktemp -d "${TMPDIR:-/tmp}/backup-manager-test.XXXXXX")" || exit 1
+    _TAPPAAS_TEST_TMP="${_TAPPAAS_TEST_TMP}" TMPDIR="${_TAPPAAS_TEST_TMP}" bash "${BASH_SOURCE[0]}" "$@"; _rc=$?
+    rm -rf "${_TAPPAAS_TEST_TMP}"; exit "${_rc}"
+fi
 # The verbs under test report to the CMDB (ADR-040); never the live one.
 export TAPPAAS_CMDB=off
 
