@@ -20,7 +20,7 @@ set -uo pipefail
 # inner run sets, and however it ends). The temp files its tests make go there.
 if [[ -z "${_TAPPAAS_TEST_TMP:-}" ]]; then
     _TAPPAAS_TEST_TMP="$(mktemp -d "${TMPDIR:-/tmp}/environment-manager-test.XXXXXX")" || exit 1
-    _TAPPAAS_TEST_TMP="${_TAPPAAS_TEST_TMP}" TMPDIR="${_TAPPAAS_TEST_TMP}" bash "${BASH_SOURCE[0]}" "$@"; _rc=$?
+    _rc=0; _TAPPAAS_TEST_TMP="${_TAPPAAS_TEST_TMP}" TMPDIR="${_TAPPAAS_TEST_TMP}" bash "${BASH_SOURCE[0]}" "$@" || _rc=$?
     rm -rf "${_TAPPAAS_TEST_TMP}"; exit "${_rc}"
 fi
 # No test reports to a live CMDB (ADR-040): the ones about reporting say so.
