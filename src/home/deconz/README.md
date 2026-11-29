@@ -65,6 +65,13 @@ after they turn on. `deconz.nix` ships a patched adapter (bind-mounted via
 without a wait**. Because the patch tracks the upstream file, the diyHue image is
 **pinned by digest** (not `:latest`).
 
+## Performance — diyHue TLS handshake fix
+
+diyHue's web server runs each TLS handshake in the loop that accepts connections,
+so one slow client (such as a SysAP) makes all other HTTPS connections wait.
+`deconz.nix` mounts a small startup module (`tappaas_tls`) that moves the
+handshake into the thread of each connection.
+
 ## Device support
 
 - **IKEA Trådfri** — full (standard Zigbee 3.0). OTA via deCONZ OTAU (mfr 117C).

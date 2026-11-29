@@ -162,10 +162,35 @@ in
       # GROUP ACTION FIX (see environment.etc below): patch genStreamEvent IndexError
       # when dead weakrefs cause enumerate() index to exceed actual list length.
       "/etc/diyhue/Group.py:/opt/hue-emulator/HueObjects/Group.py:ro"
+      # TLS HANDSHAKE FIX (see environment.etc below): handshake in the request
+      # thread, so a slow client does not block every other HTTPS connection.
+      "/etc/diyhue/tappaas_tls.py:/usr/local/lib/python3.13/dist-packages/tappaas_tls.py:ro"
+      "/etc/diyhue/tappaas_tls.pth:/usr/local/lib/python3.13/dist-packages/tappaas_tls.pth:ro"
     ];
   };
 
   systemd.tmpfiles.rules = [ "d /var/lib/diyhue 0750 root root -" ];
+
+  # ── diyHue TLS HANDSHAKE FIX ─────────────────────────────────────────────────
+  # werkzeug wraps the LISTENING socket in TLS, so each handshake runs inside the
+  # single accept loop. A client that needs 0.3s (up to seconds) to finish its
+  # handshake makes every other connection wait: wall-switch commands queue.
+  # Deferring the handshake moves it to the first read, in the per-request thread.
+  # Loaded through a .pth file at Python start, so no upstream file is copied.
+  # The python3.13 path is tied to the pinned image; re-check it on a digest bump.
+  environment.etc."diyhue/tappaas_tls.pth".text = "import tappaas_tls\n";
+  environment.etc."diyhue/tappaas_tls.py".text = ''
+    import werkzeug.serving
+
+    _init = werkzeug.serving.BaseWSGIServer.__init__
+
+    def __init__(self, *args, **kwargs):
+        _init(self, *args, **kwargs)
+        if self.ssl_context is not None:
+            self.socket.do_handshake_on_connect = False
+
+    werkzeug.serving.BaseWSGIServer.__init__ = __init__
+  '';
 
   # ── diyHue LATENCY PATCH — deconz protocol adapter ───────────────────────────
   # Upstream lights/protocols/deconz.py writes the state, waits `sleep(0.7)`, then
@@ -602,6 +627,8 @@ in
     restartTriggers = [
       config.environment.etc."diyhue/deconz.py".source
       config.environment.etc."diyhue/Group.py".source
+      config.environment.etc."diyhue/tappaas_tls.py".source
+      config.environment.etc."diyhue/tappaas_tls.pth".source
     ];
   };
 
