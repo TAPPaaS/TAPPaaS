@@ -545,11 +545,12 @@ async function main(): Promise<void> {
     check(pages[2].title === "Repositories" && pages[2].find === "Find a repository" && pages[2].pick === "a repository" && pages[2].back === "Repositories" && pages[3].find === "Find an access key" && pages[3].about === null && pages[2].manager === "forge-manager", "…a list's words: the search box and the hint from its classes' labels");
     check(M.listPages(null).length === 2 && M.listPages({ ...model, lists: undefined }).length === 2, "…Users and Modules only, before the model is read or from an older server");
     check(M.alternatives(["repository", "organisation", "token"]) === "a repository, an organisation or a token" && M.alternatives(["user"]) === "a user" && M.alternatives([]) === "", "…several kinds in words");
-    const items = (menu: M.MenuEntry[]): string => menu.map((e) => (e.kind === "heading" ? `[${e.label}]` : `${e.apart ? "| " : ""}${e.label}=${e.to}`)).join(",");
-    check(items(M.envMenu(model)) === "Stacks=/,Users=/users,Modules=/modules,Repositories=/lists/repositories,Access keys=/lists/keys,Health=/health,Activity=/activity", "menu: a manager's lists after Modules, no heading while one manager declares lists");
-    check(items(M.envMenu(null)) === "Stacks=/,Users=/users,Modules=/modules,Health=/health,Activity=/activity", "…the five entries before the model is read");
+    const items = (menu: M.MenuEntry[]): string => menu.map((e) => (e.kind === "heading" ? `[${e.label}]` : `${e.label}=${e.to}`)).join(",");
+    check(items(M.envMenu(model)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys", "menu: Stacks, Health, Activity, then Foundation's entries, then a manager's lists under its Stack's name");
+    check(items(M.envMenu(null)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules", "…before the model is read: the three and Foundation's two");
     const two = { ...model, lists: [...(model.lists ?? []), { manager: "household-manager", stack: "home", title: "Accounts", path: "accounts", classes: ["home.account"], about: null }] };
-    check(items(M.envMenu(two)) === "Stacks=/,Users=/users,Modules=/modules,[forge],Repositories=/lists/repositories,Access keys=/lists/keys,[home],Accounts=/lists/accounts,| Health=/health,Activity=/activity", "…several managers' lists: each under its Stack's name, Health set apart from the last of them");
+    check(items(M.envMenu(two)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,[Home],Accounts=/lists/accounts", "…several managers' lists: each under its Stack's name");
+    check(M.stackLabel("devops") === "DevOps" && M.stackLabel("foundation") === "Foundation", "…a Stack's name as the menu shows it");
 
     // A list's routes.
     const repo = fobj("home-automations");

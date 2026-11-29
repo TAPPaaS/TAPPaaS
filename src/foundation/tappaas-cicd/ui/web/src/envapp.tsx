@@ -109,7 +109,7 @@ export function EnvApp({ env }: { env: EnvDoc }) {
                   {n.label}
                 </li>
               ) : (
-                <li key={n.to} className={n.apart ? "nav-apart" : undefined}>
+                <li key={n.to}>
                   <Link to={n.to} className={active(path, n.to) ? "nav-item nav-active" : "nav-item"}>
                     {n.label}
                   </Link>

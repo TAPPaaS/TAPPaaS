@@ -695,22 +695,26 @@ export function pageFrom(cls: string, from: EnvPage, pages: ListPage[] = BUILT_I
   return pageHolding(cls, pages)?.page ?? from;
 }
 
-/** The menu: Stacks, Users, Modules, the managers' lists (under their Stack's
- *  name where several managers declare lists), Health, Activity. */
-export type MenuEntry = { kind: "item"; to: string; label: string; apart?: boolean } | { kind: "heading"; label: string }; // apart: after the headed lists, set apart from the last of them
+/** The menu: Stacks, Health, Activity; then each Stack's own entries under its
+ *  name, set off by a divider: Foundation (Users, Modules), then each Stack
+ *  whose manager declares lists, in the models' order. */
+export type MenuEntry = { kind: "item"; to: string; label: string } | { kind: "heading"; label: string };
+
+// A Stack's name as the menu shows it.
+const STACK_WORDS: Record<string, string> = { devops: "DevOps", ai: "AI" };
+export const stackLabel = (stack: string): string => STACK_WORDS[stack] ?? stack.charAt(0).toUpperCase() + stack.slice(1);
 
 export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
   const item = (to: string, label: string): MenuEntry => ({ kind: "item", to, label });
-  const lists = listPages(model).filter((p) => p.manager);
-  const several = new Set(lists.map((p) => p.manager)).size > 1;
-  const middle: MenuEntry[] = [];
+  const out: MenuEntry[] = [item("/", "Stacks"), item("/health", "Health"), item("/activity", "Activity"), { kind: "heading", label: stackLabel("foundation") }, item("/users", "Users"), item("/modules", "Modules")];
   let last: string | null = null;
-  for (const p of lists) {
-    if (several && p.manager !== last) middle.push({ kind: "heading", label: p.stack ?? p.manager! });
-    last = p.manager;
-    middle.push(item(listPath(p.page), p.title));
+  for (const p of listPages(model).filter((x) => x.manager)) {
+    const group = p.stack ?? p.manager!;
+    if (group !== last) out.push({ kind: "heading", label: p.stack ? stackLabel(p.stack) : p.manager! });
+    last = group;
+    out.push(item(listPath(p.page), p.title));
   }
-  return [item("/", "Stacks"), item("/users", "Users"), item("/modules", "Modules"), ...middle, { ...item("/health", "Health"), ...(several ? { apart: true } : {}) }, item("/activity", "Activity")];
+  return out;
 }
 
 export type EnvRoute =

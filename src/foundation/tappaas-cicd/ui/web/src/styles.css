@@ -205,9 +205,8 @@ h3 { font-size: .85rem; margin: 1rem 0 .4rem; color: var(--muted); text-transfor
 .nav-item:hover { background: var(--nav-hover); text-decoration: none; }
 .nav-active { background: var(--nav-on); color: var(--white); font-weight: 600; }
 .nav-later { opacity: .45; cursor: default; }
-/* The Environment Console's menu: a Stack's name over the lists its manager declares. */
-.nav-group { padding: var(--sp-12) var(--sp-12) var(--sp-4); font-size: 11px; color: var(--skip); }
-.nav-apart { margin-top: var(--sp-12); }
+/* The Environment Console's menu: a divider and a Stack's name over that Stack's own entries. */
+.nav-group { margin-top: var(--sp-8); border-top: 1px solid var(--nav-hover); padding: var(--sp-12) var(--sp-12) var(--sp-4); font-size: 11px; color: var(--skip); }
 .nav-foot { margin-top: auto; padding: 10px; font-size: 11px; color: var(--skip); line-height: 1.6; }
 .main { flex: 1; min-width: 0; }
 .nav-user { color: var(--nav-ink); font-size: 12px; }
@@ -874,8 +873,7 @@ span.ht-caret { cursor: default; }
   .nav-item { white-space: nowrap; margin-bottom: 0; }
   /* …and where a menu has more entries than a strip holds, it wraps rather than scrolls. */
   .nav-wrap ul { flex-wrap: wrap; overflow-x: visible; }
-  .nav-wrap .nav-group { padding: 0 var(--sp-4); align-self: center; white-space: nowrap; }
-  .nav-wrap .nav-apart { margin-top: 0; }
+  .nav-wrap .nav-group { margin-top: 0; border-top: 0; border-left: 1px solid var(--nav-hover); padding: 0 var(--sp-4) 0 var(--sp-8); align-self: center; white-space: nowrap; }
   .page { padding: var(--sp-12) var(--sp-12) 28px; }
   .health-view { height: calc(100vh - 250px); min-height: 380px; }
   .health-sheet-btn { display: inline-block; }
