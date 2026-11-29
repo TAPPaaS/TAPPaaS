@@ -151,6 +151,9 @@ run_migrate() {
         # shellcheck source=migrate-vm.sh disable=SC1091
         . "${MIGRATE}" >/dev/null 2>&1
         ssh() { local host="$1"; shift; "${W}/stub" "${host#root@}" "$*"; }
+        # find_reachable_node pings the nodes: answer as the stubbed cluster does.
+        # Without this the suite depended on the real tappaas1 answering.
+        ping() { return 0; }
         # The poll LOOPS are what is under test, not wall-clock patience: a
         # no-op sleep runs a full 120s timeout budget in milliseconds while the
         # stub still advances one CRM tick per command, so the "waits it out"
