@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — a complete draft for the operator's review; open questions at the end, in priority order |
-| **Version** | 0.1 |
+| **Status** | **Proposed** — the operator's first answer is in (2026-11-29: question 1); the rest are open, at the end, in priority order |
+| **Version** | 0.2 |
 | **Date** | 2026-11-29 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | How a Stack manager (ADR-054) offers a guided set-up of several steps in the Environment Console. Amends ADR-054 D7 (the console's menu and what it reads of a manager's model) and D14 (the foundation-manager may ask the site for a module, D7 here). Builds on ADR-034 D10 (the Setup wizard: an ordered checklist over jobs, its state derived from the records), the console plan's sections 3, 7 and 11 (operations, forms that pick, lists a manager declares), ADR-055 (the match language; findings as a wizard's last check; a wizard as a rule's fix). |
-| **Changelog** | v0.1 (2026-11-29): first draft, from the operator's direction of 2026-11-29: a manager registers wizards in the Environment Console's menu, under its own heading, beside its lists. The first user is the devops Stack's manager ("set up a development group"), designed in its own document, outside this repository. |
+| **Changelog** | v0.2 (2026-11-29): **the operator's answer on asking the site** (D7): a request goes to a **request queue** at the site, small at first, the start of change management; it is approved by itself when the person asking is also a site administrator and the site has room. That the person is one is proven by the gate's signed token, not by a name `env-control` gives. · v0.1 (2026-11-29): first draft, from the operator's direction of 2026-11-29: a manager registers wizards in the Environment Console's menu, under its own heading, beside its lists. The first user is the devops Stack's manager ("set up a development group"), designed in its own document, outside this repository. |
 
 A Stack manager's verbs each do one thing to one object, and the Environment Console offers each as a
 button on that object. Setting something up for real takes several of them, often from more than one
@@ -195,30 +195,59 @@ The same key makes a plain operation's field a secret (`"secret": true` in `fiel
 gap the first managers met: a verb that reads a password from standard input can now be offered as a
 button.
 
-### D7 — A step may ask the site for a module
+### D7 — A step may ask the site for a module: the site's request queue
 
 Some set-ups need something only the site can make: a virtual machine to build on, a system to deploy
 to. An Environment's administrators do not install modules, and no Stack manager calls the mothership
-(ADR-054 D5). So the way is the one that exists: the foundation-manager and its peer.
+(ADR-054 D5). So the way is the one that exists, the foundation-manager and its peer, and at the site
+it ends in a **request queue** (decided, operator, 2026-11-29). The queue is the beginning of change
+management for a site; it starts small, with one kind of request.
 
-- **`foundation-manager module request <catalog name> --name <instance> [--set field=value …]`** asks
-  the peer (`POST /api/v1/modules`). The peer decides by the Environment it is, as always:
-  - the module is one the site lets an Environment ask for: a new field of the module's definition,
-    `environmentMayRequest: true`, set by its author, with the fields an Environment may set;
-  - the instance is put in the Environment's own zone and named with its prefix;
-  - the site's limits for that Environment hold (how many such instances, their size by ADR-044).
-- **The site decides whether it is installed at once or waits.** `site.json`
-  `environments.moduleRequests`: `approve` (the default: the request is a job in the site console's
-  Activity waiting for the site's administrator), `auto` (installed at once, as a site job recorded as
-  `env:<environment>`, as the peer's user changes are), or `off`.
-- **The wizard's step `waits`.** It shows "asked the site's administrator on …", and its `done` (the
-  module is among the Environment's modules, running) ticks it when the module is there. The rest of
-  the wizard that does not need it can go on.
-- **`module request --remove`** asks for it to be removed, the same way, for an instance the Environment
-  asked for itself.
+**Asking.** `foundation-manager module request <catalog name> --name <instance> [--set field=value …]
+--why <sentence>` asks the peer (`POST /api/v1/requests`). The peer decides by the Environment it is,
+as always, and refuses at once what can never be granted:
+
+- the module must be one an Environment may ask for: a new field of the module's definition,
+  `environmentMayRequest: true`, set by its author, with the fields an Environment may set;
+- the instance is put in the Environment's own zone and named with its prefix;
+- the site's limits for that Environment hold (how many such instances; their size by ADR-044).
+
+**The queue.** A request that passes is a record at the site: which Environment, who asked, what, why,
+when, and its state: waiting, approved, refused (with a sentence), installed, failed. The site console
+gets a **Requests** page: the waiting ones first, each with what it would install, where, and whether
+the site has room for it (`health-manager capacity --room-for`, the check an install already makes),
+and two buttons, Approve and Refuse. Approving starts the install as a site job (module-manager, as
+for every module), recorded in Activity as `env:<environment>` with both names: who asked and who
+approved. A new request is told to the site's owner as health tells a warning (the daily digest; at
+once where the site's `notify` record says so).
+
+**Approved by itself when the person asking is a site administrator** (decided, operator,
+2026-11-29), and the site has room. Then nobody else needs to say yes: the person could install it
+from the site console anyway.
+
+- *It must be proven, not said.* Today the peer is told who asked as a name (`X-Tappaas-Actor`), which
+  is a label for the record: `env-control` could say any name. For this, the Environment Console sends
+  the signed token the identity gate gave the person's request (`X-Authentik-Jwt`, which the console
+  already verifies), and the peer verifies it the way the site console does: it is the gate's, it is
+  fresh, and its groups hold the site console's group. A request without such a token waits in the
+  queue like any other. So a compromised `env-control` can still do no more than queue a request
+  (ADR-054 D14's boundary holds).
+- *Room* is the capacity check's answer. With no room, the request waits, saying so.
+- It is recorded as approved by the person who asked.
+
+**The wizard's step `waits`.** It shows "asked the site on …, waiting for its administrator" (or
+"approved", "refused: …"), read with `foundation-manager module requests`, and its `done` (the module
+is among the Environment's modules, running) ticks it when the module is there. The rest of the wizard
+that does not need the module goes on meanwhile.
+
+**Removing** an instance the Environment asked for is a request too, the same way.
 
 Module-manager installs it, as it installs every module; the credential handover of ADR-054 D5 gives
 the Stack manager its credential on the new module when it offers one.
+
+**What the queue is not yet**: other kinds of request (more storage, a domain, a firewall opening),
+approval by more than one person, a schedule. The record and the page are made so that those can be
+added; none is built now.
 
 ### D8 — A wizard ends with a check
 
@@ -255,7 +284,7 @@ with its job and actor (ADR-055 D6), so nothing a wizard makes is taken for drif
 | What | Where | Published |
 |---|---|---|
 | `wizards`, answers, steps, `done`, secrets | the Stack manager template's README, beside operations and lists, with the example above in the template | in *Develop a Stack manager* |
-| `module request`, the peer's route, `environmentMayRequest`, the site's setting | `src/foundation/foundation-manager/README.md`; the module template's README; `site.json`'s reference | as today |
+| `module request`, the peer's route, `environmentMayRequest`, the request queue and its page | `src/foundation/foundation-manager/README.md`; the module template's README; the site console's user documentation | as today |
 | Wizards in the console | the console's user documentation | as the console's |
 
 ## Consequences
@@ -266,8 +295,8 @@ with its job and actor (ADR-055 D6), so nothing a wizard makes is taken for drif
 - An Environment can get a machine from the site without a mail to its administrator, within what the
   site allows.
 - New in the platform: `wizards` in the console's model reader, the wizard page and its menu entries;
-  secret answers and fields; a foundation-manager verb, a peer route, a module field and a site
-  setting; the template manager's example.
+  secret answers and fields; a foundation-manager verb, a peer route, a module field, the site's
+  request queue and its Requests page; the template manager's example.
 - A manager author has more to keep right: a `done` that does not match what the verb makes leaves a
   step unticked for ever. The manager's offline test runs each wizard against a fixture and expects
   every step ticked.
@@ -289,14 +318,16 @@ with its job and actor (ADR-055 D6), so nothing a wizard makes is taken for drif
 | **W1** | `wizards` read from the model; the page with answers, pages, the checklist, `done`, `each`, `when`; menu entries; one manager's steps only | the template manager's example wizard sets up its objects in a fixture and resumes after a reload |
 | **W2** | steps of another Stack's manager (`stack`); `makes` and reopening on an object; Activity's one entry; Run all | a wizard with foundation steps and its own makes a group, its people and its object, stopped halfway and finished by a second administrator |
 | **W3** | secret answers and fields | a verb that reads a password from standard input is offered as a button, and Activity holds no value |
-| **W4** | `module request`: the verb, the peer's route, the module field, the site's setting; `waits` | a wizard asks for a module, the site's administrator approves it in the site console, the step ticks |
+| **W4** | `module request`: the verb, the peer's route, the module field, the request queue and the site console's Requests page; `waits`; approval by itself for a proven site administrator | a wizard asks for a module, the site's administrator approves it on the Requests page, the step ticks; the same request by a site administrator installs at once, and one with a made-up name waits |
 | **W5** | the check (with ADR-055 P1); a wizard as a finding's fix | a wizard that sets up something its manager's rule flags says so at its end |
 
 ## Open questions
 
 | # | Question | Proposal |
 |---|---|---|
-| 1 | **May an Environment ask the site for a module** (D7), and does the site install it at once or after its administrator's approval? | **Yes, for modules whose definition allows it; approval by default**, `auto` as a site setting. A build machine or a staging system costs memory and disk the site's owner answers for |
+| 1 | ~~**May an Environment ask the site for a module**~~ | **Decided (operator, 2026-11-29): yes, as a request in a queue at the site** (D7), small at first; approved by itself when the person asking is also a site administrator and the site has room |
+| 1a | **How the site knows the person asking is a site administrator** (D7): the Environment Console passes on the gate's signed token and the peer verifies it; or the peer believes the name `env-control` gives? | **The signed token.** Believing a name would let a compromised `env-control` approve its own requests |
+| 1b | **Where the queue is kept and shown**: records at the site, a Requests page in the site console, the site's owner told in the digest? | **Yes**; and nothing more of change management until a second kind of request is wanted |
 | 2 | **Steps across managers** (D4): the console orders steps of several managers, or a wizard is always one manager's verb? | **The console orders them.** No manager calls another, and the group of people always starts in the foundation |
 | 3 | **Where a wizard's answers live** (D3): read back from what was made, a draft in the browser until then; or a record on the server? | **Read back.** It is the site wizard's rule, and nothing can go stale |
 | 4 | **Secrets** (D6): on standard input, never kept, asked again on resume? | **Yes**, as the site's wizard does |
