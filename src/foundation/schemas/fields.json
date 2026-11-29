@@ -314,6 +314,21 @@
       "class": "in-place",
       "apply": "none",
       "changeNote": "Read by leantime.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration, and a name added becomes an owner within ten minutes of that person's first sign-in. Nothing else on the guest changes."
+    },
+    "forgejoExploreRequireSignin": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by forgejo.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration and restarts Forgejo with the new app.ini. Repositories, accounts and tokens are untouched."
+    },
+    "forgejoDefaultUserVisibility": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by forgejo.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration and restarts Forgejo with the new app.ini. Only accounts created afterwards get the new visibility; existing accounts keep theirs."
+    },
+    "forgejoPasswordSignin": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by forgejo.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration and restarts Forgejo with the new app.ini. Authentik sign-in and tokens work as before; a password sign-in turned off is refused from then on."
     }
   }
 }
