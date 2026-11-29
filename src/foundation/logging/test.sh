@@ -190,7 +190,7 @@ check_push_receiver() {
     # From here (mgmt), with the mothership's own push credential — the path
     # every VM's journal client takes. Lines carry job="tappaas-test".
     # shellcheck source=../tappaas-cicd/lib/log-shipping.sh
-    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
     local now mark pw code body n
     now="$(date +%s%N)"; mark="push-check-${now}"
     pw="$(cat "${LOG_SHIPPING_CRED_DIR}/tappaas-cicd" 2>/dev/null)"

@@ -47,7 +47,7 @@ logs_reconcile_consumer_rules() {
         [[ "${1:-}" == strict ]] || return 0
         # A syslog sender (the firewall, a node) reaches logging from mgmt.
         # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-        . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+        . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
         [[ -z "$(log_shipping_syslog_kind "${CONSUMER}")" ]] || return 0
         local due
         if ! due="$(pinhole_expectation "${CONSUMER}" logging:logs 2>/dev/null)"; then
@@ -73,7 +73,7 @@ logs_reconcile_consumer_rules() {
 # accepted whichever runs first — this, or its OS update writing the client.
 logs_sync_credentials() {
     # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
     local host
     # A syslog sender (the firewall, a node) pushes no journal: no credential.
     [[ -n "$(log_shipping_syslog_kind "${CONSUMER}")" ]] && return 0
@@ -94,7 +94,7 @@ logs_sync_credentials() {
 # a guest this cannot reach as root (HAOS, Windows) gets none.
 logs_apply_client() {
     # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
     local t out kind
     kind="$(log_shipping_syslog_kind "${CONSUMER}")"
     if [[ -n "${kind}" ]]; then
@@ -161,7 +161,7 @@ logs_apply_metrics() {
 # Take the client off again (delete). A guest already gone is not an error.
 logs_remove_client() {
     # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
     local t kind
     kind="$(log_shipping_syslog_kind "${CONSUMER}")"
     if [[ -n "${kind}" ]]; then
@@ -205,7 +205,7 @@ logs_apply_alerts() {
 # minutes; empty when Loki does not answer.
 logs_lines_15m() {
     # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
     log_shipping_curl_admin -fsS --max-time 15 -G "${LOKI_URL:-$(log_shipping_query_url)}/loki/api/v1/query" \
             --data-urlencode "query=sum(count_over_time({host=\"$1\"}[15m]))" 2>/dev/null \
         | jq -r '.data.result[0].value[1] // "0"' 2>/dev/null || true
@@ -222,7 +222,7 @@ logs_lines_15m() {
 logs_nudge_collector() {
     [[ "${DRY_RUN}" -eq 1 ]] && return 0
     # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    . "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
     [[ -z "$(log_shipping_syslog_kind "${CONSUMER}")" ]] || return 0
     local cfg host zone target n i
     cfg="$(read_module_config "${CONSUMER}" 2>/dev/null)" || return 0

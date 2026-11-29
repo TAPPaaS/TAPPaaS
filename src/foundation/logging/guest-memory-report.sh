@@ -23,7 +23,7 @@
 set -euo pipefail
 # Loki's API takes the admin credential (#165 §1): log_shipping_curl_admin.
 # shellcheck source=../tappaas-cicd/lib/log-shipping.sh
-. "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+. "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
 
 WINDOW="${1:-7d}"
 LOKI_URL="${LOKI_URL:-$(log_shipping_query_url)}"   # over TLS once logging serves it (#787)

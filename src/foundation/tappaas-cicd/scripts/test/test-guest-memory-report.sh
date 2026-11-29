@@ -16,6 +16,10 @@ command -v jq >/dev/null && command -v column >/dev/null || { echo "jq/column mi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/gmr.XXXXXX")"
 trap 'rm -rf "${TMP}"' EXIT INT TERM
+# The library from this tree, and its credentials in the temp dir: never the
+# mothership's real Loki admin password, which it would otherwise read (or make).
+export LOG_SHIPPING_LIB="${HERE}/../../lib/log-shipping.sh"
+export LOG_SHIPPING_ADMIN_FILE="${TMP}/loki-admin" LOG_SHIPPING_CRED_DIR="${TMP}/loki-push" LOKI_URL="http://loki.invalid"
 
 G=1073741824
 # Fake Loki: answers each query by the field it unwraps (or count_over_time).

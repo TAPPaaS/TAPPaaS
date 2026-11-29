@@ -17,7 +17,7 @@ logs_remove_client
 logs_apply_alerts --without
 # Its push credential goes too (#165 §1): logging stops accepting it at once.
 # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-. "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+. "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
 _host="$(read_module_config "${CONSUMER}" 2>/dev/null | jq -r '.vmname // empty')"
 # The credential also carries the guest's own performance numbers, from the
 # same Alloy client — which goes with this delete. Its node keeps reporting the

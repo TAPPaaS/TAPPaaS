@@ -14,7 +14,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/_common.sh" "$@"
 
 # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
-. "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+. "${LOG_SHIPPING_LIB:-${TAPPAAS_BIN:-/home/tappaas/bin}/log-shipping.sh}"
 # Before the ✓ below: a consumer whose logs cannot reach logging fails here.
 logs_reconcile_consumer_rules strict
 case "$(log_shipping_syslog_kind "${CONSUMER}")" in
