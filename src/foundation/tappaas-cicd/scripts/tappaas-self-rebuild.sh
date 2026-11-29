@@ -14,7 +14,7 @@
 set -euo pipefail
 # Root must not resolve its tools from the unit's PATH, which starts with
 # tappaas-writable directories (~/bin, ~/.nix-profile).
-export PATH=/run/wrappers/bin:/run/current-system/sw/bin
+if [[ -d /run/current-system/sw/bin ]]; then export PATH=/run/wrappers/bin:/run/current-system/sw/bin; fi  # NixOS only
 
 # The sweep's log levels, inlined rather than sourced: common-install-routines.sh
 # sources from ~tappaas/bin, which root must never read code from.

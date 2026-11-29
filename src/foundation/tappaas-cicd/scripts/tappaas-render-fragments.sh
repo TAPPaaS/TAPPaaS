@@ -21,7 +21,7 @@
 # not read code from.
 
 set -uo pipefail
-export PATH=/run/wrappers/bin:/run/current-system/sw/bin
+if [[ -d /run/current-system/sw/bin ]]; then export PATH=/run/wrappers/bin:/run/current-system/sw/bin; fi  # NixOS only
 
 debug() { [[ "${TAPPAAS_DEBUG:-0}" == "1" ]] || return 0; echo -e "\033[36m[Debug]\033[m $*"; }
 warn()  { echo -e "\033[1;33m[Warning]\033[m $*"; }

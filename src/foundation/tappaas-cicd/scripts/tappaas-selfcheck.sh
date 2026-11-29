@@ -28,7 +28,7 @@ set -uo pipefail
 # binary from a tappaas-writable directory. As tappaas, keep the caller's PATH —
 # that IS the PATH the control plane runs with, so checking against anything
 # else would be checking the wrong system.
-if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+if [[ "${EUID:-$(id -u)}" -eq 0 && -d /run/current-system/sw/bin ]]; then
     export PATH=/run/wrappers/bin:/run/current-system/sw/bin
 fi
 
