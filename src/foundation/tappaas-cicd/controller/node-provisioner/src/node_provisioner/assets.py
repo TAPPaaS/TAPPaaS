@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -316,6 +317,12 @@ def parse_posted_disks(value: str) -> list | None:
     return out or None
 
 
+def _matcher_path() -> str:
+    """The system's tools first, then the caller's (a host without /usr/bin tools)."""
+    inherited = os.environ.get("PATH", "")
+    return "/run/current-system/sw/bin:/usr/bin:/bin" + (":" + inherited if inherited else "")
+
+
 def resolve_posted_disks(boot: str, mirror: str, disks: list) -> tuple:
     """The installer's matcher (RESOLVE_SH) run on the mothership against a USB
     boot's posted disks, laid out as a /sys: (ok, disk, mirror, why)."""
@@ -337,7 +344,7 @@ def resolve_posted_disks(boot: str, mirror: str, disks: list) -> tuple:
         script = RESOLVE_SH + '\n_tap_resolve "$1" "$2"; rc=$?\necho "$rc|$_tap_disk|$_tap_mirror|$_tap_why"\n'
         r = subprocess.run(["sh", "-c", script, "resolve", _cmdline_field(boot),
                             _cmdline_field(mirror) if mirror else ""],
-                           env={"TAPPAAS_SYS": str(root), "PATH": "/run/current-system/sw/bin:/usr/bin:/bin"},
+                           env={"TAPPAAS_SYS": str(root), "PATH": _matcher_path()},
                            capture_output=True, text=True, timeout=30)
     rc, disk, mir, why = (r.stdout.strip().split("|", 3) + ["", "", "", ""])[:4]
     return rc == "0" and bool(disk), disk, mir, why or r.stderr.strip()
