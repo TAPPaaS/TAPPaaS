@@ -317,13 +317,17 @@ else
 fi
 
 echo "  Case: hard-coded converter paths resolve"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
 _bad=""
 for _lib in "${SCRIPT_DIR}/../../lib/apply-json-merge.sh" \
             "${SCRIPT_DIR}/../../lib/common-install-routines.sh"; do
     while read -r _p; do
         [[ -n "${_p}" ]] || continue
         case "${_p}" in /home/tappaas/bin/*|/home/tappaas/bin\}/*) continue ;; esac
-        [[ -f "${_p}" ]] || _bad+=" $(basename "${_lib}"):${_p}"
+        # The mothership's checkout is ~tappaas/TAPPaaS: check the same path in
+        # this checkout, so the test means the same anywhere.
+        _rp="${_p/#\/home\/tappaas\/TAPPaaS\//${REPO_ROOT}/}"
+        [[ -f "${_rp}" ]] || _bad+=" $(basename "${_lib}"):${_p}"
     done < <(grep -oE '/home/tappaas/[^"'"'"' ]*convert-json-to-config\.sh' "${_lib}" | sort -u)
 done
 if [[ -z "${_bad}" ]]; then
