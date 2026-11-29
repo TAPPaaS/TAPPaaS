@@ -41,8 +41,11 @@ SYS_PATH="$(printf '%s' "${PATH}" | tr ':' '\n' | grep -v "^${BIN}$" | paste -sd
 
 make_stubs() {
     local mgr_rc="${1:-0}" list_rc="${2:-0}"
+    # The self-check's standard list, all of it: on a mothership the real ones
+    # missing here sat on the system PATH and hid a short list.
     for mgr in module-manager site-manager network-manager backup-manager \
-               health-manager identity-manager environment-manager; do
+               health-manager identity-manager environment-manager \
+               storage-manager asset-manager ca-manager; do
         cat > "${BIN}/${mgr}" <<EOF
 #!/usr/bin/env bash
 if [[ "\$1" == "--help" ]]; then exit ${mgr_rc}; fi
