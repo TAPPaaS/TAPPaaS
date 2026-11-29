@@ -168,20 +168,16 @@ in
   systemd.tmpfiles.rules = [ "d /var/lib/diyhue 0750 root root -" ];
 
   # ── diyHue LATENCY PATCH — deconz protocol adapter ───────────────────────────
-  # RCA 2026-06-17: upstream lights/protocols/deconz.py does an UNCONDITIONAL
-  # `sleep(0.7)` after the state PUT, before an (often empty) colour PUT. It was
-  # meant to let a lamp power on before a colour is applied, but it fires on EVERY
-  # on/off/dim (the wall-switch path) even when no colour follows -> 1 light = 0.7s,
-  # a 24-light group action = 24 x 0.7 = ~16.9s (diyHue iterates per-light; it does
-  # NOT groupcast). MEASURED: single 0.707s->0.007s, group/0 16.9s->0.10s after the
-  # fix; colour change stays 0.71s (delay preserved). The patched file is bind-
-  # mounted over the image path above. Pinned digest (versions.diyhue) keeps the
-  # upstream file layout stable. Upstream candidate: make the sleep conditional.
+  # Upstream lights/protocols/deconz.py writes the state, waits `sleep(0.7)`, then
+  # writes the colour. Lamps turn on in the old colour and change 0.7s later, and
+  # the Hue client waits for the answer. The patch sends state and colour in one
+  # PUT, without a wait. The patched file is bind-mounted over the image path
+  # above. Pinned digest (versions.diyhue) keeps the upstream file layout stable.
+  # Upstream candidate for diyHue/diyhue.
   environment.etc."diyhue/deconz.py".text = ''
     import json
     import logManager
     import requests
-    from time import sleep
     logging = logManager.logger.get_logger(__name__)
 
     def _base(cfg):
@@ -209,12 +205,8 @@ in
         elif "sat" in payload:
             color["sat"] = payload["sat"]
             del(payload["sat"])
-        if len(payload) != 0:
-            requests.put(url, json=payload, timeout=3)
-            if len(color) != 0:          # TAPPaaS: only wait when a colour PUT follows
-                sleep(0.7)
-        if len(color) != 0:
-            requests.put(url, json=color, timeout=3)
+        if payload or color:             # TAPPaaS: state and colour in ONE write
+            requests.put(url, json={**payload, **color}, timeout=3)
 
     def get_light_state(light):
         cfg = light.protocol_cfg
