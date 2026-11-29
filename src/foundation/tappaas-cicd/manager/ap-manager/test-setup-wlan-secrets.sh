@@ -71,7 +71,7 @@ ck "--list: a placeholder names ap-manager ssid add" "yes" "$(grep -q 'ssid add 
 ck "--list: an undeclared SSID says so" "yes" "$(grep -q "not declared — ap-manager ssid add 'GuestNet'" <<<"${out}" && echo yes || echo no)"
 
 # pty-driven interactive happy path (best-effort; skipped if `script` absent)
-if command -v script >/dev/null 2>&1; then
+if command -v script >/dev/null 2>&1 && script --version 2>&1 | grep -c util-linux >/dev/null; then  # util-linux script (-qec); BSD script differs
     : > "${SECRETS_FILE}"
     jq '.home.SSID="<HOME_SSID>"' "${ZONES_FILE}" > "${ZONES_FILE}.t" && mv "${ZONES_FILE}.t" "${ZONES_FILE}"
     # A terminal and nobody at it: refuses and names --list, writes nothing.

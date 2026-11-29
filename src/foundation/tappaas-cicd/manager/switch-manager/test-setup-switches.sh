@@ -93,7 +93,7 @@ run_pty() { # run_pty <inputs> <cred-file> <actual-file>
         timeout -k 5 60 script -qec "${SUT}" /dev/null >/dev/null 2>&1 || PTY_RC=$?
 }
 
-if command -v script >/dev/null 2>&1; then
+if command -v script >/dev/null 2>&1 && script --version 2>&1 | grep -c util-linux >/dev/null; then  # util-linux script (-qec); BSD script differs
     # A terminal and nobody at it (TAPPAAS_NONINTERACTIVE=1): skips like no terminal,
     # never reaches a prompt, touches nothing.
     : > "${SMLOG}"; rc=0
