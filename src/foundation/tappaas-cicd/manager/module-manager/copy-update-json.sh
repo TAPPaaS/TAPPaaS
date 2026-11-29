@@ -641,8 +641,10 @@ main() {
     # top-level keys per .fieldOrder and reorders config sub-blocks, so the
     # explicit reorder step that used to live here is no longer needed.
     local convert_cli=""
-    for _cv in /home/tappaas/bin/convert-json-to-config.sh \
-               "$(dirname "${BASH_SOURCE[0]}")/convert-json-to-config.sh"; do
+    # ~/bin (TAPPAAS_BIN off the mothership), then the converter's home in this
+    # checkout (site-manager since the manager/controller reorg).
+    for _cv in "${TAPPAAS_BIN:-/home/tappaas/bin}/convert-json-to-config.sh" \
+               "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../site-manager/convert-json-to-config.sh"; do
         [[ -f "$_cv" ]] && { convert_cli="$_cv"; break; }
     done
     if [[ -n "${convert_cli}" ]]; then

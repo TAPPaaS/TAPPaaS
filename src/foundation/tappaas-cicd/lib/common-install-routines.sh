@@ -2465,6 +2465,12 @@ tappaas_schema_file() {
     return 0
   fi
   local foundation="${TAPPAAS_FOUNDATION:-/home/tappaas/TAPPaaS/src/foundation}"
+  # Off the mothership (a laptop, a CI container) there is no ~tappaas checkout:
+  # the tree this library lives in is the one to compose from. On a mothership
+  # ~/bin links into that same checkout, so both answers agree.
+  if [[ -z "${TAPPAAS_FOUNDATION:-}" && ! -d "${foundation}" ]]; then
+    foundation="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." 2>/dev/null && pwd)" || true
+  fi
   local composer="${foundation}/tappaas-cicd/scripts/compose-fields.sh"
   local cache="${CONFIG_DIR:-/home/tappaas/config}/module-fields.json"
 
