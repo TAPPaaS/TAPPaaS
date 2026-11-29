@@ -1,0 +1,28 @@
+{
+  "$schema": "../../foundation/schemas/fields-schema.json",
+  "scope": "module",
+  "description": "Fields of the woodpecker-tester module.",
+  "_note": "MODULE TIER. The test runner provides no service; update.sh reads these fields from the module's config.",
+  "fields": {
+    "woodpeckerTesterServer": {
+      "description": "The woodpecker module instance this test runner is an agent of (its config name, e.g. woodpecker-tappaas). The runner connects to its server on port 9000 with the server's agent secret, which the update copies over; that instance needs woodpeckerRemoteAgents true.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "woodpecker",
+      "example": "woodpecker-tappaas"
+    },
+    "woodpeckerTesterRepo": {
+      "description": "The one repository whose test pipelines the runner takes, as Woodpecker names it (<owner>/<name>). It takes a workflow only when it is from this repository and carries the label ci-test: \"true\"; every other workflow stays with the server's own agent or the image builder.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "tappaas/TAPPaaS",
+      "example": "tappaas/TAPPaaS"
+    }
+  }
+}

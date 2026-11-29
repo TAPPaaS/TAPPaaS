@@ -12,6 +12,7 @@ own hardware.
 | [forgejo](forgejo/README.md) | Forgejo — self-hosted Git service and DevOps platform (Gitea fork) | Testing |
 | [nix-cache](nix-cache/README.md) | Nix binary caches: Attic for the site's own builds (public or private caches, push and pull tokens) and ncps, a cache of cache.nixos.org for the site's builders. | Development |
 | [woodpecker-builder](woodpecker-builder/README.md) | Woodpecker image builder — a Woodpecker agent with KVM that runs one repository's image pipelines: it builds the TAPPaaS VM images (the NixOS template, the OPNsense firewall) and publishes them. | Development |
+| [woodpecker-tester](woodpecker-tester/README.md) | Woodpecker test runner — a Woodpecker agent that runs one repository's test pipelines in fresh, unprivileged containers behind an egress fence, and never holds a secret. | Development |
 | [vikunja](vikunja/README.md) | Vikunja — kanban boards, backlogs and task lists for the team, with Gantt and table views, CalDAV and an API; sign-in with the site's Authentik. | Development |
 | [woodpecker](woodpecker/README.md) | Woodpecker CI — runs the pipelines of the site's Forgejo repositories, sign-in with Forgejo. | Testing |
 | [leantime](leantime/README.md) | Leantime — project and portfolio management (projects under clients, milestones on a Gantt, goals, timesheets, a cross-project My Work view); on trial beside Vikunja, filled one way from it (ADR-053 D12). Sign-in with the site's Authentik. | Development |

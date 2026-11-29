@@ -300,6 +300,12 @@
       "moduleJson": "src/devops/woodpecker-builder/woodpecker-builder.json",
       "vmid": 356,
       "stack": "devops"
+    },
+    {
+      "moduleName": "woodpecker-tester",
+      "moduleJson": "src/devops/woodpecker-tester/woodpecker-tester.json",
+      "vmid": 359,
+      "stack": "devops"
     }
   ]
 }

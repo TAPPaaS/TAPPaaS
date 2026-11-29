@@ -290,6 +290,16 @@
       "apply": "none",
       "changeNote": "Read by woodpecker-builder's update: the artifact repository's name in the builder's egress list changes."
     },
+    "woodpeckerTesterServer": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by woodpecker-tester's update: the agent is reconnected to the named server with its secret."
+    },
+    "woodpeckerTesterRepo": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Built into the test runner's NixOS configuration: the agent's repository label changes at the module's next update."
+    },
     "mailRelay": {
       "class": "in-place",
       "apply": "none",

@@ -1,0 +1,50 @@
+{
+  "description": "Woodpecker test runner \u2014 a Woodpecker agent that runs one repository's test pipelines in fresh, unprivileged containers behind an egress fence, and never holds a secret.",
+  "displayName": "Woodpecker test runner",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "releaseDate": "2026-11-29",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "woodpecker-tester",
+  "vmid": 359,
+  "vmtag": "TAPPaaS,App,CI",
+  "zone0": null,
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos",
+    "network:rules"
+  ],
+  "integratesWith": [
+    "logging:logs"
+  ],
+  "provides": [],
+  "woodpeckerTesterServer": "woodpecker",
+  "woodpeckerTesterRepo": "tappaas/TAPPaaS",
+  "config": {
+    "cluster:vm": {
+      "cores": 8,
+      "coresSmallLarge": [
+        4,
+        16
+      ],
+      "memory": 12288,
+      "memorySmallLarge": [
+        8192,
+        24576
+      ],
+      "diskSize": "64G",
+      "diskSmallLarge": [
+        "48G",
+        "256G"
+      ],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    }
+  },
+  "ports": []
+}
