@@ -753,7 +753,8 @@
       "properties": {
         "component": { "type": "string" },
         "role": { "type": "string", "enum": ["manager", "controller"] },
-        "manages": { "type": "array", "items": "string" }
+        "manages": { "type": "array", "items": "string" },
+        "binary": { "type": "object", "description": "A paid manager's ready binary (ADR-054 D8), written by its release pipeline: name, version, platform, file, sha256, and artifactKeeper { host, repository, path }. Its install.sh fetches it with the site's own Artifact Keeper token, checks the sha256 and hands it to stack_binary_deploy; a manager without it is built from its TypeScript." }
       },
       "example": {
         "component": "household-manager",

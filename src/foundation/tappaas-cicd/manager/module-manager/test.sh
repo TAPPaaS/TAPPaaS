@@ -1253,6 +1253,102 @@ scrun stack_credential_issue jellyfin-foo hm-foo 2>/dev/null \
                                       || bad "issue: something was sent: $(cat "${SCW}/ssh.log")"; }
 
 # ---------------------------------------------------------------------------
+# Stack delivery (ADR-054 D7, D8): a manager built from TypeScript, or a ready
+# binary a paid manager's release fetched and checked. Offline: the Nix store,
+# ssh and scp are stubs that record what would be done on env-control.
+# ---------------------------------------------------------------------------
+echo ""
+echo "== Stack delivery: built, or a ready binary (ADR-054 D8) =="
+
+SDW="${WORK}/sd"; SDC="${SDW}/cfg"; SDB="${SDW}/bin"; mkdir -p "${SDC}" "${SDB}" "${SDW}/stubs" "${SDW}/store" "${SDW}/src/dm"
+echo '{"zone0":"foo"}' > "${SDC}/env-control-foo.json"
+echo '{"kind":"application","stack":"devops","version":"0.2.0","environment":"foo","node":"env-control-foo","stackManager":{"component":"dm","role":"manager"}}' > "${SDC}/dm-foo.json"
+echo '{"classes":[]}' > "${SDW}/src/dm/cmdb-model.json"
+printf '#!/usr/bin/env bash\necho TAPPaaS/dm\n' > "${SDB}/resolve-module.sh"
+printf 'nix_site_key_ensure(){ :; }\nnix_site_key_sign(){ echo "SIGN $1" >> "%s/nix.log"; }\n' "${SDW}" > "${SDB}/nix-site-key.sh"
+chmod +x "${SDB}/resolve-module.sh"
+# nix-store --add <dir>: a store path named after the dir, its content kept for the test
+cat > "${SDW}/stubs/nix-store" <<STUB
+#!/usr/bin/env bash
+echo "nix-store \$*" >> "${SDW}/nix.log"
+if [[ "\$1" == --add ]]; then
+    n="\$(basename "\$2")"; rm -rf "${SDW}/store/\${n}"; cp -Rp "\$2" "${SDW}/store/\${n}"
+    echo "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-\${n}"
+fi
+exit 0
+STUB
+printf '#!/usr/bin/env bash\necho "nix $*" >> "%s/nix.log"\n' "${SDW}" > "${SDW}/stubs/nix"
+# ssh: the command env-control would run is recorded; SD_SSH_RC fails the first call
+cat > "${SDW}/stubs/ssh" <<STUB
+#!/usr/bin/env bash
+while [[ "\$1" == -o ]]; do shift 2; done
+host="\$1"; shift
+{ echo "HOST \${host}"; printf 'CMD %s\n' "\$*"; echo "END"; } >> "${SDW}/ssh.log"
+if [[ -n "\${SD_SSH_RC:-}" && ! -e "${SDW}/ssh.failed" ]]; then touch "${SDW}/ssh.failed"; exit "\${SD_SSH_RC}"; fi
+exit 0
+STUB
+printf '#!/usr/bin/env bash\necho "scp $*" >> "%s/scp.log"\n' "${SDW}" > "${SDW}/stubs/scp"
+chmod +x "${SDW}/stubs/"*
+sdrun() {
+    rm -f "${SDW}/ssh.failed"; : > "${SDW}/ssh.log"; : > "${SDW}/scp.log"; : > "${SDW}/nix.log"; rm -rf "${SDW}/store/"*
+    PATH="${SDW}/stubs:${PATH}" CONFIG_DIR="${SDC}" TAPPAAS_BIN="${SDB}" TAPPAAS_GCROOTS="${SDW}/gcroots" bash -c '
+        GN=""; CL=""; info(){ echo "INFO $*"; }; warn(){ echo "WARN $*" >&2; }; error(){ echo "ERR $*" >&2; }
+        build_ts_component(){ echo "/nix/store/zyxwvsrqpnmlkjihgfdcba9876543210-$2"; }
+        . "$1"; shift; "$@"' _ "${HERE}/../../lib/stack-deploy.sh" "$@"
+}
+sdcmd() { awk '/^CMD /{sub(/^CMD /,""); p=1} /^END$/{p=0; n++} p && n==('"${1:-0}"'){print}' "${SDW}/ssh.log"; }
+
+printf '\177ELF a ready manager binary\n' > "${SDW}/dm.bin"
+SDSHA="$(sha256sum "${SDW}/dm.bin" 2>/dev/null | cut -d' ' -f1 || shasum -a 256 "${SDW}/dm.bin" | cut -d' ' -f1)"
+sdrun stack_binary_deploy "${SDW}/src/dm" dm-foo "${SDW}/dm.bin" "${SDSHA}" > "${SDW}/out" 2>&1 \
+    && ok "binary: a ready binary is delivered" || bad "binary: delivery failed: $(cat "${SDW}/out")"
+cmp -s "${SDW}/dm.bin" "${SDW}/store/dm-0.2.0/bin/dm" && [[ -x "${SDW}/store/dm-0.2.0/bin/dm" ]] \
+    && ok "…in a store path dm-0.2.0 of its own, as bin/dm, executable, the same bytes" \
+    || bad "binary: the store path holds '$(ls -R "${SDW}/store" 2>/dev/null | tr '\n' ' ')'"
+grep -q '^SIGN /nix/store/0123456789abcdfghijklmnpqrsvwxyz-dm-0.2.0$' "${SDW}/nix.log" \
+    && grep -q '^nix copy --to ssh-ng://tappaas@env-control-foo.foo.internal /nix/store/0123456789abcdfghijklmnpqrsvwxyz-dm-0.2.0$' "${SDW}/nix.log" \
+    && ok "…signed with the site's key and copied to env-control-foo, as a built manager is" \
+    || bad "binary: nix log is '$(cat "${SDW}/nix.log")'"
+SDC0="$(sdcmd 0)"
+_chk="$(grep -n "sha256sum '/nix/store/.*-dm-0.2.0/bin/dm'" <<<"${SDC0}" | head -1 | cut -d: -f1)"
+_run="$(grep -n "sudo -n -u 'dm' -- '/nix/store/.*-dm-0.2.0/bin/dm' --help --json" <<<"${SDC0}" | head -1 | cut -d: -f1)"
+_ln="$(grep -n "ln -sfn '/nix/store/.*-dm-0.2.0/bin/dm' '/var/lib/tappaas/stack/dm/bin/dm'" <<<"${SDC0}" | head -1 | cut -d: -f1)"
+[[ -n "${_chk}" && -n "${_run}" && -n "${_ln}" && "${_chk}" -lt "${_ln}" && "${_run}" -lt "${_ln}" ]] && grep -q "= '${SDSHA}' ]" <<<"${SDC0}" \
+    && ok "…env-control checks the SHA-256 and starts it as dm before the link moves" \
+    || bad "binary: the check, the start and the link are not in that order: ${SDC0}"
+bash -n -c "${SDC0}" && ok "…and the command sent to env-control is valid shell" || bad "binary: the remote command does not parse"
+_desc="$(grep -o "'{\"descriptor\":1.*}'" <<<"${SDC0}" | head -1 | tr -d "'")"
+[[ "$(jq -r '[.component, .version, .delivery, .sha256, .bin, .cmdbModel, .repository] | join(" ")' <<<"${_desc}" 2>/dev/null)" == "dm 0.2.0 binary ${SDSHA} bin/dm cmdb-model.json TAPPaaS/dm" ]] \
+    && ok "…its descriptor says it came as a binary, with its version and SHA-256" || bad "binary: descriptor is '${_desc}'"
+grep -q "cmdb-model.json tappaas@env-control-foo.foo.internal:/var/lib/tappaas/stack/dm/cmdb-model.json" "${SDW}/scp.log" \
+    && grep -q 'systemctl start --no-block env-stack-sweep.service' "${SDW}/ssh.log" \
+    && ok "…its model goes beside it and the Environment's sweep starts, as today" || bad "binary: model or sweep missing"
+
+sdrun stack_binary_deploy "${SDW}/src/dm" dm-foo "${SDW}/dm.bin" "$(printf '%064d' 0)" > "${SDW}/out" 2>&1 \
+    && bad "binary: a file that does not match its SHA-256 should be refused" \
+    || { [[ ! -s "${SDW}/ssh.log" && ! -s "${SDW}/nix.log" ]] && grep -q 'does not match its SHA-256' "${SDW}/out" \
+         && ok "binary: a file that does not match its SHA-256 is refused before anything is stored or sent" \
+         || bad "binary: mismatch went further: $(cat "${SDW}/ssh.log" "${SDW}/nix.log")"; }
+
+SD_SSH_RC=4 sdrun stack_binary_deploy "${SDW}/src/dm" dm-foo "${SDW}/dm.bin" "${SDSHA}" > "${SDW}/out" 2>&1 \
+    && bad "binary: a binary env-control cannot start should not be switched in" \
+    || { [[ "$(grep -c '^HOST' "${SDW}/ssh.log")" == 1 && ! -s "${SDW}/scp.log" ]] && grep -q 'the version there keeps running' "${SDW}/out" \
+         && ok "binary: when env-control cannot start it, nothing more is done and the version there keeps running" \
+         || bad "binary: after a failed start: $(cat "${SDW}/out") / $(grep -c '^HOST' "${SDW}/ssh.log") ssh calls"; }
+
+echo '{"version":"0.3.0","stackManager":{"component":"dm","binary":{"version":"0.3.0"}}}' > "${SDW}/src/dm/dm.json"
+sdrun stack_binary_deploy "${SDW}/src/dm" dm-foo "${SDW}/dm.bin" "${SDSHA}" > "${SDW}/out" 2>&1
+[[ -d "${SDW}/store/dm-0.3.0" ]] && grep -q '"version":"0.3.0"' "${SDW}/ssh.log" \
+    && ok "binary: the version is the one its release names, not what the config said before the update" \
+    || bad "binary: version on update: $(ls "${SDW}/store")"
+rm -f "${SDW}/src/dm/dm.json"
+
+sdrun stack_component_deploy "${SDW}/src/dm" dm-foo > "${SDW}/out" 2>&1 \
+    && grep -q "ln -sfn '/nix/store/zyxwvsrqpnmlkjihgfdcba9876543210-dm/bin/dm'" "${SDW}/ssh.log" \
+    && ! grep -q 'sudo -n -u' "${SDW}/ssh.log" && ! grep -q '"delivery"' "${SDW}/ssh.log" \
+    && ok "built: a manager built from TypeScript is delivered as before" || bad "built: $(cat "${SDW}/out") $(cat "${SDW}/ssh.log")"
+
+# ---------------------------------------------------------------------------
 # integratesWith helpers (#501): the soft-guard + reverse-lookup primitives.
 # Offline — pure functions over a fixture CONFIG_DIR, no cluster.
 # ---------------------------------------------------------------------------

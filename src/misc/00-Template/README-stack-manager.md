@@ -86,6 +86,12 @@ stack, version, repository, `bin`, `cmdbModel`) and links the executable as
 It always runs as its own user, never as `tappaas` and never as root: the Environment Console runs
 it with `sudo -n -u <component>`.
 
+A paid manager is released as one ready binary (ADR-054 D8): its release repository holds no
+source, its module definition names the binary under `stackManager.binary` (version, SHA-256, where
+in Artifact Keeper), and its `install.sh` fetches it with the site's own Artifact Keeper token,
+checks it and hands it over with `stack_binary_deploy <module dir> <instance> <file> <sha256>`,
+which delivers it as above and switches to it only once it starts on `env-control`.
+
 ## 4. Its verbs
 
 Its verbs are a `HelpSpec` (lib/ts `help.ts`), and `<component> --help --json` renders it: the
