@@ -63,13 +63,14 @@
     devShells.${system}.ci = pkgs.mkShell {
       packages = with pkgs; [
         bashInteractive coreutils findutils gnused gnugrep gawk gnutar gzip bzip2 xz zstd
-        util-linux procps diffutils which file bc tzdata cacert
+        util-linux procps diffutils which file bc tzdata cacert hostname
         jq git curl openssl openssh sqlite iproute2
         nodejs_22 typescript shellcheck bats postgresql_16
         (python313.withPackages (ps: with ps; [ httpx jsonschema pytest requests pyyaml ]))
         nix
       ];
       TZ = "UTC";
+      LANG = "C.UTF-8";
     };
 
     nixosConfigurations.tappaas-cicd = nixpkgs.lib.nixosSystem {

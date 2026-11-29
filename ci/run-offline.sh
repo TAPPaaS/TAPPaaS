@@ -6,7 +6,9 @@
 #   - with stdin closed (</dev/null): a suite that reads it fails, never hangs;
 #   - under a timeout (CI_SUITE_TIMEOUT, default 900 s);
 #   - in a TMPDIR of its own, checked afterwards: anything left there is a leak;
-#   - with TAPPAAS_BIN made fresh from this checkout (ci/dev-bin.sh) and TZ=UTC.
+#   - with TAPPAAS_BIN made fresh from this checkout (ci/dev-bin.sh), and on
+#     PATH, as a mothership has ~/bin; TZ=UTC, and a UTF-8 locale (C.UTF-8)
+#     unless one is set, as a mothership has.
 # Exit 77 from a suite means "cannot run here" and its last line says why: a
 # skip, not a failure.
 #
@@ -103,7 +105,7 @@ run_one() {
     start="$(date +%s)"
     # NODE_COMPILE_CACHE: tsc turns on Node's compile cache, which would land in
     # every suite's TMPDIR; one shared cache for the run instead (faster, too).
-    ( cd "${dir}" && TMPDIR="${t}" TAPPAAS_BIN="${BIN}" TZ=UTC NODE_COMPILE_CACHE="${RUN}/node-cache" \
+    ( cd "${dir}" && TMPDIR="${t}" TAPPAAS_BIN="${BIN}" PATH="${BIN}:${PATH}" TZ=UTC LC_ALL="${LC_ALL:-${LANG:-C.UTF-8}}" NODE_COMPILE_CACHE="${RUN}/node-cache" \
         timeout -k 10 "${CI_SUITE_TIMEOUT:-900}" bash "./${base}" </dev/null >"${log}" 2>&1 )
     rc=$?
     end="$(date +%s)"
@@ -148,7 +150,7 @@ pass=0; fail=0; skip=0; leaky=0; sum=0
     echo ""
 } > "${OUT}/summary.txt"
 for i in "${!SUITES[@]}"; do
-    IFS=$'\t' read -r status rc secs leaks reason < "${RUN}/r.${i}" || { status=FAIL; rc=?; secs=0; leaks=0; reason="no result"; }
+    IFS=$'\t' read -r status rc secs leaks reason < "${RUN}/r.${i}" || { status=FAIL; rc="?"; secs=0; leaks=0; reason="no result"; }
     sum=$((sum + secs))
     case "${status}" in PASS) pass=$((pass + 1)) ;; SKIP) skip=$((skip + 1)) ;; *) fail=$((fail + 1)) ;; esac
     [[ "${leaks}" -gt 0 ]] && leaky=$((leaky + 1))
