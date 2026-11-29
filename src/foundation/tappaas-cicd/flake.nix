@@ -57,6 +57,21 @@
     # calls it; a component does not need a flake of its own.
     lib.tsComponent = args: import ./lib/nix/ts-manager.nix ({ inherit pkgs; } // args);
 
+    # The toolchain of the offline suites (ci/run-offline.sh), on the estate's
+    # one nixpkgs pin: what a mothership has, so a suite that passes in CI
+    # passes there. `nix develop ./src/foundation/tappaas-cicd#ci`.
+    devShells.${system}.ci = pkgs.mkShell {
+      packages = with pkgs; [
+        bashInteractive coreutils findutils gnused gnugrep gawk gnutar gzip bzip2 xz zstd
+        util-linux procps diffutils which file bc tzdata cacert
+        jq git curl openssl openssh sqlite iproute2
+        nodejs_22 typescript shellcheck bats postgresql_16
+        (python313.withPackages (ps: with ps; [ httpx jsonschema pytest requests pyyaml ]))
+        nix
+      ];
+      TZ = "UTC";
+    };
+
     nixosConfigurations.tappaas-cicd = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       # tappaas-cicd.nix imports the machine-specific

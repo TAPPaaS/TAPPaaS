@@ -1,0 +1,2 @@
+# Suites the discovery globs would find but that are not offline: they deploy,
+# or need a cluster. One path per line, with the reason after a #.

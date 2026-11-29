@@ -1,0 +1,5 @@
+# Suites that must not run beside another: they bind fixed local ports.
+# They run one after another, after the parallel batch.
+src/foundation/tappaas-cicd/scripts/test/test-artifact-keeper-caddy.sh
+src/foundation/tappaas-cicd/scripts/test/test-mirror-image-release.sh
+src/foundation/tappaas-cicd/scripts/test/test-publish-image-release.sh

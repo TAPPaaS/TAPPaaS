@@ -1,0 +1,28 @@
+# The slow tier: suites that took 20 s or more on a Mac (8 cores, 4 at a time).
+# They run on a push to main and nightly; every push runs the rest.
+# One path per line, relative to the repository root.
+src/foundation/tappaas-cicd/controller/cmdb-controller/test.sh
+src/foundation/tappaas-cicd/controller/proxmox-controller/test-migrate-vm.sh
+src/foundation/tappaas-cicd/controller/proxmox-controller/test.sh
+src/foundation/tappaas-cicd/lib/test-ha-vm-lib.sh
+src/foundation/tappaas-cicd/lib/test-verify-repo.sh
+src/foundation/tappaas-cicd/manager/ap-manager/test.sh
+src/foundation/tappaas-cicd/manager/asset-manager/test.sh
+src/foundation/tappaas-cicd/manager/health-manager/test.sh
+src/foundation/tappaas-cicd/manager/identity-manager/test.sh
+src/foundation/tappaas-cicd/manager/module-manager/test.sh
+src/foundation/tappaas-cicd/manager/network-manager/test.sh
+src/foundation/tappaas-cicd/manager/site-manager/test.sh
+src/foundation/tappaas-cicd/manager/switch-manager/test.sh
+src/foundation/tappaas-cicd/scripts/test/test-forge-publish.sh
+src/foundation/tappaas-cicd/scripts/test/test-image-build-scripts.sh
+src/foundation/tappaas-cicd/scripts/test/test-log-set-lint.sh
+src/foundation/tappaas-cicd/scripts/test/test-migration-0014-modules-moved.sh
+src/foundation/tappaas-cicd/scripts/test/test-module-ready.sh
+src/foundation/tappaas-cicd/scripts/test/test-roadmap-generate.sh
+src/foundation/tappaas-cicd/scripts/test/test-tabletop-sweep.sh
+src/foundation/tappaas-cicd/scripts/test/test-test-module-parallel.sh
+src/foundation/tappaas-cicd/scripts/test/test-train-lines.sh
+src/foundation/tappaas-cicd/scripts/test/test-train-status.sh
+src/foundation/tappaas-cicd/scripts/test/test-tree-hash-large.sh
+src/foundation/tappaas-cicd/scripts/test/test-vm-lock.sh
