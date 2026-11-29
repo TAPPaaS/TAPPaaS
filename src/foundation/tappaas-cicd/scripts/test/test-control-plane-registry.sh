@@ -12,6 +12,9 @@
 #
 # Exits 1 if any assertion fails.
 set -uo pipefail
+# The registry writer holds its lock with flock (util-linux, on every
+# mothership); without it there is nothing honest to test here.
+command -v flock >/dev/null 2>&1 || { echo "flock (util-linux) not found — the registry writer locks with it; cannot run here."; exit 77; }
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CICD="$(cd "${HERE}/../.." && pwd)"

@@ -7,6 +7,9 @@
 # Usage: ./test-control-plane-components.sh — exit 0 all passed, 1 otherwise.
 
 set -uo pipefail
+# The registry writer holds its lock with flock (util-linux, on every
+# mothership); without it there is nothing honest to test here.
+command -v flock >/dev/null 2>&1 || { echo "flock (util-linux) not found — the registry writer locks with it; cannot run here."; exit 77; }
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 CICD="$(dirname "$(dirname "${HERE}")")"
 PASS=0; FAIL=0
