@@ -305,7 +305,11 @@ echo ""
 echo "== network-manager: plane controller bins resolve (fast) =="
 for bin in zone-manager proxmox-controller switch-manager ap-manager; do
     p="$(command -v "${bin}" 2>/dev/null || true)"
-    if [[ -z "${p}" ]]; then
+    if [[ -z "${p}" && ! -d /home/tappaas/bin ]]; then
+        # Off a mothership the nix-built bins (zone-manager) are not installed:
+        # this checks an installed control plane, so there is nothing to check.
+        echo "  skip: plane bin '${bin}' not installed here (no mothership)"
+    elif [[ -z "${p}" ]]; then
         bad "plane bin '${bin}' NOT on PATH (network-manager reconcile would ENOENT this plane)"
     elif [[ ! -e "$(readlink -f "${p}" 2>/dev/null)" ]]; then
         bad "plane bin '${bin}' is a DANGLING symlink ($(readlink "${p}" 2>/dev/null))"
