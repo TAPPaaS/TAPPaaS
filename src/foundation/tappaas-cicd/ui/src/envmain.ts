@@ -12,9 +12,8 @@ import { GateKeys, fileKeyFetch } from "./gate";
 import { Jobs } from "./jobs";
 import { loadManifests } from "./manifest";
 import { Runner, Streamer, runAsync, streamAsync } from "./run";
-import { STACK_DIR, scanStack, stackRunner, stackStreamer } from "./stack";
+import { STACK_DIR, scanStack, stackRunner, stackStamp, stackStreamer } from "./stack";
 import { die, info, warn } from "../../lib/ts/src/cli";
-import { watchFile } from "fs";
 
 export const ENV_PORT = 9097;
 
@@ -114,7 +113,8 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
   server = new EnvConsoleServer({ environment: o.environment, access, version, log, webDir, cmdb, site }, jobs);
   const srv = server;
   // The stack directory is the registry: scanned at start and whenever a
-  // manager's install or delete changes it; the manifests follow.
+  // manager's install, update or delete changes it (stackStamp: the directory,
+  // each manager's own and its descriptor); the manifests follow.
   const rescan = (): void => {
     srv.scan = scanStack(o.stackDir);
     for (const e of srv.scan.errors) warn(`  ${e.component || o.stackDir}: ${e.error}`);
@@ -124,10 +124,14 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
       for (const e of ms.errors) warn(`  no manifest from ${e.bin}: ${e.error}`);
     });
   };
+  let stamp = stackStamp(o.stackDir);
   rescan();
-  watchFile(o.stackDir, { interval: 5_000, persistent: false }, (cur, prev) => {
-    if (cur.mtimeMs !== prev.mtimeMs) rescan();
-  });
+  setInterval(() => {
+    const now = stackStamp(o.stackDir);
+    if (now === stamp) return;
+    stamp = now;
+    rescan();
+  }, 5_000);
   for (const l of o.listen) {
     await server.listen(l.host, l.port).catch((e: Error) => die(`listen ${l.host}:${l.port}: ${e.message}`));
     info(`Environment Console ${version} for ${o.environment} listening on ${l.host}:${l.port}`);

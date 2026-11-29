@@ -2,7 +2,7 @@
 // found in the stack directory, their verbs run as their own user, sign-in by
 // the environment administrators' group, the jobs API shared with the site console.
 
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
@@ -12,7 +12,7 @@ import { parseEnvironment } from "../../src/envmain";
 import { Jobs } from "../../src/jobs";
 import { loadManifests } from "../../src/manifest";
 import { Runner, Streamer } from "../../src/run";
-import { readDescriptor, scanStack, stackArgv, stackRunner } from "../../src/stack";
+import { readDescriptor, scanStack, stackArgv, stackRunner, stackStamp } from "../../src/stack";
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
@@ -71,6 +71,22 @@ async function main(): Promise<void> {
     threw = (e as Error).message;
   }
   check(threw !== "", "readDescriptor: a name with a path in it is refused");
+
+  // ── a scan is stale when a manager's descriptor arrives or changes ──
+  // An install makes the directory, then writes the descriptor into it: the
+  // stack directory's own time does not move for the second step.
+  const stampDir = join(dir, "stamp");
+  mkdirSync(join(stampDir, "late"), { recursive: true });
+  const before = stackStamp(stampDir);
+  check(scanStack(stampDir, () => 0).components.length === 0 && before === stackStamp(stampDir), "stamp: the same directory gives the same stamp");
+  const stackTime = statSync(stampDir).mtimeMs;
+  writeFileSync(join(stampDir, "late", "descriptor.json"), "{}");
+  utimesSync(stampDir, new Date(stackTime), new Date(stackTime));
+  const arrived = stackStamp(stampDir);
+  check(arrived !== before, "stamp: a descriptor put into a directory that was already there changes it");
+  utimesSync(join(stampDir, "late", "descriptor.json"), new Date(0), new Date(0));
+  check(stackStamp(stampDir) !== arrived, "stamp: a descriptor rewritten in place changes it");
+  check(stackStamp(join(dir, "none")) === stackStamp(join(dir, "none")) && stackStamp(join(dir, "none")).endsWith(":-"), "stamp: a stack directory that is not there has a stamp, and does not throw");
 
   // ── a verb runs as the manager's own user ───────────────────────────
   const a = stackArgv(s.components[0], ["status"]);

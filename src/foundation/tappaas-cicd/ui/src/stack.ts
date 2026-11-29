@@ -95,6 +95,28 @@ export function scanStack(dir: string = STACK_DIR, now: () => number = Date.now)
   return { dir, components, errors, scannedAt: new Date(now()).toISOString() };
 }
 
+// What a scan depends on, as one string: the directory, each manager's own
+// directory and its descriptor, with their change times. A manager's install
+// makes its directory first and puts the descriptor in it a moment later, and
+// an update rewrites the descriptor in place; neither changes the stack
+// directory's own time, so that alone does not say a scan is stale.
+export function stackStamp(dir: string = STACK_DIR): string {
+  const at = (p: string): string => {
+    try {
+      return String(statSync(p).mtimeMs);
+    } catch {
+      return "-";
+    }
+  };
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir).sort();
+  } catch {
+    return `${dir}:-`;
+  }
+  return [`${dir}:${at(dir)}`, ...names.map((n) => `${n}:${at(join(dir, n))}:${at(join(dir, n, "descriptor.json"))}`)].join("|");
+}
+
 // The argv a component's verb runs with: as its own user, never a shell.
 export function stackArgv(c: StackComponent, args: string[]): { bin: string; args: string[] } {
   return { bin: "sudo", args: ["-n", "-u", c.component, "--", c.bin, ...args] };
