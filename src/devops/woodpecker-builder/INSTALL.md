@@ -17,8 +17,8 @@ Primary audience: TAPPaaS admin.
 ## Install
 
 ```bash
-module-manager add woodpecker-builder --set 'woodpeckerBuilderServer=woodpecker' \
-  --set 'woodpeckerBuilderPublish=artifact-keeper' --set 'woodpeckerBuilderRepo=tappaas/TAPPaaS'
+module-manager add woodpecker-builder --woodpeckerBuilderServer woodpecker \
+  --woodpeckerBuilderPublish artifact-keeper --woodpeckerBuilderRepo tappaas/TAPPaaS
 ```
 
 The update connects the agent to the server and fences what it reaches. In Woodpecker's admin
