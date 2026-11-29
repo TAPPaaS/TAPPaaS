@@ -200,3 +200,50 @@ logs_apply_alerts() {
         warn "  alert rules of ${mod} not applied: ${out}"
     fi
 }
+
+# logs_lines_15m <host> — how many lines Loki holds from <host> in the last 15
+# minutes; empty when Loki does not answer.
+logs_lines_15m() {
+    # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
+    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    log_shipping_curl_admin -fsS --max-time 15 -G "${LOKI_URL:-$(log_shipping_query_url)}/loki/api/v1/query" \
+            --data-urlencode "query=sum(count_over_time({host=\"$1\"}[15m]))" 2>/dev/null \
+        | jq -r '.data.result[0].value[1] // "0"' 2>/dev/null || true
+}
+
+# logs_nudge_collector — a NixOS guest's Alloy that could not push (no pinhole
+# to logging yet, or no credential there) backs off, up to five minutes between
+# tries. When this pass has just given it the way and the password, Loki stays
+# empty until its next try, and a check run meanwhile finds nothing. So: when
+# Loki has no line from the guest in 15 minutes, restart its Alloy (it pushes at
+# once, from where it left off in the journal) and wait up to 90 s for a line.
+# Nothing happens when lines are there, nor for a syslog sender or a Debian or
+# container guest (their client is applied above).
+logs_nudge_collector() {
+    [[ "${DRY_RUN}" -eq 1 ]] && return 0
+    # shellcheck source=../../../tappaas-cicd/lib/log-shipping.sh
+    . "${LOG_SHIPPING_LIB:-/home/tappaas/bin/log-shipping.sh}"
+    [[ -z "$(log_shipping_syslog_kind "${CONSUMER}")" ]] || return 0
+    local cfg host zone target n i
+    cfg="$(read_module_config "${CONSUMER}" 2>/dev/null)" || return 0
+    [[ "$(jq -r '.kind // "vm"' <<<"${cfg}")" == vm ]] || return 0
+    host="$(jq -r '.vmname // empty' <<<"${cfg}")"; host="${host:-${CONSUMER}}"
+    n="$(logs_lines_15m "${host}")"
+    [[ -z "${n}" || ( "${n}" =~ ^[0-9]+$ && "${n}" -gt 0 ) ]] && return 0
+    log_shipping_transport "${CONSUMER}" >/dev/null 2>&1 && return 0
+    zone="$(jq -r '.zone0 // empty' <<<"${cfg}")"
+    target="${host}.${zone:-mgmt}.internal"
+    ssh -n -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "tappaas@${target}" \
+        'systemctl cat alloy.service >/dev/null 2>&1 && sudo systemctl restart alloy.service' 2>/dev/null \
+        || { debug "  ${host}: no Alloy to restart"; return 0; }
+    debug "  ${host}: no line in Loki yet — its Alloy restarted, so it pushes now"
+    for (( i = 0; i < 18; i++ )); do
+        sleep 5
+        n="$(logs_lines_15m "${host}")"
+        if [[ "${n}" =~ ^[0-9]+$ && "${n}" -gt 0 ]]; then
+            info "  ${GN}✓${CL} ${host}'s journal reaches Loki"
+            return 0
+        fi
+    done
+    warn "  no line from ${host} in Loki 90 s after restarting its Alloy — check its pinhole to logging (:3101) and journalctl -u alloy on ${target}"
+}

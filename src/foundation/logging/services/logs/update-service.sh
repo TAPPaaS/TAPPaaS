@@ -20,3 +20,4 @@ logs_sync_credentials
 logs_apply_client
 logs_apply_metrics
 logs_apply_alerts
+logs_nudge_collector
