@@ -71,10 +71,11 @@ else
     echo "  (python3 or timeout(1) not found — the hook's wait is not exercised here)"
 fi
 : > "${LOG}"
-ck "the firewall's own start never waits" "0 0" "$(s0=$SECONDS; hook 110 pre-start; echo "$? $(( SECONDS - s0 ))")"
-ck "other phases are ignored" "0 0" "$(s0=$SECONDS; hook 130 post-start; echo "$? $(( SECONDS - s0 ))")"
+# Whole seconds: a hook that returns at once may still cross a second boundary.
+ck "the firewall's own start never waits" "0 0" "$(s0=$SECONDS; hook 110 pre-start; echo "$? $(( SECONDS - s0 < 2 ? 0 : SECONDS - s0 ))")"
+ck "other phases are ignored" "0 0" "$(s0=$SECONDS; hook 130 post-start; echo "$? $(( SECONDS - s0 < 2 ? 0 : SECONDS - s0 ))")"
 rm -f "${E}"
-ck "no settings file: no wait" "0 0" "$(s0=$SECONDS; hook 130 pre-start; echo "$? $(( SECONDS - s0 ))")"
+ck "no settings file: no wait" "0 0" "$(s0=$SECONDS; hook 130 pre-start; echo "$? $(( SECONDS - s0 < 2 ? 0 : SECONDS - s0 ))")"
 
 echo
 echo "── ${PASS} passed, ${FAIL} failed ──"
