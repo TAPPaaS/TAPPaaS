@@ -21,7 +21,8 @@
 
 set -euo pipefail
 # Runs as root: tools from root-only directories, never the operator's ~/bin.
-export PATH=/run/wrappers/bin:/run/current-system/sw/bin
+# (Only on NixOS, where they exist; elsewhere, a test, the PATH is the caller's.)
+if [[ -d /run/current-system/sw/bin ]]; then export PATH=/run/wrappers/bin:/run/current-system/sw/bin; fi
 
 _here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=../lib/update-schedule.sh
