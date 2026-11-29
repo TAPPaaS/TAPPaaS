@@ -2,17 +2,12 @@
 #
 # TAPPaaS Variant Test Suite
 #
-# STALE IN PART — 10 of 43 cases assert behaviour that MOVED (#438 / ADR-007
-# Phase D). copy-update-json.sh no longer derives vmname/zone0/proxyDomain from
-# the variant name: install-module.sh now computes them from the environment
-# file and passes them as explicit --<field> overrides, and --variant is only a
-# deprecated alias for --environment. The 33 cases that assert copy-update's own
-# behaviour (field overrides, Pattern A placement, vmid selection) still hold.
-#
-# This was invisible until now: the file invoked ../scripts/copy-update-json.sh,
-# a path emptied by the c2480cc reorg, so every case died at rc 127 and the
-# scripts/test wrapper reported "0 pass, 0 fail" — a suite that looked present
-# and asserted nothing (#570's defect, third instance).
+# copy-update-json.sh's side of an environment install: --environment (and its
+# deprecated alias --variant) writes <module>-<env>.json and records .environment
+# on it. It does NOT derive vmname/vmid/zone0/proxyDomain from the name any more:
+# install-module.sh computes those from the environment file and passes them as
+# explicit --<field> overrides, which this suite also covers (field overrides,
+# Pattern A placement).
 #
 # Tests the --variant functionality of copy-update-json.sh by validating
 # the JSON transformation logic. Runs offline (no cluster required).
@@ -171,17 +166,14 @@ else
 fi
 
 if [[ -f "${RESULT}" ]]; then
-    # vmname should be testmod-staging
+    # The environment is recorded; the names come from install-module.sh.
+    assert_eq "environment persisted = staging" "staging" "$(get_field environment "${RESULT}")"
     actual_vmname=$(get_field vmname "${RESULT}")
-    assert_eq "vmname = testmod-staging" "testmod-staging" "${actual_vmname}"
-
-    # vmid should not be 500 (source) or 501 (existing), so should be 502
+    assert_eq "vmname as the source has it (install-module.sh passes the environment's)" "testmod" "${actual_vmname}"
     actual_vmid=$(get_field vmid "${RESULT}")
-    assert_eq "vmid = 502 (skips 500 source, 501 existing)" "502" "${actual_vmid}"
-
-    # proxyDomain should insert variant after first segment
+    assert_eq "vmid as the source has it (install-module.sh passes a free one)" "500" "${actual_vmid}"
     actual_domain=$(get_field proxyDomain "${RESULT}")
-    assert_eq "proxyDomain = testmod.staging.test.tapaas.org" "testmod.staging.test.tapaas.org" "${actual_domain}"
+    assert_eq "proxyDomain as the source has it" "testmod.test.tapaas.org" "${actual_domain}"
 
     # zone0 should be unchanged (no "staging" zone in zones.json)
     actual_zone=$(get_field zone0 "${RESULT}")
@@ -201,7 +193,7 @@ rm -f "${CONFIG_DIR}/testmod-staging.json" "${CONFIG_DIR}/testmod-staging.json.o
 echo ""
 
 # ── Test 2: Variant with zone match ──────────────────────────────
-echo "Test 2: Variant name matches a zone in zones.json (dmz)"
+echo "Test 2: Environment named like a zone (dmz) — still no derivation here"
 (
     cd "${MODULE_DIR}"
     export CONFIG_DIR
@@ -211,14 +203,13 @@ echo "Test 2: Variant name matches a zone in zones.json (dmz)"
 RESULT="${CONFIG_DIR}/testmod-dmz.json"
 
 if [[ -f "${RESULT}" ]]; then
+    assert_eq "environment persisted = dmz" "dmz" "$(get_field environment "${RESULT}")"
     actual_zone=$(get_field zone0 "${RESULT}")
-    assert_eq "zone0 = dmz (matched zone name)" "dmz" "${actual_zone}"
-
+    assert_eq "zone0 not derived from the name (install-module.sh passes it)" "srvHome" "${actual_zone}"
     actual_vmname=$(get_field vmname "${RESULT}")
-    assert_eq "vmname = testmod-dmz" "testmod-dmz" "${actual_vmname}"
-
+    assert_eq "vmname not derived from the name" "testmod" "${actual_vmname}"
     actual_domain=$(get_field proxyDomain "${RESULT}")
-    assert_eq "proxyDomain = testmod.dmz.test.tapaas.org" "testmod.dmz.test.tapaas.org" "${actual_domain}"
+    assert_eq "proxyDomain not derived from the name" "testmod.test.tapaas.org" "${actual_domain}"
 else
     echo -e "  [${RED}FAIL${NC}] Output file not created"
     FAIL=$((FAIL + 3))
@@ -289,7 +280,7 @@ rm -f "${CONFIG_DIR}/testmod.json" "${CONFIG_DIR}/testmod.json.orig"
 echo ""
 
 # ── Test 5: Variant with partial overrides ────────────────────────
-echo "Test 5: Variant with only vmid override (other fields auto-derived)"
+echo "Test 5: Environment with only a vmid override"
 (
     cd "${MODULE_DIR}"
     export CONFIG_DIR
@@ -300,13 +291,13 @@ RESULT="${CONFIG_DIR}/testmod-partial.json"
 
 if [[ -f "${RESULT}" ]]; then
     actual_vmname=$(get_field vmname "${RESULT}")
-    assert_eq "vmname = testmod-partial (auto-derived)" "testmod-partial" "${actual_vmname}"
+    assert_eq "vmname as the source has it" "testmod" "${actual_vmname}"
 
     actual_vmid=$(get_field vmid "${RESULT}")
     assert_eq "vmid = 600 (explicit override)" "600" "${actual_vmid}"
 
     actual_domain=$(get_field proxyDomain "${RESULT}")
-    assert_eq "proxyDomain = testmod.partial.test.tapaas.org (auto-derived)" "testmod.partial.test.tapaas.org" "${actual_domain}"
+    assert_eq "proxyDomain as the source has it" "testmod.test.tapaas.org" "${actual_domain}"
 else
     echo -e "  [${RED}FAIL${NC}] Output file not created"
     FAIL=$((FAIL + 3))
@@ -470,9 +461,8 @@ echo "Test PA6: Pattern A source + --variant staging + explicit override"
 
 RESULT="${CONFIG_DIR}/patmod-staging.json"
 if [[ -f "${RESULT}" ]]; then
-    assert_eq "variant persisted = staging" "staging" "$(get_field variant "${RESULT}")"
-    assert_eq "vmname = patmod-staging (variant default)" \
-              "patmod-staging" "$(get_field vmname "${RESULT}")"
+    assert_eq "environment persisted = staging" "staging" "$(get_field environment "${RESULT}")"
+    assert_eq "vmname as the source has it" "patmod" "$(get_field vmname "${RESULT}")"
     assert_eq "proxyDomain = pa6.from-override.example (override wins)" \
               "pa6.from-override.example" "$(get_field proxyDomain "${RESULT}")"
     assert_eq "override lands under config['network:proxy']" \
