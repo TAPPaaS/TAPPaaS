@@ -126,6 +126,12 @@ async function main(): Promise<void> {
   let alive = true;
   try {
     process.kill(grandchild, 0);
+    // A container without an init leaves the killed orphan a zombie: dead, not reaped.
+    try {
+      alive = !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${grandchild}/stat`, "utf8"));
+    } catch {
+      /* no /proc (macOS): the signal answer stands */
+    }
   } catch {
     alive = false;
   }

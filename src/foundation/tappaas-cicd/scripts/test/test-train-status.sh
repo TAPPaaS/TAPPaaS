@@ -665,7 +665,7 @@ if [[ -z "${ref}" ]]; then
 fi
 [[ "${ref}" == "nixos-25.11" ]] && exit 0   # frozen: nothing new to resolve
 printf '{"nodes":{"nixpkgs":{"locked":{"rev":"%s","lastModified":1790000000}}}}\n' \
-    "$(printf '%s' "${ref}" | shasum | cut -c1-40)" > flake.lock
+    "$(printf '%s' "${ref}" | { sha1sum 2>/dev/null || shasum; } | cut -c1-40)" > flake.lock
 STUB
 chmod +x "${TMP}/bin/nix"
 
