@@ -74,6 +74,12 @@ done
 
 [[ -n "${VERB}" ]] || die "verb required: list | new | info | delete, or key list|info|delete (use --help)"
 
+# The arguments first: a missing --alias fails before the config is read or
+# anything reaches the network.
+case "${ENTITY}:${VERB}" in
+    key:info|key:delete|*:new|*:info|*:delete) [[ -n "${ALIAS}" ]] || die "--alias is required" ;;
+esac
+
 MODULE_JSON="${CONFIG_DIR}/${VMNAME}.json"
 [[ -f "${MODULE_JSON}" ]] || die "module config not found: ${MODULE_JSON}"
 LITELLM_ZONE="$(jq -r '.zone0' "${MODULE_JSON}")"
