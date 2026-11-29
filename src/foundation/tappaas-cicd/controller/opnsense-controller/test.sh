@@ -17,6 +17,13 @@ set -euo pipefail
 # this, `test.sh --deep` silently ran the fast path.
 for _a in "$@"; do [[ "${_a}" == "--deep" ]] && export TAPPAAS_TEST_DEEP=1; done
 
+# The unit tests leave temporary files behind: run in a TMPDIR of our own, removed after.
+if [[ -z "${_TAPPAAS_TEST_TMP:-}" ]]; then
+    _TAPPAAS_TEST_TMP="$(mktemp -d "${TMPDIR:-/tmp}/opnsense-controller-test.XXXXXX")" || exit 1
+    _rc=0; _TAPPAAS_TEST_TMP="${_TAPPAAS_TEST_TMP}" TMPDIR="${_TAPPAAS_TEST_TMP}" bash "${BASH_SOURCE[0]}" "$@" || _rc=$?
+    rm -rf "${_TAPPAAS_TEST_TMP}"; exit "${_rc}"
+fi
+
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -33,7 +40,12 @@ if [ ! -x "${py}" ]; then
 fi
 
 echo "== unit tests (python -m unittest discover src/test) =="
-PYTHONPATH="${here}/src" "${py}" -m unittest discover -s "${here}/src/test" -v
+# Offline: a throwaway HOME (never the operator's credentials file) and stand-in
+# credentials, which the mocked API never sends anywhere.
+_uh="$(mktemp -d)"
+HOME="${_uh}" OPNSENSE_TOKEN=offline-test OPNSENSE_SECRET=offline-test \
+    PYTHONPATH="${here}/src" "${py}" -m unittest discover -s "${here}/src/test" -v
+rm -rf "${_uh}"
 
 # ── opnsense-ensure-patches arguments (#644) ─────────────────────────────
 # --help used to be ignored and the converge ran. A throwaway HOME shows whether
