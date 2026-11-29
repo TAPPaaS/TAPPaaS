@@ -248,5 +248,15 @@
 
   environment.systemPackages = with pkgs; [ jq curl ];
 
+  # A paid Stack manager comes as one ready binary (ADR-054 D8): a generic
+  # x86_64 Linux program that asks for the standard loader,
+  # /lib64/ld-linux-x86-64.so.2, which NixOS does not have. nix-ld puts a shim
+  # there that starts it with this system's own loader and libraries (glibc,
+  # libstdc++), with no environment needed, so it starts the same under sudo,
+  # as the console and the sweep run a manager. stack-deploy.sh starts each new
+  # binary once before it switches to it, so one that still does not start
+  # leaves the version there running.
+  programs.nix-ld.enable = true;
+
   system.stateVersion = "25.05";
 }

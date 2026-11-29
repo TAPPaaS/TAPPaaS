@@ -58,6 +58,18 @@ copied to `env-control` with `nix copy`, and linked into its folder (`stack-depl
 travels the same way (`stack_store_copy`). A store root per component keeps the build from being
 collected; it goes with the component.
 
+A paid Stack manager comes as **one ready binary** instead (ADR-054 D8). Its release's own
+`install.sh` fetches it from Artifact Keeper with the site's read-only token and checks it against
+the SHA-256 in the release; `stack_binary_deploy` then puts it in a store path of its own
+(`<component>-<version>/bin/<component>`) and delivers it the same way, signed and copied. Before
+the link moves, `env-control` checks the SHA-256 again and starts the new binary once as the
+manager's user (`--help --json`); if either fails, the link stays and the version there keeps
+running. The descriptor says `"delivery": "binary"` and carries the SHA-256. A ready binary is a
+generic x86_64 Linux program, which NixOS cannot start by itself: `env-control.nix` turns on
+**nix-ld**, which answers at the standard loader path with this system's own loader and libraries,
+and needs no environment, so it works under sudo. `scripts/test/test-env-control-ready-binary.sh`
+holds `env-control.nix` to that; `test.sh` checks it on the VM.
+
 ## Credentials (built)
 
 A module that a Stack manager may manage declares `stackCredential` and ships `stack-credential.sh`

@@ -25,6 +25,19 @@ remote "exit 0" || { fail "cannot reach tappaas@${TARGET}"; echo "Results: ${PAS
 _astappaas="$(remote "ps -o args= -u tappaas" | grep -F /var/lib/tappaas/stack/ || true)"
 [[ -z "${_astappaas}" ]] && pass "no Stack manager runs as tappaas" || fail "a Stack manager runs as tappaas: ${_astappaas}"
 
+# A paid Stack manager comes as a ready binary (ADR-054 D8): nix-ld's shim at
+# the standard loader path lets it start; each one delivered so is the binary
+# its descriptor names and answers as its own user.
+[[ "$(remote "readlink -f /lib64/ld-linux-x86-64.so.2")" == */libexec/nix-ld ]] \
+    && pass "env-control starts ready binaries (nix-ld)" || fail "env-control has no nix-ld: a ready binary does not start (env-control's update)"
+for _d in $(remote "grep -l '\"delivery\":\"binary\"' /var/lib/tappaas/stack/*/descriptor.json"); do
+    _c="$(remote "jq -r .component ${_d}")"; _s="$(remote "jq -r .sha256 ${_d}")"
+    [[ "$(remote "sha256sum \"\$(readlink -f /var/lib/tappaas/stack/${_c}/bin/${_c})\" | cut -d' ' -f1")" == "${_s}" ]] \
+        && pass "${_c} is the binary its descriptor names" || fail "${_c}'s binary does not match the SHA-256 in its descriptor"
+    [[ "$(remote "sudo -n -u ${_c} -- /var/lib/tappaas/stack/${_c}/bin/${_c} --help --json | jq -r .manifest")" == "1" ]] \
+        && pass "${_c} (a ready binary) answers --help --json as ${_c}" || fail "${_c} (a ready binary) does not start as ${_c}"
+done
+
 # Every Stack manager on it belongs to this Environment (ADR-054 D4).
 _others=""
 for f in "${CONFIG_DIR:-/home/tappaas/config}"/*.json; do
