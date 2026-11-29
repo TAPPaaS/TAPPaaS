@@ -115,7 +115,7 @@ ck "a build succeeds" "0" "${rc}"
 grep -q '^## tappaas-firewall 1.2$' "${T}/o1/release-notes.md" && ok "the release notes name the version" || bad "release notes"
 ck "the seed ISO is labelled cidata (FreeBSD's NoCloud)" "cidata" "$(cat "${T}/volid")"
 grep -q '^instance-id: ' "${T}/meta-data" && ok "the seed has meta-data (FreeBSD requires it)" || bad "no meta-data"
-head -1 "${T}/user-data" | grep -q '^#!/bin/sh' && ok "the user-data is a script (run at rc.local time)" || bad "user-data does not start with #!"
+[[ "$(head -1 "${T}/user-data")" == '#!/bin/sh'* ]] && ok "the user-data is a script (run at rc.local time)" || bad "user-data does not start with #!"
 grep -q '<ssh><enabled>enabled</enabled><permitrootlogin>1</permitrootlogin><passwordauth>1</passwordauth>' "${T}/embedded.xml" \
     && ok "the embedded config.xml has the bootstrap SSH setting" || bad "embedded config.xml lacks SSH"
 grep -q 'tappaas-bootstrap|\$6\$' "${T}/embedded.xml" && ok "… and the bootstrap API key, hashed" || bad "no bootstrap API key"

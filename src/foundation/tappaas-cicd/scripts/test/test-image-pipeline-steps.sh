@@ -53,7 +53,7 @@ for f in image-nixos image-opnsense image-builder-check; do
 done
 for f in image-nixos image-opnsense; do
     y="${ROOT}/.woodpecker/${f}.yml"
-    [[ "$(grep -c 'from_secret' "${y}")" -eq 4 ]] && ! awk '/- name: build/,/- name: publish/' "${y}" | grep -q from_secret \
+    [[ "$(grep -c 'from_secret' "${y}")" -eq 4 ]] && ! awk '/- name: build/,/- name: publish/' "${y}" | grep -c from_secret >/dev/null \
         && ok "${f}: the build step has no secrets, publish and remove have both" || bad "${f}: secrets in the wrong steps"
 done
 for f in "${ROOT}"/.woodpecker/*.yml; do
