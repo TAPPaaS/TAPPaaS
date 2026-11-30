@@ -26,6 +26,18 @@
 //   DELETE /api/v1/users/<name>           a user who is only its own
 //   POST /api/v1/groups                   {name, displayName}: a group of its own, named <environment>-<name>
 //   DELETE /api/v1/groups/<name>          one of its own groups, not <environment>-admins or -users
+//   GET  /api/v1/duties                   its roles (ADR-057: a role of the Environment, held on a team
+//                                         membership), each with who holds it in which team
+//   POST /api/v1/duties                   {name, displayName, about}: a role of its own
+//   DELETE /api/v1/duties/<name>          one of its roles nobody holds
+//   POST /api/v1/teams                    {name, displayName}: a team, a group of kind team named <environment>-<name>
+//   DELETE /api/v1/teams/<name>           one of its teams nobody is in
+//   POST /api/v1/teams/<team>/members     {user, roles: [] | "none", for?} puts the user in the team with exactly
+//                                         those roles; {user, remove: true} takes them out, and their roles there
+//
+// An Environment's role is a site Role record named <environment>-<role>, with
+// its environment; the Environment sees and names it by <role> alone, so two
+// Environments may each have a reviewer.
 //
 // A change is a site job (jobs.ts): the foundation's own verb, with its
 // preview and validation, recorded in the site's Activity as `env:<environment>`,
@@ -100,6 +112,17 @@ export interface EnvGroup {
   name: string;
   displayName: string | null;
   roles: string[];
+  kind: string; // team (the default), or admins / users: the Environment's own two
+}
+
+/** A role held in a team, as the Environment names it. */
+export type EnvRoleHeld = string | { role: string; for: string };
+
+export interface EnvDuty {
+  name: string; // as the Environment names it, without the <environment>- of its record
+  displayName: string | null;
+  about: string | null;
+  held: { user: string; team: string; for?: string }[];
 }
 
 export interface EnvUser {
@@ -109,6 +132,7 @@ export interface EnvUser {
   displayName?: string;
   email?: string;
   state?: string;
+  rolesIn?: Record<string, EnvRoleHeld[]>; // the roles they hold in each of its teams
 }
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -116,7 +140,8 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 export function envGroups(rec: IdentityRecords, env: string): EnvGroup[] {
   return (rec.group ?? [])
     .filter((g) => g.environment === env && typeof g.name === "string")
-    .map((g) => ({ name: String(g.name), displayName: typeof g.displayName === "string" ? g.displayName : null, roles: strs(g.roles) }))
+    .map((g) => ({ name: String(g.name), displayName: typeof g.displayName === "string" ? g.displayName : null, roles: strs(g.roles),
+      kind: g.name === `${env}-admins` ? "admins" : g.name === `${env}-users` ? "users" : typeof g.type === "string" ? g.type : "team" }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -138,9 +163,45 @@ export function envUsers(rec: IdentityRecords, env: string): EnvUser[] {
       ...(typeof u.displayName === "string" ? { displayName: u.displayName } : {}),
       ...(typeof u.primaryEmail === "string" ? { email: u.primaryEmail } : {}),
       ...(typeof u.state === "string" ? { state: u.state } : {}),
+      ...rolesInOf(u, env, mine),
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The short name of one of the Environment's roles: its record is <env>-<role>. */
+const shortRole = (env: string, n: string): string => (n.startsWith(`${env}-`) ? n.slice(env.length + 1) : n);
+
+/** A user's roles in this Environment's teams, by the Environment's names; nothing of another's. */
+function rolesInOf(u: Rec, env: string, mine: Set<string>): { rolesIn?: Record<string, EnvRoleHeld[]> } {
+  const r = u.rolesIn;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return {};
+  const out: Record<string, EnvRoleHeld[]> = {};
+  for (const [team, xs] of Object.entries(r as Rec)) {
+    if (!mine.has(team) || !Array.isArray(xs)) continue;
+    out[team] = xs.flatMap((x): EnvRoleHeld[] => {
+      if (typeof x === "string") return [shortRole(env, x)];
+      if (isRec(x) && typeof x.role === "string") return [typeof x.for === "string" ? { role: shortRole(env, x.role), for: x.for } : shortRole(env, x.role)];
+      return [];
+    });
+  }
+  return Object.keys(out).length ? { rolesIn: out } : {};
+}
+
+/** The Environment's roles (ADR-057 D3), and who holds each in which team. */
+export function envDuties(rec: IdentityRecords, env: string): EnvDuty[] {
+  const users = envUsers(rec, env);
+  return (rec.role ?? [])
+    .filter((r) => r.environment === env && typeof r.name === "string")
+    .map((r) => {
+      const name = shortRole(env, String(r.name));
+      const held: EnvDuty["held"] = [];
+      for (const u of users) for (const [team, xs] of Object.entries(u.rolesIn ?? {})) for (const x of xs) {
+        if (typeof x === "string" ? x === name : x.role === name) held.push({ user: u.name, team, ...(typeof x === "string" ? {} : { for: x.for }) });
+      }
+      return { name, displayName: typeof r.displayName === "string" ? r.displayName : null, about: typeof r.description === "string" && r.description ? r.description : null, held };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export type ModuleAccess = "everyone" | "groups" | "none";
@@ -411,6 +472,74 @@ export function removeUser(rec: IdentityRecords, env: string, name: string): Cha
   return { ok: true, argv: ["identity-manager", "user", "delete", name], confirm: name };
 }
 
+const ROLE_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const PART = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+/** A role of the Environment's own (ADR-057 D3): the record <env>-<name>. */
+export function addDuty(rec: IdentityRecords, env: string, body: Rec): Change {
+  const name = String(body.name ?? "");
+  const displayName = String(body.displayName ?? "");
+  const about = body.about === undefined ? "" : String(body.about);
+  if (!ROLE_NAME.test(name)) return refuse(400, "name: lower-case letters, digits and dashes");
+  if (!TEXT.test(displayName)) return refuse(400, "displayName: a name, up to 120 characters");
+  if (about && !/^[^\x00-\x1f]{1,300}$/.test(about)) return refuse(400, "about: a sentence, up to 300 characters");
+  if (envDuties(rec, env).some((d) => d.name === name)) return refuse(409, `${env} has a role ${name}`);
+  const full = `${env}-${name}`;
+  if ((rec.role ?? []).some((r) => r.name === full)) return refuse(409, `the site has a role ${full} that is not ${env}'s`);
+  return { ok: true, argv: ["identity-manager", "role", "add", full, "--displayName", displayName, "--environment", env, ...(about ? ["--description", about] : [])] };
+}
+
+/** One of its roles, once nobody holds it. */
+export function removeDuty(rec: IdentityRecords, env: string, name: string): Change {
+  const d = envDuties(rec, env).find((x) => x.name === name);
+  if (!d) return refuse(404, `${name} is not one of ${env}'s roles`);
+  if (d.held.length) return refuse(409, `${name} is held by ${[...new Set(d.held.map((h) => `${h.user} in ${h.team}`))].join(", ")}: take it from them first`);
+  return { ok: true, argv: ["identity-manager", "role", "delete", `${env}-${name}`], confirm: name };
+}
+
+/** A team of the Environment: a group of kind team, named <env>-<name>. */
+export function addTeam(rec: IdentityRecords, env: string, ownerOrg: string, body: Rec): Change {
+  const c = addGroup(rec, env, ownerOrg, body);
+  return c.ok ? { ok: true, argv: [...c.argv, "--type", "team"] } : c;
+}
+
+/** One of its teams, once nobody is in it; never the Environment's own two. */
+export function removeTeam(rec: IdentityRecords, env: string, name: string): Change {
+  const g = envGroups(rec, env).find((x) => x.name === name);
+  if (!g || g.kind !== "team") return refuse(404, `${name} is not one of ${env}'s teams`);
+  return removeGroup(rec, env, name);
+}
+
+/** A person in one of its teams with exactly the roles given (ADR-057 D5);
+ *  or out of it. Only the Environment's own roles: a site role is refused. */
+export function teamMember(rec: IdentityRecords, env: string, team: string, body: Rec): Change {
+  const g = envGroups(rec, env).find((x) => x.name === team);
+  if (!g || g.kind !== "team") return refuse(404, `${team} is not one of ${env}'s teams`);
+  const user = String(body.user ?? "");
+  if (!USER_NAME.test(user)) return refuse(400, "user: a user name");
+  const u = (rec.user ?? []).find((x) => x.name === user);
+  if (!u) return refuse(404, `no user ${user}`);
+  const inTeam = strs(u.memberOf).includes(team);
+  if (body.remove === true) {
+    if (!inTeam) return refuse(409, `${user} is not in ${team}`);
+    return { ok: true, argv: ["identity-manager", "user", "modify", user, "--remove-memberOf", team] };
+  }
+  const roles = body.roles === "none" ? [] : strs(body.roles);
+  if (body.roles !== "none" && !Array.isArray(body.roles)) return refuse(400, `roles: a list of ${env}'s roles, or "none"`);
+  const part = body.for === undefined || body.for === null || body.for === "" ? null : String(body.for);
+  if (part !== null && !PART.test(part)) return refuse(400, "for: a name (a project, a part of the team's work)");
+  if (part !== null && roles.length === 0) return refuse(400, "for: names the part some roles are held for");
+  const duties = new Set(envDuties(rec, env).map((d) => d.name));
+  const site = roles.filter((r) => !duties.has(r));
+  if (site.length) {
+    const theSite = site.filter((r) => (rec.role ?? []).some((x) => x.name === r && !x.environment));
+    if (theSite.length) return refuse(403, `${theSite.join(", ")}: a role of the site, never given from an environment`);
+    return refuse(404, `${site.join(", ")}: not ${env}'s roles (role add makes one)`);
+  }
+  const spec = `${team}=${roles.map((r) => `${env}-${r}${part ? `@${part}` : ""}`).join(",")}`;
+  return { ok: true, argv: ["identity-manager", "user", "modify", user, ...(inTeam ? [] : ["--add-memberOf", team]), "--add-rolesIn", spec] };
+}
+
 // ── what an Environment may see of one of its modules ───────────────────
 //
 // The site console's own answers (server.ts moduleDetail, moduleSectionsDetail;
@@ -585,17 +714,28 @@ export class FoundationPeer {
         }
         if (what === "users" && !name) return sendJson(res, 200, { data: envUsers(await this.reads.identity(), env) });
         if (what === "roles" && !name) return sendJson(res, 200, { data: envGroups(await this.reads.identity(), env) });
+        if (what === "duties" && !name) return sendJson(res, 200, { data: envDuties(await this.reads.identity(), env) });
         if (what === "modules" && !name) {
           const [m, rec] = await Promise.all([this.reads.modules(), this.reads.identity()]);
           const records = moduleRecords(this.cfg.configDir, m.rows.map((r) => r.name));
           return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup, records, envGroups(rec, env).map((g) => g.name), m.conditions) });
         }
         if (what === "modules" && name) return await this.module(res, env, name, sub, parts[5], parts.length, url);
-        return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles` });
+        return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles | duties` });
       }
-      if (what !== "users" && what !== "groups") return sendJson(res, 404, { error: "a change is to /api/v1/users or /api/v1/groups" });
+      if (!["users", "groups", "teams", "duties"].includes(what ?? "")) return sendJson(res, 404, { error: "a change is to /api/v1/users, groups, teams or duties" });
       const rec = await this.reads.identity();
       let change: Change;
+      if (what === "teams" || what === "duties") {
+        if (what === "teams" && method === "POST" && !name) change = addTeam(rec, env, ownerOrgOf(this.cfg.configDir, env), await readJsonBody(req));
+        else if (what === "teams" && method === "DELETE" && name && !sub) change = removeTeam(rec, env, name);
+        else if (what === "teams" && method === "POST" && name && sub === "members") change = teamMember(rec, env, name, await readJsonBody(req));
+        else if (what === "duties" && method === "POST" && !name) change = addDuty(rec, env, await readJsonBody(req));
+        else if (what === "duties" && method === "DELETE" && name && !sub) change = removeDuty(rec, env, name);
+        else return sendJson(res, 405, { error: `${method} ${url.pathname}` });
+        if (!change.ok) return sendJson(res, change.status, { error: change.error });
+        return await this.run(res, env, actor, change);
+      }
       if (what === "groups") {
         if (method === "POST" && !name) change = addGroup(rec, env, ownerOrgOf(this.cfg.configDir, env), await readJsonBody(req));
         else if (method === "DELETE" && name && !sub) change = removeGroup(rec, env, name);

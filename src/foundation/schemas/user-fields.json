@@ -58,6 +58,43 @@
       },
       "uniqueItems": true,
       "default": []
+    },
+    "rolesIn": {
+      "description": "The roles the user holds in each team they are in (ADR-057 D4): the key is a group in memberOf, of type team and of an Environment; each value lists roles of that same Environment, a name or {role, for} for a role held for a part of the team's work only. Leaving a team removes its entry.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9]([A-Za-z0-9 _-]*[A-Za-z0-9_-])?$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "for"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "for": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "default": {}
     }
   }
 }

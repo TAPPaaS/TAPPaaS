@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
-import { FoundationPeer, IdentityRecords, conditionForEnvironment, addGroup, moduleForEnvironment, sectionsForEnvironment, perfForEnvironment, measuredIdsOf, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
+import { FoundationPeer, IdentityRecords, addDuty, addTeam, envDuties, removeDuty, removeTeam, teamMember, conditionForEnvironment, addGroup, moduleForEnvironment, sectionsForEnvironment, perfForEnvironment, measuredIdsOf, removeGroup, addUser, changeGroups, dnsNamesOf, envGroups, envModules, envUsers, environmentOfPeer, modifyUser, removeUser } from "../../src/peer";
 import { Jobs } from "../../src/jobs";
 import { ModuleRow } from "../../src/model";
 import { ModuleHealth } from "../../src/health";
@@ -123,6 +123,42 @@ async function main(): Promise<void> {
   check(c.ok && c.argv.join(" ") === "identity-manager group delete home-empty" && c.confirm === "home-empty", "group remove: an empty group of its own");
   check(!removeGroup(rec2, "home", "home-kids").ok && !removeGroup(rec2, "home", "home-admins").ok && !removeGroup(rec2, "home", "lab-admins").ok && !removeGroup(rec2, "home", "installer").ok,
     "group remove: not one with members, not the Environment's own two, not another's or a site group");
+
+  // ── teams and roles (ADR-057) ──────────────────────────────────────
+  const tr: IdentityRecords = {
+    group: [...(rec.group ?? []), { name: "home-web", environment: "home", type: "team" }, { name: "home-shop", environment: "home", type: "team" }, { name: "lab-web", environment: "lab", type: "team" }],
+    role: [{ name: "admin" }, { name: "home-reviewer", displayName: "Reviewer", environment: "home", description: "Reviews changes." }, { name: "home-developer", environment: "home" }, { name: "home-release-manager", environment: "home" }, { name: "lab-reviewer", environment: "lab" }],
+    user: [
+      { name: "carla", memberOf: ["home-web", "home-shop", "lab-web"], rolesIn: { "home-web": ["home-reviewer"], "home-shop": ["home-developer", { role: "home-release-manager", for: "billing" }], "lab-web": ["lab-reviewer"] } },
+      { name: "dan", memberOf: ["home-web"], rolesIn: { "home-web": ["home-developer"] } },
+    ],
+  };
+  check(envGroups(tr, "home").map((g) => `${g.name}:${g.kind}`).join() === "home-admins:admins,home-shop:team,home-users:users,home-web:team", "groups: each with its kind, the Environment's own two named so");
+  const carla = envUsers(tr, "home").find((u) => u.name === "carla")!;
+  check(JSON.stringify(carla.rolesIn) === JSON.stringify({ "home-web": ["reviewer"], "home-shop": ["developer", { role: "release-manager", for: "billing" }] }) && carla.shared,
+    "a person's roles in its teams, by its own names; nothing of what they hold in another Environment");
+  const dut = envDuties(tr, "home");
+  check(dut.map((d) => `${d.name}:${d.held.length}`).join() === "developer:2,release-manager:1,reviewer:1" && dut.find((d) => d.name === "reviewer")!.about === "Reviews changes.", "its roles: by its names, who holds each, what it is about; none of another's or the site's");
+  check(dut.find((d) => d.name === "release-manager")!.held[0].for === "billing", "…a role held for a part says so");
+  let t = addDuty(tr, "home", { name: "operator", displayName: "Operator", about: "Installs." });
+  check(t.ok && t.argv.join(" ") === "identity-manager role add home-operator --displayName Operator --environment home --description Installs.", "role add: a site Role named <environment>-<role>, of the Environment");
+  check(!addDuty(tr, "home", { name: "reviewer", displayName: "R" }).ok && !addDuty(tr, "home", { name: "Bad Name", displayName: "R" }).ok, "role add: one it has, or a bad name, refused");
+  check(!removeDuty(tr, "home", "reviewer").ok && (removeDuty(tr, "home", "reviewer") as { error: string }).error.includes("carla in home-web"), "role remove: refused while held, saying by whom");
+  t = removeDuty({ ...tr, user: [] }, "home", "reviewer");
+  check(t.ok && t.argv.join(" ") === "identity-manager role delete home-reviewer" && t.confirm === "reviewer", "role remove: one nobody holds");
+  t = addTeam(tr, "home", "rossen", { name: "home-ops", displayName: "Ops" });
+  check(t.ok && t.argv.slice(-2).join(" ") === "--type team" && t.argv.includes("--environment"), "team add: a group of kind team of the Environment");
+  check(!removeTeam(tr, "home", "home-admins").ok && !removeTeam(tr, "home", "lab-web").ok && !removeTeam(tr, "home", "home-web").ok, "team remove: not its own two, not another's, not one with people");
+  t = teamMember(tr, "home", "home-shop", { user: "dan", roles: ["developer", "reviewer"], for: "billing" });
+  check(t.ok && t.argv.join(" ") === "identity-manager user modify dan --add-memberOf home-shop --add-rolesIn home-shop=home-developer@billing,home-reviewer@billing", "team member: into the team with exactly those roles, for a part");
+  t = teamMember(tr, "home", "home-web", { user: "carla", roles: "none" });
+  check(t.ok && t.argv.join(" ") === "identity-manager user modify carla --add-rolesIn home-web=", "team member --roles none: in the team, no role");
+  t = teamMember(tr, "home", "home-web", { user: "carla", remove: true });
+  check(t.ok && t.argv.join(" ") === "identity-manager user modify carla --remove-memberOf home-web", "team member --remove: out of the team, and its roles with it");
+  const adm = teamMember(tr, "home", "home-web", { user: "dan", roles: ["admin"] });
+  check(!adm.ok && adm.status === 403 && adm.error.includes("a role of the site"), "giving admin is refused");
+  check(!teamMember(tr, "home", "home-web", { user: "dan", roles: ["lab-reviewer"] }).ok && !teamMember(tr, "home", "lab-web", { user: "dan", roles: ["reviewer"] }).ok, "another Environment's role or team is refused");
+  check(envDuties(tr, "lab").map((d) => `${d.name}:${d.held.map((h) => h.user).join("+")}`).join() === "reviewer:carla" && !JSON.stringify(envUsers(tr, "lab")).includes("home-"), "a second Environment shows none of the first's teams or roles");
 
   // ── the routes, a change as a site job ─────────────────────────────
   const created: { argv: unknown; who: string | null; name: string | null; confirm: unknown }[] = [];

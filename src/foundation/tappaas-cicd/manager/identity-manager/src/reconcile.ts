@@ -43,13 +43,13 @@ import {
 export function desiredRolesForUser(m: PeopleModel, u: User): Set<string> {
   const roles = new Set<string>();
   for (const r of u.roles ?? []) {
-    if (m.roles.has(r)) roles.add(r);
+    if (m.roles.has(r) && !m.roles.get(r)!.environment) roles.add(r);
   }
   for (const gname of u.memberOf ?? []) {
     const g: Group | undefined = m.groups.get(gname);
     if (!g) continue; // foreign / dangling group — skip (validateRefs guards real config)
     for (const r of g.roles ?? []) {
-      if (m.roles.has(r)) roles.add(r);
+      if (m.roles.has(r) && !m.roles.get(r)!.environment) roles.add(r);
     }
   }
   return roles;
@@ -83,13 +83,16 @@ export function computePlan(m: PeopleModel, snap: AkSnapshot): Plan {
 
   // The managed set: every name present in config/identities.
   const managedGroups = new Set(m.groups.keys());
-  const managedRoles = new Set(m.roles.keys());
+  const managedRoles = new Set([...m.roles.values()].filter((r) => !r.environment).map((r) => r.name));
 
   // ── (1) Entity existence: roles + groups (additive) ────────────────
   // Roles and groups have no "state"; ensure they exist. ensure-* is
   // create-if-missing, so we only emit an action when truly absent (idempotent).
   const akRoleNames = new Set(snap.roleNames);
   for (const r of m.roles.values()) {
+    // An Environment's role is held on a team membership (ADR-057): it is no
+    // Authentik role.
+    if (r.environment) continue;
     if (!akRoleNames.has(r.name)) {
       actions.push({
         kind: "ensure-role",

@@ -324,6 +324,41 @@ function newTree(): string {
   trees.push(site);
 }
 
+// ── roles on a team membership (ADR-057) ────────────────────────────────
+{
+  const site = mkdtempSync(join(tmpdir(), "people-roles-"));
+  const d = join(site, "identities");
+  for (const sub of ["roles", "organizations", "groups", "users"]) mkdirSync(join(d, sub), { recursive: true });
+  mkdirSync(join(site, "environments"));
+  for (const e of ["home", "work"]) writeFileSync(join(site, "environments", `${e}.json`), "{}");
+  const w = (sub: string, name: string, o: unknown): void => writeFileSync(join(d, sub, `${name}.json`), JSON.stringify(o), "utf8");
+  w("roles", "admin", { name: "admin", displayName: "Administrator" });
+  w("organizations", "acme", { name: "acme", type: "company", displayName: "Acme", owner: "carla" });
+  w("users", "carla", { name: "carla", displayName: "Carla", primaryEmail: "c@x", memberOf: [], roles: [] });
+  addEntity(d, "role", "home-reviewer", parseFieldArgs(["--displayName", "Reviewer", "--environment", "home"]), false);
+  addEntity(d, "role", "home-developer", parseFieldArgs(["--displayName", "Developer", "--environment", "home"]), false);
+  addEntity(d, "role", "home-release-manager", parseFieldArgs(["--displayName", "Release manager", "--environment", "home"]), false);
+  addEntity(d, "role", "work-operator", parseFieldArgs(["--displayName", "Operator", "--environment", "work"]), false);
+  check(loadPeople(d).roles.get("home-reviewer")?.environment === "home", "a role of an Environment (--environment) round-trips");
+  expectThrows(() => addEntity(d, "role", "tester", parseFieldArgs(["--displayName", "T", "--environment", "home"]), false), "an Environment's role not named <environment>-<role> is refused");
+  for (const t of ["home-web", "home-shop"]) addEntity(d, "group", t, parseFieldArgs(["--ownerOrg", "acme", "--environment", "home", "--type", "team"]), false);
+  addEntity(d, "group", "work-ops", parseFieldArgs(["--ownerOrg", "acme", "--environment", "work"]), false);
+  modifyEntity(d, "user", "carla", parseFieldArgs(["--add-groups", "home-web,home-shop", "--add-rolesIn", "home-web=home-reviewer", "--add-rolesIn", "home-shop=home-developer,home-release-manager@billing"]));
+  const c = loadPeople(d).users.get("carla")!;
+  check(JSON.stringify(c.rolesIn) === JSON.stringify({ "home-web": ["home-reviewer"], "home-shop": ["home-developer", { role: "home-release-manager", for: "billing" }] }), "a person in two teams with a different role in each, one held for a part only");
+  expectThrows(() => modifyEntity(d, "user", "carla", parseFieldArgs(["--add-rolesIn", "home-web=admin"])), "the site's admin is refused as a role in a team");
+  expectThrows(() => modifyEntity(d, "user", "carla", parseFieldArgs(["--add-groups", "work-ops", "--add-rolesIn", "work-ops=home-reviewer"])), "another Environment's role in a team is refused");
+  expectThrows(() => modifyEntity(d, "user", "carla", parseFieldArgs(["--add-rolesIn", "work-ops=work-operator"])), "a team the person is not in is refused");
+  expectThrows(() => modifyEntity(d, "user", "carla", parseFieldArgs(["--add-roles", "home-reviewer"])), "an Environment's role held directly is refused");
+  expectThrows(() => modifyEntity(d, "group", "home-web", parseFieldArgs(["--add-roles", "home-reviewer"])), "…and carried by a group");
+  modifyEntity(d, "user", "carla", parseFieldArgs(["--add-rolesIn", "home-web="]));
+  check(JSON.stringify(loadPeople(d).users.get("carla")!.rolesIn?.["home-web"]) === "[]", "<team>= keeps them in the team with no role");
+  check(referencesTo(loadPeople(d), "role", "home-release-manager").some((r) => r.includes("rolesIn home-shop")), "a role held on a membership is a reference: it is not deleted from under them");
+  modifyEntity(d, "user", "carla", parseFieldArgs(["--remove-groups", "home-shop"]));
+  check(loadPeople(d).users.get("carla")!.rolesIn?.["home-shop"] === undefined, "leaving a team removes its roles");
+  trees.push(site);
+}
+
 for (const d of trees) rmSync(d, { recursive: true, force: true });
 
 console.log("");

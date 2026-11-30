@@ -47,11 +47,13 @@ const FIELD_FLAGS = `modify also takes --set <field>=<value> (repeatable) and --
 schema's field name (user: displayName, primaryEmail, state, roles, memberOf); the
 flags below are shortcuts for them, one field each.
 Field flags (write the validated config, then push it to the identity service):
-  role:  --displayName V  --description V
+  role:  --displayName V  --description V  --environment ENV (a role of that Environment, held on team memberships)
   org:   --displayName V  --type V  --owner USER  --parentOrg ORG
   group: --displayName V  --type V  --ownerOrg ORG  --environment ENV  --roles "a,b"  --add-roles R  --remove-roles R
   user:  --displayName V  --email ADDR  --state planned|active|suspended|terminated
-         --roles "a,b"  --groups "g1,g2"  --add-roles R  --remove-roles R  --add-groups G  --remove-groups G`;
+         --roles "a,b"  --groups "g1,g2"  --add-roles R  --remove-roles R  --add-groups G  --remove-groups G
+         --add-rolesIn "<team>=<role>[@<for>][,<role>...]"  (the roles held in one team; nothing after = is none)
+         --remove-rolesIn <team>  --rolesIn '<json object>' (all of them)`;
 
 export const HELP: HelpSpec = {
   name: "identity-manager",

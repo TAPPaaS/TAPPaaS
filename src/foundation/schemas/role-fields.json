@@ -24,6 +24,11 @@
       "description": "Optional free-text description of the role's purpose.",
       "type": "string",
       "default": ""
+    },
+    "environment": {
+      "description": "The Environment this role belongs to (ADR-057 D3): a role a Stack brings or the Environment's administrators made. It is held only on a membership of one of that Environment's teams (User.rolesIn), never through Group.roles or User.roles, and is no Authentik role. Absent for a role of the site (root, admin, user).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
     }
   }
 }

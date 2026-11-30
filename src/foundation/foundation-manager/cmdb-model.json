@@ -39,13 +39,26 @@
       "fields": {
         "name": { "type": "string", "required": true, "key": 1, "description": "The group's name: <environment>-admins, <environment>-users …" },
         "displayName": { "type": "string", "required": false, "description": "Its name as people read it." },
-        "roles": { "type": "array", "required": false, "description": "The roles its members carry." }
+        "roles": { "type": "array", "required": false, "description": "The roles its members carry." },
+        "kind": { "type": "string", "required": false, "description": "team (people who work together, each with roles of their own in it), or admins / users: the environment's own two groups." }
+      }
+    },
+    "foundation.duty": {
+      "parent": "object",
+      "label": "Role",
+      "description": "A role of this Environment (a duty such as reviewer or release manager): held on a membership of one of its teams, used by the Stacks that name it.",
+      "expiry": "2d",
+      "fields": {
+        "name": { "type": "string", "required": true, "key": 1, "description": "The role's name, as the Stacks name it: release-manager …" },
+        "displayName": { "type": "string", "required": false, "label": "Name", "description": "Its name as people read it." },
+        "about": { "type": "string", "required": false, "label": "About", "description": "What the role is about." },
+        "stacks": { "type": "array", "required": false, "label": "Used by", "description": "The Stacks whose managers say what this role may do." }
       }
     }
   },
   "relations": {
     "member-of": {
-      "description": "A user is in one of the Environment's groups.",
+      "description": "A user is in one of the Environment's groups. In a team, its attribute roles lists the roles they hold there: a name, or {role, for} for a role held for a part of the team's work.",
       "cardinality": "n:m",
       "ends": [["foundation.user", "foundation.role"]]
     },
@@ -100,6 +113,25 @@
         "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.role" }], "multiple": true },
         "--join": { "label": "Add to", "choose": [{ "class": "foundation.role" }], "multiple": true }
       } },
-    { "on": "foundation.role", "verb": "group remove", "label": "Remove", "args": ["{name}"] }
+    { "on": "foundation.role", "verb": "group remove", "label": "Remove", "args": ["{name}"] },
+    { "on": "foundation.role", "verb": "team add", "label": "Add a team", "new": true,
+      "fields": {
+        "@name": { "label": "Team name", "hint": "It starts with this environment's name and a dash, for example home-web." },
+        "--display-name": { "label": "Name people read", "hint": "For example Web team." }
+      } },
+    { "on": "foundation.role", "verb": "team member", "label": "Roles in this team", "args": ["{name}"],
+      "fields": {
+        "@person": { "label": "Person", "choose": [{ "class": "foundation.user" }], "free": true },
+        "--roles": { "label": "Roles here", "hint": "Exactly the roles they hold in this team; none for no role.", "choose": [{ "class": "foundation.duty" }], "multiple": true },
+        "--for": { "label": "Only for", "hint": "Leave empty, or the part of the team's work these roles are held for, such as one project." }
+      } },
+    { "on": "foundation.role", "verb": "team remove", "label": "Remove the team", "args": ["{name}"] },
+    { "on": "foundation.duty", "verb": "role add", "label": "Add a role", "new": true,
+      "fields": {
+        "@name": { "label": "Role name", "hint": "In small letters, for example release-manager." },
+        "--display-name": { "label": "Name people read", "hint": "For example Release manager." },
+        "--about": { "label": "What it is about", "hint": "One sentence." }
+      } },
+    { "on": "foundation.duty", "verb": "role remove", "label": "Remove", "args": ["{name}"] }
   ]
 }

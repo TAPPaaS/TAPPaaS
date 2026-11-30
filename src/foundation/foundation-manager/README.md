@@ -37,6 +37,8 @@ foundation-manager module show <name> [--json]
 foundation-manager module sections <name> --json
 foundation-manager module performance <name> [--id <id>] [--range 24h|7d|30d|90d] --json
 foundation-manager user list [--json]
+foundation-manager group list [--json]
+foundation-manager team list [--json]
 foundation-manager role list [--json]
 foundation-manager user add <name> --display-name <name> --email <address> --groups <group>[,<group>] [--apply]
 foundation-manager user groups <name> [--join <group>[,<group>]] [--leave <group>[,<group>]] [--apply]
@@ -44,7 +46,24 @@ foundation-manager user modify <name> [--display-name <name>] [--email <address>
 foundation-manager user remove <name> [--apply]
 foundation-manager group add <environment>-<name> --display-name <name> [--apply]
 foundation-manager group remove <environment>-<name> [--apply]
+foundation-manager team add <environment>-<name> --display-name <name> [--apply]
+foundation-manager team remove <environment>-<name> [--apply]
+foundation-manager team member <team> <person> --roles <role>[,<role>]|none [--for <name>] [--apply]
+foundation-manager team member <team> <person> --remove [--apply]
+foundation-manager role add <name> --display-name <name> --about <sentence> [--apply]
+foundation-manager role remove <name> [--apply]
 ```
+
+**Teams and roles** (ADR-057). A team is a group of this Environment of kind `team`; a role is
+the Environment's (reviewer, release manager …) and is **held on a team membership**: "carla
+reviews in the web team and develops in the shop team". `team member` puts a person in a team
+with exactly the roles given (`--for` holds them for one part of the team's work only); a role of
+the site (`admin`, `user`) is never given from here. The site keeps a role as a Role record named
+`<environment>-<role>` with its `environment`, and the assignments on the user (`rolesIn`); the
+Environment names a role by its short name. The report gives each group its `kind`, each role a
+`foundation.duty` (with the Stacks whose models name it in their `roles`), and each `member-of`
+of a team its `roles`. `role list` also names a role a Stack uses that is not made yet. `group
+list` is what `role list` was before: the groups and the site roles they carry.
 
 `module list --json` carries, per module, the conditions open on its objects as the site console's
 module summary has them (what each is about, its type, what it says, since when, whether it is

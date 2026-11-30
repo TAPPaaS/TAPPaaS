@@ -13,7 +13,7 @@ import {
   defaultConfigDir as configRoot,
   identityDir,
 } from "../../../lib/ts/src/config-io";
-import { Group, Organization, PeopleModel, Role, User } from "./types";
+import { Group, Organization, PeopleModel, Role, RoleHeld, User } from "./types";
 
 // The Identity domain lives in the "identities" SUBDIR of the shared config
 // root (config-io.defaultConfigDir resolves TAPPAAS_CONFIG / CONFIG_DIR /
@@ -57,8 +57,29 @@ export function toRole(o: Record<string, unknown>): Role {
     name: asString(o.name),
     displayName: asString(o.displayName),
     description: typeof o.description === "string" ? o.description : "",
+    ...(typeof o.environment === "string" && o.environment ? { environment: o.environment } : {}),
   };
 }
+
+/** A user's rolesIn as read: each entry a list of role names or {role, for}. */
+export function asRolesIn(v: unknown): Record<string, RoleHeld[]> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Record<string, RoleHeld[]> = {};
+  for (const [g, xs] of Object.entries(v as Record<string, unknown>)) {
+    out[g] = (Array.isArray(xs) ? xs : []).flatMap((x): RoleHeld[] => {
+      if (typeof x === "string") return [x];
+      if (x && typeof x === "object" && typeof (x as { role?: unknown }).role === "string") {
+        const r = x as { role: string; for?: unknown };
+        return [typeof r.for === "string" && r.for ? { role: r.role, for: r.for } : r.role];
+      }
+      return [];
+    });
+  }
+  return out;
+}
+
+/** The role's name of a role held. */
+export const roleNameOf = (h: RoleHeld): string => (typeof h === "string" ? h : h.role);
 
 export function toOrg(o: Record<string, unknown>): Organization {
   return {
@@ -92,6 +113,7 @@ export function toUser(o: Record<string, unknown>): User {
       : "active") as User["state"],
     memberOf: asStringArray(o.memberOf),
     roles: asStringArray(o.roles),
+    ...(asRolesIn(o.rolesIn) ? { rolesIn: asRolesIn(o.rolesIn) } : {}),
   };
 }
 
@@ -162,7 +184,18 @@ export function validateRefs(m: PeopleModel, environments: Set<string> | null = 
     for (const role of g.roles ?? []) {
       if (!m.roles.has(role)) {
         errs.push(`group '${g.name}': roles[] references unknown role '${role}'`);
+      } else if (m.roles.get(role)!.environment) {
+        errs.push(`group '${g.name}': roles[] names '${role}', a role of the environment ${m.roles.get(role)!.environment}: it is held on a team membership (rolesIn), never by a group`);
       }
+    }
+  }
+
+  for (const r of m.roles.values()) {
+    if (r.environment && environments && !environments.has(r.environment)) {
+      errs.push(`role '${r.name}': environment references unknown environment '${r.environment}'`);
+    }
+    if (r.environment && !r.name.startsWith(`${r.environment}-`)) {
+      errs.push(`role '${r.name}': a role of the environment ${r.environment} is named ${r.environment}-<role>`);
     }
   }
 
@@ -175,6 +208,34 @@ export function validateRefs(m: PeopleModel, environments: Set<string> | null = 
     for (const role of u.roles ?? []) {
       if (!m.roles.has(role)) {
         errs.push(`user '${u.name}': roles[] references unknown role '${role}'`);
+      } else if (m.roles.get(role)!.environment) {
+        errs.push(`user '${u.name}': roles[] names '${role}', a role of the environment ${m.roles.get(role)!.environment}: give it on a team membership (rolesIn)`);
+      }
+    }
+    // ADR-057 D4: a role is held on a membership of a team of an Environment,
+    // and is a role of that same Environment.
+    for (const [grp, held] of Object.entries(u.rolesIn ?? {})) {
+      const g = m.groups.get(grp);
+      if (!(u.memberOf ?? []).includes(grp)) {
+        errs.push(`user '${u.name}': rolesIn names '${grp}', a group they are not in`);
+        continue;
+      }
+      if (!g) continue; // memberOf's own check names it
+      if ((g.type ?? "team") !== "team" || !g.environment) {
+        errs.push(`user '${u.name}': rolesIn names '${grp}', which is not a team of an environment`);
+        continue;
+      }
+      const seen = new Set<string>();
+      for (const h of held) {
+        const rn = roleNameOf(h);
+        const key = `${rn}|${typeof h === "string" ? "" : h.for}`;
+        if (seen.has(key)) errs.push(`user '${u.name}': rolesIn '${grp}' names '${rn}' twice`);
+        seen.add(key);
+        const r = m.roles.get(rn);
+        if (!r) errs.push(`user '${u.name}': rolesIn '${grp}' references unknown role '${rn}'`);
+        else if (r.environment !== g.environment) {
+          errs.push(`user '${u.name}': rolesIn '${grp}' names '${rn}', which is ${r.environment ? `a role of the environment ${r.environment}` : "a role of the site"}, not of ${g.environment}`);
+        }
       }
     }
   }

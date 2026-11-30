@@ -7,8 +7,8 @@
 
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
-import { environmentNames, loadPeople, toGroup, toOrg, toRole, toUser, validateRefs } from "./config";
-import { PeopleModel } from "./types";
+import { asRolesIn, environmentNames, loadPeople, roleNameOf, toGroup, toOrg, toRole, toUser, validateRefs } from "./config";
+import { PeopleModel, RoleHeld } from "./types";
 import { mkdirGuarded, renameGuarded, unlinkGuarded, writeFileGuarded } from "../../../lib/ts/src/config-io";
 
 // Raised by the CRUD ops on a user-facing error (bad ref, missing entity, …).
@@ -128,9 +128,13 @@ function canonicalField(kind: Kind, flag: string): string {
   return flag;
 }
 
+// Fields set from an Environment through the foundation peer (ADR-057), not
+// from the site console's forms: a role's Environment, a user's roles in teams.
+const ENVIRONMENT_FIELDS: Partial<Record<Kind, string[]>> = { role: ["environment"], user: ["rolesIn"] };
+
 function knownFlag(kind: Kind, field: string): boolean {
   const s = SCHEMAS[kind];
-  return s.scalarFields.includes(field) || s.listFields.includes(field);
+  return s.scalarFields.includes(field) || s.listFields.includes(field) || (ENVIRONMENT_FIELDS[kind] ?? []).includes(field);
 }
 
 function isListField(kind: Kind, field: string): boolean {
@@ -176,8 +180,62 @@ function buildNew(kind: Kind, name: string, fa: FieldArgs): Record<string, unkno
   return rec;
 }
 
+/** One team's roles as a flag gives them: `<team>=<role>[@<for>][,<role>…]`;
+ *  nothing after the `=` is the team with no role (ADR-057 D5). */
+export function parseTeamRoles(v: string): { team: string; held: RoleHeld[] } {
+  const i = v.indexOf("=");
+  if (i <= 0) throw new EntityError(`'${v}': <team>=<role>[@<for>][,<role>...]`);
+  const team = v.slice(0, i).trim();
+  const held = splitList(v.slice(i + 1)).map((x): RoleHeld => {
+    const [role, part] = x.split("@").map((s) => s.trim());
+    if (!/^[A-Za-z0-9_-]+$/.test(role)) throw new EntityError(`'${x}': not a role name`);
+    if (part !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part)) throw new EntityError(`'${x}': @<for> is a name`);
+    return part ? { role, for: part } : role;
+  });
+  return { team, held };
+}
+
+// rolesIn: `--rolesIn <json>` replaces it all (the --set form); `--add-rolesIn
+// <team>=<roles>` sets one team's entry; `--remove-rolesIn <team>` drops it.
+// Leaving a team drops its entry (ADR-057 D4).
+function applyRolesIn(rec: Record<string, unknown>, fa: FieldArgs): void {
+  let cur: Record<string, RoleHeld[]> = asRolesIn(rec.rolesIn) ?? {};
+  const whole = fa.scalars.get("rolesIn");
+  if (whole !== undefined) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(whole);
+    } catch {
+      throw new EntityError(`--rolesIn: a JSON object {"<team>": ["<role>", {"role": "<role>", "for": "<name>"}]}`);
+    }
+    cur = asRolesIn(parsed) ?? {};
+  }
+  for (const v of fa.adds.get("rolesIn") ?? []) {
+    const { team, held } = parseTeamRoles(v);
+    cur[team] = held;
+  }
+  for (const v of fa.removes.get("rolesIn") ?? []) for (const t of splitList(v)) delete cur[t];
+  const member = new Set(asArray(rec.memberOf));
+  for (const t of Object.keys(cur)) if (!member.has(t) && !(fa.adds.get("rolesIn") ?? []).some((v) => v.startsWith(`${t}=`))) delete cur[t];
+  if (Object.keys(cur).length) rec.rolesIn = cur;
+  else delete rec.rolesIn;
+}
+
 // Apply flag changes onto a record in place (shared by add + modify).
-function applyFields(kind: Kind, rec: Record<string, unknown>, fa: FieldArgs): void {
+function applyFields(kind: Kind, rec: Record<string, unknown>, faIn: FieldArgs): void {
+  // rolesIn is an object, not a scalar or a list: its own rules, after memberOf.
+  const fa: FieldArgs = { scalars: new Map(faIn.scalars), adds: new Map(faIn.adds), removes: new Map(faIn.removes) };
+  const rolesIn = kind === "user" && (fa.scalars.has("rolesIn") || fa.adds.has("rolesIn") || fa.removes.has("rolesIn") || "rolesIn" in rec);
+  if (kind === "user") {
+    fa.scalars.delete("rolesIn");
+    fa.adds.delete("rolesIn");
+    fa.removes.delete("rolesIn");
+  }
+  applyPlainFields(kind, rec, fa);
+  if (rolesIn) applyRolesIn(rec, faIn);
+}
+
+function applyPlainFields(kind: Kind, rec: Record<string, unknown>, fa: FieldArgs): void {
   // scalar sets
   for (const [flag, val] of fa.scalars) {
     const field = canonicalField(kind, flag);
@@ -273,6 +331,7 @@ export function referencesTo(model: PeopleModel, kind: Kind, name: string): stri
       }
       for (const u of model.users.values()) {
         if ((u.roles ?? []).includes(name)) refs.push(`user '${u.name}' (roles)`);
+        for (const [t, held] of Object.entries(u.rolesIn ?? {})) if (held.some((h) => roleNameOf(h) === name)) refs.push(`user '${u.name}' (rolesIn ${t})`);
       }
       break;
     case "org":

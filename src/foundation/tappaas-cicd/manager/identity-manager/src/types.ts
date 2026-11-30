@@ -7,7 +7,15 @@ export interface Role {
   name: string;
   displayName: string;
   description?: string;
+  /** A role of one Environment (ADR-057 D3): held only on a membership of
+   *  one of its teams (User.rolesIn), never through Group.roles or User.roles,
+   *  and never an Authentik role. */
+  environment?: string;
 }
+
+/** A role held on a team membership: its name, or the name and the part of
+ *  the team's work it is held for (ADR-057 D1). */
+export type RoleHeld = string | { role: string; for: string };
 
 export interface Organization {
   name: string;
@@ -35,6 +43,8 @@ export interface User {
   state?: UserState;
   memberOf?: string[];
   roles?: string[];
+  /** For a team the user is in, the Environment roles they hold there (ADR-057 D4). */
+  rolesIn?: Record<string, RoleHeld[]>;
 }
 
 // The loaded + indexed people domain.

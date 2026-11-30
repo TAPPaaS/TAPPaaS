@@ -110,7 +110,7 @@ check(field(group, "ownerOrg")?.typeText === "an organization" && field(group, "
 const org = buildManifest({ kind: "org", name: null, mode: "add", defs: flattenSchema(schema("organization-fields.json")), record: null, refs, vars: {} });
 check(field(org, "owner")?.typeText === "a user" && field(org, "parentOrg")?.typeText === "an organization" && field(org, "type")?.default === "company", "org add: owner a user, parentOrg an organization, type's default");
 const role = buildManifest({ kind: "role", name: "admin", mode: "modify", defs: flattenSchema(schema("role-fields.json")), record: { name: "admin", displayName: "Administrator" }, refs, vars: {} });
-check(role.fields.map((f) => f.arg).join() === "--set,--set", "role: displayName and description, by --set");
+check(role.fields.map((f) => `${f.name}:${f.arg}`).join() === "displayName:--set,description:--set,environment:null", "role: displayName and description by --set; the Environment it belongs to shown, set only from that Environment (ADR-057)");
 
 // ── site ────────────────────────────────────────────────────────────────
 const site = buildManifest({ kind: "site", name: null, mode: "modify", defs: flattenSchema(schema("site-fields.json")), record: { name: "rossen", defaultEnvironment: "rossen", channel: "unstable", primaryLocation: "rodovre", keyboard: "dk", updateSchedule: { frequency: "weekly", weekday: "Thursday", hour: 2 } }, refs, vars: {} });

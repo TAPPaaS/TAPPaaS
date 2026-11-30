@@ -203,6 +203,50 @@ CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
 d="$(fm drift --json)"
 [[ "$(jq -r '"\(.version) \(.findings | length) \(.drift | length) \(.notDecided | length)"' <<<"${d}")" == "2 0 0 0" ]] && ok "drift --json: version 2, no findings here" || bad "drift v2: ${d}"
 
+echo "== teams and roles (ADR-057) =="
+# Two teams, three roles, carla in both with a different role in each; another Environment's team and role.
+jq '.group += [{ "name": "home-web", "environment": "home", "type": "team", "displayName": "Web" }, { "name": "home-shop", "environment": "home", "type": "team" }, { "name": "lab-web", "environment": "lab", "type": "team" }]
+    | .role = [{ "name": "admin" }, { "name": "home-reviewer", "displayName": "Reviewer", "environment": "home", "description": "Reviews changes." }, { "name": "home-developer", "environment": "home" }, { "name": "home-release-manager", "environment": "home" }, { "name": "lab-reviewer", "environment": "lab" }]
+    | .user += [{ "name": "carla", "displayName": "Carla", "memberOf": ["home-web", "home-shop", "lab-web"], "rolesIn": { "home-web": ["home-reviewer"], "home-shop": ["home-developer", { "role": "home-release-manager", "for": "billing" }], "lab-web": ["lab-reviewer"] } }]' \
+    "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
+# A Stack whose model names the roles it uses.
+SR="${T}/stacks"; mkdir -p "${SR}/devops-manager"
+printf '{"component":"devops-manager","stack":"devops","cmdbModel":"cmdb-model.json"}' > "${SR}/devops-manager/descriptor.json"
+printf '{"classes":{},"roles":[{"name":"reviewer","label":"Reviewer"},{"name":"operator","label":"Operator","about":"Installs."}]}' > "${SR}/devops-manager/cmdb-model.json"
+export FOUNDATION_STACKS_ROOT="${SR}"
+out="$(fm team list --json)"
+[[ "$(jq -r '[.[] | "\(.name):" + ([.members[] | "\(.user)=\([.roles[] | if type == "string" then . else "\(.role)@\(.for)" end] | join("+"))"] | join(";"))] | join(" ")' <<<"${out}")" == "home-shop:carla=developer+release-manager@billing home-web:carla=reviewer" ]] \
+  && ok "team list: its teams, a person in both with a different role in each, by this environment's names" || bad "team list: ${out}"
+out="$(fm role list --json)"
+[[ "$(jq -r '[.[] | "\(.name):\(.made):\(.stacks | join("+")):\(.held | length)"] | join(" ")' <<<"${out}")" == "developer:true::1 operator:false:devops:0 release-manager:true::1 reviewer:true:devops:1" ]] \
+  && ok "role list: its roles with who holds them and which Stacks use them; a Stack's role not made yet" || bad "role list: ${out}"
+fm role list | grep -q '^operator (Operator): not made yet; used by devops' && ok "…in words" || bad "role list words: $(fm role list)"
+[[ "$(fm team list --json; fm role list --json)" != *lab* ]] && ok "…nothing of another environment's team or role" || bad "another environment shows"
+out="$(fm team member home-web dag --roles developer 2>&1)"; rc=$?
+[[ ${rc} -eq 2 && "${out}" == *"would put dag in home-web as developer"* ]] && ok "team member without --apply: the plan" || bad "team member plan (rc=${rc}): ${out}"
+out="$(fm team member home-web dag --roles developer,reviewer --for billing --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '"\(.who) \(.argv | join(" "))"' "${T}/jobs" | tail -1)" == "env:home identity-manager user modify dag --add-memberOf home-web --add-rolesIn home-web=home-developer@billing,home-reviewer@billing" ]] \
+  && ok "team member --apply: a job on the mothership, the roles for a part" || bad "team member apply (rc=${rc}): ${out} $(tail -1 "${T}/jobs")"
+out="$(fm team member home-web dag --roles admin --apply 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"admin: not one of this environment's roles"* ]] && ok "team member: giving admin is refused before anything is sent" || bad "admin (rc=${rc}): ${out}"
+out="$(fm team member home-shop carla --remove --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '.argv | join(" ")' "${T}/jobs" | tail -1)" == "identity-manager user modify carla --remove-memberOf home-shop" ]] && ok "team member --remove: out of the team" || bad "remove (rc=${rc}): ${out}"
+out="$(fm role add operator --display-name Operator --about "Installs and runs." --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '.argv | join(" ")' "${T}/jobs" | tail -1)" == "identity-manager role add home-operator --displayName Operator --environment home --description Installs and runs." ]] \
+  && ok "role add: the site's record of the environment's role" || bad "role add (rc=${rc}): ${out}"
+out="$(fm role remove reviewer --apply 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"held by carla in home-web"* ]] && ok "role remove: refused while held" || bad "role remove (rc=${rc}): ${out}"
+out="$(fm team add home-ops --display-name Ops --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '.argv | join(" ")' "${T}/jobs" | tail -1)" == "identity-manager group add home-ops --ownerOrg rossen --environment home --displayName Ops --type team" ]] && ok "team add: a group of kind team" || bad "team add (rc=${rc}): ${out}"
+CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
+mr="$(curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" -H 'Content-Type: application/json' -d '{"type":"member-of"}' "http://127.0.0.1:${CP}/v1/relations" | jq -r '[.data[] | select(.from.name == "carla") | "\(.to.name)=\(.attributes.roles | map(if type == "string" then . else "\(.role)@\(.for)" end) | join("+"))"] | sort | join(" ")')"
+[[ "${mr}" == "home-shop=developer+release-manager@billing home-web=reviewer" ]] && ok "the CMDB: member-of carries the roles held in that team" || bad "member-of roles: ${mr} $(tail -2 "${T}/cmdb.log")"
+du="$(curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" -H 'Content-Type: application/json' -d '{"class":"foundation.duty"}' "http://127.0.0.1:${CP}/v1/query" | jq -r '[.data[] | "\(.name):\(.attributes.stacks | join("+"))"] | sort | join(" ")')"
+[[ "${du}" == "developer: release-manager: reviewer:devops" ]] && ok "…and the environment's roles, with the Stacks that use them" || bad "duties: ${du}"
+ty="$(curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" -H 'Content-Type: application/json' -d '{"class":"foundation.role"}' "http://127.0.0.1:${CP}/v1/query" | jq -r '[.data[] | "\(.name):\(.attributes.kind)"] | sort | join(" ")')"
+[[ "${ty}" == "home-admins:admins home-shop:team home-users:users home-web:team" ]] && ok "…and each group's kind" || bad "kinds: ${ty}"
+unset FOUNDATION_STACKS_ROOT
+
 echo "== without its certificate =="
 mv "${T}/stack/peer" "${T}/stack/peer.away"
 out="$(fm status 2>&1)"; rc=$?

@@ -152,7 +152,17 @@ export interface EnvList {
   about: string | null; // one sentence under the heading
 }
 
+// A role a Stack's model names (ADR-057 D3): two Stacks naming the same role
+// mean the same role; the foundation-manager makes it, not the install.
+export interface EnvStackRole {
+  name: string;
+  label: string | null;
+  about: string | null;
+  managers: string[]; // the managers whose models name it
+}
+
 export interface EnvModel {
+  roles: EnvStackRole[]; // the roles the installed managers' models name
   classes: EnvModelClass[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
@@ -171,6 +181,7 @@ export interface ModelFile {
   declared: EnvDeclared[];
   operations: EnvOperation[];
   lists: EnvList[]; // well formed; the classes and paths are checked against the others in envModel
+  roles?: { name: string; label: string | null; about: string | null }[]; // the roles its Stack uses
   skipped: string[]; // operations (or their fields) left out, and why
 }
 
@@ -451,6 +462,12 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
       if (typeof l === "string") f.skipped.push(`list ${i + 1} left out: ${l}`);
       else f.lists.push(l);
     }
+    if (m.roles !== undefined && !Array.isArray(m.roles)) f.skipped.push("roles is not a list, left out");
+    for (const [i, raw] of (Array.isArray(m.roles) ? (m.roles as unknown[]) : []).entries()) {
+      const r = isMap(raw) ? raw : {};
+      if (typeof r.name !== "string" || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(r.name)) f.skipped.push(`role ${i + 1} left out: a name in small letters, digits and dashes`);
+      else (f.roles ??= []).push({ name: r.name, label: str(r.label), about: str(r.about) });
+    }
     out.push(f);
   }
   return out;
@@ -514,7 +531,16 @@ export function envModel(rows: (CmdbClassRow & { label?: string | null; descript
       lists.push({ ...l, classes });
     }
   }
+  const roles = new Map<string, EnvStackRole>();
+  for (const f of used) for (const r of f.roles ?? []) {
+    const had = roles.get(r.name) ?? { name: r.name, label: r.label, about: r.about, managers: [] };
+    had.managers.push(f.manager);
+    had.label ??= r.label;
+    had.about ??= r.about;
+    roles.set(r.name, had);
+  }
   return {
+    roles: [...roles.values()].sort((a, b) => a.name.localeCompare(b.name)),
     classes,
     declared: used.flatMap((f) => f.declared),
     operations: used.flatMap((f) => f.operations),

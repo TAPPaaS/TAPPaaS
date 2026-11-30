@@ -542,6 +542,12 @@ async function main(): Promise<void> {
     check(/am: list "As": gone\.z left out, no installed Stack manager's model has it/.test(lp) && /am: list "Gone" left out: none of its classes is installed/.test(lp), "…a class no installed model has is left out of its list; a list left with none is left out; both said");
     check(/am: list "As again" left out: its path as is taken by another of its lists/.test(lp) && /bm: list "Also as" left out: its path as is taken by a list of am/.test(lp), "…a path an earlier list took, its own manager's or another's, is left out and said");
     check(!lm.lists.some((l) => l.manager === "refused"), "…a model the CMDB left out declares no lists");
+    // The roles a Stack uses (ADR-057 D3): named in its model, the same name the same role.
+    listModel("rm1", "devops", { classes: { "devops.x": { label: "X" } }, roles: [{ name: "release-manager", label: "Release manager", about: "Moves the release lines." }, { name: "Bad Name" }] });
+    listModel("rm2", "tracker", { classes: { "tracker.x": { label: "X" } }, roles: [{ name: "release-manager" }, { name: "reviewer", label: "Reviewer" }] });
+    const srm = envModel([], {} as Parameters<typeof envModel>[1], [], readModelFiles(ldir));
+    check(srm.roles.map((r) => `${r.name}:${r.managers.join("+")}:${r.label}`).join() === "release-manager:rm1+rm2:Release manager,reviewer:rm2:Reviewer" && srm.problems.some((p) => p.component === "rm1" && /role 2 left out/.test(p.error)),
+      "roles: read from the managers' models, one role for one name whichever Stacks name it; a malformed one left out and said");
 
     // The pages of objects and the menu.
     const pages = M.listPages(model);
