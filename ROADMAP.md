@@ -121,14 +121,14 @@ Per group: its scores, and where its rows are. *released* = shipped in a release
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 3 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
 | 4 | G4.6 Backup operations & buddy health | M | M | – | – | 5 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 7 | 3 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 36 | 7 | 4 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 15 | 1 | 9 |
 | 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | – | 3 | 2 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 28 | 4 | 7 |
-| 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 2 |
+| 2 | G2.2 DNS resolver robustness | L | M | 8 | 2 | 3 |
 | 1 | G1.6 Secrets & privileged access | H | H | 4 | – | 7 |
 
 ## Planning items still open
@@ -412,7 +412,7 @@ The backup server's own housekeeping and the weekly window it runs in: garbage c
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 7 · open: 3
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 36 · done for 2.6: 7 · open: 4
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -422,6 +422,7 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
 | #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
 | ✅ #998 | Full disk during the nightly update empties module configs, and the update then deletes their services | M | H | **Closed 2026-11-28** (`2bccfb5e8`): config and baseline writes are staged beside the file and checked before the rename, so a failed write replaces nothing; an empty config is refused instead of read as "no dependencies"; no module update below 256 MiB free; a config that lost all of several dependencies rolls back instead of deleting them. Real ENOSPC proven on Linux; not live-tested |
+| #1006 | Replication freeze at the 02:00 nightly hung the mothership; a node upgrade was cut off; 5 days without DNS, backups or alerts | M | H | **Opened 2026-11-30** from the makerfloss outage (11-25 → 11-30). Four fixes: keep the nightly off the */15 replication slots and thaw a guest left frozen; no fsfreeze for the firewall; node upgrades detached on the node, with a dpkg check first; a heartbeat checked from outside the mothership |
 | ✅ #976 | live-ok: approves an Intel to AMD live move that crashes a Linux guest | M | H | **Closed 2026-11-25** (`261dccb21`): nodes' address bits are recorded; live-ok and the matrix refuse a move across vendors or to fewer address bits; phys-bits is set to the cluster minimum only below 40; haCpu common on mixed vendors stops and starts. hrossen (all AMD, 48 bits): inventory gains only the new fields, no cpu line changes, live-ok answers as before |
 | ✅ #977 | snapshot-vm: restored snapshot of a running DB VM keeps a stale lock | M | M | **Closed 2026-11-25** (`6647a1f4b`): opt-in `snapshotMode: shutdown` takes the pre-update snapshot of a cleanly stopped guest; set on no module yet; not live-tested |
 | ✅ #978 | cluster:ha: adds failback 1 before it defers an unsafe move | L | H | **Closed 2026-11-25** (`1437096f0`): placement is decided before the HA add; failback 0 and no primary-preferring rule while a move is deferred; leftover migration snapshots reported, not deleted; HA stop/start wait out a move. Not live-tested (no safe deferred move on hrossen) |
@@ -512,7 +513,7 @@ Tighter firewall defaults that keep what modules need: the gateway, GUI/SSH and 
 | ✅ #984 | network:proxy test reports an attached access list as missing | L | L | **Closed 2026-11-26** (`cc57d2917`): the test finds the access list in a handler's flags wherever it stands (`[http1 acl:…]`); only the test was wrong, the route was restricted. Unit-tested; not live-tested |
 | ✅ #990 | network:rules: pinhole check reports MISSING when firewall read fails | L | M | **Closed 2026-11-26** (`6f94bd214`): a failed firewall read is reported with its cause and returns 2, never as MISSING; `rules-manager list-rules` reads the filter once instead of once per prefix; side-by-side service tests run at most four at a time (`TAPPAAS_TEST_JOBS`, 1–8). Unit-tested; not live-tested. The rules-manager part reaches a site with the next cicd update |
 
-### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 2 · open: 2
+### G2.2 DNS resolver robustness — Ease L · Risk M · released: 8 · done for 2.6: 2 · open: 3
 
 A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSSEC with split horizon, and DNS blocklists kept fresh, with one threat-only list on by default for new sites.
 
@@ -520,6 +521,7 @@ A resolver that holds up: a working Unbound restart, a written IPv6 stance, DNSS
 |---|-------|:-:|:-:|------|
 | #923 | DNS blocklists: refresh them daily, drop `atf`, skip an unknown list code | L | M | **Opened 2026-11-09** from #157: no cron refreshes the lists; OPNsense 26.7.8 drops `atf`, which our docs and tests use. Before sites move to 26.7. Guide rewritten here |
 | #924 | A threat-only DNS blocklist on by default for new sites | L | M | **Opened 2026-11-09** from #157: hagezi `hgz011` for home and guest zones on fresh installs; existing sites untouched. After #923 |
+| #1002 | Inside-only DNS records use Unbound's 1-hour default TTL | L | M | **Opened 2026-11-29** (@AndreasJe; a phone leaving the Wi-Fi keeps the inside address for up to an hour). **Analysed 2026-11-30:** OPNsense has a per-record `ttl`, but the Ansible host module cannot set it, so `add` must write it through the API. The patch must also bring existing records to the TTL, plus the AAAA records and the per-name records that replaced the wildcard. Andreas offers the patch; NAT reflection for mail and public IPv6 noted as later steps |
 | ✅ #974 | The published-name check misses the zone's nameservers below a sub-domain | L | M | **Closed 2026-11-24** (`d9e8750b8`, `acad09230`), live on hrossen: `public_a_record` and `network-manager split-horizon-target` ask the zone's authoritative servers first, found by walking up the labels, so a public resolver's negative cache no longer rolls back a new name's first update; lazysite's test accepts the gate's redirect |
 | ✅ #964 | A non-HTTP service cannot be reached by its public name from inside a wildcard site | M | M | **Closed 2026-11-24** (`7a722e610`..`f041fed55`), live on hrossen: no `*` record any more; every published name gets its own inside record and everything else is answered by public DNS, so TXT/MX/SOA and DNS-01 work inside. `unbound-manager retire-wildcard` migrates a site with no gap (proven on a scratch subdomain); `network:nat` `natDomain` points a non-HTTP module's name at its VM. Several mail servers per site: a later design |
 
