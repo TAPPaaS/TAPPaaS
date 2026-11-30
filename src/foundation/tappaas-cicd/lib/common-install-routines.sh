@@ -830,12 +830,17 @@ with_public_domain() {
     #   and the guest keeps its pre-#715 reading: an explicit name is published.
     # A lookup that fails transiently reads as unpublished — the direction
     # ADR-021 calls safe; the next deploy corrects it.
+    # No record yet is not always unpublished: templates:nixos builds the guest
+    # BEFORE network:proxy writes the name's public record, so a renamed module
+    # was built for its internal name and needed a second rebuild (hrossen,
+    # 30 Nov 2026). A record network:proxy will write this run counts.
     local pub_rc=0 published=""
     if command -v network-manager >/dev/null 2>&1; then
         network-manager split-horizon-target "${domain}" >/dev/null 2>&1 || pub_rc=$?
         case "${pub_rc}" in
             0|1) published=true ;;
-            3)   published=false ;;
+            3)   published=false
+                 public_record_coming "${vmname}" "${domain}" "${env}" "${file}" && published=true ;;
         esac
     fi
     tmp="$(mktemp)" || return 0
@@ -847,6 +852,26 @@ with_public_domain() {
         rm -f "${tmp}"
     fi
     return 0
+}
+
+# public_record_coming <owner> <fqdn> <environment> <flat-json-file>
+# True when network:proxy will write <fqdn>'s public A record in this run: the
+# module's dnsMode is per-service (proxyTls may override it, as in the proxy's
+# update-service.sh) and the DNS provider for the name has a record driver, so
+# `ca-manager record converge` would create it (or holds it already). Read only
+# (--check); false on any doubt, which is the unpublished reading.
+public_record_coming() {
+    local owner="$1" fqdn="${2,,}" env="$3" file="$4" mode out
+    command -v ca-manager >/dev/null 2>&1 || return 1
+    mode="$(get_variant_config "${env}" 2>/dev/null | jq -r '.dnsMode // "per-service"' 2>/dev/null)" || mode=""
+    case "$(jq -r '.proxyTls // ""' "${file}" 2>/dev/null)" in
+        dns01) mode="wildcard" ;; http01) mode="per-service" ;;
+    esac
+    [[ "${mode:-per-service}" == "per-service" ]] || return 1
+    ca-manager record converge --help >/dev/null 2>&1 || return 1
+    out="$(ca-manager record converge --check --owner "${owner}" "${fqdn}" 2>&1)" || return 1
+    sed 's/\x1b\[[0-9;]*m//g' <<<"${out}" \
+        | grep -qE "^[[:space:]]*would (create|update|ok) ${fqdn//./\\.} A "
 }
 
 # with_proxy_source_v6 <vmname> <file> — add `proxySourceV6` to a module's

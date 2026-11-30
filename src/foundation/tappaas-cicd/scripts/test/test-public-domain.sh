@@ -142,6 +142,54 @@ if command -v network-manager >/dev/null 2>&1; then
 else
     ck "no resolver: the flag is not written (and a stale one is dropped)" "absent logging.example.org" "$(pubflag none)"
 fi
+
+# ── a record network:proxy writes later in the same run (hrossen, 30 Nov 2026) ──
+# templates:nixos builds the guest before network:proxy writes a renamed
+# module's public record, so the resolver answers 3; ca-manager's --check says
+# whether the record is on its way. Stubbed: CA_OUT is what --check prints.
+CABIN="${TMP}/cabin"; mkdir -p "${CABIN}"
+cat > "${CABIN}/ca-manager" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1 $2" == "record converge" ]] || exit 99
+[[ "${3:-}" == "--help" ]] && exit 0
+echo "$*" >> "${CA_LOG}"
+printf '%b\n' "${CA_OUT:-}"; exit "${CA_RC:-0}"
+STUB
+chmod +x "${CABIN}/ca-manager"
+coming() {  # <ca --check output> [rc] [file json] → .proxyPublished
+    local f="${TMP}/coming.json" def='{"vmname":"forgejo","environment":"prod","dependsOn":["network:proxy"],"proxyDomain":"forgejo.tappaas.org"}'
+    echo "${3:-${def}}" > "$f"
+    ( PATH="${CABIN}:${NMBIN}:${PATH}" NM_RC=3 CA_OUT="$1" CA_RC="${2:-0}" CA_LOG="${TMP}/ca.log"
+      export NM_RC CA_OUT CA_RC CA_LOG; with_public_domain forgejo "$f" )
+    jq -r '.proxyPublished | tostring' "$f"
+}
+: > "${TMP}/ca.log"
+ck "no record yet, network:proxy will create it: published" "true" \
+   "$(coming '  would create forgejo.tappaas.org A 203.0.113.7 (zone tappaas.org, simply)\n  would create forgejo.tappaas.org AAAA 2001:db8::7 (zone tappaas.org, simply)')"
+ck "…asked read-only, for the module and its name" "record converge --check --owner forgejo forgejo.tappaas.org" \
+   "$(tail -1 "${TMP}/ca.log")"
+ck "…coloured output is read too" "true" \
+   "$(coming '  \x1b[32mwould create forgejo.tappaas.org A 203.0.113.7\x1b[0m')"
+ck "a record TAPPaaS already holds (not answered yet): published" "true" \
+   "$(coming '  would ok forgejo.tappaas.org A 203.0.113.7')"
+ck "no DNS provider for it (by hand): not published" "false" \
+   "$(coming '  would leave forgejo.tappaas.org A: no DNS provider for it' )"
+ck "a hand-made CNAME blocks it: not published" "false" \
+   "$(coming '  would leave forgejo.tappaas.org A: a hand-made CNAME (x.example.net) is there')"
+ck "only another name is created: not published" "false" \
+   "$(coming '  would create www.forgejo.tappaas.org A 203.0.113.7')"
+ck "ca-manager has no provider (rc 3): not published" "false" "$(coming 'made by hand' 3)"
+: > "${TMP}/ca.log"
+ck "wildcard environment: network:proxy writes no record, not asked" "false" \
+   "$(coming '  would create forgejo.tappaas.org A 203.0.113.7' 0 \
+        '{"vmname":"forgejo","environment":"prod","proxyTls":"dns01","dependsOn":["network:proxy"],"proxyDomain":"forgejo.tappaas.org"}')"
+ck "…and ca-manager was not asked" "" "$(cat "${TMP}/ca.log")"
+ck "a record that resolves needs no ca-manager" "true" \
+   "$( f="${TMP}/coming.json"; echo '{"vmname":"forgejo","environment":"prod","dependsOn":["network:proxy"],"proxyDomain":"forgejo.tappaas.org"}' > "$f"
+       ( PATH="${CABIN}:${NMBIN}:${PATH}" NM_RC=0 CA_RC=1 CA_LOG="${TMP}/ca.log"; export NM_RC CA_RC CA_LOG; with_public_domain forgejo "$f" )
+       jq -r '.proxyPublished | tostring' "$f"; )"
+ck "…and does not ask it" "" "$(cat "${TMP}/ca.log")"
+
 grep -q 'moduleCfg.proxyPublished or true' "${SRC_ROOT}/src/foundation/logging/logging.nix" \
     && ck "logging.nix gates Grafana's published mode on it" "yes" "yes" \
     || ck "logging.nix gates Grafana's published mode on it" "yes" "no"
