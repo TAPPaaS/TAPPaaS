@@ -9,6 +9,7 @@
 // Every change runs through the shared operate components: a preview first,
 // then apply. Nothing of the site.
 
+import { EnvWizardPage } from "./envwizard";
 import { useEffect } from "react";
 import { useRead } from "./api";
 import { EnvGraph } from "./envcmdbgraph";
@@ -82,6 +83,8 @@ export function EnvApp({ env }: { env: EnvDoc }) {
       <EnvModule name={r.name} />
     ) : r.page === "health" ? (
       <EnvHealth />
+    ) : r.page === "wizard" ? (
+      <EnvWizardPage key={r.path} path={r.path} />
     ) : r.page === "activity" ? (
       <EnvActivity />
     ) : r.page === "browse" ? (

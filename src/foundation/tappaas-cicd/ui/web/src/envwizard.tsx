@@ -1,0 +1,206 @@
+// envwizard.tsx — a wizard a Stack manager declares (ADR-056 W1), at
+// /wizards/<path>: its answers, asked once, then the checklist of its steps.
+// The answers are a draft in this browser until a step is applied; whether a
+// step is done is read from the Environment CMDB every time (the server's
+// GET /api/v1/cmdb/wizards/<path>), so the wizard resumes after a reload, or
+// for anyone who opens it with the same answers. Each step's run is a job: the
+// shared operate flow with its preview, then apply.
+
+import { ChangeEvent, useEffect, useState } from "react";
+import { useRead } from "./api";
+import { EnvGraph, objectLabel } from "./envcmdbgraph";
+import { EnvModel, EnvWizard, EnvWizardAnswer, fillTemplate } from "./envmodel";
+import { OperateButton } from "./operate";
+import { Dot, ReadState, Section } from "./ui";
+
+type Answers = Record<string, string | string[] | boolean>;
+
+interface StepRun { each: string | null; values: Record<string, string> | null; missing: string[]; done: boolean | null; makes: string | null }
+interface StepState { id: string; title: string; about: string | null; verb: string; applies: boolean; optional: boolean; runs: StepRun[]; done: boolean }
+interface WizardState { manager: string; answered: boolean; missing: string[]; invalid: { answer: string; why: string }[]; steps: StepState[]; next: string | null; finished: boolean; problems: string[] }
+
+const draftKey = (path: string): string => `tappaas-wizard:${path}`;
+
+function loadDraft(path: string): Answers {
+  try {
+    const raw = window.localStorage.getItem(draftKey(path));
+    return raw ? (JSON.parse(raw) as Answers) : {};
+  } catch {
+    return {};
+  }
+}
+
+// The values an answer may pick from: the objects of its classes, and its fixed values.
+function choicesOf(a: EnvWizardAnswer, g: EnvGraph | null): { value: string; label: string }[] {
+  const out: { value: string; label: string }[] = Object.entries(a.also).map(([value, label]) => ({ value, label }));
+  for (const c of a.choose) {
+    for (const o of g?.objects ?? []) {
+      if (o.class !== c.class || o.placeholder) continue;
+      if (!Object.entries(c.where).every(([k, v]) => String(o.attributes[k] ?? "") === v)) continue;
+      const value = fillTemplate(c.value, o);
+      if (value !== null) out.push({ value, label: objectLabel(o) });
+    }
+  }
+  return out;
+}
+
+const asked = (a: EnvWizardAnswer, answers: Answers): boolean =>
+  !a.when || Object.entries(a.when).every(([k, want]) => {
+    const v = answers[k];
+    const vs = v === true ? ["yes"] : Array.isArray(v) ? v : v ? String(v).split(",") : [];
+    return want === "*" ? vs.length > 0 : vs.includes(want);
+  });
+
+function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string | string[] | boolean | undefined; set: (v: string | string[] | boolean) => void; g: EnvGraph | null }) {
+  const label = a.label ?? a.name;
+  const id = `wz-${a.name}`;
+  const choices = choicesOf(a, g);
+  if (a.kind === "switch") {
+    return (
+      <label className="field">
+        <input type="checkbox" checked={value === true} onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.checked)} /> {label}
+        {a.hint ? <small className="muted"> {a.hint}</small> : null}
+      </label>
+    );
+  }
+  if (a.multiple && choices.length && !a.free) {
+    const picked = new Set(Array.isArray(value) ? value : []);
+    return (
+      <fieldset className="field">
+        <legend>{label}</legend>
+        {choices.map((c) => (
+          <label key={c.value}>
+            <input type="checkbox" checked={picked.has(c.value)} onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.checked ? [...picked, c.value] : [...picked].filter((x) => x !== c.value))} /> {c.label}
+          </label>
+        ))}
+        {a.hint ? <small className="muted">{a.hint}</small> : null}
+      </fieldset>
+    );
+  }
+  if (choices.length && !a.free) {
+    return (
+      <label className="field" htmlFor={id}>
+        {label}
+        <select id={id} value={typeof value === "string" ? value : ""} onChange={(e: ChangeEvent<HTMLSelectElement>) => set(e.target.value)}>
+          <option value="">choose…</option>
+          {choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        {a.hint ? <small className="muted">{a.hint}</small> : null}
+      </label>
+    );
+  }
+  const text = Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
+  return (
+    <label className="field" htmlFor={id}>
+      {label}
+      <input id={id} type="text" value={text} list={choices.length ? `${id}-list` : undefined}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => set(a.multiple ? e.target.value.split(",").map((s) => s.trim()).filter(Boolean) : e.target.value)} />
+      {choices.length ? (
+        <datalist id={`${id}-list`}>
+          {choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </datalist>
+      ) : null}
+      {a.hint ? <small className="muted">{a.multiple ? `${a.hint} (several: separate them with commas)` : a.hint}</small> : null}
+    </label>
+  );
+}
+
+function RunButton({ w, s, r }: { w: EnvWizard; s: StepState; r: StepRun }) {
+  if (r.values === null) return <small className="muted">needs {r.missing.map((m) => m.replace(/^answers\./, "")).join(", ")} first</small>;
+  const title = r.each ? `${s.title}: ${r.each}` : s.title;
+  return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin: w.manager, verb: s.verb, fixed: [], initial: r.values }]} />;
+}
+
+export function EnvWizardPage({ path }: { path: string }) {
+  const model = useRead<EnvModel>("cmdb/model", 120_000);
+  const g = useRead<EnvGraph>("cmdb/graph", 60_000).env?.data ?? null;
+  const w = model.env?.data?.wizards?.find((x) => x.path === path) ?? null;
+  const [answers, setAnswers] = useState<Answers>(() => loadDraft(path));
+  // Defaults, once, where nothing was typed.
+  useEffect(() => {
+    if (!w) return;
+    const missing = w.answers.filter((a) => a.default !== null && answers[a.name] === undefined);
+    if (missing.length) setAnswers((cur) => ({ ...cur, ...Object.fromEntries(missing.map((a) => [a.name, a.multiple ? a.default!.split(",") : a.default!])) }));
+  }, [w]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(draftKey(path), JSON.stringify(answers));
+    } catch {
+      // a browser that keeps nothing asks again
+    }
+  }, [path, answers]);
+  const st = useRead<WizardState>(w ? `cmdb/wizards/${path}?answers=${encodeURIComponent(JSON.stringify(answers))}` : null, 15_000);
+  const state = st.env?.data ?? null;
+  if (!w) {
+    return (
+      <div className="page">
+        <h1>Wizard</h1>
+        <ReadState env={model.env} failure={model.failure} what="the Stack managers' wizards" />
+        {model.env?.data ? <p className="muted">No installed Stack manager offers this wizard.</p> : null}
+      </div>
+    );
+  }
+  const set = (name: string) => (v: string | string[] | boolean) => setAnswers((cur) => ({ ...cur, [name]: v }));
+  const byName = new Map(w.answers.map((a) => [a.name, a]));
+  return (
+    <div className="page">
+      <div className="page-head">
+        <h1>{w.title}</h1>
+        <span className="muted">{w.stack ?? w.manager}</span>
+      </div>
+      {w.about ? <p>{w.about}</p> : null}
+      {w.pages.map((p) => (
+        <Section key={p.title} title={w.pages.length > 1 ? p.title : "What to set up"}>
+          <div className="form">
+            {p.answers.map((n) => byName.get(n)).filter((a): a is EnvWizardAnswer => !!a && asked(a, answers)).map((a) => (
+              <AnswerField key={a.name} a={a} value={answers[a.name]} set={set(a.name)} g={g} />
+            ))}
+          </div>
+          {state && !state.answered ? (
+            <p className="muted small">
+              {state.missing.length ? `Still to answer: ${state.missing.map((m) => byName.get(m)?.label ?? m).join(", ")}. ` : ""}
+              {state.invalid.map((x) => x.why).join(" ")}
+            </p>
+          ) : null}
+        </Section>
+      ))}
+      <Section title={state?.finished ? "Set up" : "The steps"}>
+        <ReadState env={st.env} failure={st.failure} what="what this wizard has made" />
+        {state?.problems.length ? <div className="readstate readstate-warn" role="status">{state.problems.join(" ")}</div> : null}
+        {state ? (
+          <ol className="env-health">
+            {state.steps.map((s) => (
+              <li key={s.id}>
+                <div className="env-health-head">
+                  <Dot level={!s.applies ? "skip" : s.done ? "pass" : s.id === state.next ? "warn" : "unknown"} title={s.done ? "done" : s.applies ? "not done yet" : "does not apply"} />
+                  <b>{s.title}</b>
+                  <span className="muted">{!s.applies ? "does not apply to these answers" : s.done ? "done" : s.runs.length > 1 ? `${s.runs.filter((r) => r.done).length} of ${s.runs.length} done` : "not done yet"}{s.optional ? " · may be left out" : ""}</span>
+                </div>
+                {s.about ? <p className="muted small">{s.about}</p> : null}
+                {s.applies && !s.done ? (
+                  <ul className="attention">
+                    {s.runs.filter((r) => r.done !== true).map((r, i) => (
+                      <li key={r.each ?? i}>
+                        {r.makes ? <span>Will make: {r.makes}. </span> : null}
+                        {s.id === state.next && state.answered ? <RunButton w={w} s={s} r={r} /> : <small className="muted">{state.answered ? "after the steps before it" : "once the answers are complete"}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {state?.finished ? <p>Every step is done: it is set up.</p> : null}
+      </Section>
+    </div>
+  );
+}

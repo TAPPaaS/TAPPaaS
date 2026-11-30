@@ -38,5 +38,27 @@
         ]
       ]
     }
-  }
+  },
+  "wizards": [
+    {
+      "title": "Set up items in a module",
+      "path": "template-items",
+      "about": "Take a module's items as its desired state, then give some of them one value.",
+      "answers": {
+        "instance": { "label": "Module", "choose": [ { "class": "foundation.module" } ] },
+        "names": { "label": "Items", "hint": "Their names, for example colour", "multiple": true, "free": true, "pattern": "[a-z][a-z0-9-]*" },
+        "value": { "label": "Value", "hint": "What each of them is set to", "default": "on" }
+      },
+      "steps": [
+        { "id": "adopt", "title": "Take what the module holds as its desired state",
+          "verb": "adopt", "values": { "@instance": "{answers.instance}" },
+          "done": { "class": "foundation.module", "name": "{answers.instance}", "related": [ { "relation": "part-of", "walk": "inbound" } ] },
+          "makes": "the desired state of {answers.instance}" },
+        { "id": "items", "title": "Set the items", "each": "names",
+          "verb": "item set", "values": { "@instance": "{answers.instance}", "@name": "{each}", "@value": "{answers.value}" },
+          "done": { "class": "template.item", "name": "{answers.instance}/{each}", "attr": { "value": "{answers.value}" } },
+          "makes": "{each} = {answers.value} in {answers.instance}" }
+      ]
+    }
+  ]
 }

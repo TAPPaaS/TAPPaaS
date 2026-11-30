@@ -71,11 +71,39 @@ export interface EnvList {
   about: string | null;
 }
 
+// A wizard a manager declares (ADR-056 D1), as the server read it: what the
+// menu and the wizard's page need (envwizard.tsx).
+export interface EnvWizardAnswer {
+  name: string;
+  label: string | null;
+  hint: string | null;
+  choose: { class: string; value: string; related: string | null; where: Record<string, string> }[];
+  also: Record<string, string>;
+  multiple: boolean;
+  free: boolean;
+  default: string | null;
+  pattern: string | null;
+  required: boolean;
+  kind: "text" | "choice" | "switch";
+  when: Record<string, string> | null;
+}
+export interface EnvWizard {
+  manager: string;
+  stack: string | null;
+  title: string;
+  path: string;
+  about: string | null;
+  answers: EnvWizardAnswer[];
+  pages: { title: string; answers: string[] }[];
+  steps: { id: string; title: string; about: string | null; verb: string; each: string | null; optional: boolean }[];
+}
+
 export interface EnvModel {
   classes: EnvModelClass[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
   lists?: EnvList[]; // absent from a server older than the lists
+  wizards?: EnvWizard[]; // absent from a server older than the wizards
   managers: string[];
   problems: { component: string; error: string }[];
   objects: number;
@@ -697,7 +725,9 @@ export function pageFrom(cls: string, from: EnvPage, pages: ListPage[] = BUILT_I
 
 /** The menu: Stacks, Health, Activity; then each Stack's own entries under its
  *  name, set off by a divider: Foundation (Users, Modules), then each Stack
- *  whose manager declares lists, in the models' order. */
+ *  whose manager declares lists or wizards, in the models' order: its lists,
+ *  then its wizards. Every wizard is in the menu: showing only the first
+ *  three and "More…" is left until a Stack has that many. */
 export type MenuEntry = { kind: "item"; to: string; label: string } | { kind: "heading"; label: string };
 
 // A Stack's name as the menu shows it.
@@ -707,12 +737,18 @@ export const stackLabel = (stack: string): string => STACK_WORDS[stack] ?? stack
 export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
   const item = (to: string, label: string): MenuEntry => ({ kind: "item", to, label });
   const out: MenuEntry[] = [item("/", "Stacks"), item("/health", "Health"), item("/activity", "Activity"), { kind: "heading", label: stackLabel("foundation") }, item("/users", "Users"), item("/modules", "Modules")];
-  let last: string | null = null;
-  for (const p of listPages(model).filter((x) => x.manager)) {
-    const group = p.stack ?? p.manager!;
-    if (group !== last) out.push({ kind: "heading", label: p.stack ? stackLabel(p.stack) : p.manager! });
-    last = group;
-    out.push(item(listPath(p.page), p.title));
+  const entries = [
+    ...listPages(model).filter((x) => x.manager).map((p) => ({ group: p.stack ?? p.manager!, heading: p.stack ? stackLabel(p.stack) : p.manager!, to: listPath(p.page), label: p.title })),
+    ...(model?.wizards ?? []).map((w) => ({ group: w.stack ?? w.manager, heading: w.stack ? stackLabel(w.stack) : w.manager, to: wizardPath(w.path), label: w.title })),
+  ];
+  // Each Stack's entries together, lists before wizards; Foundation's under its heading above.
+  const order = ["foundation", ...new Set(entries.map((e) => e.group))];
+  entries.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  let last: string | null = "foundation";
+  for (const e of entries) {
+    if (e.group !== last) out.push({ kind: "heading", label: e.heading });
+    last = e.group;
+    out.push(item(e.to, e.label));
   }
   return out;
 }
@@ -724,6 +760,7 @@ export type EnvRoute =
   | { page: "list"; at: EnvPage; id: string | null } // a list a Stack manager declares
   | { page: "module"; name: string }
   | { page: "health" }
+  | { page: "wizard"; path: string } // a wizard a Stack manager declares
   | { page: "activity" }
   | { page: "browse"; id: string } // the old browser's link: to the object's graph
   | { page: "cmdb" } // the old CMDB pages: to Stacks
@@ -738,6 +775,8 @@ export function envRoute(path: string): EnvRoute {
   if (p === "/") return { page: "stacks" };
   if (p === "/activity") return { page: "activity" };
   if (p === "/health") return { page: "health" };
+  const wz = /^\/wizards\/([a-z0-9][a-z0-9-]*)$/.exec(p);
+  if (wz) return { page: "wizard", path: wz[1] };
   let m = /^\/(users|modules)(?:\/([^/]+))?$/.exec(p);
   // A module named where the site console's page links one (/modules/<name>): its page.
   if (m && m[1] === "modules" && m[2] && !OBJECT_ID_PATH.test(seg(m[2]))) return { page: "module", name: seg(m[2]) };
@@ -753,6 +792,7 @@ export function envRoute(path: string): EnvRoute {
 }
 
 export const listPath = (page: EnvPage): string => `/${page}`;
+export const wizardPath = (path: string): string => `/wizards/${path}`;
 export const objectPath = (page: EnvPage, id: string): string => `/${page}/${encodeURIComponent(id)}`;
 export const detailsPath = (name: string): string => `/modules/${encodeURIComponent(name)}/details`;
 

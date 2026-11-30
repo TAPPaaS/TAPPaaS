@@ -561,6 +561,12 @@ async function main(): Promise<void> {
     const two = { ...model, lists: [...(model.lists ?? []), { manager: "household-manager", stack: "home", title: "Accounts", path: "accounts", classes: ["home.account"], about: null }] };
     check(items(M.envMenu(two)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,[Home],Accounts=/lists/accounts", "…several managers' lists: each under its Stack's name");
     check(M.stackLabel("devops") === "DevOps" && M.stackLabel("foundation") === "Foundation", "…a Stack's name as the menu shows it");
+    // The wizards (ADR-056 D5): after each Stack's lists, under its name; every one in the menu.
+    const wz = (manager: string, stack: string, title: string, path: string) => ({ manager, stack, title, path, about: null, answers: [], pages: [], steps: [] });
+    const withWizards = { ...two, wizards: [wz("household-manager", "home", "Set up a child", "home-child"), wz("forge-manager", "forge", "Set up a project", "project"), wz("template-manager", "template", "Set up items", "template-items")] };
+    check(items(M.envMenu(withWizards)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,Set up a project=/wizards/project,[Home],Accounts=/lists/accounts,Set up a child=/wizards/home-child,[Template],Set up items=/wizards/template-items",
+      "…a Stack's wizards after its lists, under its name; a Stack with only a wizard gets its heading too");
+    check(JSON.stringify(M.envRoute("/wizards/template-items")) === '{"page":"wizard","path":"template-items"}' && M.envRoute("/wizards/Bad").page === "none", "…a wizard's page is /wizards/<path>");
 
     // A list's routes.
     const repo = fobj("home-automations");

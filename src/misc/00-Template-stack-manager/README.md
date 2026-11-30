@@ -32,3 +32,25 @@ It manages `template-app`, a module that does not exist: replace it with yours.
   (`{"schema": 1, "rules": [...]}`); see lib/ts's README, *Stack rules*. Write a
   rule as `cmdb` (decided from what your report carries) where you can, and as
   `manager` only for what needs a live read.
+
+## Wizards
+
+A set-up of several steps is a **wizard** in `cmdb-model.json` (`wizards`, beside
+`operations` and `lists`; this template's is *Set up items in a module*). The
+Environment Console lists it in its menu under your Stack, after your lists, at
+`/wizards/<path>`:
+
+- `answers`: what is asked, once, in the words of an operation's fields (`label`,
+  `hint`, `choose`, `also`, `multiple`, `free`), plus `default`, `pattern`,
+  `required`, `kind` (`text`, `choice`, `switch`) and `when`. `pages` groups them.
+- `steps`: your verbs in order, each with `values` by flag or `@positional`
+  (templates over `{answers.<name>}`, `{environment}`, `{each}` and
+  `{steps.<id>.name}`), optional `each` (once per value of an answer), `when`,
+  `optional`, `makes` (a sentence of what it will make) and `done`: what the
+  Environment CMDB holds once the step is done (`class`, `name`, `attr`,
+  `related`), the same match language as the Stack rules.
+- Nothing about a wizard's progress is stored: the answers are a draft in the
+  browser, and a step is ticked when its `done` holds, so the wizard resumes after
+  a reload. Each step runs as a job with its preview.
+- Not offered yet: steps of another Stack's manager, secret answers, `rows`,
+  reopening a wizard on what it made, Run all, the check at the end.

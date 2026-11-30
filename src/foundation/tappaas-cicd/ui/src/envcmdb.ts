@@ -18,6 +18,8 @@
 
 import type { Finding, NotDecided } from "../../lib/ts/src/stack-rules";
 import { FindingView, findingViews, readManagers } from "./envhealth";
+import { Answers, EnvWizard, WizardState, parseWizard, wizardState } from "./envwizard";
+import { CmdbView } from "../../lib/ts/src/stack-rules";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { CiHistoryRow, CiRecord, ciHistory, ciRecord } from "./cipanel";
@@ -164,6 +166,7 @@ export interface EnvStackRole {
 
 export interface EnvModel {
   roles: EnvStackRole[]; // the roles the installed managers' models name
+  wizards: EnvWizard[]; // the installed managers' wizards, in the managers' order, after their lists in the menu
   classes: EnvModelClass[];
   declared: EnvDeclared[];
   operations: EnvOperation[];
@@ -183,6 +186,7 @@ export interface ModelFile {
   operations: EnvOperation[];
   lists: EnvList[]; // well formed; the classes and paths are checked against the others in envModel
   roles?: { name: string; label: string | null; about: string | null }[]; // the roles its Stack uses
+  wizards?: EnvWizard[]; // its wizards (ADR-056), well formed; paths checked against the others in envModel
   skipped: string[]; // operations (or their fields) left out, and why
 }
 
@@ -463,6 +467,12 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
       if (typeof l === "string") f.skipped.push(`list ${i + 1} left out: ${l}`);
       else f.lists.push(l);
     }
+    if (m.wizards !== undefined && !Array.isArray(m.wizards)) f.skipped.push("wizards is not a list, left out");
+    for (const [i, raw] of (Array.isArray(m.wizards) ? (m.wizards as unknown[]) : []).entries()) {
+      const w = parseWizard(manager, str(d.stack), raw);
+      if (typeof w === "string") f.skipped.push(`wizard ${i + 1} left out: ${w}`);
+      else (f.wizards ??= []).push(w);
+    }
     if (m.roles !== undefined && !Array.isArray(m.roles)) f.skipped.push("roles is not a list, left out");
     for (const [i, raw] of (Array.isArray(m.roles) ? (m.roles as unknown[]) : []).entries()) {
       const r = isMap(raw) ? raw : {};
@@ -532,6 +542,14 @@ export function envModel(rows: (CmdbClassRow & { label?: string | null; descript
       lists.push({ ...l, classes });
     }
   }
+  // The wizards: a path one of the console's pages, a list or an earlier wizard took is left out.
+  const wizards: EnvWizard[] = [];
+  for (const w of used.flatMap((f) => f.wizards ?? [])) {
+    const say = (error: string): number => problems.push({ component: w.manager, error });
+    if (BUILT_IN_PAGES.includes(w.path) || w.path === "wizards") say(`wizard "${w.title}" left out: its path ${w.path} is one of the console's own pages`);
+    else if (taken.has(w.path) || wizards.some((x) => x.path === w.path)) say(`wizard "${w.title}" left out: its path ${w.path} is taken`);
+    else wizards.push(w);
+  }
   const roles = new Map<string, EnvStackRole>();
   for (const f of used) for (const r of f.roles ?? []) {
     const had = roles.get(r.name) ?? { name: r.name, label: r.label, about: r.about, managers: [] };
@@ -542,6 +560,7 @@ export function envModel(rows: (CmdbClassRow & { label?: string | null; descript
   }
   return {
     roles: [...roles.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    wizards,
     classes,
     declared: used.flatMap((f) => f.declared),
     operations: used.flatMap((f) => f.operations),
@@ -632,6 +651,20 @@ export class EnvCmdbReads {
 
   sweep(): EnvSweep {
     return readSweep(this.sweepDir);
+  }
+
+  /** A wizard's state (ADR-056 D3): with these answers, what is made. */
+  async wizard(path: string, answers: Answers, environment: string, verbs: (manager: string) => string[] | null): Promise<(WizardState & { manager: string; problems: string[] }) | null> {
+    const [objects, relations, health] = await Promise.all([this.cmdb.query({}), this.cmdb.relations({}), this.cmdb.health()]);
+    const w = envModel([], health, objects, readModelFiles(this.stackDir)).wizards.find((x) => x.path === path);
+    if (!w) return null;
+    const view = new CmdbView(
+      objects.map((o) => ({ id: o.id, class: o.class, name: o.name, label: o.displayName ?? undefined, attributes: o.attributes ?? {} })),
+      relations.map((r) => ({ type: r.type, from: r.from.id, to: r.to.id, attributes: r.attributes ?? {} })),
+    );
+    const known = verbs(w.manager);
+    const problems = known ? w.steps.filter((s) => !known.includes(s.verb)).map((s) => `step ${s.id}: ${w.manager} has no verb ${s.verb}`) : [];
+    return { ...wizardState(w, answers, environment, view), manager: w.manager, problems };
   }
 
   /** The Stack rules' findings (ADR-055 D12), worst first, rendered now. */

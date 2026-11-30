@@ -18,6 +18,7 @@
 //   GET  /api/v1/cmdb/graph              every object (with its attributes) and relation, and the declared relations
 //   GET  /api/v1/cmdb/ci/<id>[/history]  one object's record (attributes, relations, events), its history
 //   GET  /api/v1/cmdb/sweep              the managers' last sweep: report --discover and drift (ADR-054 D13)
+//   GET  /api/v1/cmdb/wizards/<path>?answers=<json>  a wizard's steps with these answers: filled in, done or not (ADR-056 D3)
 //   GET  /api/v1/cmdb/findings           the Stack rules' findings, worst first: the sentence, the cause, the fixes (ADR-055 D12)
 //   GET  /api/v1/modules/<name>[/sections]          a module's page as the site console's (envsite.ts):
 //   GET  /api/v1/performance/levels | ci/<id>?range=   what the site knows of it, through the foundation-manager
@@ -128,7 +129,7 @@ export class EnvConsoleServer {
       case "activity":
         return sendJson(res, 200, { data: { jobs: this.jobs?.list() ?? [] }, at: new Date().toISOString() });
       case "cmdb":
-        return this.cmdbApi(a, b, parts[3], parts.length, res);
+        return this.cmdbApi(a, b, parts[3], parts.length, res, url);
       case "health": {
         if (parts.length !== 1) return sendJson(res, 404, { error: "health" });
         if (this.cfg.site) return sendJson(res, 200, await this.cfg.site.health());
@@ -150,7 +151,7 @@ export class EnvConsoleServer {
 
   // The Environment CMDB, read for its pages. A CMDB that does not answer is
   // said in the envelope's error, as on the site console: the page shows why.
-  private async cmdbApi(sub: string | undefined, id: string | undefined, tail: string | undefined, depth: number, res: ServerResponse): Promise<void> {
+  private async cmdbApi(sub: string | undefined, id: string | undefined, tail: string | undefined, depth: number, res: ServerResponse, url: URL): Promise<void> {
     const c = this.cfg.cmdb;
     const answer = (p: () => Promise<unknown> | unknown): Promise<void> => {
       const at = new Date().toISOString();
@@ -165,12 +166,23 @@ export class EnvConsoleServer {
     if (sub === "model" && depth === 2) return answer(() => c!.model());
     if (sub === "sweep" && depth === 2) return answer(() => c!.sweep());
     if (sub === "findings" && depth === 2) return answer(() => c!.findings());
+    if (sub === "wizards" && id && depth === 3) {
+      let answers: Record<string, string | string[] | boolean> = {};
+      try {
+        const raw = url.searchParams.get("answers");
+        answers = raw ? (JSON.parse(raw) as typeof answers) : {};
+      } catch {
+        return sendJson(res, 400, { error: "answers is JSON: an object of the wizard's answers" });
+      }
+      const verbs = (m: string): string[] | null => this.manifests?.byBin.get(m)?.verbs.map((v) => v.verb) ?? null;
+      return answer(() => c!.wizard(id, answers, this.cfg.environment, verbs));
+    }
     if (sub === "graph" && depth === 2) return answer(() => c!.graph());
     if (sub === "ci" && id && (depth === 3 || (depth === 4 && tail === "history"))) {
       if (!OBJECT_ID.test(id)) return sendJson(res, 400, { error: "not an object id" });
       return answer(() => (depth === 3 ? c!.record(id) : c!.history(id)));
     }
-    return sendJson(res, 404, { error: "cmdb/model | cmdb/graph | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep | cmdb/findings" });
+    return sendJson(res, 404, { error: "cmdb/model | cmdb/graph | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep | cmdb/findings | cmdb/wizards/<path>?answers=" });
   }
 
   environmentDoc(): Record<string, unknown> {
