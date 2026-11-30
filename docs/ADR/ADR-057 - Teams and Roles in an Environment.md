@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Proposed** — the operator's decisions of 2026-11-30 are in; open questions at the end |
-| **Version** | 0.2 |
+| **Version** | 0.3 |
 | **Date** | 2026-11-30 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Where a person's detailed roles in an Environment are kept, so that every Stack in that Environment can use them and no other Environment sees them. Amends ADR-054 D14 (the foundation-manager's model and verbs: teams and roles) and D13 (a manager's model file may name the roles its Stack uses), and ADR-007a (a Role may belong to an Environment). Builds on ADR-007a (Organization, Group, User and the cross-cutting Role; a Group's `roles` are inherited by its members), ADR-054 D14 (a group belongs to an Environment by its `environment` field; the peer shows an Environment only its own groups), ADR-056 (wizards set teams up). |
-| **Changelog** | v0.2 (2026-11-30): the operator's answers. **Teams and roles are orthogonal**: a team is who works together, a role is what a person does, and a team is typically a mixture of roles; so a role is held in the Environment, not inside a team (v0.1 had a group per role in each team). **Roles come with the Stacks**: the devops Stack brings its own, other Stacks will bring others; the foundation ships none. **An Environment's administrators may add roles of their own.** A role may be held for a part of the work (`for`). · v0.1 (2026-11-30): first draft, from the operator's decision: detailed roles are within an Environment and across the Stacks in it; they may be seen at the site; a person who is in two Environments shows, inside each, only the roles they hold there. |
+| **Changelog** | v0.3 (2026-11-30): the operator's answer: two Stacks that name the same role mean the same role. · v0.2 (2026-11-30): the operator's answers. **Teams and roles are orthogonal**: a team is who works together, a role is what a person does, and a team is typically a mixture of roles; so a role is held in the Environment, not inside a team (v0.1 had a group per role in each team). **Roles come with the Stacks**: the devops Stack brings its own, other Stacks will bring others; the foundation ships none. **An Environment's administrators may add roles of their own.** A role may be held for a part of the work (`for`). · v0.1 (2026-11-30): first draft, from the operator's decision: detailed roles are within an Environment and across the Stacks in it; they may be seen at the site; a person who is in two Environments shows, inside each, only the roles they hold there. |
 
 A Stack's manager needs to know more about a person than "is in this Environment": who writes, who
 reviews, who releases, who installs. If each Stack kept that itself, the same person would have a
@@ -103,8 +103,8 @@ administrators may add roles of their own.**
   They are not made by installing the manager. The Roles list shows them as "used by this Stack, not
   made yet", with one button to make them, and the Stack's wizards make the ones they need as a step
   (ADR-056 D4: a step of the foundation's manager, done when the role is there).
-- **A role's name is the Environment's.** Two Stacks that name the same role mean the same role, on
-  purpose: that is what "across the Stacks" is for. A role says which Stacks use it, so removing it
+- **A role's name is the Environment's.** Two Stacks that name the same role mean the same role
+  (decided, operator, 2026-11-30), on purpose: that is what "across the Stacks" is for. A role says which Stacks use it, so removing it
   says what it would take away.
 - **What a role may do in an application is each Stack's manager's to say**, as its own data. The
   foundation knows a role's name, what it is about, who holds it and for what; nothing more.
@@ -200,4 +200,4 @@ be held for a part of the work. Left:
 |---|---|---|
 | 1 | **A role is held in the Environment, for all a person's teams, unless given `for` one** (D1). This is how "orthogonal" is read here. The other reading: a role is always held in one team | **As drafted.** It keeps the two apart, and `for` covers the person who releases for one team only |
 | 2 | **A Stack's roles are made when first needed** (D3): by a button on the Roles list or by a wizard's step; or by installing the Stack's manager? | **When first needed.** Installing happens at the site; making a role is the Environment's act and is recorded as one |
-| 3 | **Two Stacks naming the same role mean the same role** (D3)? | **Yes**; a Stack that wants its own names it differently |
+| 3 | ~~**Two Stacks naming the same role mean the same role**~~ | **Decided (operator, 2026-11-30): yes** (D3) |
