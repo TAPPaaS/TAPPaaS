@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — the operator's answers are in (2026-11-29 and 11-30: questions 1, 1a and 2 to 6); the rest are open, at the end, in priority order |
-| **Version** | 0.4 |
+| **Status** | **Proposed** — the operator's answers are in (2026-11-29 and 11-30: questions 1, 1a, 1b and 2 to 6); the rest are open, at the end, in priority order |
+| **Version** | 0.5 |
 | **Date** | 2026-11-29 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | How a Stack manager (ADR-054) offers a guided set-up of several steps in the Environment Console. Amends ADR-054 D7 (the console's menu and what it reads of a manager's model) and D14 (the foundation-manager may ask the site for a module, D7 here). Builds on ADR-034 D10 (the Setup wizard: an ordered checklist over jobs, its state derived from the records), the console plan's sections 3, 7 and 11 (operations, forms that pick, lists a manager declares), ADR-055 (the match language; findings as a wizard's last check; a wizard as a rule's fix). |
-| **Changelog** | v0.4 (2026-11-30): the operator's answer to question 1a: that the person asking is a site administrator is proven by the gate's signed token, passed on by the Environment Console and verified by the peer. · v0.3 (2026-11-30): the operator's answers: the console orders steps across managers; answers are read back from what was made; secrets on standard input and never kept; Run all is offered; the check at the end does not block (questions 2 to 6). · v0.2 (2026-11-29): **the operator's answer on asking the site** (D7): a request goes to a **request queue** at the site, small at first, the start of change management; it is approved by itself when the person asking is also a site administrator and the site has room. That the person is one is proven by the gate's signed token, not by a name `env-control` gives. · v0.1 (2026-11-29): first draft, from the operator's direction of 2026-11-29: a manager registers wizards in the Environment Console's menu, under its own heading, beside its lists. The first user is the devops Stack's manager ("set up a development group"), designed in its own document, outside this repository. |
+| **Changelog** | v0.5 (2026-11-30): the operator's answer to question 1b: the request queue is on the mothership (`tappaas-cicd`), kept by a new manager, proposed as `itsm-manager` (D7). · v0.4 (2026-11-30): the operator's answer to question 1a: that the person asking is a site administrator is proven by the gate's signed token, passed on by the Environment Console and verified by the peer. · v0.3 (2026-11-30): the operator's answers: the console orders steps across managers; answers are read back from what was made; secrets on standard input and never kept; Run all is offered; the check at the end does not block (questions 2 to 6). · v0.2 (2026-11-29): **the operator's answer on asking the site** (D7): a request goes to a **request queue** at the site, small at first, the start of change management; it is approved by itself when the person asking is also a site administrator and the site has room. That the person is one is proven by the gate's signed token, not by a name `env-control` gives. · v0.1 (2026-11-29): first draft, from the operator's direction of 2026-11-29: a manager registers wizards in the Environment Console's menu, under its own heading, beside its lists. The first user is the devops Stack's manager ("set up a development group"), designed in its own document, outside this repository. |
 
 A Stack manager's verbs each do one thing to one object, and the Environment Console offers each as a
 button on that object. Setting something up for real takes several of them, often from more than one
@@ -212,7 +212,12 @@ as always, and refuses at once what can never be granted:
 - the instance is put in the Environment's own zone and named with its prefix;
 - the site's limits for that Environment hold (how many such instances; their size by ADR-044).
 
-**The queue.** A request that passes is a record at the site: which Environment, who asked, what, why,
+**The queue** is on the mothership, `tappaas-cicd`, kept by a manager of its own (decided, operator,
+2026-11-30; its name proposed as **`itsm-manager`**: the site's requests today, its change management
+as it grows). It owns the records (`config/requests/`), and its verbs are the only way they change:
+`request list / show / approve / refuse`, each a job with a preview, offered by the site console from
+its manifest like every manager's. The peer hands it what an Environment asks and reads back the
+state. A request that passes is a record at the site: which Environment, who asked, what, why,
 when, and its state: waiting, approved, refused (with a sentence), installed, failed. The site console
 gets a **Requests** page: the waiting ones first, each with what it would install, where, and whether
 the site has room for it (`health-manager capacity --room-for`, the check an install already makes),
@@ -295,8 +300,8 @@ with its job and actor (ADR-055 D6), so nothing a wizard makes is taken for drif
 - An Environment can get a machine from the site without a mail to its administrator, within what the
   site allows.
 - New in the platform: `wizards` in the console's model reader, the wizard page and its menu entries;
-  secret answers and fields; a foundation-manager verb, a peer route, a module field, the site's
-  request queue and its Requests page; the template manager's example.
+  secret answers and fields; a foundation-manager verb, a peer route, a module field, a new
+  manager on the mothership for the site's request queue (`itsm-manager`) and its Requests page; the template manager's example.
 - A manager author has more to keep right: a `done` that does not match what the verb makes leaves a
   step unticked for ever. The manager's offline test runs each wizard against a fixture and expects
   every step ticked.
@@ -327,7 +332,8 @@ with its job and actor (ADR-055 D6), so nothing a wizard makes is taken for drif
 |---|---|---|
 | 1 | ~~**May an Environment ask the site for a module**~~ | **Decided (operator, 2026-11-29): yes, as a request in a queue at the site** (D7), small at first; approved by itself when the person asking is also a site administrator and the site has room |
 | 1a | ~~**How the site knows the person asking is a site administrator**~~ | **Decided (operator, 2026-11-30): the gate's signed token**, passed on by the Environment Console and verified by the peer (D7); a name alone never approves anything |
-| 1b | **Where the queue is kept and shown**: records at the site, a Requests page in the site console, the site's owner told in the digest? | **Yes**; and nothing more of change management until a second kind of request is wanted |
+| 1b | ~~**Where the queue is kept and shown**~~ | **Decided (operator, 2026-11-30): on the mothership, `tappaas-cicd`**, kept by a manager of its own, proposed as `itsm-manager` (D7); a Requests page in the site console |
+| 1c | **`itsm-manager`**: the name, and how much of it now. One kind of request (a module for an Environment), four verbs, records in `config/requests/`, the site's owner told in the digest | **That much and no more**, until a second kind of request is wanted. The name says where it is going |
 | 2 | ~~**Steps across managers**~~ | **Decided (operator, 2026-11-30): the console orders them** (D4); no manager calls another |
 | 3 | ~~**Where a wizard's answers live**~~ | **Decided (operator, 2026-11-30): read back from what was made**, a draft in the browser until the first step is applied (D3) |
 | 4 | ~~**Secrets**~~ | **Decided (operator, 2026-11-30): on standard input, never kept, asked again on resume** (D6) |

@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — from the operator's decision of 2026-11-30; open questions at the end |
-| **Version** | 0.1 |
+| **Status** | **Proposed** — the operator's decisions of 2026-11-30 are in; open questions at the end |
+| **Version** | 0.2 |
 | **Date** | 2026-11-30 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
-| **Closes / addresses** | Where a person's detailed roles in an Environment are kept, so that every Stack in that Environment can use them and no other Environment sees them. Amends ADR-054 D14 (the foundation-manager's model and verbs: teams, and the roles a member holds in one) and ADR-007a (a Role may be one an Environment gives; a Group may be a part of a team). Builds on ADR-007a (Organization, Group, User and the cross-cutting Role; a Group's `roles` are inherited by its members), ADR-054 D14 (a group belongs to an Environment by its `environment` field; the peer shows an Environment only its own groups), ADR-056 (wizards set teams up). |
-| **Changelog** | v0.1 (2026-11-30): first draft, from the operator's decision: detailed roles are **within an Environment and across the Stacks in it**; they may be seen at the site; a person who is in two Environments shows, inside each, only the roles they hold there (a web developer in one, a release manager in the other). |
+| **Closes / addresses** | Where a person's detailed roles in an Environment are kept, so that every Stack in that Environment can use them and no other Environment sees them. Amends ADR-054 D14 (the foundation-manager's model and verbs: teams and roles) and D13 (a manager's model file may name the roles its Stack uses), and ADR-007a (a Role may belong to an Environment). Builds on ADR-007a (Organization, Group, User and the cross-cutting Role; a Group's `roles` are inherited by its members), ADR-054 D14 (a group belongs to an Environment by its `environment` field; the peer shows an Environment only its own groups), ADR-056 (wizards set teams up). |
+| **Changelog** | v0.2 (2026-11-30): the operator's answers. **Teams and roles are orthogonal**: a team is who works together, a role is what a person does, and a team is typically a mixture of roles; so a role is held in the Environment, not inside a team (v0.1 had a group per role in each team). **Roles come with the Stacks**: the devops Stack brings its own, other Stacks will bring others; the foundation ships none. **An Environment's administrators may add roles of their own.** A role may be held for a part of the work (`for`). · v0.1 (2026-11-30): first draft, from the operator's decision: detailed roles are within an Environment and across the Stacks in it; they may be seen at the site; a person who is in two Environments shows, inside each, only the roles they hold there. |
 
 A Stack's manager needs to know more about a person than "is in this Environment": who writes, who
 reviews, who releases, who installs. If each Stack kept that itself, the same person would have a
@@ -37,113 +37,124 @@ What is missing:
 
 - **A role a person holds directly is the site's.** `User.roles` has no Environment: a release manager
   there would be one everywhere.
-- **An Environment cannot give a group a role.** The peer's `group add` takes a name and nothing else,
-  and it must not hand out `admin` or `root`.
-- **A team and its parts are not told apart.** A group for the team and a group for its release
-  managers are two groups with nothing between them.
+- **A role cannot belong to an Environment**, and an Environment cannot make one or give one. The
+  peer's `group add` takes a name and nothing else, and it must never hand out `admin` or `root`.
+- **A Stack has no way to say which roles it uses.**
 
 ## Decision
 
-### D1 — A person holds a role in an Environment through one of its groups
+### D1 — Two things, kept apart: teams and roles
 
-Nothing new is invented: **a role in an Environment is membership of a group of that Environment that
-carries the role.** Lars is a release manager of the web team in Environment A because he is in A's
-group `a-web-release`, which carries the role `release-manager`. In Environment B he is in
-`b-shop-developers`. No role is put on the person directly for this.
+Decided (operator, 2026-11-30): **teams and roles are orthogonal.**
 
-That gives the three things asked for, with what is built:
+| | **Team** | **Role** |
+|---|---|---|
+| Says | who works together | what a person does |
+| Is | a group of the Environment, of kind `team`: `<environment>-<team>` | a role of the Environment (D3), held through its group: `<environment>-<role>` |
+| A person | is in any number of teams | holds any number of roles |
+| Typical | a team is a mixture: some developers, a reviewer or two, a release manager, an operator | a role is held by people in several teams |
+
+- **A role is held in the Environment**, not inside a team. Lars is a developer in Environment A
+  because he is in A's group for that role; which teams he is in is a separate fact.
+- **A Stack puts the two together**: what a person may do on a team's things is their roles, on the
+  teams they are in. A developer who is in the web team may write the web team's repositories; a
+  developer who is not in it may not.
+- **A role may be held for a part of the work** (decided, operator, 2026-11-30): `for` names what it is
+  for, a team or something a Stack understands such as one project. Lars is a release manager *for the
+  web team*, or *for billing*, and a plain developer everywhere. It is one more group,
+  `<environment>-<role>-<for>`, made when first needed. A Stack that does not know the name treats it
+  as no role.
+
+So a team of six people with five roles among them is one team group and five role groups, and a
+second team adds one group, not six.
+
+### D2 — How that gives what was asked
+
+Nothing new is invented underneath: a role in an Environment is membership of a group of that
+Environment that carries the role.
 
 | Asked | How |
 |---|---|
-| Within an Environment | the group belongs to the Environment (`environment`); its name carries the Environment's prefix |
+| Within an Environment | the role and its group belong to the Environment (`environment`); the group's name carries the Environment's prefix |
 | Across the Stacks in it | every Stack's manager reads `foundation.role` and `member-of` from the Environment CMDB; none keeps a copy |
-| Seen in no other Environment | the peer gives an Environment only its own groups, so inside A nothing of `b-…` is shown, and the other way round |
-| May be seen at the site | they are groups in the site's people records and in Authentik, like every group |
+| Seen in no other Environment | the peer gives an Environment only its own groups and roles, so inside A nothing of B's is shown, and the other way round |
+| May be seen at the site | they are records in the site's people records and groups in Authentik, like every group |
+| A web developer in one Environment and a release manager in another | two memberships, of two Environments' groups; neither Environment sees the other's |
 
-### D2 — A team, and the roles in it
+### D3 — Roles come with the Stacks, and an Environment may add its own
 
-- **A team** is a group of kind `team` that belongs to an Environment: `<environment>-<team>`. Everyone
-  in the team is a member of it.
-- **A role in a team** is a group that is **part of** that team (`team: <the team's name>`, a new
-  field of a group) and carries exactly one role: `<environment>-<team>-<role>`. Whoever is in it is
-  in the team too; the foundation-manager keeps the two in step.
-- **A person may hold several roles in a team**, and different ones in different teams and
-  Environments.
-- **A role may be held for a part of a team's work.** A role group may say what it is for (`for`: a
-  name the Stack that uses it understands, such as one project): `<environment>-<team>-<role>-<for>`.
-  The team's release managers release everything of the team; the release managers *for billing*
-  release that project only. A Stack that does not know the name treats it as no role.
-- The Environment's own two groups stay what they are: `<environment>-admins` and
-  `<environment>-users`.
+Decided (operator, 2026-11-30): the foundation ships no detailed roles. **A Stack brings the roles it
+uses** (the devops Stack its own; other Stacks will have others), and **an Environment's
+administrators may add roles of their own.**
 
-### D3 — The roles an Environment may give
+- **A Role may belong to an Environment**: a new field, `environment`, beside the group's. Such a role
+  exists in that Environment only, is made and removed by its administrators, and is the only kind an
+  Environment may give. A role without it (`root`, `admin`, `user`, a module's administrator) is the
+  site's and is never made or given from an Environment.
+- **A Stack's manager names the roles its Stack uses** in its model file, beside `lists` and
+  `wizards`:
 
-A Role gains one field: **`scope: "environment"`** marks a role an Environment's administrators may
-give within their Environment. A role without it (`root`, `admin`, `user`, a module's administrator)
-is the site's and is never given from an Environment.
+  ```json
+  "roles": [
+    { "name": "release-manager", "label": "Release manager", "about": "Moves the release lines and makes releases." }
+  ]
+  ```
 
-The foundation ships five, by duty, because the first Stack to use them needs these and the next ones
-will meet the same people:
-
-| Role | The duty |
-|---|---|
-| `reader` | follow the work |
-| `developer` | write |
-| `reviewer` | test and approve |
-| `release-manager` | release |
-| `operator` | install and run |
-
-- The foundation says **what the role is called and what duty it is**. What a role may do in an
-  application is each Stack's manager's to say, as its own data: the devops Stack's manager turns a
-  team's roles into forge teams and rights, another Stack's into its own.
-- A site adds roles of this kind in its people records, as it adds any role. Whether an Environment
-  may add its own is open question 2.
+  They are not made by installing the manager. The Roles list shows them as "used by this Stack, not
+  made yet", with one button to make them, and the Stack's wizards make the ones they need as a step
+  (ADR-056 D4: a step of the foundation's manager, done when the role is there).
+- **A role's name is the Environment's.** Two Stacks that name the same role mean the same role, on
+  purpose: that is what "across the Stacks" is for. A role says which Stacks use it, so removing it
+  says what it would take away.
+- **What a role may do in an application is each Stack's manager's to say**, as its own data. The
+  foundation knows a role's name, what it is about, who holds it and for what; nothing more.
+- **A role an Environment makes itself** means something only where a Stack's manager has been told
+  what it may do (its own setting). Until then it is a label, and the Roles list says so.
 
 ### D4 — What the foundation-manager gains
 
 | Verb | Does |
 |---|---|
-| `team add <name> --display-name N [--roles R,…]` | a team of the Environment, with a group per role named (all five without `--roles`) |
-| `team member <team> <person> --roles R[,R] [--for <name>]` | puts the person in the team and in exactly those roles of it (with `--for`, those roles for that part only); `--roles none` leaves them in the team with no role |
-| `team member <team> <person> --remove` | takes them out of the team and every role of it |
-| `team remove <name>` | removes the team and its roles, once nobody is in it |
-| `team list`, `role list` | the teams with who holds what; the roles an Environment may give |
+| `team add <name> --display-name N`, `team remove <name>` | a team of the Environment; removed once nobody is in it |
+| `team member <team> <person>`, `team member <team> <person> --remove` | in or out of a team |
+| `role add <name> --display-name N --about S`, `role remove <name>` | a role of the Environment and its group; removed once nobody holds it and after saying which Stacks use it |
+| `role give <role> <person> [--for <name>]`, `role take <role> <person> [--for <name>]` | gives or takes a role, for everything or for one part |
+| `team list`, `role list` | the teams and who is in them; the roles, who holds each and for what, which Stacks use it |
 
 Each is a call to the peer, which applies it the foundation's way (identity-manager, with its
 validation), as a site job recorded as `env:<environment>` with the administrator who asked, like the
-peer's other changes. The peer refuses a role that is not `scope: environment`, a team of another
+peer's other changes. The peer refuses a role that is not this Environment's, a team of another
 Environment, and a person it could not otherwise change.
 
 **The model** the foundation-manager reports:
 
 | Class or relation | Gains |
 |---|---|
-| `foundation.role` (label: Group) | `kind` (team, role, or the Environment's own), `team` (for a role group: its team), `role` (the one role it carries) |
-| `part-of` | a role group → its team |
-| `member-of` | as today; a person is a member of the team and of each role group they hold |
+| `foundation.role` (label: Group) | `kind`: team, role, or one of the Environment's own two; for a role: `role` (its name), `about`, `for` (what it is held for, if anything), `stacks` (which use it) |
+| `member-of` | as today: a person is a member of their teams and of the group of each role they hold |
 
-Operations on a team (add a member, change someone's roles, remove) and on a user (their teams and
-roles here) come with it, so the Users page shows a team as one thing with its roles as columns, not
-as six groups.
+The Environment's two own groups stay what they are: `<environment>-admins` and `<environment>-users`.
+The Users page gains two lists, **Teams** and **Roles**, and a person's page shows both: the teams
+they are in, the roles they hold and for what.
 
 ### D5 — What other Stacks do with it
 
-- **They read, never copy.** A Stack's manager takes its members and their roles from
+- **They read, never copy.** A Stack's manager takes its teams, their people and their roles from
   `foundation.role` and `member-of` in the Environment CMDB. A change in the foundation reaches the
   Stack's applications at the manager's next reconcile, and a difference in between is that manager's
   drift, with cause `elsewhere` (ADR-055 D6).
 - **They say what a role means for them**, as data of their own.
-- **A person who leaves a role** leaves what that role gave in every Stack, by one change in one place.
-  Taken out of the team, they leave all of it; removed from the Environment, everything.
-- **Rules across Stacks can read them.** "One person holds every duty in this team" is a rule over the
-  foundation's groups that any Stack's manager can declare (ADR-055 D4), and it is evaluated right
-  after the foundation's change (ADR-055 D7), so it is said when the role is given.
+- **A person who gives up a role** loses what it gave in every Stack, by one change in one place.
+  Taken out of a team, they lose what the team gave; removed from the Environment, everything.
+- **Rules across Stacks can read them.** "One person holds every duty" is a rule over the foundation's
+  groups that a Stack's manager declares (ADR-055 D4), and it is evaluated right after the
+  foundation's change (ADR-055 D7), so it is said when the role is given.
 
 ### D6 — A person in two Environments
 
 - Inside Environment A the Users page, the teams, every Stack's pages and every finding name Lars with
-  his roles in A. That he is in B's groups too is one mark ("also elsewhere"), as today; which groups
-  and which roles there is not shown.
+  his teams and roles in A. That he is in B's groups too is one mark ("also elsewhere"), as today;
+  which groups and which roles there is not shown.
 - At the site, the people records and the site console show all of it: a site administrator sees that
   Lars is a web developer in A and a release manager in B.
 - Nothing a person holds in A is carried into B by any Stack, because no Stack in B can read A's
@@ -152,36 +163,41 @@ as six groups.
 ## Consequences
 
 - One place to give and take a role, for every Stack in the Environment.
-- A team is six groups in Authentik (the team and five roles). The consoles show them as one team; the
-  site's Authentik admin shows six.
-- New in the platform: `team` on a group and `scope` on a role (two schema fields); five shipped
-  roles; four foundation-manager verbs and their peer routes; the model's three attributes and
-  `part-of`; the Users page showing a team with its roles.
-- The devops Stack's development group (its own document) is a team in this sense, and its roles are
-  these.
+- Few groups: one per team and one per role in use (and one per role-for-a-part), not teams times
+  roles.
+- A role is the same for all a person's teams unless it is given for one. Someone who should release
+  for the web team only is given the role for that team.
+- New in the platform: `environment` on a role (one schema field); `roles` in a manager's model file;
+  six foundation-manager verbs and their peer routes; the model's attributes; the Teams and Roles
+  lists.
+- The devops Stack's development group (its own document) is a team in this sense, and the roles it
+  uses are ones it brings.
 
 ## Alternatives considered
 
 | Alternative | Why not |
 |---|---|
-| **Roles kept by each Stack's manager** | the first draft for the devops Stack; set in several places, invisible to the other Stacks. Decided against (operator, 2026-11-30) |
+| **Roles kept by each Stack's manager** | set in several places, invisible to the other Stacks. Decided against (operator, 2026-11-30) |
 | **A role directly on the user** | it has no Environment: a release manager everywhere |
-| **One group per team, the role as a mark on the membership** | Authentik has no mark on a membership; applications get groups in the sign-in token, so a role that is a group reaches them with no extra work |
-| **A role per Environment as a new kind of record** | a second model beside groups for the same thing |
+| **A group per role inside each team** (v0.1) | ties a role to a team; the operator: they are orthogonal. And teams times roles groups |
+| **Roles shipped by the foundation** (v0.1) | the operator: roles come with the Stacks, and other Stacks will have other roles |
+| **The role as a mark on a team membership** | Authentik has no mark on a membership; applications get groups in the sign-in token, so a role that is a group reaches them with no extra work |
 
 ## Phases
 
 | Phase | What | Done when |
 |---|---|---|
-| **T1** | `team` and `scope` in the schemas; the five roles; `team add / member / remove / list` and their peer routes; the model's attributes | a team with two people and three roles is made from the Environment Console and shows in Authentik as its groups; `admin` is refused |
-| **T2** | the Users page shows teams with roles; the first Stack reads them | a role taken away in the foundation is gone in that Stack's application after its next reconcile |
+| **T1** | `environment` on a role; `team` and `role` verbs and their peer routes; the model's attributes; `roles` read from a manager's model file | a team, two roles and three people are set up from the Environment Console and show in Authentik as their groups; giving `admin` is refused; a second Environment shows none of it |
+| **T2** | the Teams and Roles lists; `for`; the first Stack reads them | a role taken away in the foundation is gone in that Stack's application after its next reconcile |
 
 ## Open questions
 
+Decided on 2026-11-30 (operator): roles are a group each in the Environment; teams and roles are
+orthogonal; roles come with the Stacks; an Environment's administrators may add their own; a role may
+be held for a part of the work. Left:
+
 | # | Question | Proposal |
 |---|---|---|
-| 1 | **A group per role in a team** (D2), six groups per team in Authentik, shown as one team in the consoles? | **Yes.** It is the only form the applications already understand, and it needs no new record |
-| 2 | **May an Environment's administrators add roles of their own** (D3), beyond the ones the site has? | **Not at first**: the five, and what the site adds. An Environment-made role means something only to a Stack manager that knows it |
-| 3 | **Are the five duties the foundation's to ship** (D3), or the devops Stack's? | **The foundation's**: decided for the devops Stack on 2026-11-30, and the operator wants them across Stacks |
-| 4 | **Everyone in a role group is in the team group too** (D2), kept in step by the foundation-manager; or only the role groups exist and the team is their sum? | **Both exist**: a Stack that only needs "who is in the team" reads one group |
-| 5 | **A role for a part of a team's work** (D2, `for`): release managers and operators per project, as more role groups of the team; or a project that needs its own is its own team? | **`for`**: the developers stay one team across its projects, and only who releases and installs differs |
+| 1 | **A role is held in the Environment, for all a person's teams, unless given `for` one** (D1). This is how "orthogonal" is read here. The other reading: a role is always held in one team | **As drafted.** It keeps the two apart, and `for` covers the person who releases for one team only |
+| 2 | **A Stack's roles are made when first needed** (D3): by a button on the Roles list or by a wizard's step; or by installing the Stack's manager? | **When first needed.** Installing happens at the site; making a role is the Environment's act and is recorded as one |
+| 3 | **Two Stacks naming the same role mean the same role** (D3)? | **Yes**; a Stack that wants its own names it differently |
