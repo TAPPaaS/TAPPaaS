@@ -35,3 +35,32 @@ what. Those managers run here, apart from every other Environment.
 
 Nothing to install by hand: install a Stack manager and the control plane comes
 with it.
+
+## env-health: the Stack rules' findings
+
+`console env-health` (part of the console's build on env-control) is the one
+writer of findings and conditions in the Environment CMDB (ADR-055):
+
+```
+console env-health assess [--objects <id>[,<id>]] [--cmdb-only] [--json]
+console env-health list [--json]
+console env-health show <object id> [--json]
+```
+
+`assess` reads each installed manager's rules (its `stack-rules.json`, and the
+built-in ones every manager has) and its last sweep, decides the rules the CMDB
+alone can decide, finds each finding's cause from the CMDB's drift mark (a
+change made outside the manager: what it was and what it is), keeps a finding's
+since and hits across runs, and writes `findings` and `conditions` on the
+objects with the health token. A finding goes only when its rule decided and no
+longer finds it; one its manager could not decide stays, and is unknown after 49
+hours (3 for a CMDB rule). Each transition is a line of JSON on stdout.
+
+It runs at the end of the nightly sweep, and every hour (`env-health.timer`,
+`--cmdb-only`). The health token is made once by `env-cmdb-health-token`:
+`/var/lib/env-cmdb/tokens/env-health` names the writer to the CMDB, and
+`/var/lib/env-cmdb/health-token` is the console group's copy. The Health page
+lists the findings under *What the Stacks' rules found*.
+
+Not yet: rule settings, accepted exceptions and acknowledgements; notices and
+the digest; the summary to the site; a pass when a drift is detected.

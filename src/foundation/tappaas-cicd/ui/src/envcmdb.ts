@@ -17,6 +17,7 @@
 // Reads only; a change is a manager's verb, run as a job.
 
 import type { Finding, NotDecided } from "../../lib/ts/src/stack-rules";
+import { FindingView, findingViews, readManagers } from "./envhealth";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { CiHistoryRow, CiRecord, ciHistory, ciRecord } from "./cipanel";
@@ -631,6 +632,11 @@ export class EnvCmdbReads {
 
   sweep(): EnvSweep {
     return readSweep(this.sweepDir);
+  }
+
+  /** The Stack rules' findings (ADR-055 D12), worst first, rendered now. */
+  async findings(): Promise<FindingView[]> {
+    return findingViews(await this.cmdb.query({}), this.stackDir ? readManagers(this.stackDir, this.sweepDir) : []);
   }
 
   /** The Environment's modules as the foundation-manager last reported them

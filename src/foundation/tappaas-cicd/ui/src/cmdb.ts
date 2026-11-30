@@ -200,6 +200,11 @@ export class Cmdb {
     return this.request("POST", "/v1/relations", q);
   }
 
+  /** POST /v1/report: what a writer's token may report (env-health's assessment). */
+  report(body: unknown): Promise<Obj> {
+    return this.request("POST", "/v1/report", body, 60_000);
+  }
+
   show(id: string, at?: string): Promise<CmdbShow> {
     return this.request("GET", `/v1/objects/${encodeURIComponent(id)}${at ? `?at=${encodeURIComponent(at)}` : ""}`);
   }

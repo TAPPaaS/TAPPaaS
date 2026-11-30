@@ -18,6 +18,7 @@
 //   GET  /api/v1/cmdb/graph              every object (with its attributes) and relation, and the declared relations
 //   GET  /api/v1/cmdb/ci/<id>[/history]  one object's record (attributes, relations, events), its history
 //   GET  /api/v1/cmdb/sweep              the managers' last sweep: report --discover and drift (ADR-054 D13)
+//   GET  /api/v1/cmdb/findings           the Stack rules' findings, worst first: the sentence, the cause, the fixes (ADR-055 D12)
 //   GET  /api/v1/modules/<name>[/sections]          a module's page as the site console's (envsite.ts):
 //   GET  /api/v1/performance/levels | ci/<id>?range=   what the site knows of it, through the foundation-manager
 //   GET  /api/v1/health                  every module's state, health, backup and what is open on it (envsite.ts);
@@ -163,12 +164,13 @@ export class EnvConsoleServer {
     };
     if (sub === "model" && depth === 2) return answer(() => c!.model());
     if (sub === "sweep" && depth === 2) return answer(() => c!.sweep());
+    if (sub === "findings" && depth === 2) return answer(() => c!.findings());
     if (sub === "graph" && depth === 2) return answer(() => c!.graph());
     if (sub === "ci" && id && (depth === 3 || (depth === 4 && tail === "history"))) {
       if (!OBJECT_ID.test(id)) return sendJson(res, 400, { error: "not an object id" });
       return answer(() => (depth === 3 ? c!.record(id) : c!.history(id)));
     }
-    return sendJson(res, 404, { error: "cmdb/model | cmdb/graph | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep" });
+    return sendJson(res, 404, { error: "cmdb/model | cmdb/graph | cmdb/ci/<id> | cmdb/ci/<id>/history | cmdb/sweep | cmdb/findings" });
   }
 
   environmentDoc(): Record<string, unknown> {

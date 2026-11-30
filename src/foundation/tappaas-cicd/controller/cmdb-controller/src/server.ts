@@ -44,15 +44,33 @@ export interface ServeOptions {
   modelProblems?: { component: string; error: string }[]; // the Stack models left out, shown by GET /v1/health
 }
 
-/** What a Stack manager may report: its own classes only. A relation needs one
- *  end that is its own; the other may be any object, or a placeholder. */
+/** The health writer's token name in an Environment CMDB (ADR-055 D8), and the
+ *  attributes only it writes, on any class. */
+export const HEALTH_WRITER = "env-health";
+export const HEALTH_ATTRIBUTES = ["findings", "conditions", "acknowledgements", "flapping"];
+
+/** What a Stack manager may report: its own classes only, and none of the
+ *  health attributes. A relation needs one end that is its own; the other may
+ *  be any object, or a placeholder. env-health reports assessments only: the
+ *  health attributes of objects named by id, nothing else. */
 export function writeProblems(body: unknown, caller: string, owners: Map<string, string>): string[] {
   const problems: string[] = [];
   const b = (body ?? {}) as Obj;
+  if (caller === HEALTH_WRITER) {
+    if (b.assessment !== true) problems.push("env-health reports assessments only");
+    if (Array.isArray(b.relations) && b.relations.length) problems.push("env-health reports no relations");
+    for (const o of Array.isArray(b.objects) ? (b.objects as Obj[]) : []) {
+      if (typeof o.id !== "string") problems.push("env-health names its objects by id");
+      if (o.end) problems.push("env-health ends no object");
+      for (const k of Object.keys((o.attributes ?? {}) as Obj)) if (!HEALTH_ATTRIBUTES.includes(k)) problems.push(`${k}: env-health writes only ${HEALTH_ATTRIBUTES.join(", ")}`);
+    }
+    return problems;
+  }
   const own = (cls: unknown): boolean => typeof cls === "string" && owners.get(cls) === caller;
   const refs = new Set<string>();
   for (const o of Array.isArray(b.objects) ? (b.objects as Obj[]) : []) {
     if (!own(o.class)) problems.push(`${String(o.class)} is not ${caller}'s: a Stack manager reports only the classes its model declares`);
+    for (const k of Object.keys((o.attributes ?? {}) as Obj)) if (HEALTH_ATTRIBUTES.includes(k)) problems.push(`${k}: written by env-health only, not by a Stack manager`);
     if (typeof o.ref === "string") refs.add(o.ref);
   }
   const endOwn = (e: unknown): boolean => {

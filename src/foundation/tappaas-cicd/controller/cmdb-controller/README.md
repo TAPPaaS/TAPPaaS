@@ -135,6 +135,15 @@ A report the service cannot take goes to `config/.cmdb-spool/` and is replayed,
 oldest first, by the next call that reaches it (or `cmdb rescan`). One the
 service refuses on replay is moved to `.cmdb-spool/refused/` with a `.why`.
 
+## Findings and the health token (Environment CMDB)
+
+In an Environment CMDB the root `object` also carries `findings` (ADR-055 D8):
+what the Stack rules found on it. A token file named `env-health` in the
+tokens folder names the health writer: it may report only assessments (objects
+by id) setting `findings`, `conditions`, `acknowledgements` and `flapping`, on
+any class, and nothing else. A Stack manager's token is refused those four
+attributes, also on its own classes.
+
 ## The API
 
 Every answer is `{ "ok": true, "data": … }` or `{ "ok": false, "error": …,

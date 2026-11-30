@@ -826,7 +826,7 @@ JSON
 cat >"${E}/stack/greedy/cmdb-model.json" <<'JSON'
 { "classes": { "home.library": { "fields": {} } } }
 JSON
-for c in home-mgr ai-mgr greedy; do printf '%s-token-%s-0123456789abcdef0123456789\n' "${c}" "$$" >"${E}/tokens/${c}"; done
+for c in home-mgr ai-mgr greedy env-health; do printf '%s-token-%s-0123456789abcdef0123456789\n' "${c}" "$$" >"${E}/tokens/${c}"; done
 EPORT=$(( 40000 + RANDOM % 20000 ))
 envsvc() {
     CMDB_MODE=environment CMDB_STACK_DIR="${E}/stack" CMDB_TOKENS_DIR="${E}/tokens" CMDB_PGDATABASE="${EDB:-cmdbenv}" \
@@ -856,6 +856,18 @@ check "…nor anyone without a token" "401" "$(curl -s -o /dev/null -w '%{http_c
 check "a manager ends its objects in reports, not with retire" "403" "$(eapi "${HT}" -o /dev/null -w '%{http_code}' -X POST -d '{"orphans":true}' "http://127.0.0.1:${EPORT}/v1/retire")"
 check "a placeholder another Stack's object stands for is kept while referred to, however late" "0" \
     "$(eapi "${R}" -X POST -d "{\"orphans\":true,\"now\":\"$(date -u -d '+400 days' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+400d +%Y-%m-%dT%H:%M:%SZ)\"}" "http://127.0.0.1:${EPORT}/v1/retire" | jq '[.data.retire[] | select(.name == "family")] | length')"
+# The health writer (ADR-055 D8): only the health attributes, on any class, by id, as an assessment.
+EH="$(cat "${E}/tokens/env-health")"
+FID="$(eapi "${R}" -X POST -d '{"class":"home.library"}' "http://127.0.0.1:${EPORT}/v1/query" | jq -r '[.data[] | select(.name == "Films") | .id][0]')"
+out="$(eapi "${HT}" -X POST -d '{"objects":[{"class":"home.library","name":"Films","attributes":{"conditions":[]}}]}' "http://127.0.0.1:${EPORT}/v1/report")"
+check "a manager may not write conditions or findings, not even on its own class" "false conditions" "$(jq -r '"\(.ok) \(.problems[0] // .error)"' <<<"${out}" | cut -d: -f1)"
+out="$(eapi "${EH}" -X POST -d "{\"assessment\":true,\"objects\":[{\"id\":\"${FID}\",\"class\":\"home.library\",\"name\":\"Films\",\"attributes\":{\"findings\":[{\"rule\":\"home.x\",\"severity\":\"warning\",\"lastChecked\":\"2026-11-30T01:00:00Z\",\"hits\":1}],\"conditions\":[{\"type\":\"upkeep\",\"status\":\"warning\",\"owner\":\"home-mgr\"}]}}]}" "http://127.0.0.1:${EPORT}/v1/report")"
+check "env-health writes findings and conditions on a Stack's object, with its own token, as an assessment" "true" "$(jq -r '.ok' <<<"${out}")"
+check "…which the CMDB keeps" "home.x warning" "$(eapi "${R}" "http://127.0.0.1:${EPORT}/v1/objects/${FID}" | jq -r '.data.attributes.findings.value[0] | "\(.rule) \(.severity)"')"
+out="$(eapi "${EH}" -X POST -d "{\"assessment\":true,\"objects\":[{\"id\":\"${FID}\",\"class\":\"home.library\",\"name\":\"Films\",\"attributes\":{\"folders\":[]}}]}" "http://127.0.0.1:${EPORT}/v1/report")"
+check "…and nothing else" "false folders" "$(jq -r '"\(.ok) \(.problems[0] // .error)"' <<<"${out}" | cut -d: -f1)"
+check "…and only as an assessment" "false" "$(eapi "${EH}" -X POST -d "{\"objects\":[{\"id\":\"${FID}\",\"class\":\"home.library\",\"name\":\"Films\",\"attributes\":{\"findings\":[]}}]}" "http://127.0.0.1:${EPORT}/v1/report" | jq -r .ok)"
+
 # The home manager is removed: its folder and token go; the service starts again.
 kill "${ENV_PID}" 2>/dev/null; wait "${ENV_PID}" 2>/dev/null
 rm -rf "${E}/stack/home-mgr" "${E}/tokens/home-mgr"

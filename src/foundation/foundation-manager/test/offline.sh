@@ -163,6 +163,7 @@ ES="${T}/estack"; mkdir -p "${ES}/foundation-manager" "${T}/etokens"
 printf '{"descriptor":1,"component":"foundation-manager","role":"manager","module":"foundation-manager","stack":"foundation","version":"0.1.0","bin":"bin/foundation-manager","cmdbModel":"cmdb-model.json"}\n' > "${ES}/foundation-manager/descriptor.json"
 cp "${HERE}/cmdb-model.json" "${ES}/foundation-manager/"
 printf 'fm-token-%s-0123456789abcdef0123456789' "$$" | tee "${T}/etokens/foundation-manager" > "${T}/stack/credentials/cmdb-token"
+printf 'health-token-%s-0123456789abcdef0123456789' "$$" | tee "${T}/etokens/env-health" > "${T}/ehealth"
 echo "reader-$$-0123456789abcdef0123456789" > "${T}/ereader"
 CP=$(( PGP + 1 ))
 CMDB_MODE=environment CMDB_SHARE="${CICD}/controller/cmdb-controller" CMDB_STACK_DIR="${ES}" CMDB_TOKENS_DIR="${T}/etokens" CMDB_PGHOST="${T}" CMDB_PGPORT="${PGP}" CMDB_PGDATABASE=envcmdb CMDB_PGUSER=tappaas \
@@ -202,6 +203,42 @@ CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
     && ok "…while a change made outside it is marked as drift, with what it was" || bad "outside change: $(obj_live dag foundation.user | jq -c .drift)"
 d="$(fm drift --json)"
 [[ "$(jq -r '"\(.version) \(.findings | length) \(.drift | length) \(.notDecided | length)"' <<<"${d}")" == "2 0 0 0" ]] && ok "drift --json: version 2, no findings here" || bad "drift v2: ${d}"
+
+echo "== env-health: findings, their cause, conditions (ADR-055 P1) =="
+# The foundation-manager's rules (a test rule set), and a sweep in which its drift found dag changed.
+printf '{"descriptor":1,"component":"foundation-manager","module":"foundation-manager","stack":"foundation","version":"0.1.0","bin":"bin/foundation-manager","cmdbModel":"cmdb-model.json","rules":"stack-rules.json"}\n' > "${ES}/foundation-manager/descriptor.json"
+cat > "${ES}/foundation-manager/stack-rules.json" <<'JSON'
+{ "schema": 1, "rules": [
+  { "id": "foundation.admins-single-person", "kind": "sanity", "type": "upkeep", "on": "foundation.role", "title": "one administrator",
+    "says": "{object.label} has one member, {related.member-of.names}: if they are away, nobody can administer this environment.",
+    "severity": "warning", "evaluate": "cmdb", "causes": ["elsewhere", "changed"],
+    "match": { "object": { "name": { "glob": "*-admins" } }, "related": [ { "relation": "member-of", "walk": "inbound", "count": { "lte": 1 } } ] },
+    "fix": [ { "operation": "user groups", "label": "Add a second administrator" }, { "decision": "One person administers this environment." } ] } ] }
+JSON
+SWD="${T}/sweep"; mkdir -p "${SWD}"
+sweepfile() { jq -n --argjson f "$1" '{component: "foundation-manager", time: "x", report: {rc: 0, output: ""}, drift: {rc: 0, items: [], version: 2, findings: $f, notDecided: [], unreached: []}}' > "${SWD}/foundation-manager.json"; }
+sweepfile '[{"rule":"foundation.drift","object":{"class":"foundation.user","name":"dag"},"key":"name","severity":"warning","values":{"change":"Dag X should be Dag D"}}]'
+eh() { CMDB_URL="http://127.0.0.1:${CP}" ENV_HEALTH_READER_TOKEN="${T}/ereader" ENV_HEALTH_TOKEN="${T}/ehealth" ENV_HEALTH_STACK_DIR="${ES}" ENV_HEALTH_SWEEP_DIR="${SWD}" node "${T}/ui/ui/src/main.js" env-health "$@"; }
+out="$(eh assess --json 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(tail -1 <<<"${out}" | jq -r '.counts["foundation-manager"].warning')" == "2" ]] && ok "env-health assess: the manager's finding and the cmdb rule's, written" || bad "assess (rc=${rc}): ${out} $(tail -3 "${T}/cmdb.log")"
+grep -q '"event":"opened","rule":"foundation.drift"' <<<"${out}" && ok "…one event per transition, on stdout" || bad "events: ${out}"
+f="$(obj_live dag foundation.user | jq -c '.attributes.findings.value[0]')"
+[[ "$(jq -r '"\(.rule) \(.cause.kind) \(.cause.attributes.displayName.was)>\(.cause.attributes.displayName.now)"' <<<"${f}")" == "foundation.drift drift Dag D>Dag X" ]] \
+  && ok "a change made outside the manager: its finding's cause is the drift mark, what it was and what it is" || bad "dag finding: ${f}"
+c="$(obj_live dag foundation.user | jq -c '.attributes.conditions.value')"
+[[ "$(jq -r '.[0] | "\(.type) \(.status) \(.owner) \(.message)"' <<<"${c}")" == "drift warning foundation-manager Dag X should be Dag D" ]] && ok "…its condition: drift, warning, owned by the manager, its sentence rendered" || bad "dag condition: ${c}"
+a="$(curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" -H 'Content-Type: application/json' -d '{"class":"foundation.role"}' "http://127.0.0.1:${CP}/v1/query" | jq -r '[.data[] | select(.name == "home-admins") | .attributes.conditions[0].message][0]')"
+[[ "${a}" == "home-admins has one member, Lars: if they are away, nobody can administer this environment." ]] && ok "a cmdb rule decided from the CMDB alone: one administrator" || bad "admins: ${a}"
+[[ "$(eh list | grep -c 'foundation')" == "2" ]] && ok "env-health list: the findings in words" || bad "list: $(eh list)"
+# Put back by the manager: its change report clears the mark; its drift no longer finds it.
+jq '(.user[] | select(.name == "dag") | .displayName) = "Dag D"' "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
+CMDB_URL="http://127.0.0.1:${CP}" TAPPAAS_JOB_ID=act-8 TAPPAAS_ACTOR=lars fm user modify dag --display-name "Dag D" --apply >/dev/null 2>&1
+sweepfile '[]'
+out="$(eh assess 2>&1)"
+[[ "$(obj_live dag foundation.user | jq -c '[.drift, (.attributes.findings.value | length), (.attributes.conditions.value | length)]')" == "[null,0,0]" ]] && grep -q '"event":"gone","rule":"foundation.drift"' <<<"${out}" \
+  && ok "…put back: the drift mark cleared by the change, the finding and its condition gone, and said" || bad "after put back: $(obj_live dag foundation.user | jq -c '[.drift, .attributes.findings, .attributes.conditions]') ${out}"
+out="$(curl -s -H "Authorization: Bearer $(cat "${T}/stack/credentials/cmdb-token")" -H 'Content-Type: application/json' -d '{"source":"x","objects":[{"class":"foundation.user","name":"dag","attributes":{"findings":[]}}]}' "http://127.0.0.1:${CP}/v1/report")"
+[[ "$(jq -r .ok <<<"${out}")" == "false" ]] && ok "a manager's token may not write findings" || bad "manager wrote findings: ${out}"
 
 echo "== teams and roles (ADR-057) =="
 # Two teams, three roles, carla in both with a different role in each; another Environment's team and role.

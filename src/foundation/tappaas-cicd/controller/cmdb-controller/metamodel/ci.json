@@ -27,6 +27,20 @@
           },
           "description": "A timed raise of its performance level (ADR-046 D3): health-manager perf sets it and ends it (unset) when it is stopped or expires. Its history is the object's investigations; each change is a marker on its charts."
         },
+        "findings": {
+          "type": "array",
+          "volatile": true,
+          "items": {
+            "type": "object",
+            "properties": {
+              "rule": { "type": "string", "required": true },
+              "severity": { "type": "string", "required": true, "enum": ["critical", "warning", "info"] },
+              "lastChecked": { "type": "string", "volatile": true, "description": "When it was last confirmed: rewritten in place, never history." },
+              "hits": { "type": "number", "volatile": true, "description": "How many runs it was seen on: rewritten in place." }
+            }
+          },
+          "description": "In an Environment CMDB, what the Stack rules found on the object (ADR-055 D6, D8): per rule (and key), its severity, kind and type, the values its sentence is rendered from, its cause, since when, its state. env-health is the only writer; the conditions follow from it. Volatile: never drift; its history is what was wrong when."
+        },
         "acknowledgements": {
           "type": "object",
           "volatile": true,

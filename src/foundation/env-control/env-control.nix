@@ -125,10 +125,30 @@
       '';
     };
   };
+  # The health token (ADR-055 D8): env-health, the one writer of findings and
+  # conditions, writes with it; the CMDB lets it write only those, on any class.
+  # A copy in the tokens folder names the writer (env-health), one readable by
+  # the console's group lets env-health (run as env-console) use it.
+  systemd.services.env-cmdb-health-token = {
+    description = "Generate the token env-health writes findings and conditions with";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "env-cmdb.service" ];
+    after = [ "systemd-tmpfiles-setup.service" ];
+    unitConfig.ConditionPathExists = "!/var/lib/env-cmdb/health-token";
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "env-cmdb-health-token" ''
+        t=$(${pkgs.openssl}/bin/openssl rand -hex 32)
+        printf '%s\n' "$t" | ${pkgs.coreutils}/bin/install -m 0600 -o env-cmdb -g env-cmdb /dev/stdin /var/lib/env-cmdb/tokens/env-health
+        printf '%s\n' "$t" | ${pkgs.coreutils}/bin/install -m 0640 -o env-cmdb -g env-console /dev/stdin /var/lib/env-cmdb/health-token
+      '';
+    };
+  };
   systemd.services.env-cmdb = {
     description = "The Environment CMDB (cmdb-controller, environment mode)";
     wantedBy = [ "multi-user.target" ];
-    after = [ "postgresql.service" "env-cmdb-db.service" "env-cmdb-token.service" ];
+    after = [ "postgresql.service" "env-cmdb-db.service" "env-cmdb-token.service" "env-cmdb-health-token.service" ];
     requires = [ "postgresql.service" "env-cmdb-db.service" ];
     wants = [ "env-cmdb-token.service" ];
     unitConfig.ConditionPathExists = "/var/lib/env-cmdb/current/bin/cmdb-controller";
@@ -226,8 +246,33 @@
       done
       jq -n --arg s "$started" --arg e "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --args '{started: $s, ended: $e, failed: $ARGS.positional}' "''${failed[@]}" \
         > "$out/sweep.json.new" && mv "$out/sweep.json.new" "$out/sweep.json"
+      # The Stack rules (ADR-055 D7): env-health turns what the managers found
+      # into findings and conditions in the Environment CMDB. Its failure is
+      # said, and is not the sweep's.
+      if [ -x /var/lib/tappaas/env-console/current/bin/console ]; then
+        /var/lib/tappaas/env-console/current/bin/console env-health assess || echo "env-health assess failed" >&2
+      fi
       [ ''${#failed[@]} -eq 0 ] || { echo "the sweep failed for: ''${failed[*]}" >&2; exit 1; }
     '';
+  };
+
+  # Every hour, the rules the Environment CMDB alone decides (ADR-055 D7): an
+  # end date crossing a step is seen the same hour, not the next night.
+  systemd.services.env-health = {
+    description = "Stack rules: the hourly pass over the Environment CMDB";
+    after = [ "env-cmdb.service" ];
+    unitConfig.ConditionPathExists = [ "/var/lib/tappaas/env-console/current/bin/console" "/var/lib/env-cmdb/health-token" ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "env-console";
+      Group = "env-console";
+      SyslogIdentifier = "tappaas-env-health";
+      ExecStart = "/var/lib/tappaas/env-console/current/bin/console env-health assess --cmdb-only";
+    };
+  };
+  systemd.timers.env-health = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnCalendar = "hourly"; RandomizedDelaySec = "5m"; Persistent = true; };
   };
   systemd.timers.env-stack-sweep = {
     wantedBy = [ "timers.target" ];

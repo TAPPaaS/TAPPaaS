@@ -8,12 +8,14 @@
 // module page's own lines; Known vulnerabilities: each module's open scores,
 // critical first; Nothing open: the rest, in one short list. A module's name
 // opens its page. When the site cannot be asked, the page says so and shows
-// each module's health as this environment last recorded it.
+// each module's health as this environment last recorded it. Before Nothing
+// open, what the Stacks' rules found (envfindings.tsx).
 
 import { ChangeEvent, useEffect, useState } from "react";
 import { useRead } from "./api";
 import { EnvHealthDoc, HealthRow, Standing, backupWords, healthSections, healthSentence, healthWords, kindLabel, kindOf, kindPath, kindsOpen, runWords, standingOf } from "./envhealthmodel";
 import { detailsPath } from "./envmodel";
+import { StackFindings } from "./envfindings";
 import { CONDITION_TYPES } from "./healthwords";
 import { ConditionLine, FindingLine } from "./pages/ModulePage";
 import { Dot, Level, Link, ReadState, Section, navigate, since, when } from "./ui";
@@ -142,6 +144,7 @@ export function EnvHealth() {
               </ul>
             </Section>
           ) : null}
+          <StackFindings />
           {quiet.length ? (
             <Section title={recorded ? "Nothing wrong, as last recorded" : "Nothing open"}>
               <ul className="env-chips">

@@ -14,6 +14,7 @@
 // Settings fall back to CONSOLE_* environment variables (the unit sets none, so
 // the defaults below are the installed behaviour).
 
+import { envHealth, envHealthOpts } from "./envhealth";
 import { existsSync, readFileSync, watchFile } from "fs";
 import { lookup } from "dns";
 import { networkInterfaces } from "os";
@@ -500,6 +501,12 @@ export function run(argv: string[]): Promise<number> | number {
         return 1;
       },
     );
+  }
+  if (argv[0] === "env-health") {
+    return envHealth(argv.slice(1), envHealthOpts()).catch((e: Error) => {
+      console.error(`[Error] ${e.message}`);
+      return 1;
+    });
   }
   if (argv[0] === "environment") {
     try {
