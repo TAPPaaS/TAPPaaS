@@ -30,6 +30,8 @@ import { join } from "path";
 import { DieError, die, info, warn } from "../../../lib/ts/src/cli";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
 import { captureResult } from "../../../lib/ts/src/exec";
+import { changeFields } from "../../../lib/ts/src/job";
+import { driftDocument } from "../../../lib/ts/src/stack-rules";
 
 export const COMPONENT = "foundation-manager";
 export const VERSION = "0.1.0";
@@ -312,7 +314,9 @@ const table = (rows: string[][]): void => {
 };
 
 // The Environment CMDB on env-control, with the token stackHost gave it (D13).
-async function sendReport(doc: Report, quiet = false): Promise<boolean> {
+// A report after an applied verb is a change with the verb and the console's
+// job and actor (`change`), so the CMDB does not take it for drift.
+async function sendReport(doc: Report, quiet = false, change?: Record<string, unknown>): Promise<boolean> {
   const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
   const tokenFile = join(stackDir(), "credentials", "cmdb-token");
   try {
@@ -330,7 +334,7 @@ async function sendReport(doc: Report, quiet = false): Promise<boolean> {
       const rows = (((await q.json().catch(() => ({}))) as { data?: { class: string; name: string; attributes?: Record<string, unknown> }[] }).data ?? []);
       for (const o of rows) if (o.class === cls && !named.has(`${o.class}/${o.name}`) && o.attributes?.placeholder !== true) gone.push({ class: o.class, name: o.name, end: true });
     }
-    const r = await fetch(`${url}/v1/report`, { method: "POST", headers, body: JSON.stringify({ source: COMPONENT, ...doc, objects: [...doc.objects, ...gone] }), signal: AbortSignal.timeout(15_000) });
+    const r = await fetch(`${url}/v1/report`, { method: "POST", headers, body: JSON.stringify({ source: COMPONENT, ...doc, ...(change ?? {}), objects: [...doc.objects, ...gone] }), signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
     if (!quiet) info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
     return true;
@@ -341,10 +345,11 @@ async function sendReport(doc: Report, quiet = false): Promise<boolean> {
 }
 
 // After a change: the CMDB has it now, not at the next sweep, so the other
-// Stack managers can grant to a new person or group at once.
-async function reportAfterChange(): Promise<void> {
+// Stack managers can grant to a new person or group at once. It is reported
+// as the change it is, with the verb and the console's job and actor.
+async function reportAfterChange(verb: string): Promise<void> {
   try {
-    await sendReport(reportOf(read<Module[]>("modules"), read<User[]>("users"), read<Group[]>("roles")), true);
+    await sendReport(reportOf(read<Module[]>("modules"), read<User[]>("users"), read<Group[]>("roles")), true, changeFields(verb));
   } catch {
     warn("the Environment CMDB has the change at the next sweep");
   }
@@ -369,7 +374,7 @@ export async function run(args: string[]): Promise<number> {
   }
 
   if (args[0] === "drift") {
-    if (json) info(JSON.stringify({ component: COMPONENT, drift: [] }, null, 2));
+    if (json) info(JSON.stringify(driftDocument({ component: COMPONENT, stack: "foundation" }), null, 2));
     else info("no drift here: the foundation keeps its desired state on the mothership, and checks it there");
     return 0;
   }
@@ -447,7 +452,7 @@ export async function run(args: string[]): Promise<number> {
     if (a.status !== 200) die(`the foundation did not ${plan.says}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
     if (out) info(out.trimEnd());
     info(`done: ${plan.says} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
-    await reportAfterChange();
+    await reportAfterChange(`user ${args[1]}`);
     return 0;
   }
 
@@ -462,7 +467,7 @@ export async function run(args: string[]): Promise<number> {
     const out = (a.data as { output?: string } | undefined)?.output;
     if (a.status !== 200) die(`the foundation did not ${plan.says}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
     info(`done: ${plan.says} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
-    await reportAfterChange();
+    await reportAfterChange(`group ${args[1]}`);
     return 0;
   }
 

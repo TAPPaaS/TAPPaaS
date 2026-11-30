@@ -71,15 +71,18 @@ _stack_facts() {
 # sweep. Arguments: <module dir> <store path> [<descriptor additions as JSON>
 # [<commands run on env-control first, under set -e>]]. Uses the _SD_* facts.
 _stack_place() {
-    local dir="$1" store="$2" extra="${3:-}" first="${4:-}" model="" comp="${_SD_COMP}" host="${_SD_HOST}"
+    local dir="$1" store="$2" extra="${3:-}" first="${4:-}" model="" rules="" comp="${_SD_COMP}" host="${_SD_HOST}"
     [[ -n "${extra}" ]] || extra='{}'
     [[ -f "${dir}/cmdb-model.json" ]] && model="cmdb-model.json"
+    # Its rule set, data beside its model (ADR-055 D1, D13).
+    [[ -f "${dir}/stack-rules.json" ]] && rules="stack-rules.json"
     local d="/var/lib/tappaas/stack/${comp}" desc
     desc="$(jq -cn --arg c "${comp}" --arg r "${_SD_ROLE}" --arg m "$(basename "${dir}")" --arg s "${_SD_STACK}" \
-        --arg v "${_SD_VERSION}" --arg repo "${_SD_REPO}" --arg model "${model}" --argjson extra "${extra}" \
+        --arg v "${_SD_VERSION}" --arg repo "${_SD_REPO}" --arg model "${model}" --arg rules "${rules}" --argjson extra "${extra}" \
         '{descriptor: 1, component: $c, role: $r, module: $m, stack: $s, version: $v,
           repository: (if $repo == "" then null else $repo end), bin: ("bin/" + $c)}
-         + (if $model == "" then {} else {cmdbModel: $model} end) + $extra')"
+         + (if $model == "" then {} else {cmdbModel: $model} end)
+         + (if $rules == "" then {} else {rules: $rules} end) + $extra')"
     ssh -o BatchMode=yes "tappaas@${host}" "set -e
 ${first}mkdir -p '${d}/bin'
 ln -sfn '${store}/bin/${comp}' '${d}/bin/${comp}'
@@ -89,6 +92,12 @@ printf '%s\\n' '${desc}' > '${d}/descriptor.json.new' && mv '${d}/descriptor.jso
     if [[ -n "${model}" ]]; then
         scp -q -o BatchMode=yes "${dir}/cmdb-model.json" "tappaas@${host}:${d}/cmdb-model.json" \
             || { error "  could not put ${comp}'s CMDB model on ${host}"; return 1; }
+    fi
+    if [[ -n "${rules}" ]]; then
+        scp -q -o BatchMode=yes "${dir}/stack-rules.json" "tappaas@${host}:${d}/stack-rules.json" \
+            || { error "  could not put ${comp}'s rules on ${host}"; return 1; }
+    else
+        ssh -o BatchMode=yes "tappaas@${host}" "rm -f '${d}/stack-rules.json'" 2>/dev/null || true
     fi
     # Discovery from the first install (ADR-054 D13): the Environment's sweep
     # runs now, in the background, not only at night.

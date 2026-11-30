@@ -163,7 +163,9 @@
   # Run as env-console, which may already run the managers' own binaries, each
   # as its manager's user (sudo, above): the sweep needs no right of its own.
   # Each manager's outcome goes to /var/lib/tappaas/env-console/sweep/, which
-  # the console shows; sweep.json says when it ran and what failed.
+  # the console shows; sweep.json says when it ran and what failed. A manager
+  # whose drift --json is version 2 (ADR-055 D13) also leaves its findings,
+  # the rules it could not decide and what it could not reach.
   systemd.services.env-stack-sweep = {
     description = "Sweep the Stack managers: report --discover, then drift";
     after = [ "env-cmdb.service" ];
@@ -210,7 +212,9 @@
               --argjson drc "$drc" --arg dri "$dri" \
           '{component: $c, time: $t,
             report: {rc: $rrc, output: ($rep | .[-4000:])},
-            drift: {rc: $drc, items: (try ($dri | fromjson | .drift) catch null)}}' \
+            drift: ({rc: $drc, items: (try ($dri | fromjson | .drift) catch null)}
+                    + (try ($dri | fromjson | if .version == 2
+                            then {version, findings, notDecided, unreached} else {} end) catch {}))}' \
           > "$out/$c.json.new" && mv "$out/$c.json.new" "$out/$c.json"
         [ "$rrc" -eq 0 ] && [ "$drc" -eq 0 ] || failed+=("$c")
       done

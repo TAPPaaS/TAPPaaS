@@ -16,6 +16,7 @@
 //
 // Reads only; a change is a manager's verb, run as a job.
 
+import type { Finding, NotDecided } from "../../lib/ts/src/stack-rules";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { CiHistoryRow, CiRecord, ciHistory, ciRecord } from "./cipanel";
@@ -32,6 +33,11 @@ export interface EnvSweepManager {
   time: string | null;
   report: { rc: number; output: string };
   drift: { rc: number; items: { instance?: string; item?: string; desired?: unknown; actual?: unknown }[] | null };
+  /** From a manager whose drift --json is version 2 (ADR-055 D13): its findings,
+   *  the rules it could not decide, what it could not reach. */
+  findings?: Finding[];
+  notDecided?: NotDecided[];
+  unreached?: string[];
 }
 
 export interface EnvSweep {
@@ -557,6 +563,9 @@ export function readSweep(dir: string): EnvSweep {
         time: typeof m.time === "string" ? m.time : null,
         report: { rc: Number(rep.rc ?? -1), output: String(rep.output ?? "") },
         drift: { rc: Number(dri.rc ?? -1), items: Array.isArray(dri.items) ? (dri.items as EnvSweepManager["drift"]["items"]) : null },
+        ...(dri.version === 2
+          ? { findings: Array.isArray(dri.findings) ? (dri.findings as Finding[]) : [], notDecided: Array.isArray(dri.notDecided) ? (dri.notDecided as NotDecided[]) : [], unreached: Array.isArray(dri.unreached) ? (dri.unreached as unknown[]).map(String) : [] }
+          : {}),
       };
     });
   return {

@@ -32,3 +32,10 @@ export function changeJob(env: Record<string, string | undefined> = process.env)
   const j = currentJob(env);
   return { ...(j.id ? { job: j.id } : {}), actor: j.actor };
 }
+
+/** What a report after an applied verb carries (ADR-055 D6): it is a change,
+ *  with the verb and the console's job and actor, so the CMDB links what it
+ *  wrote to the job and does not mark the manager's own change as drift. */
+export function changeFields(verb: string, env: Record<string, string | undefined> = process.env): { kind: "change"; verb: string; job?: string; actor: string } {
+  return { kind: "change", verb, ...changeJob(env) };
+}

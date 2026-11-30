@@ -183,6 +183,26 @@ mod jellyfin '{"moduleSource":"/x/src/home/jellyfin","environment":"home","depen
 mod immich '{"moduleSource":"/x/src/home/immich","environment":"home","dependsOn":["identity:identity"]}'
 CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
 [[ "$(rels_live may-use)|$(rels_live depends-on)" == "home-admins>jellyfin|" ]] && ok "…a group no longer admitted, a dependency dropped: closed at the next report" || bad "after the change: $(rels_live may-use)|$(rels_live depends-on)"
+echo "== its own change is a change, not drift =="
+obj_live() { curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" "http://127.0.0.1:${CP}/v1/objects/$1?class=$2" | jq .data; }
+hist_live() { curl -s -H "Authorization: Bearer $(cat "${T}/ereader")" "http://127.0.0.1:${CP}/v1/objects/$1/history?class=$2" | jq .data; }
+jq '.user += [{ "name": "dag", "displayName": "Dag", "primaryEmail": "d@x.dk", "state": "active", "memberOf": ["home-users"] }]' "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
+CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
+# The job on the mothership renamed dag; the manager's report after it is the change.
+jq '(.user[] | select(.name == "dag") | .displayName) = "Dag D"' "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
+CMDB_URL="http://127.0.0.1:${CP}" TAPPAAS_JOB_ID=act-7 TAPPAAS_ACTOR=lars fm user modify dag --display-name "Dag D" --apply >/dev/null 2>&1
+o="$(obj_live dag foundation.user)"
+[[ "$(jq -r '"\(.attributes.displayName.value) \(.drift)"' <<<"${o}")" == "Dag D null" ]] && ok "an applied verb leaves no drift mark" || bad "after user modify: ${o}"
+[[ "$(hist_live dag foundation.user | jq -r '[.changes[] | select(.kind == "change") | "\(.verb) \(.job) \(.actor)"] | join(",")')" == "user modify act-7 lars" ]] \
+    && ok "…its report is a change with the verb, the console's job and actor" || bad "change row: $(hist_live dag foundation.user | jq -c .changes)"
+# Changed outside the manager: the sweep's observation marks it.
+jq '(.user[] | select(.name == "dag") | .displayName) = "Dag X"' "${T}/rec.json" > "${T}/rec.new" && mv "${T}/rec.new" "${T}/rec.json"
+CMDB_URL="http://127.0.0.1:${CP}" fm report >/dev/null 2>&1
+[[ "$(obj_live dag foundation.user | jq -r '"\(.drift.attributes.displayName.was)>\(.drift.attributes.displayName.now)"')" == "Dag D>Dag X" ]] \
+    && ok "…while a change made outside it is marked as drift, with what it was" || bad "outside change: $(obj_live dag foundation.user | jq -c .drift)"
+d="$(fm drift --json)"
+[[ "$(jq -r '"\(.version) \(.findings | length) \(.drift | length) \(.notDecided | length)"' <<<"${d}")" == "2 0 0 0" ]] && ok "drift --json: version 2, no findings here" || bad "drift v2: ${d}"
+
 echo "== without its certificate =="
 mv "${T}/stack/peer" "${T}/stack/peer.away"
 out="$(fm status 2>&1)"; rc=$?

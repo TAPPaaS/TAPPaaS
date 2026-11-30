@@ -8,8 +8,13 @@
 //   status                   what it manages and in what state
 //   report [--discover]      what the modules hold, sent to the Environment CMDB (D13); --json prints it
 //   adopt <instance>         take what a module holds as its desired state (a plan; --apply writes it)
-//   drift                    desired against what the modules hold
+//   drift                    desired against what the modules hold; --json is version 2, each
+//                            difference a finding of the built-in <stack>.drift rule (ADR-055 D13)
 //   item set …               an example change: a plan by default, --apply makes it
+//
+// After every applied verb it reports what it changed as a change, with the
+// verb and the console's job and actor: never as an observation, which the
+// CMDB would mark as drift (ADR-055 D6).
 //
 // Where things are (ADR-054 D5, D12), each overridable for tests:
 //   credentials  /var/lib/tappaas/stack/<component>/credentials/<instance>.json   (TEMPLATE_STACK_DIR)
@@ -23,6 +28,8 @@ import { join } from "path";
 import { DieError, die, info, warn } from "../../../lib/ts/src/cli";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
 import { writeJsonAtomic } from "../../../lib/ts/src/config-io";
+import { changeFields } from "../../../lib/ts/src/job";
+import { driftDocument } from "../../../lib/ts/src/stack-rules";
 
 export const COMPONENT = "template-manager";
 export const STACK = "template";
@@ -136,6 +143,30 @@ async function findAll(): Promise<Record<string, Items>> {
   return found;
 }
 
+// The Environment CMDB's API on env-control (ADR-054 D13), with the token
+// stackHost put in its credentials: the token says who reports, and the CMDB
+// takes objects of this manager's own classes only. A report after an applied
+// verb is a change (`changeFields`): the verb and the console's job and actor,
+// so the CMDB links what it wrote to the job and never takes the manager's own
+// change for drift (ADR-055 D6).
+async function sendReport(doc: { objects: unknown[]; relations: unknown[] }, change?: Record<string, unknown>): Promise<void> {
+  const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
+  const tokenFile = join(stackDir(), "credentials", "cmdb-token");
+  if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
+  const token = readFileSync(tokenFile, "utf8").trim();
+  const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc, ...(change ?? {}) }), signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
+}
+
+// After an applied verb: what it changed, at once, as a change.
+async function reportAfterChange(verb: string, found: Record<string, Items>): Promise<void> {
+  try {
+    await sendReport(reportOf(found), changeFields(verb));
+  } catch (e) {
+    warn(`the Environment CMDB has the change at the next sweep (${(e as Error).message})`);
+  }
+}
+
 function credentialOf(inst: string): Credential {
   const c = credentials().find((x) => x.instance === inst);
   if (!c) die(`${COMPONENT} holds no credential for '${inst}': it manages only the modules that issued it one`);
@@ -168,20 +199,12 @@ export async function run(args: string[]): Promise<number> {
       info(JSON.stringify(doc, null, 2));
       return 0;
     }
-    // The Environment CMDB's API on env-control (ADR-054 D13), with the token
-    // stackHost put in its credentials: the token says who reports, and the CMDB
-    // takes objects of this manager's own classes only.
-    const url = process.env.CMDB_URL ?? "http://127.0.0.1:9098";
-    const tokenFile = join(stackDir(), "credentials", "cmdb-token");
     try {
-      if (!existsSync(tokenFile)) throw new Error(`no token at ${tokenFile} yet`);
-      const token = readFileSync(tokenFile, "utf8").trim();
-      const r = await fetch(`${url}/v1/report`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ source: COMPONENT, ...doc }), signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) throw new Error(`answered ${r.status}: ${((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""}`);
+      await sendReport(doc);
       info(`reported ${doc.objects.length} object(s) to the Environment CMDB`);
       return 0;
     } catch (e) {
-      warn(`the Environment CMDB at ${url} did not take the report (${(e as Error).message}); --json prints it`);
+      warn(`the Environment CMDB did not take the report (${(e as Error).message}); --json prints it`);
       return 1;
     }
   }
@@ -197,12 +220,16 @@ export async function run(args: string[]): Promise<number> {
     }
     writeJsonAtomic(desiredFile(), next);
     info(`adopted ${inst}`);
+    await reportAfterChange("adopt", { [inst]: items });
     return 0;
   }
 
   if (args[0] === "drift") {
     const d = driftOf(readDesired(), await findAll());
-    if (json) info(JSON.stringify({ component: COMPONENT, drift: d }, null, 2));
+    // Version 2 (ADR-055 D13): each difference is a finding of the built-in
+    // <stack>.drift rule; the version 1 items stay under drift.
+    const items = d.map((x) => ({ object: { class: "template.item", name: `${x.instance}/${x.item}` }, change: `${x.item} in ${x.instance} is ${x.actual ?? "absent"}, desired ${x.desired ?? "absent"}`, actual: x.actual, desired: x.desired, cause: x.actual === null ? ("missing" as const) : x.desired === null ? ("unmanaged" as const) : undefined }));
+    if (json) info(JSON.stringify(driftDocument({ component: COMPONENT, stack: STACK, drift: d, items }), null, 2));
     else if (d.length === 0) info("no drift: every adopted module holds what is desired");
     else for (const x of d) info(`${x.instance}: ${x.item} is ${x.actual ?? "absent"}, desired ${x.desired ?? "absent"}`);
     return 0;
@@ -222,6 +249,7 @@ export async function run(args: string[]): Promise<number> {
     desired.instances[inst].items[name] = value;
     writeJsonAtomic(desiredFile(), desired);
     info(`set ${name} = ${value} in ${inst}`);
+    await reportAfterChange("item set", { [inst]: await probe(c) });
     return 0;
   }
 

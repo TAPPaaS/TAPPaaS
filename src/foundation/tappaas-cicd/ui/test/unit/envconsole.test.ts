@@ -213,6 +213,10 @@ async function main(): Promise<void> {
   const swr = readSweep(sw);
   check(swr.failed.join() === "bad" && swr.managers.length === 1 && swr.managers[0].drift.items?.length === 1, "cmdb sweep: when it ran, what failed, each manager's report and drift; a broken file left out");
   check(readSweep(join(dir, "none")).started === null, "…no sweep yet is no sweep, not an error");
+  writeFileSync(join(sw, "pm.json"), JSON.stringify({ component: "pm", time: "2026-11-26T01:30:40Z", report: { rc: 0, output: "" }, drift: { rc: 0, items: ["a"], version: 2, findings: [{ rule: "collaboration.drift", object: { class: "c.space", name: "s" }, severity: "warning" }], notDecided: [{ rule: "collaboration.x", why: "no answer" }], unreached: ["nextcloud"] } }));
+  const v2 = readSweep(sw).managers.find((m) => m.component === "pm")!;
+  check(v2.findings?.[0].rule === "collaboration.drift" && v2.notDecided?.[0].why === "no answer" && v2.unreached?.join() === "nextcloud" && v2.drift.items?.length === 1 && readSweep(sw).managers.find((m) => m.component === "hm")!.findings === undefined,
+    "…a version 2 drift brings its findings, what was not decided and not reached; version 1 has none");
 
   const fakeCmdb = {
     classes: async () => classRows,
