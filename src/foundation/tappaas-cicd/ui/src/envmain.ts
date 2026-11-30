@@ -2,6 +2,7 @@
 // its environment's env-control. See envserver.ts for what it serves, stack.ts
 // for where its verbs come from.
 
+import { AfterApply, envHealth, envHealthOpts } from "./envhealth";
 import { join } from "path";
 import { AccessConfig } from "./access";
 import { EnvConsoleServer } from "./envserver";
@@ -95,7 +96,11 @@ export async function serveEnvironment(o: EnvOpts, version: string): Promise<num
     gate: new GateKeys(fileKeyFetch(o.gateKeyFile), log),
     fixtureActor: fixtures ? (process.env.CONSOLE_FIXTURE_ACTOR ?? "admin") : undefined,
   };
-  const jobs = new Jobs({ stateDir: o.stateDir, configDir: o.stateDir, manifests: () => server?.manifests ?? null, stream, run, log, group: o.group });
+  // After a Stack manager's applied job, its drift is read again and the rules
+  // assessed (ADR-055 D7), so the Health page shows the change's effect at once.
+  const healthOpts = { ...envHealthOpts(), cmdbUrl: o.cmdbUrl, readerTokenFile: o.cmdbTokenFile, stackDir: o.stackDir, sweepDir: join(o.stateDir, "sweep"), out: (l: string) => log(l) };
+  const afterApply = fixtures ? null : new AfterApply(run, join(o.stateDir, "sweep"), () => envHealth(["assess"], healthOpts), log);
+  const jobs = new Jobs({ stateDir: o.stateDir, configDir: o.stateDir, manifests: () => server?.manifests ?? null, stream, run, log, group: o.group, onDone: (job) => afterApply?.done(job) });
   // The front end packaged with the console; it asks GET /environment and,
   // answered, shows the Environment Console's pages.
   const webDir = process.env.CONSOLE_WEB_DIR ?? join(__dirname, "..", "..", "..", "web", "dist");

@@ -17,7 +17,7 @@
 // flapping), the summary to the site.
 
 import { createHash } from "crypto";
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { join } from "path";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "./cmdb";
 import {
@@ -495,4 +495,67 @@ export function findingViews(objects: CmdbObject[], managers: ManagerInput[]): F
     }
   }
   return out.sort((a, b) => SEV_ORDER[b.severity] - SEV_ORDER[a.severity] || a.since.localeCompare(b.since) || a.object.name.localeCompare(b.object.name));
+}
+
+// ── after an applied change (ADR-055 D7) ────────────────────────────────
+
+/** A manager's drift --json, as the sweep keeps it in its file: what the
+ *  sweep's own step writes (env-control.nix), for one manager, now. */
+export function sweepDriftOf(rc: number, stdout: string): Obj {
+  let doc: Obj | null = null;
+  try {
+    doc = JSON.parse(stdout) as Obj;
+  } catch {
+    doc = null;
+  }
+  const items = doc && Array.isArray(doc.drift) ? doc.drift : null;
+  return { rc, items, ...(doc && doc.version === 2 ? { version: 2, findings: doc.findings ?? [], notDecided: doc.notDecided ?? [], unreached: doc.unreached ?? [] } : {}) };
+}
+
+/** After a manager's job applied: its drift read again into its sweep file,
+ *  then the rules assessed, so a fix clears its finding at once and a change
+ *  that opened a weakness shows at once. Runs one at a time; a job that
+ *  finishes meanwhile is taken by the next run. */
+export class AfterApply {
+  private running = false;
+  private pending = new Set<string>();
+  constructor(
+    private readonly run: (bin: string, args: string[], timeoutMs?: number) => Promise<{ rc: number; stdout: string; ran?: boolean }>,
+    private readonly sweepDir: string,
+    private readonly assessNow: () => Promise<unknown>,
+    private readonly log: (line: string) => void = () => undefined,
+  ) {}
+
+  /** A finished job: only an applied one of a Stack manager that succeeded counts. */
+  done(job: { kind?: string; state?: string; exit?: number | null; bin?: string }): void {
+    if (job.kind !== "apply" || job.state !== "done" || job.exit !== 0 || !job.bin) return;
+    this.pending.add(job.bin);
+    void this.drain();
+  }
+
+  private async drain(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      while (this.pending.size) {
+        const bins = [...this.pending];
+        this.pending.clear();
+        for (const bin of bins) {
+          const f = join(this.sweepDir, `${bin}.json`);
+          if (!existsSync(f)) continue; // not a manager the sweep knows
+          const r = await this.run(bin, ["drift", "--json"], 30 * 60_000);
+          try {
+            const cur = JSON.parse(readFileSync(f, "utf8")) as Obj;
+            writeFileSync(`${f}.new`, JSON.stringify({ ...cur, time: new Date().toISOString(), drift: sweepDriftOf(r.rc, r.stdout) }));
+            renameSync(`${f}.new`, f);
+          } catch (e) {
+            this.log(`after ${bin}'s change: its sweep file could not be updated: ${(e as Error).message}`);
+          }
+        }
+        await this.assessNow().catch((e: Error) => this.log(`after a change: env-health assess failed: ${e.message}`));
+      }
+    } finally {
+      this.running = false;
+    }
+  }
 }

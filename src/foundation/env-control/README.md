@@ -56,11 +56,14 @@ objects with the health token. A finding goes only when its rule decided and no
 longer finds it; one its manager could not decide stays, and is unknown after 49
 hours (3 for a CMDB rule). Each transition is a line of JSON on stdout.
 
-It runs at the end of the nightly sweep, and every hour (`env-health.timer`,
-`--cmdb-only`). The health token is made once by `env-cmdb-health-token`:
+It runs at the end of the nightly sweep, every hour (`env-health.timer`,
+`--cmdb-only`), and after every applied job of a Stack manager in the
+Environment Console: the console reads that manager's `drift --json` again into
+its sweep file, then assesses, so a fix clears its finding at once. The health token is made once by `env-cmdb-health-token`:
 `/var/lib/env-cmdb/tokens/env-health` names the writer to the CMDB, and
 `/var/lib/env-cmdb/health-token` is the console group's copy. The Health page
 lists the findings under *What the Stacks' rules found*.
 
 Not yet: rule settings, accepted exceptions and acknowledgements; notices and
-the digest; the summary to the site; a pass when a drift is detected.
+the digest; the summary to the site; a pass when a drift is detected; only the
+objects a job touched (`--objects`) after a job.

@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { CmdbObject, CmdbRelationRow } from "../../src/cmdb";
-import { ManagerInput, StoredFinding, assess, causeLine, findingViews, readManagers, sweepFindings } from "../../src/envhealth";
+import { AfterApply, ManagerInput, StoredFinding, assess, causeLine, findingViews, readManagers, sweepFindings } from "../../src/envhealth";
+import { readFileSync } from "fs";
 import { StackRule, builtinRules } from "../../../lib/ts/src/stack-rules";
 
 let passed = 0;
@@ -117,5 +118,26 @@ try {
   rmSync(d, { recursive: true, force: true });
 }
 
-console.log(`\nenvhealthrules: ${passed} passed, ${failed} failed`);
-if (failed) process.exit(1);
+console.log("== after an applied change ==");
+void (async () => {
+  const d2 = mkdtempSync(join(tmpdir(), "afterapply-"));
+  try {
+    writeFileSync(join(d2, "devops-manager.json"), JSON.stringify({ component: "devops-manager", time: "old", report: { rc: 0, output: "r" }, drift: { rc: 0, items: ["old"] } }));
+    const calls: string[] = [];
+    let assessed = 0;
+    const aa = new AfterApply(async (bin, args) => { calls.push(`${bin} ${args.join(" ")}`); return { rc: 0, stdout: JSON.stringify({ component: bin, version: 2, findings: [], notDecided: [], unreached: [], drift: [] }) }; }, d2, async () => { assessed++; });
+    aa.done({ kind: "preview", state: "done", exit: 0, bin: "devops-manager" });
+    aa.done({ kind: "apply", state: "done", exit: 1, bin: "devops-manager" });
+    aa.done({ kind: "apply", state: "done", exit: 0, bin: "unknown-manager" });
+    await new Promise<void>((r) => setTimeout(() => r(), 20));
+    check(calls.length === 0 && assessed === 1, "a preview, a failed apply: nothing; an unknown bin: assessed, not read");
+    aa.done({ kind: "apply", state: "done", exit: 0, bin: "devops-manager" });
+    await new Promise<void>((r) => setTimeout(() => r(), 20));
+    const f = JSON.parse(readFileSync(join(d2, "devops-manager.json"), "utf8"));
+    check(calls.join() === "devops-manager drift --json" && f.drift.version === 2 && f.drift.items.length === 0 && f.report.output === "r" && assessed === 2, "an applied job of a manager: its drift read again into its sweep file, its report kept, then assessed");
+  } finally {
+    rmSync(d2, { recursive: true, force: true });
+  }
+  console.log(`\nenvhealthrules: ${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+})();
