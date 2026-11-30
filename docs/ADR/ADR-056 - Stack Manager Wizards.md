@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — the operator's first answer is in (2026-11-29: question 1); the rest are open, at the end, in priority order |
-| **Version** | 0.2 |
+| **Status** | **Proposed** — the operator's answers are in (2026-11-29 and 11-30: questions 1 to 6); the rest are open, at the end, in priority order |
+| **Version** | 0.3 |
 | **Date** | 2026-11-29 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | How a Stack manager (ADR-054) offers a guided set-up of several steps in the Environment Console. Amends ADR-054 D7 (the console's menu and what it reads of a manager's model) and D14 (the foundation-manager may ask the site for a module, D7 here). Builds on ADR-034 D10 (the Setup wizard: an ordered checklist over jobs, its state derived from the records), the console plan's sections 3, 7 and 11 (operations, forms that pick, lists a manager declares), ADR-055 (the match language; findings as a wizard's last check; a wizard as a rule's fix). |
-| **Changelog** | v0.2 (2026-11-29): **the operator's answer on asking the site** (D7): a request goes to a **request queue** at the site, small at first, the start of change management; it is approved by itself when the person asking is also a site administrator and the site has room. That the person is one is proven by the gate's signed token, not by a name `env-control` gives. · v0.1 (2026-11-29): first draft, from the operator's direction of 2026-11-29: a manager registers wizards in the Environment Console's menu, under its own heading, beside its lists. The first user is the devops Stack's manager ("set up a development group"), designed in its own document, outside this repository. |
+| **Changelog** | v0.3 (2026-11-30): the operator's answers: the console orders steps across managers; answers are read back from what was made; secrets on standard input and never kept; Run all is offered; the check at the end does not block (questions 2 to 6). · v0.2 (2026-11-29): **the operator's answer on asking the site** (D7): a request goes to a **request queue** at the site, small at first, the start of change management; it is approved by itself when the person asking is also a site administrator and the site has room. That the person is one is proven by the gate's signed token, not by a name `env-control` gives. · v0.1 (2026-11-29): first draft, from the operator's direction of 2026-11-29: a manager registers wizards in the Environment Console's menu, under its own heading, beside its lists. The first user is the devops Stack's manager ("set up a development group"), designed in its own document, outside this repository. |
 
 A Stack manager's verbs each do one thing to one object, and the Environment Console offers each as a
 button on that object. Setting something up for real takes several of them, often from more than one
@@ -328,9 +328,9 @@ with its job and actor (ADR-055 D6), so nothing a wizard makes is taken for drif
 | 1 | ~~**May an Environment ask the site for a module**~~ | **Decided (operator, 2026-11-29): yes, as a request in a queue at the site** (D7), small at first; approved by itself when the person asking is also a site administrator and the site has room |
 | 1a | **How the site knows the person asking is a site administrator** (D7): the Environment Console passes on the gate's signed token and the peer verifies it; or the peer believes the name `env-control` gives? | **The signed token.** Believing a name would let a compromised `env-control` approve its own requests |
 | 1b | **Where the queue is kept and shown**: records at the site, a Requests page in the site console, the site's owner told in the digest? | **Yes**; and nothing more of change management until a second kind of request is wanted |
-| 2 | **Steps across managers** (D4): the console orders steps of several managers, or a wizard is always one manager's verb? | **The console orders them.** No manager calls another, and the group of people always starts in the foundation |
-| 3 | **Where a wizard's answers live** (D3): read back from what was made, a draft in the browser until then; or a record on the server? | **Read back.** It is the site wizard's rule, and nothing can go stale |
-| 4 | **Secrets** (D6): on standard input, never kept, asked again on resume? | **Yes**, as the site's wizard does |
-| 5 | **Run all** (D4): offered, stopping when a preview shows more than was announced; or always step by step? | **Offered.** A set-up of nine steps applied by hand one by one is where people stop reading previews |
-| 6 | **The check at the end** (D8): a finding above a suggestion leaves the wizard "set up, with things to look at"; or does it block the end? | **It does not block**: what was made is made. It is listed, with its fix |
+| 2 | ~~**Steps across managers**~~ | **Decided (operator, 2026-11-30): the console orders them** (D4); no manager calls another |
+| 3 | ~~**Where a wizard's answers live**~~ | **Decided (operator, 2026-11-30): read back from what was made**, a draft in the browser until the first step is applied (D3) |
+| 4 | ~~**Secrets**~~ | **Decided (operator, 2026-11-30): on standard input, never kept, asked again on resume** (D6) |
+| 5 | ~~**Run all**~~ | **Decided (operator, 2026-11-30): offered**, stopping when a preview shows more than was announced (D4) |
+| 6 | ~~**The check at the end**~~ | **Decided (operator, 2026-11-30): it does not block**; what it finds is listed with its fix (D8) |
 | 7 | **Many wizards** (D5): all in the menu, or the first three and "More…"? | **Three and "More…"** from the fifth on |
