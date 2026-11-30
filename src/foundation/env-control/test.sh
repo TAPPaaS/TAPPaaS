@@ -28,7 +28,7 @@ _astappaas="$(remote "ps -o args= -u tappaas" | grep -F /var/lib/tappaas/stack/ 
 # A paid Stack manager comes as a ready binary (ADR-054 D8): nix-ld's shim at
 # the standard loader path lets it start; each one delivered so is the binary
 # its descriptor names and answers as its own user.
-[[ "$(remote "readlink -f /lib64/ld-linux-x86-64.so.2")" == */libexec/nix-ld ]] \
+[[ "$(remote "readlink -f /lib64/ld-linux-x86-64.so.2")" == */*-nix-ld-*/*/nix-ld ]] \
     && pass "env-control starts ready binaries (nix-ld)" || fail "env-control has no nix-ld: a ready binary does not start (env-control's update)"
 for _d in $(remote "grep -l '\"delivery\":\"binary\"' /var/lib/tappaas/stack/*/descriptor.json"); do
     _c="$(remote "jq -r .component ${_d}")"; _s="$(remote "jq -r .sha256 ${_d}")"
