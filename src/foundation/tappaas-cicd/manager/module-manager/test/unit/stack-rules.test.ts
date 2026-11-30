@@ -49,6 +49,8 @@ console.log("== a rules file's checks ==");
     match: { object: { name: { glob: "*-admins" } }, related: [{ relation: "member-of", walk: "inbound", count: { lte: 1 } }] }, fix: [{ operation: "user groups" }, { decision: "One person administers this environment." }] }] };
   const model = { classes: new Set(["foundation.role", "foundation.user"]), relations: new Set(["member-of"]), operations: new Set(["user groups"]) };
   check(checkRules(ok, "foundation", model).length === 0, "the ADR's example rule passes");
+  const other = { schema: 1, rules: [{ ...ok.rules[0], id: "foundation.x", fix: [{ elsewhere: "devops", operation: "member remove" }] }] };
+  check(checkRules(other, "foundation", model).length === 0, "…a fix that is another Stack's operation is one fix, not checked against this model");
   const bad = { schema: 1, rules: [
     { id: "home.x", kind: "odd", type: "impact", on: "home.nothing", title: "t", says: "{object.size} see ADR-055", evaluate: "cmdb", fix: [{ operation: "nope" }] },
     { id: "devops.y", kind: "security", type: "threat", on: "foundation.role", title: "t", says: "s", severity: "warning", evaluate: "manager" },

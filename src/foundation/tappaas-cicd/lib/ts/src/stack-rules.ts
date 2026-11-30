@@ -343,7 +343,8 @@ export function checkRules(file: unknown, stack: string, model: ModelView = {}):
     }
     if (/\bADR-\d+|#\d{2,}\b/.test(`${r.title} ${r.says}`)) err(id, "what a person reads names no ADR or issue");
     for (const fx of r.fix ?? []) {
-      const keys = Object.keys(fx ?? {}).filter((k) => FIX_KEYS.includes(k));
+      // {elsewhere, operation} is one fix: another Stack's operation.
+      const keys = Object.keys(fx ?? {}).filter((k) => FIX_KEYS.includes(k) && !(k === "operation" && "elsewhere" in (fx as Obj)));
       if (keys.length !== 1) { err(id, `fix: one of ${FIX_KEYS.join(", ")}`); continue; }
       const o = fx as Obj;
       if (typeof o.operation === "string" && !("elsewhere" in o) && model.operations && !model.operations.has(o.operation)) err(id, `fix: no operation ${o.operation} in the manager's model`);
