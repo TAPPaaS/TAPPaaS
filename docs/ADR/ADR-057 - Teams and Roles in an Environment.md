@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — the operator's decisions of 2026-11-30 are in; open questions at the end |
-| **Version** | 0.4 |
+| **Status** | **Proposed** — every question is decided (operator, 2026-11-30); none is open. Ready to be accepted |
+| **Version** | 0.5 |
 | **Date** | 2026-11-30 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | Where a person's detailed roles in an Environment are kept, so that every Stack in that Environment can use them and no other Environment sees them. Amends ADR-007a (a User's record says which roles they hold in each team; a Role may belong to an Environment), ADR-054 D14 (the foundation-manager's model and verbs: teams, roles, and the roles on a membership) and D13 (a manager's model file may name the roles its Stack uses), ADR-055 D4 (a rule may match on a relation's attributes). Builds on ADR-007a (Organization, Group, User, Role), ADR-054 D14 (a group belongs to an Environment; the peer shows an Environment only its own groups), ADR-040 (a relation carries attributes, with history), ADR-056 (wizards set teams up). |
-| **Changelog** | v0.4 (2026-11-30): **a role is held on a team membership** (operator, after a worked example of two teams and nine people and a class diagram). The role assignment is the fact "this person, in this team, has this role"; it is kept on the membership, not as a group. One group per team, none per role. v0.2's default (a role for the whole Environment) gave a person in two teams every role in both; a group per role per team was right and made the group model large. · v0.3 (2026-11-30): two Stacks that name the same role mean the same role. · v0.2 (2026-11-30): teams and roles are orthogonal; roles come with the Stacks; an Environment's administrators may add their own; a role may be held for a part of the work. · v0.1 (2026-11-30): first draft: detailed roles are within an Environment and across the Stacks in it, may be seen at the site, and a person in two Environments shows in each only the roles held there. |
+| **Changelog** | v0.5 (2026-11-30): the operator's answers: a Stack's roles are made when first needed, typically by the wizard that sets a project up; the assignments are also written to the user's attributes in Authentik. No question is open. · v0.4 (2026-11-30): **a role is held on a team membership** (operator, after a worked example of two teams and nine people and a class diagram). The role assignment is the fact "this person, in this team, has this role"; it is kept on the membership, not as a group. One group per team, none per role. v0.2's default (a role for the whole Environment) gave a person in two teams every role in both; a group per role per team was right and made the group model large. · v0.3 (2026-11-30): two Stacks that name the same role mean the same role. · v0.2 (2026-11-30): teams and roles are orthogonal; roles come with the Stacks; an Environment's administrators may add their own; a role may be held for a part of the work. · v0.1 (2026-11-30): first draft: detailed roles are within an Environment and across the Stacks in it, may be seen at the site, and a person in two Environments shows in each only the roles held there. |
 
 A Stack's manager needs to know more about a person than "is in this Environment": who writes, who
 reviews, who releases, who installs. If each Stack kept that itself, the same person would have a
@@ -221,10 +221,10 @@ are in each. The console's graph shows a relation's attributes, which it does no
 Decided on 2026-11-30 (operator): a role is held on a team membership, with one group per team and
 none per role; teams and roles are orthogonal; roles come with the Stacks; an Environment's
 administrators may add their own; two Stacks naming the same role mean the same role; a role may be
-held for a part of the work. Left:
+held for a part of the work. None is left:
 
 | # | Question | Proposal |
 |---|---|---|
-| 1 | **A Stack's roles are made when first needed** (D3): by a button on the Roles list or by a wizard's step; or by installing the Stack's manager? | **When first needed.** Installing happens at the site; making a role is the Environment's act and is recorded as one |
-| 2 | **The assignments also written to the user's attributes in Authentik** (D4), so the site's Authentik administration shows them and a sign-in claim can be built later? | **Yes**: it costs little, and without it Authentik shows teams with no hint of who does what |
-| 3 | **No role outside a team** (D1): someone who should hold a role in every team is given it in each | **Yes.** An Environment-wide role is what went wrong in the example |
+| 1 | ~~**A Stack's roles are made when first needed**~~ | **Decided (operator, 2026-11-30): yes**, typically as part of running the wizard that sets a project up (D3) |
+| 2 | ~~**The assignments also written to the user's attributes in Authentik**~~ | **Decided (operator, 2026-11-30): yes** (D4) |
+| 3 | ~~**No role outside a team**~~ | **Follows from the decision** that a role is held on a team membership (D1): someone who should hold a role in every team is given it in each |
