@@ -723,6 +723,25 @@ proxy_add_aliases() {
         info "  Retired alias ${alias}"
         CHANGES_MADE=true  # shellcheck disable=SC2034  # read by the caller
     done < <(sed -n 's/^Deleted stale domain: //p' <<<"${out}")
+    # A redirect handler can outlive its alias domain: rename a module back
+    # (proxyDomain=old, alias old dropped) and the primary takes over the Caddy
+    # domain 'old', so the domain prune above no longer sees it — but the
+    # '<description>@old' redirect stays on it and sends 'old' to the new name.
+    # Prune the alias handlers too, keeping the declared ones.
+    if caddy-manager prune-handlers --help >/dev/null 2>&1; then
+        local -a keep_h=()
+        local k
+        for ((k = 1; k < ${#keep[@]}; k += 2)); do keep_h+=(--keep "${description}@${keep[k]}"); done
+        out="$(caddy-manager prune-handlers --description-prefix "${description}@" \
+            "${keep_h[@]+"${keep_h[@]}"}" --no-ssl-verify 2>&1)" \
+            || { warn "Could not prune stale alias redirects (non-fatal)"; return 0; }
+        while IFS= read -r alias; do
+            [[ -n "${alias}" ]] || continue
+            info "  Retired the redirect ${alias}"
+            # shellcheck disable=SC2034  # read by the caller
+            CHANGES_MADE=true
+        done < <(sed -n "s/^  Handler '\(.*\)' deleted.*/\1/p" <<<"${out}")
+    fi
     return 0
 }
 
