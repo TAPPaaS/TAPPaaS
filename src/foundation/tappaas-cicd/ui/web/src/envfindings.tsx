@@ -7,7 +7,7 @@ import { useRead } from "./api";
 import { FindingView, findingsSentence, fixWords, stackGroups } from "./envfindingsmodel";
 import { Dot, Link, ReadState, Section, since, when } from "./ui";
 
-function FindingRow({ f }: { f: FindingView }) {
+export function FindingRow({ f }: { f: FindingView }) {
   const fixes = f.fixes.map(fixWords).filter(Boolean);
   return (
     <li>
@@ -62,6 +62,31 @@ export function StackFindings() {
           ) : null}
         </div>
       ))}
+    </Section>
+  );
+}
+
+/** The findings on a module and the objects part of it (its module page). */
+export function ModuleFindings({ ids, name }: { ids: Set<string>; name: string }) {
+  const r = useRead<FindingView[]>("cmdb/findings", 30_000);
+  const fs = (r.env?.data ?? []).filter((f) => ids.has(f.object.id));
+  return (
+    <Section title="What the Stacks' rules found on it" aside={r.env?.at ? <span className="muted small">read {since(r.env.at)}</span> : undefined}>
+      <ReadState env={r.env} failure={r.failure} what="what the Stacks' rules found" />
+      {r.env?.data ? (
+        fs.length ? (
+          <>
+            <p className="env-health-sum">{findingsSentence(fs)}</p>
+            <ul className="env-health">
+              {fs.map((f) => (
+                <FindingRow key={`${f.object.id}|${f.rule}|${f.key ?? ""}`} f={f} />
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="muted">The Stacks' rules find nothing on {name} or what is part of it.</p>
+        )
+      ) : null}
     </Section>
   );
 }

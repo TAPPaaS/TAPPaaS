@@ -6,10 +6,12 @@
 // record in the Environment CMDB, the graph, the managers' last sweep and the
 // Environment's jobs. Overview (the site's panes, no Operate; what it holds and
 // who may use it), Performance, Operate (every operation the Stack managers
-// offer on it), Drift (what the last sweep found different) and Activity.
+// offer on it), Drift (what the Stacks' rules found on it and its parts, and
+// what the last sweep found different) and Activity.
 // When the site cannot be asked, the Overview says so and shows the module's
 // record in the Environment CMDB instead.
 
+import { ModuleFindings } from "./envfindings";
 import { useState } from "react";
 import { Read, useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
@@ -213,6 +215,7 @@ export function EnvModule({ name }: { name: string }) {
       {g && mod && tab === "Overview" ? <Overview id={mod.id} g={g} model={model} site={site} /> : null}
       {mod && tab === "Performance" ? <ModulePerformance name={name} inEnvironment /> : null}
       {g && mod && tab === "Operate" ? <Operate id={mod.id} g={g} model={model} /> : null}
+      {tab === "Drift" && g && mod ? <ModuleFindings name={name} ids={new Set([mod.id, ...g.relations.filter((x) => x.type === "part-of" && x.to === mod.id).map((x) => x.from)])} /> : null}
       {tab === "Drift" ? <Drift name={name} /> : null}
       {g && mod && tab === "Activity" ? <Activity id={mod.id} g={g} model={model} /> : null}
     </div>
