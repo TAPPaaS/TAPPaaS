@@ -2,8 +2,8 @@
 #
 # test-forgejo-fields.sh — the forgejo module's forge-wide fields reach app.ini.
 #
-# forgejo/fields.json declares three fields; forgejo.nix turns each into
-# app.ini keys. Claims, checked without a VM:
+# forgejo/fields.json declares three app.ini fields (and one only the
+# credential hook reads); forgejo.nix turns each of the three into app.ini keys. Claims, checked without a VM:
 #
 #   1. Every field has the same default in fields.json and in forgejo.nix.
 #   2. At their defaults (absent, or set to the default) the fields write
@@ -30,8 +30,11 @@ ck() { if [[ "$2" == "$3" ]]; then echo "  ok: $1"; PASS=$((PASS+1)); else echo 
 # ── 1. one default, in both places ──────────────────────────────────────────
 echo "defaults agree"
 F="${FORGEJO}/fields.json"; NIX="${FORGEJO}/forgejo.nix"
-ck "three fields declared" "forgejoDefaultUserVisibility forgejoExploreRequireSignin forgejoPasswordSignin" \
-    "$(jq -r '.fields | keys | join(" ")' "${F}")"
+# The fields forgejo.nix writes into app.ini are the ones its service uses; a
+# field only a hook reads (stackWriteOrganisations, stack-credential.sh) is not one.
+ck "three app.ini fields declared" "forgejoDefaultUserVisibility forgejoExploreRequireSignin forgejoPasswordSignin" \
+    "$(jq -r '[.fields | to_entries[] | select((.value.usedBy // []) | index("general")) | .key] | sort | join(" ")' "${F}")"
+ck "stackWriteOrganisations is the credential hook's, not read by forgejo.nix" "0" "$(grep -c stackWriteOrganisations "${NIX}")"
 for b in forgejoExploreRequireSignin forgejoPasswordSignin; do
     d="$(jq -r --arg f "${b}" '.fields[$f].default' "${F}")"
     ck "${b}: nix default is ${d}" "1" "$(grep -c "boolField \"${b}\" ${d};" "${NIX}")"
