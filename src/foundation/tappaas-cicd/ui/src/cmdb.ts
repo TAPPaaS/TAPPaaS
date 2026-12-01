@@ -48,7 +48,7 @@ export interface CmdbShow {
   displayName?: string | null;
   attributes: Record<string, { value: unknown; source: string; since: string }>;
   drift: unknown;
-  relations: { id: number | string; type: string; direction: "in" | "out"; other: CmdbEnd; source?: string; since?: string }[];
+  relations: { id: number | string; type: string; direction: "in" | "out"; other: CmdbEnd; source?: string; since?: string; attributes?: Obj | null }[];
 }
 
 // GET /v1/objects/<id>/history: every period of every attribute.

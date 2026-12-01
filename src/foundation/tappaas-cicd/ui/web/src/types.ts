@@ -1019,7 +1019,7 @@ export interface CiRecord {
   name: string;
   label: string;
   attributes: { name: string; value: unknown; source: string; since: string }[];
-  relations: { id: string; type: string; direction: "in" | "out"; other: CiEnd; source: string | null; since: string | null }[];
+  relations: { id: string; type: string; direction: "in" | "out"; other: CiEnd; source: string | null; since: string | null; attributes?: Record<string, unknown> | null }[];
   drift: unknown;
   events: { type: string; status: HealthStatus; reason: string | null; message: string | null; since: string | null; source: string | null; derived: boolean; acknowledged: boolean; maintenance: boolean }[];
 }

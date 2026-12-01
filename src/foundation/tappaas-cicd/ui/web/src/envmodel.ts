@@ -152,6 +152,7 @@ export interface EnvSweep {
 // The foundation's classes, which the Users and Modules pages list.
 export const USER = "foundation.user";
 export const GROUP = "foundation.role";
+export const DUTY = "foundation.duty"; // a role of the Environment, held on a team membership (ADR-057)
 export const MODULE = "foundation.module";
 
 // ── words ─────────────────────────────────────────────────────────────
@@ -689,7 +690,7 @@ export interface ListPage {
   stack: string | null;
 }
 
-export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their groups and what they have", classes: [USER, GROUP], find: "Find a user or a group", pick: "a user or a group", back: "Users and groups", manager: null, stack: null };
+export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their groups and teams, the roles they hold in them, and what they have", classes: [USER, GROUP, DUTY], find: "Find a user, a group or a role", pick: "a user, a group or a role", back: "Users, groups and roles", manager: null, stack: null };
 export const MODULES_PAGE: ListPage = { page: "modules", title: "Modules", about: "the modules of this environment and what they hold", classes: [MODULE], find: "Find a module", pick: "a module", back: "Modules", manager: null, stack: null };
 export const BUILT_IN_LISTS: ListPage[] = [USERS_PAGE, MODULES_PAGE];
 

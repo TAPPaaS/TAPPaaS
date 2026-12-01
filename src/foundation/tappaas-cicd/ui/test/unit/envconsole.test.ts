@@ -16,6 +16,7 @@ import { readDescriptor, scanStack, stackArgv, stackRunner, stackStamp } from ".
 import { check, done } from "./check";
 import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
+import { relationWords } from "../../web/src/relationwords";
 import { EnvCmdbReads, envGraph, envModel, parseField, parseList, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
 import { buildArgv } from "../../web/src/argv";
 import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
@@ -566,6 +567,8 @@ async function main(): Promise<void> {
     const withWizards = { ...two, wizards: [wz("household-manager", "home", "Set up a child", "home-child"), wz("forge-manager", "forge", "Set up a project", "project"), wz("template-manager", "template", "Set up items", "template-items")] };
     check(items(M.envMenu(withWizards)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,Set up a project=/wizards/project,[Home],Accounts=/lists/accounts,Set up a child=/wizards/home-child,[Template],Set up items=/wizards/template-items",
       "…a Stack's wizards after its lists, under its name; a Stack with only a wizard gets its heading too");
+    check(relationWords({ roles: ["developer", { role: "release-manager", for: "billing" }] }) === "roles: developer, release-manager for billing" && relationWords({ roles: [] }) === "roles: none", "a membership's roles in words, one held for a part said so");
+    check(M.USERS_PAGE.classes.join() === "foundation.user,foundation.role,foundation.duty", "the Users page lists users, groups and teams, and the environment's roles");
     check(JSON.stringify(M.envRoute("/wizards/template-items")) === '{"page":"wizard","path":"template-items"}' && M.envRoute("/wizards/Bad").page === "none", "…a wizard's page is /wizards/<path>");
 
     // A list's routes.

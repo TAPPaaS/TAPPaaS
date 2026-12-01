@@ -26,6 +26,7 @@ export interface CiRelation {
   other: CmdbEnd;
   source: string | null;
   since: string | null;
+  attributes: Record<string, unknown> | null; // the relation's own (the roles held on a team membership)
 }
 
 export interface CiEvent {
@@ -86,7 +87,7 @@ export function ciRecord(show: CmdbShow, now: number): CiRecord {
       .map(([name, a]) => ({ name, value: a.value, source: a.source, since: a.since }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     relations: show.relations
-      .map((r) => ({ id: String(r.id), type: r.type, direction: r.direction, other: r.other, source: r.source ?? null, since: r.since ?? null }))
+      .map((r) => ({ id: String(r.id), type: r.type, direction: r.direction, other: r.other, source: r.source ?? null, since: r.since ?? null, attributes: r.attributes && Object.keys(r.attributes).length ? r.attributes : null }))
       .sort((a, b) => Number(a.direction === "in") - Number(b.direction === "in") || a.type.localeCompare(b.type) || a.other.name.localeCompare(b.other.name)),
     drift: show.drift ?? null,
     events: openEvents(values, now),

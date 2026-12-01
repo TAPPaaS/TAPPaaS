@@ -6,6 +6,7 @@
 // Opened from the Health view's panel and from a device on the Site page;
 // embedded on an asset's page (AssetPage.tsx).
 
+import { relationWords } from "../relationwords";
 import { useEffect, useState } from "react";
 import { useRead } from "../api";
 import { CiHistoryRow, CiRecord, CiTraceStep } from "../types";
@@ -197,6 +198,7 @@ export function CiPanel({ start, close, back, embedded, only }: { start: CiRef; 
               {[...out, ...inc].map((x) => (
                 <li key={`${x.direction}${x.id}`}>
                   <span className="muted small">{x.type} {x.direction === "out" ? "→" : "←"}</span> <Pick id={x.other.id} label={x.other.name} open={open} /> <span className="muted small">{x.other.class}{x.source ? ` · ${x.source}` : ""}{x.since ? ` · since ${when(x.since)}` : ""}</span>
+                  {x.attributes ? <span className="small"> · {relationWords(x.attributes)}</span> : null}
                 </li>
               ))}
             </ul>
