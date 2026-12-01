@@ -41,6 +41,15 @@
       "default": true,
       "example": false,
       "note": "Sets [service] ENABLE_INTERNAL_SIGNIN and ENABLE_BASIC_AUTHENTICATION together. Off, a local admin made for an emergency cannot sign in on the web: turn the field back on for as long as one is needed. With the forge's name unpublished there is no Authentik sign-in, so off leaves nobody able to sign in on the web."
+    },
+    "stackWriteOrganisations": {
+      "description": "The organisations a Stack manager may change, by the manager's name: {\"devops-manager\": [\"tappaas\"]}. For a manager named here, the credential the forge issues it gains a write part: an account stack-<manager>-write, no administrator, an owner of exactly these organisations, with a token that may change organisations (teams, their repositories and members) and read. A manager not named gets the read credential only.",
+      "type": "object",
+      "requiredBy": [],
+      "usedBy": [],
+      "default": {},
+      "example": { "devops-manager": ["tappaas"] },
+      "note": "Read by stack-credential.sh issue, not by forgejo.nix: changing it rebuilds nothing. Hand the new credential over with stack-credentials.sh reissue <env-control instance>. Owner rights are made through a throwaway administrator deleted again at once; the write account can never make accounts, so a person signs in to the forge once before a manager can put them in a team."
     }
   }
 }

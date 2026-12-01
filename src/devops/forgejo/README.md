@@ -58,6 +58,17 @@ administrator all the same: only an administrator can list every account and org
 the branch protections, push mirrors and webhooks of every repository. Its password is random and
 never kept. Removing the manager, or Forgejo, deletes the account and its token.
 
+**Writing, where the site says so.** The field `stackWriteOrganisations` names, per manager, the
+organisations it may change (`module-manager modify <forgejo> --set 'stackWriteOrganisations={"devops-manager":["tappaas"]}'`,
+then `stack-credentials.sh reissue <env-control instance>`). For a manager named there the
+credential gains a `write` part: an account `stack-<manager>-write`, **no administrator**, an owner
+of exactly those organisations, with a token of `write:organization,read:organization,read:repository,read:user`.
+It can make and change those organisations' teams, their repositories and members, and nothing
+else; it cannot make accounts, so a person signs in once before a manager can put them in a team.
+Making it an owner takes an administrator's token: a throwaway administrator is made on the VM for
+that and deleted again at once, with its token, also when something fails. Removing the manager
+deletes the write account too. Tested offline by `test-stack-credential.sh`.
+
 ## Dependencies
 
 | Depends on | Purpose |

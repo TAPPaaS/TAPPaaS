@@ -16,6 +16,16 @@
 #
 # Made with Forgejo's own command line on the VM (forgejo-admin); the token is
 # made there and comes back on ssh's stdout, on no command line.
+#
+# A write part, only where the site says so: when the module field
+# stackWriteOrganisations names organisations for this manager
+# ({"devops-manager": ["tappaas"]}), `issue` also makes `stack-<manager>-write`,
+# no administrator, a member of each named organisation's Owners team, with a
+# token of write:organization,read:organization,read:repository,read:user, and
+# adds it to the credential as `write` (the manager writes only with that).
+# Putting it in the Owners teams takes an administrator's token: a throwaway
+# administrator is made for it and deleted again, its token with it, whatever
+# happens. `revoke` deletes the write account too.
 set -euo pipefail
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh" >/dev/null 2>&1 || true
 
@@ -29,10 +39,53 @@ zone="$(jq -r '.zone0 // "srvWork"' "${cfg}")"
 host="${vm}.${zone}.internal"
 account="stack-${mgr}"
 scopes="read:admin,read:organization,read:repository,read:user"
+waccount="stack-${mgr}-write"
+wscopes="write:organization,read:organization,read:repository,read:user"
+# The organisations the site lets this manager write in; none: no write part.
+worgs="$(jq -r --arg m "${mgr}" '(.stackWriteOrganisations // {})[$m] // [] | .[]' "${cfg}" 2>/dev/null || true)"
+for o in ${worgs}; do [[ "${o}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]] || { echo "stackWriteOrganisations: ${o} is not an organisation's name" >&2; exit 2; }; done
+api="${FORGEJO_API:-http://${host}:3000/api/v1}" # FORGEJO_API: tests
 # Where the forge is published, as forgejo.nix decides it: none while it has no public name.
 public="$(jq -r '(.config["network:proxy"].proxyDomain // .proxyDomain // "") as $d
   | if $d != "" and (.proxyPublished != false) then "https://\($d)" else "" end' "${cfg}")"
-on_vm() { ssh -o BatchMode=yes -o ConnectTimeout=20 "tappaas@${host}" "$@"; }
+on_vm() { ${STACK_CRED_SSH:-ssh} -o BatchMode=yes -o ConnectTimeout=20 "tappaas@${host}" "$@"; }
+
+# The write account, an owner of the organisations named, and its token on stdout.
+issue_write() {
+  local tmp ttoken wtoken
+  tmp="tappaas-tmp-$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
+  # The account (made again, so a reissue starts clean) and a throwaway administrator's token.
+  ttoken="$(on_vm 'bash -s' <<EOSH | tail -1 | tr -d '[:space:]'
+set -euo pipefail
+sudo forgejo-admin admin user delete --username ${waccount} >/dev/null 2>&1 || true
+sudo forgejo-admin admin user create --username ${waccount} --email ${waccount}@noreply.invalid --random-password --must-change-password=false >/dev/null
+sudo forgejo-admin admin user create --username ${tmp} --email ${tmp}@noreply.invalid --random-password --must-change-password=false --admin >/dev/null
+sudo forgejo-admin admin user generate-access-token --username ${tmp} --token-name ${tmp} --scopes write:organization,read:organization --raw
+EOSH
+)" || ttoken=""
+  local rc=0
+  wtoken="$(write_owner "${ttoken}")" || rc=1
+  # Whatever happened, the throwaway administrator goes, its token with it.
+  on_vm "sudo forgejo-admin admin user delete --username ${tmp} >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
+  [[ ${rc} -eq 0 ]] || return 1
+  printf '%s\n' "${wtoken}"
+}
+
+# With the throwaway administrator's token: the write account in each named
+# organisation's Owners team; then its own token, on stdout.
+write_owner() {
+  local ttoken="$1" o id wtoken
+  [[ "${ttoken}" =~ ^[0-9a-f]{40}$ ]] || { echo "could not make ${waccount} on ${host}" >&2; return 1; }
+  for o in ${worgs}; do
+    id="$(curl -sf --max-time 20 -H "Authorization: token ${ttoken}" "${api}/orgs/${o}/teams?limit=50" | jq -r '[.[] | select(.name == "Owners") | .id][0] // empty')" || id=""
+    [[ -n "${id}" ]] || { echo "${o} has no Owners team on ${host}" >&2; return 1; }
+    curl -sf --max-time 20 -X PUT -H "Authorization: token ${ttoken}" "${api}/teams/${id}/members/${waccount}" >/dev/null \
+      || { echo "could not make ${waccount} an owner of ${o}" >&2; return 1; }
+  done
+  wtoken="$(on_vm "sudo forgejo-admin admin user generate-access-token --username ${waccount} --token-name ${waccount} --scopes ${wscopes} --raw" | tail -1 | tr -d '[:space:]')" || wtoken=""
+  [[ "${wtoken}" =~ ^[0-9a-f]{40}$ ]] || { echo "${host} made no token for ${waccount}" >&2; return 1; }
+  printf '%s\n' "${wtoken}"
+}
 
 case "${verb}" in
   issue)
@@ -46,14 +99,21 @@ case "${verb}" in
         --scopes ${scopes} --raw
     '" | tail -1 | tr -d '[:space:]')" || { echo "could not make ${account} on ${host}" >&2; exit 1; }
     [[ "${token}" =~ ^[0-9a-f]{40}$ ]] || { echo "${host} made no token for ${account}" >&2; exit 1; }
+    wtoken=""
+    if [[ -n "${worgs}" ]]; then
+      wtoken="$(issue_write)" || { on_vm "sudo forgejo-admin admin user delete --username ${waccount} >/dev/null 2>&1 || true" || true; exit 1; }
+    fi
     jq -cn --arg i "${inst}" --arg u "http://${host}:3000" --arg v "token ${token}" --arg a "${account}" \
-      --arg s "${scopes}" --arg p "${public}" \
+      --arg s "${scopes}" --arg p "${public}" --arg wv "${wtoken}" --arg wa "${waccount}" --arg ws "${wscopes}" \
+      --arg wo "${worgs}" \
       '{credential: 1, instance: $i, module: "forgejo", kind: "api-key", url: $u,
         header: "Authorization", value: $v, account: $a, tokenName: $a,
-        scopes: ($s | split(",")), publicUrl: (if $p == "" then null else $p end), contract: "forgejo-reader/1"}'
+        scopes: ($s | split(",")), publicUrl: (if $p == "" then null else $p end), contract: "forgejo-reader/1"}
+       + (if $wv == "" then {} else {write: {value: ("token " + $wv), header: "Authorization", account: $wa, tokenName: $wa,
+            scopes: ($ws | split(",")), organisations: ($wo | split("\n") | map(select(. != ""))), contract: "forgejo-writer/1"}} end)'
     ;;
   revoke)
-    on_vm "sudo forgejo-admin admin user delete --username ${account} >/dev/null 2>&1 || true" \
+    on_vm "sudo forgejo-admin admin user delete --username ${account} >/dev/null 2>&1 || true; sudo forgejo-admin admin user delete --username ${waccount} >/dev/null 2>&1 || true" \
       || { echo "could not reach ${host} to remove ${account}" >&2; exit 1; }
     ;;
   *) echo "usage: stack-credential.sh issue|revoke <instance> <manager>" >&2; exit 2 ;;
