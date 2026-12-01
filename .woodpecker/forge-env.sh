@@ -1,8 +1,9 @@
 # Sourced by the forge pipelines (ADR-048 D10): tools, identity and credentials.
+# ssh-keygen verifies the release signatures (git tag -v, gpg.format=ssh).
 # Credentials come from Woodpecker secrets and reach git through its credential
 # helper, never through a URL, so no log line and no remote config holds one.
 set -eu
-apk add --no-cache -q bash git jq coreutils python3 curl >/dev/null
+apk add --no-cache -q bash git jq coreutils python3 curl openssh-keygen >/dev/null
 # Forgejo takes a token as the password only with its owner's login as the user
 # name: ask each forge who owns the token instead of naming an account here.
 if [ -n "${FORGE_TOKEN:-}" ] && [ -z "${FORGE_USER:-}" ]; then
