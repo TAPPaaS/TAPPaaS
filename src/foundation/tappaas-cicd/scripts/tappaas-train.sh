@@ -2083,7 +2083,7 @@ roadmap_check() {
     roadmap_source
     if [[ "${RM_SOURCE}" == "vikunja" ]]; then
         roadmap_generate_args "${v}" "${p}" || return 1
-        python3 "${RM_ARGS[@]}" --check 2>&1 | sed "s/^roadmap-generate: /${ind}${RM_FILE} (Vikunja): /"
+        python3 "${RM_ARGS[@]}" --check 2>&1 | sed "s|^roadmap-generate: |${ind}${RM_FILE} (Vikunja): |"
         return "${PIPESTATUS[0]}"
     fi
     [[ -f "${REPO_DIR}/ROADMAP.md" && -f "${REPO_DIR}/release/roadmap-cut.py" ]] || return 0
