@@ -965,8 +965,10 @@ cmd_modify() {
         local missing_modules=false
 
         for mod in ${installed_modules}; do
-            if ! echo "${new_repo_modules}" | grep -qx "${mod}"; then
-                error "  Module '${mod}' not found in new repository"
+            # The instance's catalog module, not its config name (forgejo-tappaas → forgejo).
+            local cat_mod; cat_mod="$(installed_module_name "${CONFIG_DIR}/${mod}.json")"
+            if ! echo "${new_repo_modules}" | grep -qx "${cat_mod}"; then
+                error "  Module '${cat_mod}' (instance ${mod}) not found in new repository"
                 missing_modules=true
             fi
         done

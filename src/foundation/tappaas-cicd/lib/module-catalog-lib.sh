@@ -52,6 +52,17 @@ repo_catalog_file() {
     fi
 }
 
+# installed_module_name <instance-config.json>
+# The catalog module an installed instance comes from: the last part of its
+# moduleSource (or location). An instance is often named apart from its module
+# (forgejo-tappaas from forgejo), so its config file name is not the module.
+# Falls back to the file name when the config names no source.
+installed_module_name() {
+    local cfg="$1" src
+    src="$(jq -r '.moduleSource // (.location | select(type == "string" and contains("/"))) // empty' "${cfg}" 2>/dev/null)" || src=""
+    if [[ -n "${src}" ]]; then basename "${src%/}"; else basename "${cfg}" .json; fi
+}
+
 # A module's scope (ADR-022e v1.1): `site` — it belongs to the Site, serves
 # every Environment and installs in mgmt — or `environment`. It is DERIVED, not
 # stored: a module is site-scoped exactly when its stack is `foundation`, and
