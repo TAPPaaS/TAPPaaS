@@ -67,7 +67,14 @@ It can make and change those organisations' teams, their repositories and member
 else; it cannot make accounts, so a person signs in once before a manager can put them in a team.
 Making it an owner takes an administrator's token: a throwaway administrator is made on the VM for
 that and deleted again at once, with its token, also when something fails. Removing the manager
-deletes the write account too. Tested offline by `test-stack-credential.sh`.
+deletes the write account too; being an owner, it is deleted with `--purge`, and a delete that did not
+happen fails the issue or the revoke instead of passing unseen. A manager no longer named loses its
+write account at the next issue. Tested offline by `test-stack-credential.sh`.
+
+**The credential file holds secrets.** On `env-control` it is
+`/var/lib/tappaas/stack/<manager>/credentials/<instance>.json`, readable by the manager's user only.
+The read token is its `value` (`"token …"`), the write token `write.value`: print the file with those
+left out, for example `jq 'del(.value, .write.value)'`, never `cat`.
 
 ## Dependencies
 
