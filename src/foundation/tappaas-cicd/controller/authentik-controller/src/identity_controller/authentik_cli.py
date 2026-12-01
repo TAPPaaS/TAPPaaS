@@ -19,6 +19,8 @@ Subcommands:
   test                                     — confirm token + reachability
   proxy-app-ensure <slug> --name … --external-host …
                                             — idempotent Proxy app for forward-auth
+                                            (--mfa: the gate asks for a second factor)
+  app-mfa-check <slug>                      — does the gate ask for a second factor? (exit 1: no)
   app-delete <slug> [--only-proxy]          — remove an app + its provider
   outpost-attach <slug>                     — attach the app's provider to the embedded outpost
   outpost-set-authentik-host <url>          — set the public URL the outpost redirects to
@@ -137,12 +139,24 @@ def cmd_proxy_app_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int
         launch_url=args.launch_url,
         icon=_icon_arg(args.icon),
         group=args.group,
+        mfa=args.mfa,
     ))
-    print(f"==> proxy app '{res.slug}': provider_pk={res.provider_pk} application_pk={res.application_pk}")
+    print(f"==> proxy app '{res.slug}': provider_pk={res.provider_pk} application_pk={res.application_pk}"
+          + (" (second factor)" if args.mfa else ""))
     if args.attach_outpost:
         mgr.outpost_attach_provider(res.provider_pk)
         print("    ✓ attached to embedded outpost")
     return 0
+
+
+def cmd_app_mfa_check(mgr: AuthentikManager, args: argparse.Namespace) -> int:
+    problems = mgr.app_mfa_problems(args.slug)
+    if not problems:
+        print(f"'{args.slug}' asks for a second factor (authenticator app or security key)")
+        return 0
+    for p in problems:
+        print(f"'{args.slug}': {p}")
+    return 1
 
 
 def cmd_app_delete(mgr: AuthentikManager, args: argparse.Namespace) -> int:
@@ -567,7 +581,15 @@ def main(argv: list[str] | None = None) -> int:
                     help="the heading the tile is listed under on the start page (the environment); default: unchanged")
     pa.add_argument("--attach-outpost", action="store_true",
                     help="also attach the new provider to the embedded outpost")
+    pa.add_argument("--mfa", action="store_true",
+                    help="the gate asks for a second factor (authenticator app or security key) and refuses header auth;"
+                         " without it the gate is set back to the default flow")
     pa.set_defaults(handler=cmd_proxy_app_ensure)
+
+    mc = sub.add_parser("app-mfa-check",
+                        help="does the forward-auth gate ask for a second factor? exit 1 with the reasons if not")
+    mc.add_argument("slug")
+    mc.set_defaults(handler=cmd_app_mfa_check)
 
     ad = sub.add_parser("app-delete", help="remove an application + its provider")
     ad.add_argument("slug")

@@ -175,6 +175,18 @@ def recovery_duration(value: str | None) -> tuple[str, timedelta]:
     text = ";".join(f"{k}={parts[k]:g}" for k in _DURATION_KEYS if k in parts)
     return text, delta
 
+# TAPPaaS second-factor authorization flow (see mfa_flow_ensure). A route whose
+# provider runs it asks every user for a second factor (TOTP or WebAuthn) each
+# time the gate's session starts, whether or not they are already signed in to
+# Authentik; a user without a device enrols one there. Ours, keyed by name.
+MFA_FLOW_SLUG = "tappaas-mfa-authorization"
+MFA_FLOW_NAME = "TAPPaaS second factor"
+MFA_FLOW_TITLE = "Confirm it is you"
+MFA_VALIDATE_STAGE_NAME = "tappaas-mfa-validate"
+MFA_TOTP_SETUP_STAGE_NAME = "tappaas-mfa-totp-setup"
+MFA_WEBAUTHN_SETUP_STAGE_NAME = "tappaas-mfa-webauthn-setup"
+MFA_DEVICE_CLASSES = ["totp", "webauthn"]
+
 
 @dataclass
 class AuthentikConfig:
@@ -202,6 +214,10 @@ class ProxyApp:
     # "blank://blank" hides the app from the list -- for a gate whose module
     # shows its own tile through an OIDC app (#806).
     launch_url: str = ""
+    # True: the gate asks for a second factor (the TAPPaaS second-factor flow
+    # authorizes it) and takes no credential in the Authorization header, as an
+    # app password is a single factor. False: the default flow and header auth.
+    mfa: bool = False
     # The tile's icon: (content, extension), "auto" for a generated one, None to
     # leave the app's icon as it is.
     icon: tuple[bytes, str] | str | None = None
@@ -452,8 +468,12 @@ class AuthentikManager:
         place. Returns the provider + application PKs (needed to attach to the
         outpost).
         """
-        # Resolve the well-known authorization + invalidation flows.
-        auth_flow_pk = self._flow_pk(DEFAULT_AUTHORIZATION_FLOW_SLUG)
+        # Resolve the well-known authorization + invalidation flows; a gate
+        # with a second factor is authorized by the TAPPaaS one instead.
+        if app.mfa:
+            auth_flow_pk = self.mfa_flow_ensure()["flow_pk"]
+        else:
+            auth_flow_pk = self._flow_pk(DEFAULT_AUTHORIZATION_FLOW_SLUG)
         invalidation_flow_pk = self._flow_pk(DEFAULT_INVALIDATION_FLOW_SLUG)
 
         # Find or create the Proxy Provider.
@@ -474,7 +494,8 @@ class AuthentikManager:
             # (an app password as Basic, a client-credentials JWT as Bearer),
             # and the gate checks it instead of redirecting (ADR-032 D1). On by
             # default in Authentik; stated so a changed default cannot drop it.
-            "intercept_header_auth": True,
+            # Off behind a second factor: an app password would pass without it.
+            "intercept_header_auth": not app.mfa,
         }
         if existing_provider:
             provider_pk = existing_provider["pk"]
@@ -1169,6 +1190,100 @@ class AuthentikManager:
             "brand_changed": brand_changed,
             "brand_domain": brand_domain,
         }
+
+    # ── Second factor on a route ───────────────────────────────────────
+    #
+    # An authorization flow, not an authentication one: a provider's
+    # authentication flow runs only for a user with no Authentik session, so
+    # someone signed in to another app with a password alone would pass. The
+    # authorization flow runs each time the gate's own session starts.
+
+    def _named_stage_ensure(self, path: str, body: dict) -> str:
+        """Create/update the stage at ``path`` named ``body['name']``. Its pk."""
+        rows = self._get_json(path, page_size=1000).get("results", [])
+        existing = self._find_by_name(rows, body["name"])
+        if existing:
+            self._patch_json(f"{path}{existing['pk']}/", body)
+            return existing["pk"]
+        return self._post_json(path, body)["pk"]
+
+    def mfa_flow_ensure(self, *, slug: str = MFA_FLOW_SLUG) -> dict:
+        """Create/reconcile the second-factor authorization flow. Idempotent.
+
+        One stage: authenticator validation for TOTP or WebAuthn, every time
+        (no grace period). A user with neither is sent to enrol one
+        (``not_configured_action: configure``) and picks which.
+        """
+        totp_pk = self._named_stage_ensure("/stages/authenticator/totp/", {
+            "name": MFA_TOTP_SETUP_STAGE_NAME,
+            "friendly_name": "Authenticator app",
+            "digits": 6,
+        })
+        webauthn_pk = self._named_stage_ensure("/stages/authenticator/webauthn/", {
+            "name": MFA_WEBAUTHN_SETUP_STAGE_NAME,
+            "friendly_name": "Security key or passkey",
+        })
+        validate_pk = self._named_stage_ensure("/stages/authenticator/validate/", {
+            "name": MFA_VALIDATE_STAGE_NAME,
+            "device_classes": MFA_DEVICE_CLASSES,
+            "not_configured_action": "configure",
+            "configuration_stages": [totp_pk, webauthn_pk],
+            "last_auth_threshold": "seconds=0",
+        })
+
+        rows = self._get_json("/flows/instances/", page_size=1000).get("results", [])
+        existing = self._find_by_field(rows, "slug", slug)
+        body = {
+            "name": MFA_FLOW_NAME,
+            "slug": slug,
+            "title": MFA_FLOW_TITLE,
+            "designation": "authorization",
+            "authentication": "require_authenticated",
+            "denied_action": "message_continue",
+            "layout": "stacked",
+            "policy_engine_mode": "any",
+            "compatibility_mode": False,
+        }
+        if existing:
+            flow_pk = existing["pk"]
+            self._patch_json(f"/flows/instances/{slug}/", body)
+            created = False
+        else:
+            flow_pk = self._post_json("/flows/instances/", body)["pk"]
+            created = True
+        self._flow_cache[slug] = flow_pk
+        bound = self._flow_binding_ensure(flow_pk, validate_pk, 10)[0]
+        return {"slug": slug, "flow_pk": flow_pk, "created": created,
+                "binding_created": bound, "validate_stage_pk": validate_pk}
+
+    def app_mfa_problems(self, slug: str) -> list[str]:
+        """What keeps the gate ``slug`` from asking for a second factor; [] if
+        it asks. Read-only: the provider, its flow, the flow's stage."""
+        app = self._find_by_field(self._applications(), "slug", slug)
+        if not app or not app.get("provider"):
+            return [f"no application '{slug}' with a provider"]
+        provider = self._find_by_field(
+            self._get_json("/providers/proxy/", page_size=1000).get("results", []),
+            "pk", app["provider"])
+        if not provider:
+            return [f"the application '{slug}' is not a forward-auth gate"]
+        problems = []
+        if provider.get("intercept_header_auth", True):
+            problems.append("its gate takes an app password in the Authorization header, which skips the second factor")
+        flows = self._get_json("/flows/instances/", page_size=1000).get("results", [])
+        flow = self._find_by_field(flows, "pk", provider.get("authorization_flow"))
+        if not flow or flow.get("slug") != MFA_FLOW_SLUG:
+            problems.append(f"its gate is authorized by '{(flow or {}).get('slug', '?')}', not the second-factor flow {MFA_FLOW_SLUG}")
+            return problems
+        stages = self._get_json("/stages/authenticator/validate/", page_size=1000).get("results", [])
+        bindings = self._get_json("/flows/bindings/", page_size=1000).get("results", [])
+        bound = {b.get("stage") for b in bindings if b.get("target") == flow["pk"]}
+        ok = [st for st in stages if st.get("pk") in bound
+              and set(st.get("device_classes") or []) & set(MFA_DEVICE_CLASSES)
+              and st.get("not_configured_action") in ("configure", "deny")]
+        if not ok:
+            problems.append(f"the flow {MFA_FLOW_SLUG} has no stage that asks for an authenticator app or security key")
+        return problems
 
     # ── Access bindings: group → Application (ADR-006 §5) ────────────────
 
