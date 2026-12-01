@@ -17,8 +17,8 @@ import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
 import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
-import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, listOf, listPages, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
-import { Operations } from "./envoperate";
+import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, isTeam, listHolds, listOf, listPages, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
+import { Operations, TeamPeople } from "./envoperate";
 import { CiRecord } from "./types";
 import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, replacePath, since } from "./ui";
 
@@ -117,7 +117,7 @@ function ObjectList({ list, g, model }: { list: ListPage; g: EnvGraph | null; mo
       <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={g} model={model} />
       {g
         ? classes.map((cls) => {
-            const rows = listOf(g, cls, text);
+            const rows = listOf(g, cls, text, list.where);
             return (
               <div key={cls}>
                 <h3>{plural(classLabel(model, cls))}</h3>
@@ -184,6 +184,7 @@ function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | 
       <h3>Operations</h3>
       {model && groups.length === 0 ? <p className="muted small">No Stack manager offers anything on this {classLabel(model, o.class).toLowerCase()}.</p> : null}
       <Operations groups={groups} object={o} g={g} model={model} />
+      {g && isTeam(o) ? <TeamPeople team={o} g={g} model={model} /> : null}
       <h3>Record</h3>
       <p className="small">
         <button className="hlink" onClick={record}>Its full record and history</button>
@@ -203,7 +204,8 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
   const list = pages.find((p) => p.page === page) ?? null;
   const shown = g && id ? (g.objects.find((o) => o.id === id) ?? null) : null;
   // The heading follows what is in the middle: a user reached from a module's graph is on Users.
-  const at = shown ? pageFrom(shown.class, page, pages) : page;
+  // A list that holds it keeps it (a team opened from Teams stays there).
+  const at = shown ? (list && listHolds(list, shown) ? page : pageFrom(shown.class, page, pages)) : page;
   const head = pages.find((p) => p.page === at) ?? list;
   // …and so does the address, so the menu marks the same page.
   useEffect(() => {

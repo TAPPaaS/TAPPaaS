@@ -59,6 +59,7 @@ export interface EnvField {
   also: Record<string, string>;
   multiple: boolean;
   free: boolean;
+  from?: string | null; // proposed from another field as it is typed
 }
 
 // A list a Stack manager declares as a menu entry of its own (envcmdb.ts EnvList, design §11).
@@ -69,6 +70,7 @@ export interface EnvList {
   path: string;
   classes: string[];
   about: string | null;
+  where?: Record<string, string>; // only objects whose attributes match
 }
 
 // A wizard a manager declares (ADR-056 D1), as the server read it: what the
@@ -445,6 +447,7 @@ export interface FieldForm {
   placeholders: Record<string, string>; // "": the verb's own <arg> is not shown
   descriptions: Record<string, string>; // the hint, or why nothing is offered
   multiple: string[]; // several may be picked, joined with commas
+  derive: Record<string, string>; // a field proposed from another as it is typed: target → source
 }
 
 /** "groups or users": classes in words. */
@@ -508,11 +511,12 @@ export function fieldForm(
   model: EnvModel | null | undefined,
   initial: Values = {},
 ): FieldForm {
-  const form: FieldForm = { labels: {}, choices: {}, suggest: {}, suggestNotes: {}, placeholders: {}, descriptions: {}, multiple: [] };
+  const form: FieldForm = { labels: {}, choices: {}, suggest: {}, suggestNotes: {}, placeholders: {}, descriptions: {}, multiple: [], derive: {} };
   for (const [key, f] of Object.entries(op.fields ?? {})) {
     if (f.label) form.labels[key] = f.label;
     form.placeholders[key] = "";
     if (f.multiple) form.multiple.push(key);
+    if (f.from) form.derive[key] = f.from;
     const offers = f.choose.length > 0 || Object.keys(f.also).length > 0;
     const { values, none } = offers ? fieldChoices(f, opened, g, model) : { values: [], none: null };
     // A field in the manager's words shows only those: its hint (or why it
@@ -688,6 +692,7 @@ export interface ListPage {
   back: string; // the link back to the list
   manager: string | null; // the manager that declares it; null: the console's own
   stack: string | null;
+  where?: Record<string, string>; // only objects whose attributes match (Teams: the groups of kind team)
 }
 
 export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their groups and teams, the roles they hold in them, and what they have", classes: [USER, GROUP, DUTY], find: "Find a user, a group or a role", pick: "a user, a group or a role", back: "Users, groups and roles", manager: null, stack: null };
@@ -707,7 +712,7 @@ export function alternatives(labels: string[]): string {
 export function listPages(model: EnvModel | null | undefined): ListPage[] {
   const declared = (model?.lists ?? []).map((l): ListPage => {
     const kinds = alternatives(l.classes.map((c) => classLabel(model, c).toLowerCase()));
-    return { page: `lists/${l.path}`, title: l.title, about: l.about, classes: l.classes, find: `Find ${kinds}`, pick: kinds, back: l.title, manager: l.manager, stack: l.stack };
+    return { page: `lists/${l.path}`, title: l.title, about: l.about, classes: l.classes, find: `Find ${kinds}`, pick: kinds, back: l.title, manager: l.manager, stack: l.stack, ...(l.where && Object.keys(l.where).length ? { where: l.where } : {}) };
   });
   return [...BUILT_IN_LISTS, ...declared];
 }
@@ -812,10 +817,14 @@ export function pageOf(cls: string, declared: EnvDeclared[], pages: ListPage[] =
 
 /** The objects of a class, placeholders last, then by name; a filter keeps
  *  those whose name has the text. */
-export function listOf(g: EnvGraph, cls: string, text: string): EnvGraphObject[] {
+/** Does a list hold this object: its class, and the attributes its `where` names. */
+export const listHolds = (list: Pick<ListPage, "classes" | "where">, o: Pick<EnvGraphObject, "class" | "attributes">): boolean =>
+  list.classes.includes(o.class) && Object.entries(list.where ?? {}).every(([k, v]) => String(o.attributes[k] ?? "") === v);
+
+export function listOf(g: EnvGraph, cls: string, text: string, where: Record<string, string> = {}): EnvGraphObject[] {
   const t = text.trim().toLowerCase();
   return g.objects
-    .filter((o) => o.class === cls && (!t || objectLabel(o).toLowerCase().includes(t) || o.name.toLowerCase().includes(t)))
+    .filter((o) => o.class === cls && listHolds({ classes: [cls], where }, o) && (!t || objectLabel(o).toLowerCase().includes(t) || o.name.toLowerCase().includes(t)))
     .sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || objectLabel(a).localeCompare(objectLabel(b)));
 }
 
@@ -882,3 +891,23 @@ export function jobsOfModule(jobs: JobSummary[], g: EnvGraph, model: EnvModel, m
     return !!own && args.some((a) => own.has(a));
   });
 }
+
+// ── a team's people (ADR-057 T2) ──────────────────────────────────────
+
+/** A role held in a team, as the CMDB keeps it on the membership. */
+export type HeldRole = string | { role: string; for: string };
+
+/** A team's people, each with the roles they hold there, by name. */
+export function teamPeople(g: Pick<EnvGraph, "objects" | "relations">, teamId: string): { person: EnvGraphObject; roles: HeldRole[] }[] {
+  const byId = new Map(g.objects.map((o) => [o.id, o]));
+  return g.relations
+    .filter((r) => r.type === "member-of" && r.to === teamId && byId.get(r.from)?.class === USER)
+    .map((r) => ({ person: byId.get(r.from)!, roles: (Array.isArray(r.attributes?.roles) ? r.attributes!.roles : []) as HeldRole[] }))
+    .sort((a, b) => objectLabel(a.person).localeCompare(objectLabel(b.person)));
+}
+
+/** The roles in words: "developer, release-manager for billing"; "no role". */
+export const heldWords = (roles: HeldRole[]): string => (roles.length ? roles.map((r) => (typeof r === "string" ? r : `${r.role} for ${r.for}`)).join(", ") : "no role");
+
+/** Is this group a team (kind team; not the Environment's own two)? */
+export const isTeam = (o: Pick<EnvGraphObject, "class" | "attributes">): boolean => o.class === GROUP && o.attributes.kind === "team";

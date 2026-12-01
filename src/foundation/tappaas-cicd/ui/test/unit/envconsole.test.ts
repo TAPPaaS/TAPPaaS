@@ -18,7 +18,7 @@ import { HelpSpec, renderManifest } from "../../../lib/ts/src/help";
 import { gateHeaders, testGate } from "./gate-fixture";
 import { relationWords } from "../../web/src/relationwords";
 import { EnvCmdbReads, envGraph, envModel, parseField, parseList, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
-import { buildArgv } from "../../web/src/argv";
+import { applyDerived, buildArgv, displayNameOf } from "../../web/src/argv";
 import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
@@ -683,6 +683,48 @@ async function main(): Promise<void> {
   const o = parseEnvironment(["--name", "ectest", "--group", "ectest-admins", "--firewall", "10.2.97.1"], {});
   check(o.listen[0].port === 9097 && o.stackDir === "/var/lib/tappaas/stack", "console environment: defaults for listen and the stack directory");
   check(o.cmdbTokenFile === "/var/lib/env-cmdb/reader-token" && o.cmdbUrl === "http://127.0.0.1:9098", "…and for the Environment CMDB it reads");
+  // ── teams in the console (ADR-057 T2), and display names proposed from names ───
+  {
+    check(displayNameOf("tappaas-community") === "Tappaas community" && displayNameOf("release_manager") === "Release manager" && displayNameOf("") === "", "a display name from a name: separators as spaces, the first letter upper case");
+    const d = { "--display-name": "@name" };
+    let v = applyDerived({}, { "@name": "tappaas-c" }, d);
+    v = applyDerived(v, { ...v, "@name": "tappaas-community" }, d);
+    check(v["--display-name"] === "Tappaas community", "…proposed as the name is typed");
+    v = applyDerived(v, { ...v, "--display-name": "Community" }, d);
+    v = applyDerived(v, { ...v, "@name": "tappaas-comm" }, d);
+    check(v["--display-name"] === "Community", "…and once someone types their own, it stays theirs");
+    const f = parseField({ label: "Display name", from: "@name" }, true);
+    check(typeof f !== "string" && f.from === "@name" && typeof parseField({ from: "name" }) === "string", "a field may be proposed from another (from), named as a flag or @positional");
+    const l = parseList("foundation-manager", "foundation", { title: "Teams", path: "teams", classes: ["foundation.role"], where: { kind: "team" } });
+    check(typeof l !== "string" && l.where.kind === "team", "a list may hold only objects whose attributes match (where)");
+    const teamG = { objects: [
+      { id: "t1", class: M.GROUP, name: "tappaas-community", displayName: "TAPPaaSCommunity", placeholder: false, attributes: { kind: "team" } },
+      { id: "t2", class: M.GROUP, name: "tappaas-admins", displayName: null, placeholder: false, attributes: { kind: "admins" } },
+      { id: "u1", class: M.USER, name: "andreas", displayName: "Andreas", placeholder: false, attributes: {} },
+      { id: "u2", class: M.USER, name: "carla", displayName: null, placeholder: false, attributes: {} },
+    ], relations: [
+      { id: "r1", type: "member-of", from: "u1", to: "t1", attributes: { roles: ["developer"] } },
+      { id: "r2", type: "member-of", from: "u2", to: "t1", attributes: { roles: ["reviewer", { role: "release-manager", for: "billing" }] } },
+      { id: "r3", type: "member-of", from: "u2", to: "t2" },
+    ], declared: [] };
+    check(M.listOf(teamG, M.GROUP, "", { kind: "team" }).map((o) => o.name).join() === "tappaas-community" && M.listHolds({ classes: [M.GROUP], where: { kind: "team" } }, teamG.objects[0]) && !M.listHolds({ classes: [M.GROUP], where: { kind: "team" } }, teamG.objects[1]), "Teams: the groups of kind team, not the environment's own two");
+    check(M.isTeam(teamG.objects[0]) && !M.isTeam(teamG.objects[1]), "…a team is a group of kind team");
+    check(M.teamPeople(teamG, "t1").map((p) => `${p.person.name}: ${M.heldWords(p.roles)}`).join(" | ") === "andreas: developer | carla: reviewer, release-manager for billing" && M.heldWords([]) === "no role", "a team's page: its people with the roles they hold there");
+    // The foundation-manager's own model.
+    const fm = mkdtempSync(join(tmpdir(), "fm-model-"));
+    mkdirSync(join(fm, "foundation-manager"));
+    writeFileSync(join(fm, "foundation-manager", "descriptor.json"), JSON.stringify({ component: "foundation-manager", stack: "foundation", cmdbModel: "cmdb-model.json" }));
+    writeFileSync(join(fm, "foundation-manager", "cmdb-model.json"), readFileSync(join(process.env.CONSOLE_FIXTURES ?? "test/fixtures", "..", "..", "..", "..", "foundation-manager", "cmdb-model.json"), "utf8"));
+    const fmModel = readModelFiles(fm)[0];
+    check(fmModel.skipped.length === 0, `the foundation-manager's model reads whole (${fmModel.skipped.join("; ")})`);
+    check(fmModel.lists.map((x) => `${x.title}:${x.path}:${JSON.stringify(x.where)}`).join() === 'Teams:teams:{"kind":"team"}', "…it declares the Teams list");
+    const adds = fmModel.operations.filter((o) => o.new && o.fields["--display-name"]);
+    check(adds.map((o) => o.verb).sort().join() === "group add,role add,team add,user add" && adds.every((o) => o.fields["--display-name"].label === "Display name" && o.fields["--display-name"].from === "@name"), "…every add form's Display name is proposed from the name");
+    const put = fmModel.operations.find((o) => o.on === M.USER && o.verb === "team member");
+    check(!!put && put.values["@person"] === "{name}" && put.fields["@team"].choose[0].where.kind === "team", "…a person's page puts them in a team with roles");
+    check(fmModel.operations.find((o) => o.on === M.GROUP && o.verb === "team member")?.label === "Add a member with roles", "…a team's page adds a member with roles");
+  }
+
   done("envconsole");
 }
 

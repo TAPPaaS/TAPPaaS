@@ -5,7 +5,7 @@
 
 import { MouseEvent, ReactNode, createContext, useEffect, useMemo, useState } from "react";
 import { useVerb } from "./api";
-import { ArgvStep, FieldKind, Flow, Values, buildArgv, fieldKind, formParts, missingFields, placeholderOf, prefillValues, tomorrow, writeMarkOf } from "./argv";
+import { ArgvStep, FieldKind, Flow, Values, applyDerived, buildArgv, fieldKind, formParts, missingFields, placeholderOf, prefillValues, tomorrow, writeMarkOf } from "./argv";
 import { Job, ManifestVerb } from "./types";
 
 export interface Step extends ArgvStep {
@@ -18,6 +18,7 @@ export interface Step extends ArgvStep {
   suggest?: Record<string, string[]>; // values offered beside free text, by "@name" or flag
   suggestNotes?: Record<string, Record<string, string>>; // a suggested or offered value's note, by "@name" or flag, then value
   multiple?: string[]; // of the fields with choices or suggestions, those where several may be picked: one value, joined with commas
+  derive?: Record<string, string>; // a field proposed from another as it is typed (a display name from a name), by target then source
   labels?: Record<string, string>;
   descriptions?: Record<string, ReactNode>; // an option's text in the wizard's words, in place of the verb's help, by flag (by "@name": under a positional)
   placeholders?: Record<string, string>; // an example in place of the help's <arg>, by "@name" or flag
@@ -91,7 +92,8 @@ function MultiPick({ offered, notes, free, value, set }: { offered: string[]; no
 // a form of its own (fields.tsx: the name rows, then the fields) shows "bottom"
 // below it: the verb's options that are not fields under "Options", then the
 // disruptions.
-function VerbForm({ step, verb, values, set, part = "all" }: { step: Step; verb: ManifestVerb; values: Values; set: (v: Values) => void; part?: "all" | "bottom" }) {
+function VerbForm({ step, verb, values, set: setRaw, part = "all" }: { step: Step; verb: ManifestVerb; values: Values; set: (v: Values) => void; part?: "all" | "bottom" }) {
+  const set = (v: Values): void => setRaw(step.derive ? applyDerived(values, v, step.derive) : v);
   const label = (k: string, fallback: string) => step.labels?.[k] ?? fallback;
   const { names: pos, options: opts, disruptions } = formParts(step, verb);
   const field = (key: string, arg0: string | null, choices: string[] | null, repeatable: boolean) => {

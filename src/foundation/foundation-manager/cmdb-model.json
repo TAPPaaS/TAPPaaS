@@ -77,7 +77,7 @@
     { "on": "foundation.user", "verb": "user add", "label": "Add a user", "new": true,
       "fields": {
         "@name": { "label": "User name", "hint": "The name they sign in with, in small letters, for example anna." },
-        "--display-name": { "label": "Full name", "hint": "As people read it, for example Anna Holm." },
+        "--display-name": { "label": "Display name", "hint": "Their name as people read it, for example Anna Holm: proposed from the user name.", "from": "@name" },
         "--email": { "label": "E-mail address" },
         "--groups": { "label": "Groups", "choose": [{ "class": "foundation.role" }], "multiple": true }
       } },
@@ -97,7 +97,7 @@
     { "on": "foundation.role", "verb": "group add", "label": "Add a group", "new": true,
       "fields": {
         "@name": { "label": "Group name", "hint": "It starts with this environment's name and a dash." },
-        "--display-name": { "label": "Name people read", "hint": "For example Family." }
+        "--display-name": { "label": "Display name", "hint": "Proposed from the group name, for example Home family.", "from": "@name" }
       } },
     { "on": "foundation.role", "verb": "user groups", "label": "Add a member", "values": { "--join": "{name}" },
       "now": { "title": "Members", "from": { "relation": "member-of", "class": "foundation.user" }, "show": "{label}", "none": "nobody yet" },
@@ -117,21 +117,31 @@
     { "on": "foundation.role", "verb": "team add", "label": "Add a team", "new": true,
       "fields": {
         "@name": { "label": "Team name", "hint": "It starts with this environment's name and a dash, for example home-web." },
-        "--display-name": { "label": "Name people read", "hint": "For example Web team." }
+        "--display-name": { "label": "Display name", "hint": "Proposed from the team name, for example Home web.", "from": "@name" }
       } },
-    { "on": "foundation.role", "verb": "team member", "label": "Roles in this team", "args": ["{name}"],
+    { "on": "foundation.role", "verb": "team member", "label": "Add a member with roles", "args": ["{name}"], "where": { "kind": "team" },
       "fields": {
         "@person": { "label": "Person", "choose": [{ "class": "foundation.user" }], "free": true },
         "--roles": { "label": "Roles here", "hint": "Exactly the roles they hold in this team; none for no role.", "choose": [{ "class": "foundation.duty" }], "multiple": true },
         "--for": { "label": "Only for", "hint": "Leave empty, or the part of the team's work these roles are held for, such as one project." }
       } },
-    { "on": "foundation.role", "verb": "team remove", "label": "Remove the team", "args": ["{name}"] },
+    { "on": "foundation.role", "verb": "team remove", "label": "Remove the team", "args": ["{name}"], "where": { "kind": "team" } },
     { "on": "foundation.duty", "verb": "role add", "label": "Add a role", "new": true,
       "fields": {
         "@name": { "label": "Role name", "hint": "In small letters, for example release-manager." },
-        "--display-name": { "label": "Name people read", "hint": "For example Release manager." },
+        "--display-name": { "label": "Display name", "hint": "Proposed from the role name, for example Release manager.", "from": "@name" },
         "--about": { "label": "What it is about", "hint": "One sentence." }
       } },
-    { "on": "foundation.duty", "verb": "role remove", "label": "Remove", "args": ["{name}"] }
+    { "on": "foundation.duty", "verb": "role remove", "label": "Remove", "args": ["{name}"] },
+    { "on": "foundation.user", "verb": "team member", "label": "Put in a team", "values": { "@person": "{name}" },
+      "fields": {
+        "@team": { "label": "Team", "choose": [{ "class": "foundation.role", "where": { "kind": "team" } }] },
+        "--roles": { "label": "Roles there", "hint": "The roles they hold in this team; none for no role.", "choose": [{ "class": "foundation.duty" }], "multiple": true },
+        "--for": { "label": "Only for", "hint": "Leave empty, or the part of the team's work these roles are held for, such as one project." }
+      } }
+  ],
+  "lists": [
+    { "title": "Teams", "path": "teams", "classes": ["foundation.role"], "where": { "kind": "team" },
+      "about": "the teams of this environment, each with its people and the roles they hold in it" }
   ]
 }

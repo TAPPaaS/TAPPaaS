@@ -217,3 +217,26 @@ export function missingFields(step: ArgvStep & { hide?: string[]; only?: string[
     ...options.filter((o) => required.includes(o.flag) && !argv.includes(o.flag)).map((o) => step.labels?.[o.flag] ?? o.flag),
   ];
 }
+
+/** A display name proposed from a name: separators as spaces, the first letter
+ *  upper case ("tappaas-community" → "Tappaas community"). */
+export function displayNameOf(name: string): string {
+  const w = name.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : "";
+}
+
+/** The values after a change, with each field proposed from another (target →
+ *  source) following its source while it holds what was proposed (or nothing):
+ *  once someone types their own, it is theirs. */
+export function applyDerived(prev: Values, next: Values, derive: Record<string, string>): Values {
+  const out = { ...next };
+  const text = (v: unknown): string => (typeof v === "string" ? v : "");
+  for (const [target, source] of Object.entries(derive)) {
+    if (text(next[source]) === text(prev[source])) continue;
+    const had = text(prev[target]);
+    if (had !== "" && had !== displayNameOf(text(prev[source]))) continue;
+    if (text(next[target]) !== had) continue; // this very change typed into the target
+    out[target] = displayNameOf(text(next[source]));
+  }
+  return out;
+}

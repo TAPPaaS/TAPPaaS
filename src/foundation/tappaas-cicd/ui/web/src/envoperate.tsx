@@ -14,7 +14,9 @@
 import { ReactNode } from "react";
 import { useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvOperation, Fillable, NowObject, NowRow, fieldForm, fillOperation, nowGroups, operationReason, sharedReason } from "./envmodel";
+import { EnvModel, EnvOperation, Fillable, NowObject, NowRow, fieldForm, fillOperation, heldWords, nowGroups, operationReason, sharedReason, teamPeople } from "./envmodel";
+import { EnvGraphObject } from "./envcmdbgraph";
+import { Values } from "./argv";
 import { OperateButton } from "./operate";
 import { Manifest, ManifestVerb } from "./types";
 import { canOperate, useMe } from "./ui";
@@ -62,7 +64,7 @@ function OperationButton({ op, button, aria, object, g, model, manifests, reason
     const f = fieldForm(op, opened, g, model, filled.initial);
     // A form with fields is the administrator's to fill in first: its preview waits for them.
     const waits = Object.keys(f.labels).length > 0;
-    return [{ title, bin: op.manager, verb: op.verb, fixed: filled.fixed, initial: filled.initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, ...(waits ? { previewOnOpen: false } : {}) }];
+    return [{ title, bin: op.manager, verb: op.verb, fixed: filled.fixed, initial: filled.initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, derive: f.derive, ...(waits ? { previewOnOpen: false } : {}) }];
   };
   return <OperateButton label={words} title={title} ariaLabel={aria} kind={verb?.destructive ? "danger" : undefined} steps={steps} />;
 }
@@ -149,4 +151,64 @@ export function VerbButton({ component, verb }: { component: string; verb: Manif
   const label = verb.verb.charAt(0).toUpperCase() + verb.verb.slice(1);
   if (!canOperate(me)) return <Blocked label={label} why="your sign-in may only read" quiet />;
   return <OperateButton label={label} title={`${component}: ${verb.verb}`} kind={verb.destructive ? "danger" : undefined} steps={[{ title: `${component}: ${verb.verb}`, bin: component, verb: verb.verb }]} />;
+}
+
+// ── a team's people with their roles (ADR-057 T2) ───────────────────────
+
+/** A team's page: a table of its people with the roles they hold there, each
+ *  with Change roles and Take out of the team, the manager's own `team member`
+ *  verb filled in for that person. Adding someone is the operation of the
+ *  model ("Add a member with roles") above it. */
+export function TeamPeople({ team, g, model }: { team: Opened & { id: string; class: string }; g: EnvGraph; model: EnvModel | null }) {
+  const { byName } = useManifests();
+  const people = teamPeople(g, team.id);
+  const op = model?.operations.find((x) => x.on === team.class && x.verb === "team member") ?? null;
+  const verb = op ? verbOf(byName, op.manager, op.verb) : null;
+  const steps = (title: string, initial: Values) => () => {
+    if (!op) return [];
+    const opened = { id: team.id, name: team.name, displayName: team.displayName ?? null };
+    const filled = fillOperation(op, team, verb);
+    const f = fieldForm(op, opened, g, model, "missing" in filled ? {} : filled.initial);
+    return [{ title, bin: op.manager, verb: op.verb, fixed: "missing" in filled ? [team.name] : filled.fixed, initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, hide: ["--remove"] }];
+  };
+  return (
+    <>
+      <h3>People and their roles</h3>
+      {people.length === 0 ? <p className="muted small">Nobody is in this team yet.</p> : null}
+      {people.length ? (
+      <div className="table-scroll">
+      <table className="table compact small">
+        <thead>
+          <tr>
+            <th>Person</th>
+            <th>Roles here</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {people.map(({ person, roles }) => {
+            const who = objectLabel(person);
+            const names = roles.map((r) => (typeof r === "string" ? r : r.role));
+            const part = roles.find((r): r is { role: string; for: string } => typeof r !== "string")?.for;
+            return (
+              <tr key={person.id}>
+                <td>{who}</td>
+                <td>{heldWords(roles)}</td>
+                <td>
+                  {op ? (
+                    <>
+                      <OperateButton label="Change roles" title={`Roles of ${who} in ${objectLabel(team as EnvGraphObject)}`} ariaLabel={`Change the roles of ${who}`} steps={steps(`Roles of ${who}`, { "@person": person.name, "--roles": names.length ? names.join(",") : "none", ...(part ? { "--for": part } : {}) })} />{" "}
+                      <OperateButton label="Take out of the team" kind="danger" title={`Take ${who} out of ${objectLabel(team as EnvGraphObject)}`} ariaLabel={`Take ${who} out of the team`} steps={() => steps(`Take ${who} out`, { "@person": person.name, "--remove": true })().map((s) => ({ ...s, hide: [] }))} />
+                    </>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      </div>
+      ) : null}
+    </>
+  );
 }

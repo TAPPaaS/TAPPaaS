@@ -64,6 +64,7 @@ export interface EnvGraphRelation {
   type: string;
   from: string; // an object's id
   to: string;
+  attributes?: Record<string, unknown>; // its own, where it has any (the roles held on a team membership)
 }
 
 // A relation a Stack manager's model declares: its type between two classes.
@@ -142,6 +143,7 @@ export interface EnvField {
   also: Record<string, string>; // fixed values offered beside the objects, each with its words
   multiple: boolean; // several may be picked, joined with commas
   free: boolean; // a value that is not offered may be typed too
+  from: string | null; // proposed from another field as it is typed ("@name": a display name from a name), still editable
 }
 
 // A list a manager declares (design §11): a menu entry of its own, the page
@@ -153,6 +155,7 @@ export interface EnvList {
   path: string; // the address segment
   classes: string[];
   about: string | null; // one sentence under the heading
+  where: Record<string, string>; // only objects whose attributes match (the groups of kind team)
 }
 
 // A role a Stack's model names (ADR-057 D3): two Stacks naming the same role
@@ -265,7 +268,8 @@ export function parseField(raw: unknown, isNew = false): EnvField | string {
     }
   }
   for (const k of ["multiple", "free"] as const) if (raw[k] !== undefined && typeof raw[k] !== "boolean") return `${k} is not true or false`;
-  return { label, hint, choose, also, multiple: raw.multiple === true, free: raw.free === true };
+  if (raw.from !== undefined && (typeof raw.from !== "string" || !/^(--[a-z][a-z0-9-]*|@[a-z][a-z0-9-]*)$/.test(raw.from))) return "from is not another field (a flag or @positional)";
+  return { label, hint, choose, also, multiple: raw.multiple === true, free: raw.free === true, from: typeof raw.from === "string" ? raw.from : null };
 }
 
 /** An operation's `now` (design §9), checked: where the value it changes is
@@ -400,9 +404,11 @@ export function parseList(manager: string, stack: string | null, raw: unknown): 
     about = str(raw.about)?.trim() || null;
     if (!about || about.length > 160) return `"${title}": about is not one short sentence`;
   }
-  const odd = Object.keys(raw).find((k) => !["title", "path", "classes", "about"].includes(k));
-  if (odd) return `"${title}": ${odd} is not one of title, path, classes, about`;
-  return { manager, stack, title, path, classes, about };
+  const where = parseWhere(raw.where, `"${title}": where`);
+  if (typeof where === "string") return where;
+  const odd = Object.keys(raw).find((k) => !["title", "path", "classes", "about", "where"].includes(k));
+  if (odd) return `"${title}": ${odd} is not one of title, path, classes, about, where`;
+  return { manager, stack, title, path, classes, about, where };
 }
 
 /** Each installed manager's model, from its descriptor.json and the
@@ -582,7 +588,7 @@ export function envGraph(objects: CmdbObject[], relations: CmdbRelationRow[], de
   const ids = new Set(objs.map((o) => o.id));
   const rels = relations
     .filter((r) => ids.has(r.from?.id) && ids.has(r.to?.id))
-    .map((r) => ({ id: String(r.id), type: r.type, from: r.from.id, to: r.to.id }));
+    .map((r) => ({ id: String(r.id), type: r.type, from: r.from.id, to: r.to.id, ...(r.attributes && Object.keys(r.attributes).length ? { attributes: r.attributes } : {}) }));
   return { objects: objs, relations: rels, declared };
 }
 

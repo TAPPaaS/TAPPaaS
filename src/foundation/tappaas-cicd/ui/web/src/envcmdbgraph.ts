@@ -20,6 +20,7 @@ export interface EnvGraphRelation {
   type: string;
   from: string;
   to: string;
+  attributes?: Record<string, unknown>; // its own (the roles held on a team membership)
 }
 
 export interface EnvDeclared {
