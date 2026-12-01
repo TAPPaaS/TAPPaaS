@@ -4,6 +4,8 @@
 import { passwordProblem, resetModeOf, resetPassword } from "../../src/password";
 import { FakeClient } from "./fake-client";
 
+const asIs = (link: string) => ({ link, public: true });
+
 let passed = 0;
 let failed = 0;
 function check(cond: boolean, msg: string): void {
@@ -25,13 +27,13 @@ check(passwordProblem("short") !== null && passwordProblem("long-enough-1") === 
 
 const c = new FakeClient();
 c.seedUser({ name: "lars", email: "l@x", displayName: "Lars", groups: [], roles: [], inactive: false } as never);
-let r = resetPassword(c, "lars", "link", () => { throw new Error("stdin must not be read in link mode"); });
+let r = resetPassword(c, "lars", "link", () => { throw new Error("stdin must not be read in link mode"); }, asIs);
 check(r.link === "https://sso.example/recovery/?flow_token=tok-lars" && r.lines[0] === r.link, "link mode prints the one-time link first");
 r = resetPassword(c, "lars", "stdin", () => "Pa55word-here\nignored second line\n");
 check(r.link === null && c.log.includes("setPassword lars *************") && !r.lines.join().includes("Pa55word"), "stdin mode sets the first line and never prints it");
 check(fails(() => resetPassword(c, "lars", "stdin", () => "short\n")).includes("8 to 1024"), "a short password is refused before Authentik is asked");
 c.recoveryFlow = false;
-check(fails(() => resetPassword(c, "lars", "link", () => "")).includes("no recovery flow"), "no recovery flow: says so and points at --password-stdin");
+check(fails(() => resetPassword(c, "lars", "link", () => "", asIs)).includes("no recovery flow"), "no recovery flow: says so and points at --password-stdin");
 check(fails(() => resetPassword(c, "nobody", "stdin", () => "Pa55word-here\n")).includes("not found"), "an unknown user is the client's error");
 
 console.log(`password: ${passed} passed, ${failed} failed`);

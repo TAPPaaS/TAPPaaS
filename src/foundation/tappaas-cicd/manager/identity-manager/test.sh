@@ -263,6 +263,16 @@ if [[ -f "$UNIT_TSCONFIG" ]]; then
         else
             bad "TypeScript CMDB report unit tests FAILED (ADR-040)"
         fi
+        if run_ts "node '${DIST_TEST}/manager/identity-manager/test/unit/password.test.js'"; then
+            ok "TypeScript reset-password unit tests pass"
+        else
+            bad "TypeScript reset-password unit tests FAILED"
+        fi
+        if run_ts "node '${DIST_TEST}/manager/identity-manager/test/unit/public-link.test.js'"; then
+            ok "TypeScript public recovery-link unit tests pass"
+        else
+            bad "TypeScript public recovery-link unit tests FAILED"
+        fi
         if run_ts "node '${DIST_TEST}/manager/identity-manager/test/unit/declared.test.js'"; then
             ok "TypeScript declared-group unit tests pass (module and Authentik groups)"
         else

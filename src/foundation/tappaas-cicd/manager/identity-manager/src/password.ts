@@ -5,6 +5,8 @@
 // never in a command line. The console's Day 2 "Reset a user's password"
 // runs both.
 
+import { defaultConfigDir as configRoot } from "../../../lib/ts/src/config-io";
+import { PublicLink, publicRecoveryLink } from "./public-link";
 import { PrimitiveClient } from "./types";
 
 export type ResetMode = "link" | "stdin";
@@ -31,8 +33,16 @@ export function passwordProblem(p: string): string | null {
   return null;
 }
 
-// readStdin: the first line of stdin, read only in stdin mode.
-export function resetPassword(client: PrimitiveClient, user: string, mode: ResetMode, readStdin: () => string): ResetResult {
+// readStdin: the first line of stdin, read only in stdin mode. publicOf moves
+// Authentik's link (built on the internal API address) to the identity
+// module's public sign-in address (public-link.ts).
+export function resetPassword(
+  client: PrimitiveClient,
+  user: string,
+  mode: ResetMode,
+  readStdin: () => string,
+  publicOf: (link: string) => PublicLink = (l) => publicRecoveryLink(l, configRoot()),
+): ResetResult {
   if (mode === "stdin") {
     const password = readStdin().split(/\r?\n/)[0] ?? "";
     const problem = passwordProblem(password);
@@ -40,9 +50,12 @@ export function resetPassword(client: PrimitiveClient, user: string, mode: Reset
     client.setPassword(user, password);
     return { mode, link: null, lines: [`password set for ${user}: hand it over apart from the sign-in address, and have it changed at the first sign-in`] };
   }
-  const link = client.recoveryLink(user);
-  if (!link) {
+  const internal = client.recoveryLink(user);
+  if (!internal) {
     throw new Error(`user reset-password: Authentik has no recovery flow (identity's update.sh makes one: authentik-controller recovery-flow-ensure) — a password of your own: --password-stdin`);
   }
-  return { mode, link, lines: [link, `one-time: ${user} opens it, sets a password of their own, and signs in; it expires unused`] };
+  const { link, public: reachable } = publicOf(internal);
+  const lines = [link, `one-time: ${user} opens it, sets a password of their own, and signs in; it expires unused`];
+  if (!reachable) lines.push("this link only works inside the site: the identity module has no public name (no domain for its environment, or a private-use one)");
+  return { mode, link, lines };
 }

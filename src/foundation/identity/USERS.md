@@ -255,7 +255,7 @@ Nicer: print a **one-time reset link** instead of a password, and send them that
 person picks their own password and you never see it:
 
 ```bash
-authentik-controller user-recovery-link jane
+identity-manager user reset-password jane --link
 ```
 
 This works out of the box — `identity/update.sh` installs the recovery flow it needs and
@@ -272,13 +272,16 @@ Three things worth knowing about the link:
 
 - **It is a bearer credential.** Anyone holding the URL can set that account's password
   until the token expires. Send it over a channel you trust, same as a password.
-- **Its hostname is the one the API was called on** — `authentik-controller` talks to
-  `http://identity.mgmt.internal:9000`, so the printed URL is internal-only. Swap the host
-  for `https://identity.<domain>` when the person is coming in from outside.
+- **It is printed on the identity module's public address.** Authentik builds the link
+  from the address its API was called on — `authentik-controller user-recovery-link`
+  talks to `http://identity.mgmt.internal:9000`, so its raw URL is internal-only.
+  `identity-manager` moves it to `https://identity.<domain>` (the module's proxyDomain,
+  else `identity.<its environment's domain>`), path and `flow_token` kept. A site with no
+  public domain gets the internal link, with a note that it only works inside the site.
 - **It does not disable the old password.** Until they use the link, the existing
   credential still works; use `user-set-password` when you need to cut access *now*.
 
-If `user-recovery-link` exits 2, the flow or the brand wiring is missing — run
+If it says there is no recovery flow (`user-recovery-link` exits 2), the flow or the brand wiring is missing — run
 `authentik-controller recovery-flow-ensure`, or fall back to `user-set-password`.
 
 **A mail, CalDAV or WebDAV client** logs in with an app password instead of the person's

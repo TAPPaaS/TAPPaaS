@@ -207,7 +207,11 @@ identity-manager reconcile --apply                  # apply to the identity serv
 
 A user who cannot sign in gets one of two things. `--link` (the default) prints a
 one-time link from Authentik's recovery flow: whoever opens it sets this user's
-password, so it is handed over like a key; it expires unused. It needs the recovery
+password, so it is handed over like a key; it expires unused. Authentik builds the
+link on the internal API address, so it is printed on the identity module's public
+sign-in address instead (`https://identity.<domain>`, derived as
+`module_public_domain` does; path and `flow_token` kept); a site with no public name
+gets the internal link and a note that it only works inside the site. It needs the recovery
 flow `identity/update.sh` makes (`authentik-controller recovery-flow-ensure`); without
 it the verb says so. `--password-stdin` sets the password that is the first line of
 stdin — 8 characters or more, never on a command line, never printed — which is how
