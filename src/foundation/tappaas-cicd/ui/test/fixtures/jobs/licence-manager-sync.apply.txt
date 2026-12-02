@@ -1,0 +1,2 @@
+licensed until 2026-12-21: env-control (active), foundation-manager (active), tool (grace)
+  TAPPaaSBiz/TAPPaaSBiz: registered on main

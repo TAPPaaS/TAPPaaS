@@ -1,0 +1,260 @@
+{
+  "manifest": 1,
+  "name": "licence-manager",
+  "version": "0.1.0",
+  "tagline": "the site key, the licence from home, and the paid modules' tokens",
+  "common": [],
+  "verbs": [
+    {
+      "verb": "register",
+      "keys": [
+        [
+          "register"
+        ]
+      ],
+      "usage": "register --name <name>",
+      "note": null,
+      "details": "Makes the site key if there is none (it never leaves this mothership) and registers the name\nand the key with home. Then send TAPPaaS the name or the key's fingerprint, with your order.\nUntil TAPPaaS attaches the site, sync answers 'registered, waiting for TAPPaaS'.",
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--name",
+          "takesValue": true,
+          "arg": "<name>",
+          "choices": null,
+          "repeatable": false,
+          "description": "The site's name: lower-case letters, digits and dashes. Unique among TAPPaaS sites; a taken name is refused."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "none",
+        "touches": "makes the site key (once) and sends home the name and the key's public part"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "sync",
+      "keys": [
+        [
+          "sync"
+        ]
+      ],
+      "usage": "sync [--nightly] [--no-repositories]",
+      "note": null,
+      "details": "Sends home exactly what `show --last-call` prints: the site's name, its TAPPaaS version and line,\nthe paid modules installed with their versions, a fingerprint of the cluster, and the names (never\nthe values) of the tokens it holds.",
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--nightly",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "As the nightly update runs it: never fails the night; a site that never registered makes no call."
+        },
+        {
+          "flag": "--no-repositories",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Leave the site's repository registrations as they are (credentials are still set)."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "none",
+        "touches": "calls home; stores the licence and new tokens, tests and acknowledges them, sets the repositories' credentials"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "show",
+      "keys": [
+        [
+          "show"
+        ]
+      ],
+      "usage": "show [--json] [--last-call]",
+      "note": null,
+      "details": null,
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--json",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "The state as JSON (never a token)."
+        },
+        {
+          "flag": "--last-call",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Exactly what the last call home sent, and its result."
+        }
+      ],
+      "open": false,
+      "effect": "read",
+      "preview": {
+        "kind": "read"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "check",
+      "keys": [
+        [
+          "check"
+        ]
+      ],
+      "usage": "check <module> [--for install|update] [--no-sync]",
+      "note": null,
+      "details": null,
+      "positionals": [
+        {
+          "name": "module",
+          "optional": false,
+          "repeatable": false
+        }
+      ],
+      "options": [
+        {
+          "flag": "--for",
+          "takesValue": true,
+          "arg": "install|update",
+          "choices": [
+            "install",
+            "update"
+          ],
+          "repeatable": false,
+          "description": "install (the default): the module must be in a valid licence. update: refused only when a valid licence leaves it out, or the key is revoked."
+        },
+        {
+          "flag": "--no-sync",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Do not call home, even when the stored licence is missing or more than a day old."
+        }
+      ],
+      "open": false,
+      "effect": "read",
+      "preview": {
+        "kind": "read"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "rotate-key",
+      "keys": [
+        [
+          "rotate-key"
+        ]
+      ],
+      "usage": "rotate-key",
+      "note": null,
+      "details": null,
+      "positionals": [],
+      "options": [],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "none",
+        "touches": "makes a new site key and replaces the old one at home, in one call signed by the old one"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "leave",
+      "keys": [
+        [
+          "leave"
+        ]
+      ],
+      "usage": "leave --confirm",
+      "note": null,
+      "details": null,
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--confirm",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Leaving cannot be undone: the site registers again under a new key."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "none",
+        "touches": "tells home (if it can) and forgets the key, the licence and the tokens"
+      },
+      "destructive": true,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "credential",
+      "keys": [
+        [
+          "credential"
+        ]
+      ],
+      "usage": "credential <get|store|erase>",
+      "note": "(git's credential helper; answers only for the repositories in the licence)",
+      "details": null,
+      "positionals": [
+        {
+          "name": "get|store|erase",
+          "optional": false,
+          "repeatable": false
+        }
+      ],
+      "options": [],
+      "open": false,
+      "effect": "read",
+      "preview": {
+        "kind": "read"
+      },
+      "destructive": false,
+      "destructiveWhen": [
+        "erase"
+      ],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    }
+  ]
+}

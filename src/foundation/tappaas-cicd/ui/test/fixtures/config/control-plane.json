@@ -132,6 +132,19 @@
       "instances": []
     },
     {
+      "name": "licence-manager",
+      "kind": "manager",
+      "module": "tappaas-cicd",
+      "repository": "TAPPaaS",
+      "source": "/home/tappaas/TAPPaaS/src/foundation/tappaas-cicd/manager/licence-manager",
+      "language": "typescript",
+      "package": "licence-manager",
+      "manifest": "help-json",
+      "aliases": [],
+      "plugsInto": [],
+      "instances": []
+    },
+    {
       "name": "ap-manager",
       "kind": "manager",
       "module": "tappaas-cicd",

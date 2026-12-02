@@ -86,6 +86,7 @@ export const TTL = {
   backup: 10 * MIN,
   backupKeys: 5_000, // the key-stick record, while the key wizard looks
   security: 10 * MIN,
+  licence: 10 * MIN,
   peers: 10 * MIN,
   activity: 5 * MIN,
   moduleDetail: 5 * MIN,
@@ -242,6 +243,7 @@ export class Reads {
   readonly environments: Cached<EnvironmentRow[]>;
   readonly site: Cached<Record<string, unknown>>;
   readonly security: Cached<Record<string, unknown> | null>;
+  readonly licence: Cached<Record<string, unknown> | null>;
   readonly peers: Cached<Record<string, unknown>[]>;
   readonly activity: Cached<Activity>;
   readonly moduleShow: CachedMap<Record<string, unknown>>;
@@ -315,6 +317,13 @@ export class Reads {
       const r = await run("health-manager", ["report", "security", "--json"]);
       if (r.ran && r.rc !== 0 && /no security scan yet/.test(r.stderr + r.stdout)) return null;
       return runJson<Record<string, unknown>>(async () => r, "health-manager", ["report", "security", "--json"]);
+    }, now);
+    // The licence as this site holds it (licence-manager show; it never calls
+    // home and never prints a token). A mothership without the manager: null.
+    this.licence = new Cached("licence", TTL.licence, async () => {
+      const r = await run("licence-manager", ["show", "--json"]);
+      if (!r.ran) return null;
+      return runJson<Record<string, unknown>>(async () => r, "licence-manager", ["show", "--json"]);
     }, now);
     this.peers = new Cached("peers", TTL.peers, () => j<Record<string, unknown>[]>("backup-manager", ["peers", "--json"]), now);
     this.activity = new Cached("activity", TTL.activity, () => this.loadActivity(), now);
@@ -790,7 +799,7 @@ export class Reads {
   async refresh(what: string): Promise<string[]> {
     const all: Record<string, Cached<unknown>> = {
       health: this.health, modules: this.modules, backup: this.backup, topology: this.topology,
-      zones: this.zones, aps: this.aps, ssids: this.ssids, environments: this.environments, site: this.site, security: this.security,
+      zones: this.zones, aps: this.aps, ssids: this.ssids, environments: this.environments, site: this.site, security: this.security, licence: this.licence,
       peers: this.peers, activity: this.activity, storage: this.storage, "backup-runs": this.backupRuns, ipv6: this.ipv6,
       allocations: this.allocations, disks: this.disks,
     } as Record<string, Cached<unknown>>;

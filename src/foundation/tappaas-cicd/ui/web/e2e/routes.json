@@ -15,6 +15,7 @@
   {"id":"performance-levels","path":"/performance/configuration","settle":"What it costs"},
   {"id":"performance-investigations","path":"/performance/investigations","settle":"In force"},
   {"id":"module-nextcloud-performance","path":"/modules/nextcloud","open":[{"role":"tab","name":"Performance"}],"settle":"Web traffic — cloud.hrossen.dk"},
+  {"id":"licence","path":"/licence","settle":"Subscriptions"},
   {"id":"site","path":"/site"},
   {"id":"site-overview","path":"/site/overview"},
   {"id":"physical","path":"/physical"},

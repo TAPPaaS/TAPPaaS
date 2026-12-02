@@ -14,6 +14,7 @@ import { Health } from "./pages/Health";
 import { RulePage, RulesPage } from "./pages/Rules";
 import { ZonesPage } from "./pages/Zones";
 import { Identity } from "./pages/Identity";
+import { Licence } from "./pages/Licence";
 import { Setup } from "./pages/Setup";
 import { Site } from "./pages/Site";
 import { ModulePage } from "./pages/ModulePage";
@@ -36,6 +37,7 @@ const NAV: { to: string; label: string; live: boolean }[] = [
   { to: "/site", label: "Site", live: true },
   { to: "/environments", label: "Environments", live: true },
   { to: "/modules", label: "Modules", live: true },
+  { to: "/licence", label: "Licence", live: true },
   { to: "/identity", label: "Identity", live: true },
   { to: "/backup", label: "Backup", live: true },
   { to: "/activity", label: "Activity", live: true },
@@ -100,6 +102,7 @@ export function App() {
   else if (path === "/environments") page = <Environments />;
   else if (path === "/environments/zones") page = <ZonesPage />;
   else if (path === "/identity") page = <Identity />;
+  else if (path === "/licence") page = <Licence />;
   else if (path === "/site/assets") page = <Assets />;
   else if (path.startsWith("/site/assets/")) page = <AssetPage name={decodeURIComponent(path.slice("/site/assets/".length))} />;
   else if (path === "/backup") page = <Backup />;

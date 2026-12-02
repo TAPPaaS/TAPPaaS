@@ -347,6 +347,9 @@ export class ConsoleServer {
       case "faceplates":
         // The faceplate catalog's keys and kinds (asset-manager faceplates list): a form's suggestions.
         return sendJson(res, 200, envelope(await r.faceplates.get()));
+      case "licence":
+        // What the site's licence says, the paid modules installed, the last call home.
+        return sendJson(res, 200, envelope(await r.licence.get()));
       case "security": {
         if (a === "threats") {
           // The Threats tab: the threat conditions on the CIs, from the health document.
