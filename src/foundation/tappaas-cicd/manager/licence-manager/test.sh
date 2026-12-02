@@ -95,6 +95,8 @@ grep -q 'repository add http://127.0.0.1:'"${PORT}"'/TAPPaaSBiz/TAPPaaSBiz --bra
 helper="$(HOME="${FIX}/user" git config --global --get-all "credential.http://127.0.0.1:${PORT}/TAPPaaSBiz/TAPPaaSBiz.helper" | paste -sd'|' -)"
 [[ "${helper}" == "|!licence-manager credential" && "$(HOME="${FIX}/user" git config --global --get "credential.http://127.0.0.1:${PORT}/TAPPaaSBiz/TAPPaaSBiz.git.useHttpPath")" == "true" ]] && ok "the credential helper is set per repository, with the path, after a reset" || bad "helper: ${helper}"
 HOME="${FIX}/user" git config --global --get-regexp '^credential\.http://127\.0\.0\.1:[0-9]+\.helper$' >/dev/null && bad "a host-wide helper was set" || ok "…never host-wide"
+HOME="${FIX}/user" git config --global --get-all "credential.http://127.0.0.1:${PORT}/TAPPaaSBiz/TAPPaaS.helper" >/dev/null && bad "the platform line's helper taken" || ok "…and not for the platform's own line (the subscription's)"
+grep -q 'TAPPaaSBiz/TAPPaaS ' "${FIX}/site-manager.log" && bad "the platform line registered" || ok "…which sync never registers"
 HOME="${FIX}/user" git config --global credential."http://127.0.0.1:${PORT}".helper '!f() { echo username=hostwide; echo password=hostwide; }; f'
 filled="$(cd "${FIX}" && printf 'protocol=http\nhost=127.0.0.1:%s\npath=TAPPaaSBiz/TAPPaaSBiz.git\n\n' "${PORT}" | HOME="${FIX}/user" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 PATH="${FIX}/lmbin:${PATH}" git -c credential.useHttpPath=true credential fill 2>/dev/null)"
 grep -q '^username=site-acme$' <<<"${filled}" && ! grep -q hostwide <<<"${filled}" && ok "git credential fill: the licence's repository gets the site's token, not an older host-wide helper's" || bad "credential fill: ${filled}"
@@ -163,6 +165,36 @@ LM rotate-key >/dev/null 2>&1; fp2="$(st .fingerprint)"
 [[ -n "${fp1}" && "${fp1}" != "${fp2}" ]] && tail -1 "${FIX}/home/calls.log" | jq -e --arg o "${fp1}" '.call == "rotate-key" and .fp == $o and (.body.proof|length) > 40' >/dev/null \
     && ok "rotate-key: a new key, the call signed by the old one with the new one's proof" || bad "rotate-key"
 LM show --last-call --json 2>/dev/null | jq -e '.sent.proof == null' >/dev/null && ok "…the proof is not kept in the last call" || bad "proof kept"
+
+# A release with no key of home's (before home's licence key exists), on a
+# site that never registered, with a paid module installed from TAPPaaSBiz —
+# as hrossen runs devops-manager today: the nightly sync is a quiet no-op, the
+# module's update is not refused (its new install is).
+LM0() {
+    HOME="${FIX}/user0" GIT_CONFIG_NOSYSTEM=1 TAPPAAS_SECRETS_DIR="${FIX}/secrets0" TAPPAAS_CONFIG="${FIX}/cfg0" CONFIG_DIR="${FIX}/cfg0" \
+    TAPPAAS_LICENCE_HOME_URL="http://127.0.0.1:${PORT}/api/licence/v1/" TAPPAAS_LICENCE_HOME_KEYS="" run_ts "node '${DIST}/manager/licence-manager/src/main.js' $*"
+}
+mkdir -p "${FIX}/cfg0" "${FIX}/user0" "${FIX}/biz/managers/devops-manager"
+echo '{"version":"0.1.1"}' > "${FIX}/biz/managers/devops-manager/devops-manager.json"
+printf '{"name":"hr","repositories":[{"name":"TAPPaaSBiz","url":"https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaSBiz","branch":"main","path":"%s/biz"}]}\n' "${FIX}" > "${FIX}/cfg0/site.json"
+printf '{"moduleSource":"%s/biz/managers/devops-manager","version":"0.1.1"}\n' "${FIX}" > "${FIX}/cfg0/devops-manager-tappaas.json"
+n="$(calls)"; out="$(LM0 sync --nightly 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && -z "${out}" && "$(calls)" == "${n}" && ! -e "${FIX}/secrets0/licence" ]] && ok "no home key in the release: sync --nightly is silent, calls nothing, writes nothing" || bad "placeholder nightly (rc ${rc}): ${out}"
+out="$(LM0 sync 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(calls)" == "${n}" ]] && grep -q 'no licence service' <<<"${out}" && ok "…a sync by hand says so, exit 0" || bad "placeholder sync (rc ${rc}): ${out}"
+LM0 register --name hr >/dev/null 2>&1 && bad "register without a home key" || ok "…register refuses, plainly"
+[[ "$(calls)" == "${n}" ]] && ok "…and still nothing called home" || bad "placeholder called home"
+cat > "${FIX}/bin/lm0" <<WRAP
+#!/usr/bin/env bash
+HOME="${FIX}/user0" TAPPAAS_SECRETS_DIR="${FIX}/secrets0" TAPPAAS_CONFIG="${FIX}/cfg0" TAPPAAS_LICENCE_HOME_URL="http://127.0.0.1:${PORT}/api/licence/v1/" TAPPAAS_LICENCE_HOME_KEYS="" exec node "${DIST}/manager/licence-manager/src/main.js" "\$@"
+WRAP
+chmod +x "${FIX}/bin/lm0"
+gate() { CONFIG_DIR="${FIX}/cfg0" TAPPAAS_LICENCE_CMD="${FIX}/bin/lm0" bash -c '. "$1/../../lib/common-install-routines.sh" >/dev/null 2>&1; licence_gate "$2" devops-manager "$3" "$4"' _ "${HERE}" "${FIX}/cfg0/devops-manager-tappaas.json" "$1" "${FIX}/biz/managers/devops-manager" 2>&1; }
+CONFIG_DIR="${FIX}/cfg0" bash -c '. "$1/../../lib/common-install-routines.sh" >/dev/null 2>&1; module_is_paid "$2" "$3"' _ "${HERE}" "${FIX}/cfg0/devops-manager-tappaas.json" "${FIX}/biz/managers/devops-manager" && ok "devops-manager from TAPPaaSBiz/TAPPaaSBiz counts as paid" || bad "devops-manager not paid"
+out="$(gate update)"; rc=$?
+[[ ${rc} -eq 0 && "$(calls)" == "${n}" ]] && ok "…its nightly update is not refused on a site with no licence (and nothing called home)" || bad "devops-manager update refused (rc ${rc}): ${out}"
+out="$(gate install)"; rc=$?
+[[ ${rc} -ne 0 ]] && grep -q 'paid module' <<<"${out}" && ok "…a new install of it is refused until the site has a licence" || bad "devops-manager install (rc ${rc}): ${out}"
 
 n="$(calls)"; out="$(TAPPAAS_SIMULATE=1 LM sync 2>&1)"
 [[ "$(calls)" == "${n}" ]] && grep -q 'simulate' <<<"${out}" && ok "simulated, sync says it and does not call home" || bad "simulated sync called home"

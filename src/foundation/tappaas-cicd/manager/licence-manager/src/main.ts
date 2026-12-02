@@ -189,6 +189,7 @@ function handleRevoked(store: Store, e: HomeRefusal): void {
 // ── register ─────────────────────────────────────────────────────────
 
 function register(store: Store, name: string): number {
+  if (!homeConfigured()) die(`${NO_HOME}: update TAPPaaS, then register`);
   if (!NAME_RE.test(name)) die("--name: lower-case letters, digits and dashes, 1 to 32, starting and ending with a letter or digit");
   const st = store.state();
   if (st.revoked) die("this site's key is revoked: leave (licence-manager leave --confirm) and register again");
@@ -329,10 +330,20 @@ function heldNames(store: Store): { system: System; name: string }[] {
   return out.filter((x, i) => out.findIndex((y) => y.system === x.system && y.name === x.name) === i);
 }
 
+function repoPath(url: string): string {
+  try {
+    return new URL(url).pathname.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+  } catch {
+    return "";
+  }
+}
+
 function applyRepositories(store: Store, cfg: string, l: Licence, register: boolean): string[] {
   const notes: string[] = [];
   const st = store.state();
-  const want = l.repositories.map((r) => r.url);
+  // The platform's own line keeps the subscription's credential (site-manager
+  // subscription): moving a site between lines stays its operator's act.
+  const want = l.repositories.map((r) => r.url).filter((u) => repoPath(u) !== PLATFORM_REPOSITORY);
   for (const u of want) G.setHelper(u);
   for (const u of st.helpers ?? []) if (!want.includes(u)) G.removeHelper(u);
   const added = new Set(st.repositoriesAdded ?? []);
@@ -385,7 +396,18 @@ export function syncBody(store: Store, cfg: string): Record<string, unknown> {
   };
 }
 
+// A release made before home's licence key exists carries none: there is no
+// licence service to call, and nothing it sent could be checked.
+const NO_HOME = "this release names no licence service yet (no key of home's in it)";
+function homeConfigured(): boolean {
+  return trustedKeys().size > 0;
+}
+
 function sync(store: Store, cfg: string, nightly: boolean, registerRepos: boolean): number {
+  if (!homeConfigured()) {
+    if (!nightly) info(`${NO_HOME}: nothing to sync`);
+    return 0;
+  }
   const soft = (msg: string): number => {
     if (nightly) {
       warn(`licence: ${msg}; the night goes on`);

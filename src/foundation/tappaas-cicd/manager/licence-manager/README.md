@@ -47,7 +47,10 @@ site may run: what a repository holds is still decided by its release signatures
 signers come with the platform, never in a licence.
 
 Git is told to ask this manager for exactly the repositories in the licence
-(`credential.<url>.helper` with `useHttpPath`), never for a whole host.
+(`credential.<url>.helper` with `useHttpPath`, after an empty entry that resets any wider
+helper), never for a whole host. From then on the entry is this manager's: `site-manager
+subscription repo add` and `repo-token set` refuse such a repository. The platform's own line
+(TAPPaaSBiz/TAPPaaS) keeps the subscription's credential.
 
 ## Verbs
 
