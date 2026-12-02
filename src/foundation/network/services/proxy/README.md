@@ -255,19 +255,19 @@ Path exceptions to the route's proxyAllowedZones: a list of rules {paths, zones,
 
 ### `proxyRoutes`
 
-Additional reverse-proxy routes for a VM that serves several endpoints on different ports. Each entry publishes <name>.<domain> — where <domain> is the environment's primary domain, the same suffix proxyDomain defaults to — forwarding to the module's upstream host on the entry's port. The primary proxyDomain/proxyPort route is unaffected. An entry may set its own proxyAllowedZones (zones, 'internet' or networks) and then gets its own access list; without it the route inherits the primary's. They always inherit the primary route's TLS strategy (proxyTls/dnsMode) and upstream flags (proxyUpstreamTls, proxyUpstreamHttp1, proxyPreserveHost).
+Additional reverse-proxy routes for a VM that serves several endpoints on different ports. Each entry publishes <name>.<domain> — where <domain> is the environment's primary domain, the same suffix proxyDomain defaults to — or, with a domain, that full name instead, forwarding to the module's upstream host on the entry's port. The primary proxyDomain/proxyPort route is unaffected. An entry may set its own proxyAllowedZones (zones, 'internet' or networks) and then gets its own access list; without it the route inherits the primary's. They always inherit the primary route's TLS strategy (proxyTls/dnsMode) and upstream flags (proxyUpstreamTls, proxyUpstreamHttp1, proxyPreserveHost).
 
 | Attribute | Value |
 |---|---|
 | Type | `array` |
 | Default | *(none)* |
-| Example | `[{"name": "admin", "port": 9090}, {"name": "hooks", "port": 5678, "proxyAllowedZones": ["internet"]}]` |
+| Example | `[{"name": "admin", "port": 9090}, {"name": "hooks", "port": 5678, "proxyAllowedZones": ["internet"]}, {"name": "licence", "domain": "licence.example.org", "port": 8081, "proxyAllowedZones": ["none"], "proxyAccess": [{"paths": ["/api/v1/*"], "zones": ["internet"], "identityGate": false, "description": "Signed calls from other sites: each request carries its own signature"}]}]` |
 | Required by | *(none)* |
 | Used by | `network:proxy` |
 | Change class | `in-place` |
 | Apply mode | `reconcile` |
 
-**About the field.** Each entry is { name: <DNS label, no dots>, port: <1-65535> }; the FQDN is <name>.<domain>. Each route gets its own Caddy handler keyed by 'TAPPaaS: <module>#<name>'. Adding an entry publishes it on the next install/update; removing one tears its route down.
+**About the field.** Each entry is { name: <DNS label, no dots>, port: <1-65535> }; the FQDN is <name>.<domain>, or the entry's domain (a full host name, lower case) when it has one. A name outside the environment's domain gets its own certificate by HTTP-01, so it needs a public DNS record (written by ca-manager where a provider is registered for its domain). Each route gets its own Caddy handler keyed by 'TAPPaaS: <module>#<name>'. Adding an entry publishes it on the next install/update; removing one tears its route down.
 
 **Why this change class.** The extra hostnames a single VM publishes. Adding or removing an entry creates or prunes that route live; the primary route and the module itself are untouched.
 

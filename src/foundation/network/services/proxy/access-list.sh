@@ -487,7 +487,8 @@ proxy_public_records() {
     ca-manager record converge --help >/dev/null 2>&1 || return 0
     local -a names=("${primary}")
     while IFS= read -r n; do [[ -n "${n}" ]] && names+=("${n}"); done < <(jq -r --arg d "${env_domain}" \
-        '(.proxyRoutes // [] | .[] | .name + "." + $d), (.proxyAliases // [] | .[] | ascii_downcase)' <<<"${JSON:-null}" 2>/dev/null)
+        '(.proxyRoutes // [] | .[] | ((.domain // "") | ascii_downcase) as $x | if $x != "" then $x else .name + "." + $d end),
+         (.proxyAliases // [] | .[] | ascii_downcase)' <<<"${JSON:-null}" 2>/dev/null)
     out="$(ca-manager record converge --owner "${module}" "${names[@]}" 2>&1)" || rc=$?
     # rc 3: no provider or driver, or no public address — the records are by hand,
     # which the public check below reports if the name has none.
@@ -546,6 +547,12 @@ _ca_relay() {
 # "<description>"). Handlers are keyed by description, so a distinct one per route
 # is what stops route N from overwriting route 1's handler.
 #
+# An entry with a `domain` (a full name) is published on that name instead of
+# <name>.<domain>: a name in another domain, as the primary's proxyDomain can be.
+# It gets its own inside record and public record like any route; outside the
+# environment's domain the environment's wildcard does not cover it, so Caddy
+# gets its certificate by HTTP-01, which needs the name's public record.
+#
 # A route may declare its own proxyAllowedZones (ADR-023 D2, #643): it then gets
 # its own access list, tappaas-<module>#<route>. Without one it inherits the
 # module's access list (ACL_ARGS), as before. Routes take TLS/domain settings
@@ -576,10 +583,11 @@ proxy_add_routes() {
     # Lists the routes' path rules keep (tappaas-<module>#<route>:<zones>): they
     # share the route lists' prefix, so the route-list prune below must keep them.
     PATH_RULE_LISTS=()
-    local name port zones_json access_json fqdn route_desc route_acl
+    local name port zones_json access_json own_domain fqdn route_desc route_acl reg_rc
+    local -a route_domain_args=()
     # Fields joined by US (\x1f), not tab: bash merges consecutive tabs, so an
     # absent zones field (empty) would shift the rules into its place.
-    while IFS=$'\x1f' read -r name port zones_json access_json; do
+    while IFS=$'\x1f' read -r name port zones_json access_json own_domain; do
         [[ -z "${name}" ]] && continue
         # A malformed entry is a config error — fail loudly rather than push
         # broken config to Caddy.
@@ -589,8 +597,16 @@ proxy_add_routes() {
         if [[ ! "${port}" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
             die "Invalid proxyRoutes port '${port}' for '${name}' (must be 1-65535)"
         fi
-        fqdn="${name}.${domain}"
+        if [[ -n "${own_domain}" && ! "${own_domain}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+            die "Invalid proxyRoutes domain '${own_domain}' for '${name}' (must be a full host name)"
+        fi
+        fqdn="${own_domain:-${name}.${domain}}"
         route_desc="${description}#${name}"
+        route_domain_args=("${CADDY_DOMAIN_ARGS[@]+"${CADDY_DOMAIN_ARGS[@]}"}")
+        if [[ "${fqdn}" != *".${domain}" && ${#route_domain_args[@]} -gt 0 ]]; then
+            debug "  ${fqdn} is outside ${domain}: its own certificate by HTTP-01, not the environment's"
+            route_domain_args=()
+        fi
 
         # This route's own zones, or the module's list.
         route_acl_args=("${ACL_ARGS[@]+"${ACL_ARGS[@]}"}")
@@ -614,20 +630,28 @@ proxy_add_routes() {
         keep_fqdns+=(--keep "${fqdn}")
         debug "  Additional route: ${BL}${fqdn}${CL} -> ${BL}${upstream}:${port}${CL} (${route_desc})"
 
-        if (( ! gw_looked )); then
-            gw="$(proxy_split_horizon_target "${domain}" "${ZONES_FILE}" || true)"
-            gw_looked=1
-        fi
-        if [[ -n "${gw}" ]]; then
-            proxy_unbound_add "${name}" "${domain}" "${gw}" "${route_desc}" \
-                || warn "    Could not register ${fqdn} in Unbound (register manually)"
+        if [[ -n "${own_domain}" ]]; then
+            # A name of its own: its inside record follows its own public one,
+            # as the primary's does (none while it has no public record).
+            reg_rc=0
+            proxy_register_dns "${fqdn}" "${route_desc}" || reg_rc=$?
+            [[ ${reg_rc} -eq 3 ]] && warn "    ${fqdn} has no public DNS record: no certificate until it has one"
         else
-            warn "    No inside address for ${fqdn} — register DNS manually"
+            if (( ! gw_looked )); then
+                gw="$(proxy_split_horizon_target "${domain}" "${ZONES_FILE}" || true)"
+                gw_looked=1
+            fi
+            if [[ -n "${gw}" ]]; then
+                proxy_unbound_add "${name}" "${domain}" "${gw}" "${route_desc}" \
+                    || warn "    Could not register ${fqdn} in Unbound (register manually)"
+            else
+                warn "    No inside address for ${fqdn} — register DNS manually"
+            fi
         fi
 
         run_caddy add-domain "${fqdn}" \
             --description "${route_desc}" \
-            "${CADDY_DOMAIN_ARGS[@]+"${CADDY_DOMAIN_ARGS[@]}"}" \
+            "${route_domain_args[@]+"${route_domain_args[@]}"}" \
             --no-ssl-verify || die "Failed to create Caddy domain ${fqdn}"
 
         run_caddy add-handler "${fqdn}" \
@@ -646,7 +670,7 @@ proxy_add_routes() {
             -- "${tls_args[@]+"${tls_args[@]}"}" "${http1_args[@]+"${http1_args[@]}"}" "${preserve_args[@]+"${preserve_args[@]}"}"
     done < <(echo "${JSON}" | jq -rc '.proxyRoutes // [] | .[]
         | [.name, (.port|tostring), (if .proxyAllowedZones == null then "" else (.proxyAllowedZones|tojson) end),
-           ((.proxyAccess // [])|tojson)] | join("\u001f")')
+           ((.proxyAccess // [])|tojson), ((.domain // "") | ascii_downcase)] | join("\u001f")')
 
     # Sweep any route this module previously published but no longer declares.
     # Empty keep list (no proxyRoutes) removes every "<description>#*" route.
@@ -899,11 +923,12 @@ proxy_unpublish() {
     proxy_prune_route_lists "${module}"
     proxy_public_records_remove "${module}"
     if [[ -n "${json}" && -n "${env_domain}" ]]; then
-        local _rname _rport
-        while IFS=$'\t' read -r _rname _rport; do
-            [[ -z "${_rname}" ]] && continue
-            unbound_prune_host_override "${_rname}" "${env_domain}"
-        done < <(echo "${json}" | jq -rc '.proxyRoutes // [] | .[] | [.name, (.port|tostring)] | @tsv')
+        local _rfqdn
+        while IFS= read -r _rfqdn; do
+            [[ -z "${_rfqdn}" ]] && continue
+            unbound_prune_host_override "${_rfqdn%%.*}" "${_rfqdn#*.}"
+        done < <(echo "${json}" | jq -r --arg d "${env_domain}" \
+            '.proxyRoutes // [] | .[] | ((.domain // "") | ascii_downcase) as $x | if $x != "" then $x else .name + "." + $d end')
     fi
     return 0
 }

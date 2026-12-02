@@ -512,13 +512,14 @@ fi
 
 # ── Test 2b: Additional routes (proxyRoutes, #597) ──────────────────
 #
-# Each declared route must have BOTH a domain <name>.<domain> and a handler on
+# Each declared route must have BOTH a domain (<name>.<domain>, or its own) and a handler on
 # the same upstream host at the route's own port. This is what would catch
 # proxyRoutes silently not publishing — or a route wrongly pruned by the
 # primary's --keep. Same shape and cost as Checks 1/2, so it runs in fast mode
 # too and works against the recorded TAPPAAS_TEST_CADDY_LIST fixture.
 info "  Check 2b: Additional routes (proxyRoutes)"
-routes_tsv="$(read_module_config "${MODULE}" | jq -rc '.proxyRoutes // [] | .[] | [.name, (.port|tostring)] | @tsv' 2>/dev/null || true)"
+routes_tsv="$(read_module_config "${MODULE}" | jq -rc --arg d "${TAPPAAS_DOMAIN}" '.proxyRoutes // [] | .[]
+    | [(((.domain // "") | ascii_downcase) as $x | if $x != "" then $x else .name + "." + $d end), (.port|tostring)] | @tsv' 2>/dev/null || true)"
 if [[ -z "${routes_tsv}" ]]; then
     info "    none declared"
 elif [[ "${VHOST_EXPECTED}" -eq 0 ]]; then
@@ -528,9 +529,8 @@ elif [[ "${VHOST_EXPECTED}" -eq 0 ]]; then
         warn "    No domain for this environment — updater skips the reconcile, no routes expected"
     fi
 else
-    while IFS=$'\t' read -r rname rport; do
-        [[ -z "${rname}" ]] && continue
-        rfqdn="${rname}.${TAPPAAS_DOMAIN}"
+    while IFS=$'\t' read -r rfqdn rport; do
+        [[ -z "${rfqdn}" ]] && continue
         rfqdn_re="$(re_quote "${rfqdn}")"
         if ! grep -qE "^[[:space:]]+${rfqdn_re}[[:space:]]+\[" <<<"${caddy_list}"; then
             fail "Route domain '${rfqdn}' not found in Caddy"
