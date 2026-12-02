@@ -1252,6 +1252,45 @@ scrun stack_credential_issue jellyfin-foo hm-foo 2>/dev/null \
     || { [[ ! -s "${SCW}/ssh.log" ]] && ok "issue: a hook that prints no credential sends nothing to env-control" \
                                       || bad "issue: something was sent: $(cat "${SCW}/ssh.log")"; }
 
+# two managed modules whose hooks and ssh read stdin (as a real ssh does): the
+# loops over the manager's modules must still reach the second one
+for m in jellyfin navi; do
+    mkdir -p "${SCW}/src/${m}"
+    cat > "${SCW}/src/${m}/stack-credential.sh" <<HOOK
+#!/usr/bin/env bash
+cat >/dev/null
+echo "\$*" >> "${SCW}/hook.log"
+[[ "\$1" == issue ]] && printf '{"credential":1,"instance":"%s","kind":"api-key","value":"SECRET-%s"}\n' "\$2" "\$3"
+exit 0
+HOOK
+    chmod +x "${SCW}/src/${m}/stack-credential.sh"
+done
+cat > "${SCW}/ssh" <<SSH
+#!/usr/bin/env bash
+while [[ "\$1" == -o ]]; do shift 2; done
+host="\$1"; shift
+in="\$(cat)"
+{ echo "HOST \${host}"; echo "CMD \$*"; [[ "\$*" == *"cat >"* ]] && echo "STDIN \${in}"; } >> "${SCW}/ssh.log"
+SSH
+echo '{"kind":"vm","stack":"home","environment":"foo","moduleSource":"'"${SCW}"'/src/navi","stackCredential":{"kind":"api-key","port":4533}}' > "${SCC}/navi-foo.json"
+jq '.stackManager.manages = ["jellyfin","navi"]' "${SCC}/hm-foo.json" > "${SCC}/hm-foo.json.new" && mv "${SCC}/hm-foo.json.new" "${SCC}/hm-foo.json"
+: > "${SCW}/hook.log"; : > "${SCW}/ssh.log"
+scrun stack_credentials_reissue env-control-foo
+grep -qx 'issue jellyfin-foo hm' "${SCW}/hook.log" && grep -qx 'issue navi-foo hm' "${SCW}/hook.log" \
+    && ok "reissue: a hook that reads stdin does not cut off the manager's next module" \
+    || bad "reissue: hook log is '$(tr '\n' ';' < "${SCW}/hook.log")'"
+: > "${SCW}/hook.log"
+scrun stack_credentials_after_install hm-foo
+grep -qx 'issue jellyfin-foo hm' "${SCW}/hook.log" && grep -qx 'issue navi-foo hm' "${SCW}/hook.log" \
+    && ok "install of a manager: every managed module gets its credential" \
+    || bad "install: hook log is '$(tr '\n' ';' < "${SCW}/hook.log")'"
+: > "${SCW}/hook.log"; : > "${SCW}/ssh.log"
+scrun stack_credentials_before_delete hm-foo
+grep -qx 'revoke jellyfin-foo hm' "${SCW}/hook.log" && grep -qx 'revoke navi-foo hm' "${SCW}/hook.log" \
+    && [[ "$(grep -c 'rm -f' "${SCW}/ssh.log")" -eq 2 ]] \
+    && ok "delete of a manager: every managed module is revoked and its file removed" \
+    || bad "delete: hook '$(tr '\n' ';' < "${SCW}/hook.log")' ssh rm count $(grep -c 'rm -f' "${SCW}/ssh.log")"
+
 # ---------------------------------------------------------------------------
 # Stack delivery (ADR-054 D7, D8): a manager built from TypeScript, or a ready
 # binary a paid manager's release fetched and checked. Offline: the Nix store,

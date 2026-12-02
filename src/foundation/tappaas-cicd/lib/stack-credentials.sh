@@ -97,7 +97,8 @@ _sc_hook() {
     dir="$(get_module_dir "${inst}" 2>/dev/null)" || { error "  ${inst}: its module directory is not found — no credential"; return 1; }
     [[ -x "${dir}/stack-credential.sh" ]] \
         || { error "  ${inst} declares stackCredential but has no stack-credential.sh"; return 1; }
-    ( cd "${dir}" && ./stack-credential.sh "${verb}" "${inst}" "${comp}" )
+    # stdin is the caller's module list: a hook's ssh must not read it
+    ( cd "${dir}" && ./stack-credential.sh "${verb}" "${inst}" "${comp}" ) </dev/null
 }
 
 # Issue <instance>'s credential for <manager> and put it on env-control.
@@ -128,7 +129,7 @@ stack_credential_revoke() {
     local inst="$1" mgr="$2" comp host rc=0
     comp="$(_sc_component "${mgr}")"; host="$(_sc_host "${mgr}")"
     _sc_hook "${inst}" revoke "${comp}" >/dev/null || { warn "  ${inst}: revoking ${comp}'s credential failed — revoke it at the module"; rc=1; }
-    _sc_ssh "${host}" "sudo rm -f '/var/lib/tappaas/stack/${comp}/credentials/${inst}.json'" \
+    _sc_ssh "${host}" "sudo rm -f '/var/lib/tappaas/stack/${comp}/credentials/${inst}.json'" </dev/null \
         || { warn "  ${comp}'s credential file for ${inst} could not be removed on ${host}"; rc=1; }
     [[ "${rc}" -eq 0 ]] && info "  ${GN}✓${CL} ${comp} no longer holds a credential for ${inst}"
     return "${rc}"
