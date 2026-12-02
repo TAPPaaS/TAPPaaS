@@ -128,4 +128,22 @@ grep -q "forge.example/TAPPaaSBiz/TAPPaaSBiz: read as biz-reader" <<<"${out}" &&
 out="$(echo "tok-x" | SUBSCRIPTION_CHECK_BIN=false "${SUB}" repo-token set TAPPaaSBiz/TAPPaaSBiz --user biz-reader 2>&1)"
 [[ $? == 1 && "$(who https://forge.example/TAPPaaSBiz/TAPPaaSBiz.git)" == none ]] && ok "a refused repository token is not stored" || bad "refused repo-token: ${out}"
 
+# The licence's repositories: licence-manager owns their entries once the site
+# has a licence, and this script neither writes nor stores a token for them.
+for u in https://forge.example/TAPPaaSBiz/TAPPaaSBiz https://forge.example/TAPPaaSBiz/TAPPaaSBiz.git; do
+    git config --global --unset-all "credential.${u}.helper" 2>/dev/null
+    git config --global --add "credential.${u}.helper" ""
+    git config --global --add "credential.${u}.helper" "/home/tappaas/bin/licence-manager credential"
+    git config --global "credential.${u}.useHttpPath" true
+done
+lm_entry() { git config --global --get-all credential.https://forge.example/TAPPaaSBiz/TAPPaaSBiz.git.helper | paste -sd'|' -; }
+out="$(echo "tok-biz" | "${SUB}" repo-token set TAPPaaSBiz/TAPPaaSBiz --user biz-reader --no-check 2>&1)"; rc=$?
+[[ ${rc} == 1 ]] && grep -q "licence" <<<"${out}" && [[ "$(lm_entry)" == "|/home/tappaas/bin/licence-manager credential" ]] && [[ -z "$(jq -r '."forge.example/TAPPaaSBiz/TAPPaaSBiz" // empty' "${TAPPAAS_SECRETS_DIR}/repo-tokens.json" 2>/dev/null)" ]] \
+    && ok "repo-token set refuses a repository of the licence; its entry stays licence-manager's" || bad "repo-token set on a licence repository (rc ${rc}): ${out} / $(lm_entry)"
+out="$("${SUB}" repo add TAPPaaSBiz/TAPPaaSBiz 2>&1)"; rc=$?
+[[ ${rc} == 1 && "$(lm_entry)" == "|/home/tappaas/bin/licence-manager credential" ]] && ok "repo add refuses it too" || bad "repo add on a licence repository (rc ${rc}): ${out}"
+out="$(echo "tok-ci3" | "${SUB}" set --host forge.example --no-check 2>&1)"
+[[ "$(lm_entry)" == "|/home/tappaas/bin/licence-manager credential" ]] && ok "renewing the subscription leaves the licence's entry alone" || bad "set overwrote the licence's entry: $(lm_entry)"
+"${SUB}" show --offline 2>&1 | grep -q "not registered" && bad "show warns about the licence's repository" || ok "show does not ask to re-register it"
+
 echo; echo "${PASS} passed, ${FAIL} failed"; (( FAIL == 0 ))

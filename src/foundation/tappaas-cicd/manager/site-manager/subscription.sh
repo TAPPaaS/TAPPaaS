@@ -27,6 +27,8 @@
 #                       a repository read with its own account: the token from
 #                       the terminal (or stdin), answered for that URL only
 #   repo-token clear <org/name> [--host <h>]
+#                       (a repository of this site's licence is licence-manager's:
+#                       repo add and repo-token set refuse it, set leaves it)
 #   set-artifact-keeper [--host <h>] [--user <account>] [--no-check]
 #                       read the site's Artifact Keeper token (a closed
 #                       solution's binaries) from the terminal (or stdin) and
@@ -74,6 +76,20 @@ gitconfig_file() {
 # The repositories the subscription token reads: its line, and any added.
 sub_repos() { jq -r '([.repo // empty] + (.repos // [])) | unique | .[]' "${SUB_FILE}" 2>/dev/null; }
 
+# A repository of this site's licence: licence-manager registered itself for
+# it, and from then on owns the entry — its sync keeps the token fresh. This
+# script neither writes nor stores a token for it.
+licence_owns() {
+    local u
+    for u in "https://$1/$2" "https://$1/$2.git"; do
+        git config --global --get-all "credential.${u}.helper" 2>/dev/null | grep -cE '(^|[ /!])licence-manager credential$' >/dev/null && return 0
+    done
+    return 1
+}
+licence_refuse() {
+    die "$1: $2 is read with this site's licence (licence-manager show); licence-manager keeps its token"
+}
+
 # git's credential configuration, for one repository's URLs and nothing wider
 # (ADR-002 D7). The empty value first resets the helpers a wider section (the
 # host's, say) registered, so for these URLs only this helper answers;
@@ -81,6 +97,7 @@ sub_repos() { jq -r '([.repo // empty] + (.repos // [])) | unique | .[]' "${SUB_
 # …/name and …/name.git as different URLs.
 register_repo() {
     local u
+    if licence_owns "$1" "$2"; then debug "  $1/$2: the licence manager answers for it"; return 0; fi
     for u in "https://$1/$2" "https://$1/$2.git"; do
         git config --global --unset-all "credential.${u}.helper" 2>/dev/null
         git config --global --add "credential.${u}.helper" "" \
@@ -103,6 +120,7 @@ unregister_repo() {
 # Is this helper registered for both of the repository's URLs?
 repo_registered() {
     local u
+    licence_owns "$1" "$2" && return 0
     for u in "https://$1/$2" "https://$1/$2.git"; do
         git config --global --get-all "credential.${u}.helper" 2>/dev/null | grep -cxF "$(helper_cmd)" >/dev/null || return 1
     done
@@ -374,6 +392,7 @@ cmd_repo() {
     [[ "${repo}" =~ ${REPO_RE} ]] || die "repo ${op}: takes <org>/<name>" 2
     [[ -s "${SUB_FILE}" ]] || die "repo ${op}: no subscription — run set first"
     host="$(sub_field host)"
+    [[ "${op}" == add ]] && licence_owns "${host}" "${repo}" && licence_refuse "repo add" "${repo}"
     if [[ "${op}" == remove && "${repo}" == "$(sub_field repo)" ]]; then
         die "repo remove: ${repo} is the line this subscription follows — clear the subscription instead"
     fi
@@ -415,6 +434,7 @@ cmd_repo_token() {
     [[ -n "${host}" ]] || host="${DEFAULT_HOST}"
     [[ "${host}" =~ ${HOST_RE} ]] || die "repo-token: --host takes a host name"
     key="${host}/${repo}"
+    [[ "${op}" == set ]] && licence_owns "${host}" "${repo}" && licence_refuse "repo-token set" "${repo}"
     if [[ "${op}" == clear ]]; then
         if [[ -s "${REPO_TOKENS}" ]]; then
             local tmp; tmp="$(mktemp "${SECRETS_DIR}/.repo-tokens.XXXXXX")" || die "cannot write in ${SECRETS_DIR}"
