@@ -141,8 +141,14 @@ REPOS="$(remote "jq -c '.artifactKeeperRepositories // []' /etc/nixos/artifact-k
 # akapi <method> <path> [<json body>] — the API on the VM as the built-in admin.
 akapi() {
     remote "sudo bash -s" -- "$1" "$2" "$(base64 -w0 <<<"${3:-}")" <<'REMOTE'
-p=$(cat /var/lib/artifact-keeper/secrets/admin)
-t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+# One admin sign-in per run: Artifact Keeper limits sign-ins per account, and a
+# sign-in per call ran into it (then every later call went out without a token).
+f=/run/tappaas-ak-test.jwt
+if [ -s "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt 300 ]; then t=$(cat "$f"); else
+  p=$(cat /var/lib/artifact-keeper/secrets/admin)
+  t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+  (umask 077; printf '%s' "$t" > "$f")
+fi
 b="$(base64 -d <<<"$3")"
 if [ -n "$b" ]; then
   curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $t" -H 'content-type: application/json' --data-binary "$b" "http://localhost$2"
@@ -162,15 +168,25 @@ while read -r _k _v; do
 done < <(jq -r '.[] | "\(.key) \(.visibility // "private")"' <<<"${REPOS}")
 
 PUBREPO="$(jq -r '[.[] | select(.visibility == "public")][0].key // empty' <<<"${REPOS}")"
-PRIVREPO="$(jq -r '[.[] | select((.visibility // "private") == "private")][0].key // empty' <<<"${REPOS}")"
-if [[ -n "${PUB}" && -n "${FW4}" && -n "${PUBREPO}" && -n "${PRIVREPO}" ]]; then
+# The private side writes a canary and makes a token: only in a declared private
+# repository whose name ends in -test (or the one TAPPAAS_AK_TEST_PRIVATE names),
+# never in a live one, which may carry grants of its own that refuse the token.
+PRIVREPO="${TAPPAAS_AK_TEST_PRIVATE:-$(jq -r '[.[] | select((.visibility // "private") == "private" and (.key | endswith("-test")))][0].key // empty' <<<"${REPOS}")}"
+if [[ -n "${PUB}" && -n "${FW4}" && -n "${PUBREPO}" ]]; then
     CANARY="tappaas-canary-$$.txt"
+    CREPOS=("${PUBREPO}"); [[ -n "${PRIVREPO}" ]] && CREPOS+=("${PRIVREPO}")
     _body="TAPPaaS canary $(date -u +%FT%TZ)"
     _sha="$(printf '%s' "${_body}" | sha256sum | awk '{print $1}')"
-    for _k in "${PUBREPO}" "${PRIVREPO}"; do
+    for _k in "${CREPOS[@]}"; do
         _c="$(remote "sudo bash -s" -- "${_k}" "${CANARY}" "$(base64 -w0 <<<"${_body}")" <<'REMOTE'
-p=$(cat /var/lib/artifact-keeper/secrets/admin)
-t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+# One admin sign-in per run: Artifact Keeper limits sign-ins per account, and a
+# sign-in per call ran into it (then every later call went out without a token).
+f=/run/tappaas-ak-test.jwt
+if [ -s "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt 300 ]; then t=$(cat "$f"); else
+  p=$(cat /var/lib/artifact-keeper/secrets/admin)
+  t=$(curl -sf -H 'content-type: application/json' -d "{\"username\":\"admin\",\"password\":\"$p\"}" http://localhost/api/v1/auth/login | jq -r .access_token)
+  (umask 077; printf '%s' "$t" > "$f")
+fi
 printf '%s' "$(base64 -d <<<"$3")" | curl -s -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer $t" --data-binary @- "http://localhost/api/v1/repositories/$1/artifacts/$2"
 REMOTE
 )"
@@ -179,6 +195,10 @@ REMOTE
     pcurl() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "${PUB}:443:${FW4}" "$@"; }
     _c="$(pcurl "https://${PUB}/general/${PUBREPO}/${CANARY}")"
     [[ "${_c}" == 200 ]] && pass "anonymous download from ${PUBREPO} through the proxy (200)" || fail "anonymous download from ${PUBREPO} answers ${_c:-nothing}"
+    TOKEN=""; TOKEN_ID=""
+    if [[ -z "${PRIVREPO}" ]]; then
+        skipt "private repository and scoped token: no private *-test repository declared (TAPPAAS_AK_TEST_PRIVATE names one)"
+    else
     _c="$(pcurl "https://${PUB}/general/${PRIVREPO}/${CANARY}")"
     [[ "${_c}" == 401 || "${_c}" == 403 || "${_c}" == 404 ]] && pass "anonymous download from ${PRIVREPO} is refused (HTTP ${_c})" \
         || fail "anonymous download from ${PRIVREPO} answers ${_c:-nothing}"
@@ -193,8 +213,9 @@ REMOTE
     else
         fail "no scoped read token could be made: ${_t:0:120}"
     fi
+    fi
     # From outside, when an outside host is named: TAPPAAS_OUTSIDE_PROBE=<ssh destination>.
-    if [[ -n "${TAPPAAS_OUTSIDE_PROBE:-}" ]]; then
+    if [[ -n "${TAPPAAS_OUTSIDE_PROBE:-}" && -n "${PRIVREPO}" ]]; then
         info "  From outside (${TAPPAAS_OUTSIDE_PROBE}):"
         HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
         _o="$({ printf 'AK_TOKEN=%q\n' "${TOKEN}"; cat "${HERE}/test-public.sh"; } \
@@ -205,18 +226,19 @@ REMOTE
         if [[ -n "${_p}" && "${_p#* }" == 0 ]]; then pass "from outside: ${_p% *} checks passed"
         else fail "from outside: ${_p#* } failed (or the probe did not run)"; fi
     else
-        skipt "from outside: set TAPPAAS_OUTSIDE_PROBE=<ssh destination outside the site> (test-public.sh runs there)"
+        skipt "from outside: set TAPPAAS_OUTSIDE_PROBE=<ssh destination outside the site> and declare a private *-test repository (test-public.sh runs there)"
     fi
     # Teardown: the token and the canaries.
     [[ -n "${TOKEN_ID}" ]] && { [[ "$(akapi DELETE "/api/v1/auth/tokens/${TOKEN_ID}" | tail -1)" == 2* ]] \
         && pass "the test token is revoked" || fail "the test token ${TOKEN_ID} could not be revoked"; }
-    for _k in "${PUBREPO}" "${PRIVREPO}"; do
+    for _k in "${CREPOS[@]}"; do
         [[ "$(akapi DELETE "/api/v1/repositories/${_k}/artifacts/${CANARY}" | tail -1)" == 2* ]] \
             && pass "canary removed from ${_k}" || fail "canary ${CANARY} could not be removed from ${_k}"
     done
 else
-    skipt "canary download: needs a published name and a public and a private repository in artifactKeeperRepositories"
+    skipt "canary download: needs a published name and a public repository in artifactKeeperRepositories"
 fi
+remote "sudo rm -f /run/tappaas-ak-test.jwt" >/dev/null 2>&1 || true
 
 echo ""
 info "Results: ${PASSED} passed, ${FAILED} failed"
