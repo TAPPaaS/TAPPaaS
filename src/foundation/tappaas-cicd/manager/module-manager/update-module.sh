@@ -704,6 +704,16 @@ main() {
         fi
     fi
 
+    # ── Licence (paid modules) ───────────────────────────────────────
+    # A paid module the licence no longer lists, or on a site whose key is
+    # revoked, keeps running at its version: not updated, and not a failure.
+    local _lic_dir
+    _lic_dir="$(module_source_dir "${module}" 2>/dev/null || true)"
+    if ! licence_gate "${module_json}" "$( [[ -n "${_lic_dir}" ]] && basename "${_lic_dir}" || echo "${module}")" update "${_lic_dir}"; then
+        warn "  '${module}' keeps running at its version, without updates"
+        exit 0
+    fi
+
     # ── Step 0: 3-way merge module config against new release source (#207) ──
     # Reconciles operator customizations with release updates BEFORE we
     # snapshot or run hooks, so the snapshot and all hooks see the merged

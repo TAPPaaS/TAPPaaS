@@ -40,6 +40,15 @@ STUB
 chmod +x "${d}/migrate"
 export TAPPAAS_CONFIG_DIR="${d}/config" TAPPAAS_REFRESH_CMD="${d}/refresh" STUB_SEEN="${d}/seen"
 export TAPPAAS_MIGRATE_CMD="${d}/migrate" STUB_MIG_SEEN="${d}/mig-seen"
+# The licence call is a stub too: a registered mothership running this suite
+# must not call home.
+cat > "${d}/licence" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "${STUB_LIC_SEEN}"
+exit "${STUB_LIC_RC:-0}"
+STUB
+chmod +x "${d}/licence"
+export TAPPAAS_LICENCE_CMD="${d}/licence" STUB_LIC_SEEN="${d}/lic-seen"
 run() { rm -rf "${d}/run"; RUNTIME_DIRECTORY="${d}/run" bash "${P}" >/dev/null 2>&1; echo $?; }
 
 # refreshed, no request
@@ -48,6 +57,10 @@ ck "…and hands over 'refreshed'"   refreshed "$(cat "${d}/run/control-plane" 2
 ck "…with the prepared marker"     yes "$([[ -e "${d}/run/prepared" ]] && echo yes)"
 ck "…and the next stage recorded"  rebuild "$(cat "${d}/config/.update-stage")"
 ck "…and the pull is not skipped"  0 "$(cat "${STUB_SEEN}")"
+
+ck "…and the licence synced, as the night does" "sync --nightly" "$(tail -1 "${d}/lic-seen" 2>/dev/null)"
+ck "a failed licence sync does not stop the night" 0 "$(STUB_LIC_RC=1 STUB_RC=0 run)"
+ck "…the refresh still ran"        refreshed "$(cat "${d}/run/control-plane" 2>/dev/null)"
 
 # the config migrations run between the refresh and the hand-over (ADR-025 D2)
 ck "…and the migrations ran"       "${d}/config" "$(cat "${d}/mig-seen" 2>/dev/null)"

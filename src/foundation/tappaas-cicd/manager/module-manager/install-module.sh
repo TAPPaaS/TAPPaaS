@@ -566,6 +566,11 @@ main() {
         die "scope/source lint failed for ${module} — fix the classification (or pass --allow-fork for a site-scoped fork)"
     fi
 
+    # A paid module installs only with a licence that lists it.
+    # The module is named by its directory: the licence lists modules, not instances.
+    licence_gate "${source_json}" "$(basename "$(pwd)")" install "$(pwd)" \
+        || die "${module} is not installed: no licence for it"
+
     # Scope is derived from the stack (ADR-022e v1.1, #676): the foundation stack
     # is site-scoped, everything else environment-scoped.
     local scope

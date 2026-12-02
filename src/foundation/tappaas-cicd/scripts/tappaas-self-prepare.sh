@@ -10,6 +10,7 @@
 #   1. claims the one-shot request site-manager update wrote (D4):
 #      config/.update-request.json → $RUNTIME_DIRECTORY/request.json, so the
 #      request is consumed by exactly this run; one older than 10 min is dropped;
+#   1b. licence-manager sync --nightly (never fatal; no call if never registered);
 #   2. runs refresh-control-plane.sh (pull, hold-aware #653; relink ~/bin; builds)
 #      and maps its exit code: 0 refreshed, 10 stale (non-fatal, #595),
 #      12 a repository did not sync → fatal, 1 → fatal; when its own pull
@@ -20,7 +21,7 @@
 # then mails the site owner (#651), naming the stage from config/.update-stage.
 #
 # Environment: RUNTIME_DIRECTORY (systemd), TAPPAAS_CONFIG_DIR,
-#              TAPPAAS_REFRESH_CMD / TAPPAAS_MIGRATE_CMD (tests),
+#              TAPPAAS_REFRESH_CMD / TAPPAAS_MIGRATE_CMD / TAPPAAS_LICENCE_CMD (tests),
 #              TAPPAAS_CONSOLE_JOB_LOCK (the console's lock file; default
 #              /var/lib/tappaas/console/console-job.lock),
 #              TAPPAAS_CONSOLE_JOB_WAIT (seconds, default 7200) and
@@ -97,6 +98,15 @@ if [[ "${TRIGGER_UNIT:-}" == "update-tappaas.timer" && -f "${RUN_DIR}/request.js
 fi
 if [[ -f "${RUN_DIR}/request.json" ]] && [[ "$(jq -r '.noGitPull == true' "${RUN_DIR}/request.json" 2>/dev/null)" == "true" ]]; then
     export TAPPAAS_NO_GIT_PULL=1
+fi
+
+# ── 1b. the licence ──────────────────────────────────────────────────
+# Before the pull, so the paid modules' repository has this night's token. A
+# site that never registered makes no call; home out of reach, or anything
+# else, never stops the night (the licence held stays as it is).
+LICENCE="${TAPPAAS_LICENCE_CMD:-$(command -v licence-manager 2>/dev/null || true)}"
+if [[ -n "${LICENCE}" ]]; then
+    timeout 120 "${LICENCE}" sync --nightly || warn "licence-manager sync did not finish; the night goes on"
 fi
 
 # ── 2. refresh ───────────────────────────────────────────────────────

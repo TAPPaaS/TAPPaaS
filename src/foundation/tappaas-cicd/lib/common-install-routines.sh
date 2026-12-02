@@ -552,6 +552,53 @@ module_of() {
     basename "${dir}"
 }
 
+# A paid module (the licence manager decides whether it may install or update):
+# its JSON says "licence": "tappaas", or it comes from a repository of paid
+# modules — under TAPPaaSBiz/, other than the platform's own TAPPaaSBiz/TAPPaaS.
+#   module_is_paid <module-json> [source-dir]
+module_is_paid() {
+    local json="$1" dir="${2:-}"
+    [[ "$(jq -r '.licence // ""' "${json}" 2>/dev/null)" == "tappaas" ]] && return 0
+    [[ -n "${dir}" ]] || return 1
+    local real url path
+    real="$(cd "${dir}" 2>/dev/null && pwd -P)" || return 1
+    while IFS=$'\t' read -r url path; do
+        [[ -n "${path}" ]] || continue
+        path="$(cd "${path}" 2>/dev/null && pwd -P)" || continue
+        [[ "${real}" == "${path}" || "${real}" == "${path}/"* ]] || continue
+        url="${url%/}"; url="${url%.git}"
+        [[ "${url}" =~ /TAPPaaSBiz/([^/]+)$ && "${BASH_REMATCH[1]}" != "TAPPaaS" ]] && return 0
+    done < <(get_repositories | jq -r '.[] | [(.url // ""), (.path // "")] | @tsv' 2>/dev/null)
+    return 1
+}
+
+# Ask the licence manager before a paid module installs or updates. rc 0: go on
+# (not paid, or licensed); rc 1: refused, the reason said. An install with no
+# licence manager is refused; an update without one goes on (nothing to ask).
+#   licence_gate <module-json> <module> <install|update> [source-dir]
+licence_gate() {
+    local json="$1" module="$2" what="$3" dir="${4:-}"
+    module_is_paid "${json}" "${dir}" || return 0
+    local lm="${TAPPAAS_LICENCE_CMD:-$(command -v licence-manager 2>/dev/null || true)}"
+    if [[ -z "${lm}" ]]; then
+        [[ "${what}" == "update" ]] && return 0
+        error "${module} is a paid module and this mothership has no licence manager: update TAPPaaS first"
+        return 1
+    fi
+    local out rc=0
+    out="$("${lm}" check "${module}" --for "${what}" 2>&1)" || rc=$?
+    if (( rc == 0 )); then
+        debug "  licence: ${out}"
+        return 0
+    fi
+    error "${out#\[refused\] }"
+    case "${module}" in
+        env-control|foundation-manager) error "  Stack managers come with the platform subscription: see licence-manager show" ;;
+        *) error "  See licence-manager show; a subscription is ordered from TAPPaaS" ;;
+    esac
+    return 1
+}
+
 # Where a module escrows the secrets it generates for an instance, on the
 # mothership (#902): /home/tappaas/secrets/<module>/<instance>.env, and, for a
 # secret that is not KEY=value (a token, a key), files in
