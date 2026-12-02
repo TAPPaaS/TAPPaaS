@@ -44,15 +44,24 @@ flag() { FINDINGS=$((FINDINGS + 1)); echo "${YW}[Warning]${CL} catalog: $*" >&2;
 # The catalog file, and the repository root it belongs to.
 if [[ -d "${TARGET}" ]]; then
     ROOT="${TARGET%/}"
-    for c in "${ROOT}/src/module-catalog.json" "${ROOT}/src/modules.json"; do
+    for c in "${ROOT}/src/module-catalog.json" "${ROOT}/module-catalog.json" "${ROOT}/src/modules.json"; do
         [[ -f "${c}" ]] && { CATALOG="${c}"; break; }
     done
-    [[ -n "${CATALOG:-}" ]] || { echo "${RD}[Error]${CL} no module catalog under ${ROOT}/src" >&2; exit 2; }
+    [[ -n "${CATALOG:-}" ]] || { echo "${RD}[Error]${CL} no module catalog under ${ROOT}/src or at ${ROOT}" >&2; exit 2; }
 else
     CATALOG="${TARGET}"
     [[ -f "${CATALOG}" ]] || { echo "${RD}[Error]${CL} no such catalog: ${CATALOG}" >&2; exit 2; }
-    ROOT="$(cd "$(dirname "${CATALOG}")/.." && pwd)"
+    # A catalog in src/ belongs to the repository above it; one anywhere else
+    # (module-catalog.json at the root) to its own directory.
+    if [[ "$(basename "$(dirname "${CATALOG}")")" == src ]]; then
+        ROOT="$(cd "$(dirname "${CATALOG}")/.." && pwd)"
+    else
+        ROOT="$(cd "$(dirname "${CATALOG}")" && pwd)"
+    fi
 fi
+# Where the modules are: src/<stack>/<module>/ beside a catalog in src/, or
+# <kind>/<module>/ beside one at the root.
+if [[ "$(dirname "${CATALOG}")" == "${ROOT}/src" ]]; then MODTREE="${ROOT}/src"; else MODTREE="${ROOT}"; fi
 jq empty "${CATALOG}" 2>/dev/null || { echo "${RD}[Error]${CL} ${CATALOG} is not valid JSON" >&2; exit 1; }
 
 say "Checking $(basename "${CATALOG}") in ${ROOT}"
@@ -111,7 +120,7 @@ while IFS= read -r f; do
     d="$(basename "$(dirname "${f}")")"; b="$(basename "${f}" .json)"
     [[ "${d}" == "${b}" ]] || continue                       # a module's own JSON is named after its directory
     grep -qxF "${rel}" <<< "${listed}" || flag "${rel} is a module in this repository that the catalog does not list"
-done < <(find "${ROOT}/src" -mindepth 3 -maxdepth 3 -name '*.json' 2>/dev/null | sort)
+done < <(find "${MODTREE}" -mindepth 3 -maxdepth 3 -name '*.json' -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null | sort)
 
 if [[ "${FINDINGS}" -eq 0 ]]; then
     say "${GN}✓${CL} catalog is consistent ($(jq -r "${ENTRIES} | length" "${CATALOG}") entries)"

@@ -341,13 +341,16 @@ export function siteRepositories(configDir: string): SiteRepository[] {
 }
 
 // Port of repo_catalog_file (lib/module-catalog-lib.sh): the DECLARED catalog
-// path wins, then the current convention, then the legacy name (#305, #459).
+// path wins, then the current convention, then one at the root (a repository
+// whose modules are not under src/), then the legacy name (#305, #459).
 export function repoCatalogFile(repoPath: string, declared: string): string {
   const root = repoPath.replace(/\/+$/, "");
   const declaredAbs = declared ? join(root, declared) : "";
   if (declaredAbs && existsSync(declaredAbs)) return declaredAbs;
   const current = join(root, "src", "module-catalog.json");
   if (existsSync(current)) return current;
+  const atRoot = join(root, "module-catalog.json");
+  if (existsSync(atRoot)) return atRoot;
   const legacy = join(root, "src", "modules.json");
   if (existsSync(legacy)) return legacy;
   return current;

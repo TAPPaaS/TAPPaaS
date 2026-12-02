@@ -103,7 +103,8 @@ Commands:
         Default branch: stable.
         --managed full     (default) repo carries TAPPaaS modules; its module
                            catalog is validated. --catalog overrides the catalog
-                           path (default: src/module-catalog.json, legacy
+                           path (default: src/module-catalog.json, then
+                           module-catalog.json at the root, legacy
                            src/modules.json accepted).
         --managed tracked  register the repo without catalog requirements.
         --signer SHA256:<fp>
@@ -543,7 +544,7 @@ cmd_add() {
         # here — never refuse the repository for it (every catalog predates the
         # check, and a stale catalog is not a reason to lock someone out).
         _vc="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/validate-catalog.sh"
-        [[ -x "${_vc}" ]] && "${_vc}" "${repo_path}" --quiet || true
+        [[ -x "${_vc}" ]] && "${_vc}" "${modules_json}" --quiet || true
 
         if ! jq empty "${modules_json}" 2>/dev/null; then
             rm -rf "${repo_path}"
@@ -1556,7 +1557,7 @@ cmd_probe() {
             channel="$(branch_channel "${tmp}" "${branch}")"
             verify_repo_signs "${tmp}" FETCH_HEAD && signs=true
             local c
-            for c in src/module-catalog.json src/modules.json; do
+            for c in src/module-catalog.json module-catalog.json src/modules.json; do
                 if git -C "${tmp}" cat-file -e "FETCH_HEAD:${c}" 2>/dev/null; then catalog="${c}"; break; fi
             done
         fi

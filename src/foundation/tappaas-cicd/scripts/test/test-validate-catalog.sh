@@ -60,5 +60,19 @@ mkrepo "${T}/r" '{"foundationModules":[{"moduleName":"backup","moduleJson":"src/
 ck "the pre-#463 shape is read, and said to be old" "0 yes" "$(run "${T}/r") $(said 'still uses the old separate lists')"
 ck "…its tier/source/category are not findings"     1 "$(finds)"
 
+# A repository whose catalog is at its root and whose modules are <kind>/<module>/
+# (TAPPaaSBiz/TAPPaaSBiz, ADR-002 D1): read from the directory or from the file.
+rm -rf "${T}/biz"; mkdir -p "${T}/biz/managers/devops-manager" "${T}/biz/platform/env-control" "${T}/biz/.tappaas"
+echo '{"stack":"devops"}' > "${T}/biz/managers/devops-manager/devops-manager.json"
+echo '{"stack":"foundation","scope":"environment"}' > "${T}/biz/platform/env-control/env-control.json"
+BIZCAT='{"modules":[{"moduleName":"devops-manager","moduleJson":"managers/devops-manager/devops-manager.json","stack":"devops"},
+                    {"moduleName":"env-control","moduleJson":"platform/env-control/env-control.json","stack":"foundation"}]}'
+printf '%s\n' "${BIZCAT}" > "${T}/biz/module-catalog.json"
+ck "a catalog at the root is found from the repository"    "0 0" "$(run "${T}/biz") $(finds)"
+ck "…and read from the file, beside its modules"            "0 0" "$(run "${T}/biz/module-catalog.json") $(finds)"
+printf '%s\n' '{"modules":[{"moduleName":"devops-manager","moduleJson":"managers/devops-manager/devops-manager.json","stack":"devops"}]}' > "${T}/biz/module-catalog.json"
+run "${T}/biz/module-catalog.json" >/dev/null
+ck "…a <kind>/<module>/ module it does not list is a finding" "yes" "$(said 'platform/env-control/env-control.json is a module')"
+
 echo "── summary: ${pass} pass, ${fail} fail ──"
 [[ "${fail}" -eq 0 ]]

@@ -653,6 +653,16 @@ function captureList(client: FakeModuleClient, extraArgs: string[] = []): string
     repoCatalogFile(legacyRepo, "does/not/exist.json") === join(legacyRepo, "src", "modules.json"),
     "repoCatalogFile: a declared-but-absent catalog falls through, it does not dead-end",
   );
+  // A catalog at the root (TAPPaaSBiz/TAPPaaSBiz: modules in <kind>/<module>/),
+  // declared or not; the src/ convention still wins over it.
+  const rootRepo = join(tmp, "biz-repo");
+  mkdirSync(join(rootRepo, "managers", "devops-manager"), { recursive: true });
+  writeFileSync(join(rootRepo, "module-catalog.json"), JSON.stringify({ modules: [] }));
+  check(
+    repoCatalogFile(rootRepo, "module-catalog.json") === join(rootRepo, "module-catalog.json") &&
+      repoCatalogFile(rootRepo, "") === join(rootRepo, "module-catalog.json"),
+    "repoCatalogFile: a catalog at the root is found, declared or not",
+  );
 
   const hit = resolveViaCatalog(cfg, "catmod");
   check(

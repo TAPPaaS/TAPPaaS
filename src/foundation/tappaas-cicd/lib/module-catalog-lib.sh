@@ -30,7 +30,9 @@ _MODULE_CATALOG_LIB_LOADED=1
 # Precedence:
 #   1. the catalog path DECLARED on the site.json repositories[] entry
 #   2. the current convention, src/module-catalog.json
-#   3. the legacy name, src/modules.json (issue #305) — external module repos
+#   3. module-catalog.json at the root, for a repository whose modules are not
+#      under src/ (TAPPaaSBiz/TAPPaaSBiz: managers/<module>/, platform/<module>/)
+#   4. the legacy name, src/modules.json (issue #305) — external module repos
 #      that have not migrated keep working
 #
 # Echoes whichever exists, else the conventional path so callers can emit a
@@ -45,6 +47,8 @@ repo_catalog_file() {
         echo "${repo_path}/${declared}"
     elif [[ -f "${repo_path}/src/module-catalog.json" ]]; then
         echo "${repo_path}/src/module-catalog.json"
+    elif [[ -f "${repo_path}/module-catalog.json" ]]; then
+        echo "${repo_path}/module-catalog.json"
     elif [[ -f "${repo_path}/src/modules.json" ]]; then
         echo "${repo_path}/src/modules.json"
     else
