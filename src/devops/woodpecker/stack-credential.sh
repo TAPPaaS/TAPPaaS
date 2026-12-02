@@ -42,13 +42,14 @@ remote_sql() {
   cat <<EOSH
 set -euo pipefail
 db='${db}'
-[ -f "\$db" ] || { echo "no Woodpecker database at \$db on ${host}" >&2; exit 1; }
+# the database is in /var/lib/private (root only): every look at it is sudo
+sudo test -f "\$db" || { echo "no Woodpecker database at \$db on ${host}" >&2; exit 1; }
 command -v sqlite3 >/dev/null || { echo "no sqlite3 on ${host}" >&2; exit 1; }
 sudo sqlite3 -batch -bail "\$db" <<'EOSQL'
 .timeout 10000
 $1
 EOSQL
-for f in "\$db-wal" "\$db-shm" "\$db-journal"; do [ -e "\$f" ] && sudo chown "\$(stat -c %u:%g "\$db")" "\$f"; done
+for f in "\$db-wal" "\$db-shm" "\$db-journal"; do sudo test -e "\$f" && sudo chown "\$(sudo stat -c %u:%g "\$db")" "\$f"; done
 exit 0
 EOSH
 }

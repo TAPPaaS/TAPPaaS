@@ -38,10 +38,11 @@ PATH="${FULL_PATH}"
 printf '%s\n' "$*" >> "${FAKE_ARGS}"
 [[ -n "${FAKE_SSH_DOWN:-}" ]] && { echo "ssh: connect to host: Connection refused" >&2; exit 255; }
 [[ "$*" == *"bash -s"* ]] || exit 0
-PATH="${FAKE_VMBIN}:${PATH}" bash -s
+in="$(cat)"; printf '%s\n' "${in}" >> "${FAKE_REMOTE}"
+PATH="${FAKE_VMBIN}:${PATH}" bash -s <<<"${in}"
 SH
 chmod +x "${T}/ssh"
-export FULL_PATH="${PATH}" STACK_CRED_SSH="${T}/ssh" FAKE_ARGS="${T}/ssh.args" FAKE_VMBIN="${T}/vmbin" WOODPECKER_DB="${DB}"
+export FULL_PATH="${PATH}" STACK_CRED_SSH="${T}/ssh" FAKE_ARGS="${T}/ssh.args" FAKE_REMOTE="${T}/remote.sh" FAKE_VMBIN="${T}/vmbin" WOODPECKER_DB="${DB}"
 PORT=$(( 30000 + RANDOM % 20000 ))
 node -e '
   const http = require("http"); const crypto = require("crypto"); const { execFileSync } = require("child_process");
@@ -83,6 +84,10 @@ hash1="$(row hash)"
 [[ "${hash1}" =~ ^[0-9a-f]{64}$ ]] && ok "…a random hash of its own" || bad "hash: ${hash1}"
 grep -q "${hash1}" "${T}/ssh.args" && bad "the hash was on ssh's command line" || ok "…the hash is on no command line"
 [[ "${out}$(cat "${T}/err")" != *"${hash1}"* ]] && ok "…and in no output" || bad "the hash was printed"
+# On the VM the database is under /var/lib/private, which only root may enter.
+grep -E '"\$(db|f)"' "${T}/remote.sh" | grep -vE '^db=' | grep -vE 'sudo (test|sqlite3|chown)' >/dev/null \
+  && bad "the VM script looks at the database without sudo: $(grep -E '"\$(db|f)"' "${T}/remote.sh" | grep -vE 'sudo (test|sqlite3|chown)|^db=' | head -2)" \
+  || ok "…every look at the database on the VM is through sudo (its folder is root's only)"
 is "…anna, who signed in through the forge, untouched" "$(sqlite3 "${DB}" "SELECT login || ':' || hash FROM users WHERE login = 'anna'")" "anna:ANNAHASH"
 
 echo "== reissue =="
