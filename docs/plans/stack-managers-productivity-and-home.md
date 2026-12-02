@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Draft v0.2: decisions 1, 3, 4 and 5 answered by the operator (2026-11-26); 2, 6, 7 and 8 stand on their recommendation until answered |
 | **Date** | 2026-11-26 |
-| **Builds on** | ADR-054 (Stack Control Planes in Environments) v0.29: env-control, Stack managers, the Environment CMDB, the foundation-manager and its peer, all on main and live-tested; the home stack manager design note v0.2 (`docs/plans/home-stack-manager.md`, branch `docs/home-stack-manager`), which this note extends |
+| **Builds on** | ADR-054 (Stack Control Planes in Environments) v0.29, since moved to `TAPPaaSBiz/TAPPaaSBiz` as its ADR-001: env-control, Stack managers, the Environment CMDB, the foundation-manager and its peer, all on main and live-tested; the home stack manager design note v0.2 (`docs/plans/home-stack-manager.md`, branch `docs/home-stack-manager`), which this note extends |
 | **Code** | productivity-manager v0.1 and household-manager v0.1 built and installed on hrossen (§9, §10) |
 
 Two Stacks get their managers. **Productivity**: shares in Nextcloud, for a person, a group or the
@@ -229,7 +229,7 @@ them, no remote streaming, a small picture quota, Home Assistant as user from ho
 | 5 | Home Assistant: accounts in HA made by the controller, first password set by the administrator as a secret job | **decided: yes** | — |
 | 6 | Order | productivity first (one application, the controller pattern proven on it), then home | — |
 | 7 | Repositories | `TAPPaaS/productivity-manager` and `TAPPaaS/household-manager`, each with its controllers inside; a controller moves to a shared library repository once a second Stack needs it | names only |
-| 8 | This note becomes an ADR (the controller/manager split and the people model are decisions for every Stack) | yes, ADR-055 once §7 is answered | stays a plan |
+| 8 | This note becomes an ADR (the controller/manager split and the people model are decisions for every Stack) | yes, an ADR once §7 is answered | stays a plan |
 
 ## 9. As built: productivity-manager v0.1 (2026-11-26, offline)
 

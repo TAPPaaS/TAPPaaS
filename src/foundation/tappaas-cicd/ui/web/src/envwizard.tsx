@@ -1,4 +1,4 @@
-// envwizard.tsx — a wizard a Stack manager declares (ADR-056 W1), at
+// envwizard.tsx — a wizard a Stack manager declares (ADR-056 D1), at
 // /wizards/<path>: its answers, asked once, then the checklist of its steps.
 // The answers are a draft in this browser until a step is applied; whether a
 // step is done is read from the Environment CMDB every time (the server's

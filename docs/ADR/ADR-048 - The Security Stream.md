@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed** — v0.6: ADRs reach Codeberg with the release, no `design` branch; the documentation site is built from `main`; no question open; for the operator's acceptance |
-| **Version** | 0.6 |
+| **Status** | **Proposed** — v0.7: the business half moved to `TAPPaaSAdm/subscriptions`; the release mechanics and what a site sees stay; no question open; for the operator's acceptance |
+| **Version** | 0.7 |
 | **Date** | 2026-11-28 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
 | **Closes / addresses** | The delivery half of [ADR-047](<ADR-047 - CVE Decisions and the Daily Work.md>). Amends ADR-028 (private channels, a daily patch line, a public line 14 days behind), ADR-033 (subscriber tags, a second remote, a stream key for data) and ADR-045 (decisions no longer travel only with a release). |
-| **Changelog** | v0.1 (2026-11-10): first draft, a soft paywall over open development. v0.2 (2026-11-11): the operator's model, replacing it. **Development is private**: unstable and staging live on a server we run. **Production exists twice**: a subscriber line with daily bug, security and decision patches, and a public line that gets the same feature releases at the same boundaries and each patch 14 days later. Access by **per-site tokens** on that server. Both the decision feed and the patches are paid. A person signs every patch release. Canary: hrossen and makerfloss, two days. v0.3 (2026-11-11): **Proposed.** A fix for a known-exploited CVE goes to the public line at once. The licence stays plain MPL-2.0 and the embargo is practical only: no subscriber terms, no contributor agreement. The forge is Forgejo on a rented server, its own TAPPaaS site, administered by Lars, best effort. A lapsed token works for 14 more days. A production canary on the subscriber line joins the ring. The roadmap and the ADRs are published at once from private `main`. A bug fix enters the daily patch only with a `Patch:` trailer naming how it affects operation. v0.4 (2026-11-11): the production canary runs a separately signed **canary tag** that only canary-ring sites accept, signed in the same `sign-day` sitting (D4, D8). The two remaining choices are listed as deferred. No question is open. v0.5 (2026-11-24): the operator's decisions for the self-hosting cut-over. **The forge is forgejo.tappaas.org in hrossen's `tappaas` environment**, with a Hetzner standby later; development lives in `TAPPaaS/TAPPaaS`, the subscriber line in `TAPPaaSBiz/production`, and the staging site reads development with a read token (D7). **Codeberg receives a filtered publication**, never a push mirror: public `stable`, the tags reachable from it and `design`; its other branches are deleted after the 2.6 boundary (D6). Codeberg issues are the public intake, the forge holds the work tracker and a public reference list (D6). The paid line carries security and serious bug fixes only (D2). A line's cherry-picked patches replace ADR-028's `staging ⊆ main` with a provenance rule (D3). The pipelines that run it are D10. A first cut for the 2.6 boundary is named under Phases. Tokens are issued by hand and billing is outside TAPPaaS. The five draft questions were answered the same day (Open questions); an image tag may only sit on a publishable commit (D3 rule 7). `ROADMAP.md` is retired: the roadmap is generated from the tracker into `TAPPaaS/Roadmap`, and `design` carries the ADRs only (D6, D10). 2026-11-25: four weeks and a boundary drawn; **patched staging is paid** and is published as `staging` in the subscriber repository, there is no unpatched staging (D1, D7); **urgent patches are signed at once, the rest weekly** (D4); the embargo counts from the day subscriber production got a patch, across releases, and a tag from a release's days on staging reaches production only after its days there (D3, D10). 2026-11-26: **the production canary is the Hetzner site and it gates the release**: a signed subscriber tag goes to a `canary` branch first, and `production` moves when the canary has updated and passed its tests; the `-rc` canary tags are dropped (D4, D8, D10). **Names**: `main`, `staging`, `production` (subscribers) and `stable` (public: production minus the embargoed patches); the subscriber branch is `production`, no longer `stable` (D1); the subscriber repository is renamed `TAPPaaSBiz/TAPPaaS` (was `TAPPaaSBiz/production`), since it holds `staging` too (D7). v0.6 (2026-11-28): **ADRs travel with the release** (operator). An ADR is a file like any other: it is on `main` and every branch, and Codeberg gets a new or corrected ADR when the production release that holds it reaches `stable`. The `design` branch and its pipeline are dropped; the public roadmap cites issues, not ADRs. **The documentation site, tappaas.org, is built from the forge's private `main`** and so shows documents, ADRs included, before their release: the operator's choice, with the embargo consequence stated in D6 (D6, D10). |
+| **Changelog** | v0.7 (2026-12-02): **the business half moved** to `TAPPaaSAdm/subscriptions` (its ADR-003): what a subscription buys (D1), the paid decision feed (D5), how tokens are issued, revoked and how long access lasts after a subscription ends (D7), and the licence reasoning behind the embargo (D9). This ADR keeps the release mechanics and what a site sees. · v0.1 (2026-11-10): first draft, a soft paywall over open development. v0.2 (2026-11-11): the operator's model, replacing it. **Development is private**: unstable and staging live on a server we run. **Production exists twice**: a subscriber line with daily bug, security and decision patches, and a public line that gets the same feature releases at the same boundaries and each patch 14 days later. Access by **per-site tokens** on that server. Both the decision feed and the patches are paid. A person signs every patch release. Canary: hrossen and makerfloss, two days. v0.3 (2026-11-11): **Proposed.** A fix for a known-exploited CVE goes to the public line at once. The licence stays plain MPL-2.0 and the embargo is practical only: no subscriber terms, no contributor agreement. The forge is Forgejo on a rented server, its own TAPPaaS site, administered by Lars, best effort. A lapsed token works for 14 more days. A production canary on the subscriber line joins the ring. The roadmap and the ADRs are published at once from private `main`. A bug fix enters the daily patch only with a `Patch:` trailer naming how it affects operation. v0.4 (2026-11-11): the production canary runs a separately signed **canary tag** that only canary-ring sites accept, signed in the same `sign-day` sitting (D4, D8). The two remaining choices are listed as deferred. No question is open. v0.5 (2026-11-24): the operator's decisions for the self-hosting cut-over. **The forge is forgejo.tappaas.org in hrossen's `tappaas` environment**, with a Hetzner standby later; development lives in `TAPPaaS/TAPPaaS`, the subscriber line in `TAPPaaSBiz/production`, and the staging site reads development with a read token (D7). **Codeberg receives a filtered publication**, never a push mirror: public `stable`, the tags reachable from it and `design`; its other branches are deleted after the 2.6 boundary (D6). Codeberg issues are the public intake, the forge holds the work tracker and a public reference list (D6). The paid line carries security and serious bug fixes only (D2). A line's cherry-picked patches replace ADR-028's `staging ⊆ main` with a provenance rule (D3). The pipelines that run it are D10. A first cut for the 2.6 boundary is named under Phases. Tokens are issued by hand and billing is outside TAPPaaS. The five draft questions were answered the same day (Open questions); an image tag may only sit on a publishable commit (D3 rule 7). `ROADMAP.md` is retired: the roadmap is generated from the tracker into `TAPPaaS/Roadmap`, and `design` carries the ADRs only (D6, D10). 2026-11-25: four weeks and a boundary drawn; **patched staging is paid** and is published as `staging` in the subscriber repository, there is no unpatched staging (D1, D7); **urgent patches are signed at once, the rest weekly** (D4); the embargo counts from the day subscriber production got a patch, across releases, and a tag from a release's days on staging reaches production only after its days there (D3, D10). 2026-11-26: **the production canary is the Hetzner site and it gates the release**: a signed subscriber tag goes to a `canary` branch first, and `production` moves when the canary has updated and passed its tests; the `-rc` canary tags are dropped (D4, D8, D10). **Names**: `main`, `staging`, `production` (subscribers) and `stable` (public: production minus the embargoed patches); the subscriber branch is `production`, no longer `stable` (D1); the subscriber repository is renamed `TAPPaaSBiz/TAPPaaS` (was `TAPPaaSBiz/production`), since it holds `staging` too (D7). v0.6 (2026-11-28): **ADRs travel with the release** (operator). An ADR is a file like any other: it is on `main` and every branch, and Codeberg gets a new or corrected ADR when the production release that holds it reaches `stable`. The `design` branch and its pipeline are dropped; the public roadmap cites issues, not ADRs. **The documentation site, tappaas.org, is built from the forge's private `main`** and so shows documents, ADRs included, before their release: the operator's choice, with the embargo consequence stated in D6 (D6, D10). |
 
 A production site gets a fix or a CVE decision when the release that carries it reaches `stable`,
 up to four weeks after it was made. This ADR adds a daily stream of bug fixes, security patches
@@ -58,10 +58,10 @@ either `production` or `stable` is a production site: its channel is production.
 | **production** (`production`) | the private forge, the subscriber repository | subscribed sites | feature releases at the boundary; an urgent patch within two days of its staging tag, the rest weekly |
 | **stable**, the public line (`stable`) | Codeberg, public | everyone | the **same feature releases at the same boundary**; each patch **14 days after** subscribers got it |
 
-A feature never reaches a subscriber's production earlier than the public's. What a subscription
-buys is 14 days on every fix and every decision, and patched staging: a subscriber who runs a
-staging site sees the next release, patches included, two weeks before it is production
-(operator, 2026-11-25). There is no unpatched staging.
+A feature never reaches a subscriber's production earlier than the public's. A subscriber's site
+gets every fix and every decision 14 days before the public line, and may run patched staging: the
+next release, patches included, two weeks before it is production. There is no unpatched staging.
+What a subscription is, as a product, is designed in `TAPPaaSAdm/subscriptions`.
 
 ### D2. What a patch may be
 
@@ -337,9 +337,9 @@ ADR-047's component records, delivered as data the day they are made.
   site falls back to the records in its checkout and raises `decisions-stale`.
 - **A known-exploited CVE counts at its upstream severity whatever the feed says.** That rule is
   in the site's code and uses the scanner's own database.
-- **Paid.** The feed is served only to subscribers, from the forge (D7). The same records are
-  patch commits on `sub`, so they reach the public line with the 14-day port, and a free site
-  reads them from its checkout as it does today.
+- **Served to subscribed sites** from the forge (D7). The same records are patch commits on
+  `sub`, so they reach the public line with the 14-day port, and a free site reads them from its
+  checkout as it does today.
 
 ### D6. What becomes of the public repository, the mirror and the docs
 
@@ -419,9 +419,10 @@ them. Paid solution feeds are other repositories in `TAPPaaSBiz`.
 
 **How a site authenticates.**
 
-- A subscription creates one account per site with one read-only access token. The operator
-  enters it once: `site-manager subscription set` reads it from the terminal and stores it with
-  the site's secrets. It is never put in a URL or a config file.
+- A subscribed site reads with an account of its own and a read-only access token.
+  `site-manager subscription set` reads the token from the terminal and stores it with the site's
+  secrets, and `subscription clear` removes it. It is never put in a URL or a config file. How
+  accounts and tokens are issued, rotated and revoked is designed in `TAPPaaSAdm/subscriptions`.
 - The site's repository entry for TAPPaaS points at the forge. Fetches go over HTTPS with the
   token through a credential helper. The decision feed is fetched the same way, once a night,
   inside the update the site already runs.
@@ -429,21 +430,14 @@ them. Paid solution feeds are other repositories in `TAPPaaSBiz`.
   enrolled signers, the tree hash, the ancestry. The forge is transport. A compromised forge can
   withhold a release; it cannot make a site run something unsigned.
 
-**Revocation and figures.** Disabling the account ends access at once. The forge's access log
-gives, per site: last fetch, the tag it fetched, and so which sites are behind. Accounts and
-tokens are issued by hand, and billing is outside TAPPaaS (operator, 2026-11-23): the maintainer
-keeps `site → account → paid until` and disables an account 14 days after its subscription
-ended. A licence service that does this by itself comes when there are enough subscribers to
-need it.
-
 **When a subscription lapses**, the site falls back to the public line without the operator
-doing anything, and without ever going backwards:
+doing anything, and without ever going backwards (how long access lasts after a subscription ends
+is a term of the subscription, designed in `TAPPaaSAdm/subscriptions`):
 
-1. **Grace, 14 days.** From the day the subscription ends the token still works. The forge adds
-   "subscription ended on <date>, access until <date>" to its answers, and the site raises a
-   `subscription` warning that says so.
-2. **The token is disabled.** The forge answers the site's fetch with "subscription ended" (a
-   status the site can tell from an outage). The site stops asking for the feed.
+1. **While access lasts**, the forge may say "subscription ended on <date>, access until <date>"
+   in its answers, and the site raises a `subscription` warning that says so.
+2. **Access ends.** The forge answers the site's fetch with "subscription ended" (a status the
+   site can tell from an outage). The site stops asking for the feed.
 3. The site keeps the subscriber tag it runs. It paid for those patches.
 4. Each night it looks at the public line. It moves there when a public tag exists whose base
    release is the same or newer **and** whose tag message lists every patch its own tag held
@@ -474,26 +468,10 @@ sites say so.
   (ADR-028 D15) becomes `patch-day --expedite`.
 - The stream key is one line in `allowed_signers` with `namespaces="tappaas-decisions"`.
 
-### D9. The licence: plain MPL-2.0, a practical embargo
+### D9. The licence
 
-Everything stays MPL-2.0, for subscribers and for the public. There are no subscriber terms and
-no contributor agreement.
-
-- **MPL-2.0 requires** that whoever receives the software can get its source under MPL.
-  Subscribers receive source. It does not require publishing to the public and sets no deadline,
-  so a 14-day delay before the public release breaks nothing.
-- **MPL-2.0 lets every recipient pass the software on.** A subscriber may lawfully publish a
-  patch on the day they receive it. Nothing in the subscription says otherwise, and nothing may.
-- **So the embargo is practical, not legal.** It holds because the patches are served only to
-  tokens, because a subscriber gains nothing by republishing, and because the public gets the
-  same patch 14 days later anyway. A leak costs 14 days on that patch and nothing else.
-- **What a subscription buys is a service**: the triage done, the patch built, tested on three
-  sites, signed and delivered daily, and the decision feed. It does not buy exclusive rights to
-  code.
-- **Contributions** come in under MPL-2.0 as today. No rights beyond the licence are needed from
-  Erik, Andreas or anyone else, because nothing is distributed under other terms.
-- **Upstream is never embargoed.** A CVE and its upstream fix are public from the first minute;
-  what waits 14 days is our work on top of them.
+Everything in this repository is MPL-2.0, on every line, for subscribers and for the public. Why
+the embargo still holds, and what a subscription buys, is designed in `TAPPaaSAdm/subscriptions`.
 
 ### D10. The pipelines
 

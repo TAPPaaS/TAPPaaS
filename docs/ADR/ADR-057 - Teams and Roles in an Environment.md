@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Status** | **Accepted** (operator, 2026-11-30; no question open). Not implemented |
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Date** | 2026-11-30 |
 | **Author** | Lars Rossen |
 | **Deciders** | @LarsRossen |
-| **Closes / addresses** | Where a person's detailed roles in an Environment are kept, so that every Stack in that Environment can use them and no other Environment sees them. Amends ADR-007a (a User's record says which roles they hold in each team; a Role may belong to an Environment), ADR-054 D14 (the foundation-manager's model and verbs: teams, roles, and the roles on a membership) and D13 (a manager's model file may name the roles its Stack uses), ADR-055 D4 (a rule may match on a relation's attributes). Builds on ADR-007a (Organization, Group, User, Role), ADR-054 D14 (a group belongs to an Environment; the peer shows an Environment only its own groups), ADR-040 (a relation carries attributes, with history), ADR-056 (wizards set teams up). |
-| **Changelog** | v1.0 (2026-11-30): **Accepted** by the operator as v0.5. Implementation starts with T1. · v0.5 (2026-11-30): the operator's answers: a Stack's roles are made when first needed, typically by the wizard that sets a project up; the assignments are also written to the user's attributes in Authentik. No question is open. · v0.4 (2026-11-30): **a role is held on a team membership** (operator, after a worked example of two teams and nine people and a class diagram). The role assignment is the fact "this person, in this team, has this role"; it is kept on the membership, not as a group. One group per team, none per role. v0.2's default (a role for the whole Environment) gave a person in two teams every role in both; a group per role per team was right and made the group model large. · v0.3 (2026-11-30): two Stacks that name the same role mean the same role. · v0.2 (2026-11-30): teams and roles are orthogonal; roles come with the Stacks; an Environment's administrators may add their own; a role may be held for a part of the work. · v0.1 (2026-11-30): first draft: detailed roles are within an Environment and across the Stacks in it, may be seen at the site, and a person in two Environments shows in each only the roles held there. |
+| **Closes / addresses** | Where a person's detailed roles in an Environment are kept, so that every Stack in that Environment can use them and no other Environment sees them. Amends ADR-007a (a User's record says which roles they hold in each team; a Role may belong to an Environment), ADR-054 D14 (the foundation peer: teams, roles, and the roles on a membership) and D13 (a manager's model file may name the roles its Stack uses), ADR-055 D4 (a rule may match on a relation's attributes). Builds on ADR-007a (Organization, Group, User, Role), ADR-054 D14 (a group belongs to an Environment; the peer shows an Environment only its own groups), ADR-040 (a relation carries attributes, with history), ADR-056 (wizards set teams up). |
+| **Changelog** | v1.1 (2026-12-02): the foundation-manager's verbs and model (D5) and what other Stacks do with the roles (D6) are a paid module's design and moved with it to `TAPPaaSBiz/TAPPaaSBiz` (its ADR-004); D5 now states the foundation peer's routes, which are open. · v1.0 (2026-11-30): **Accepted** by the operator as v0.5. Implementation starts with T1. · v0.5 (2026-11-30): the operator's answers: a Stack's roles are made when first needed, typically by the wizard that sets a project up; the assignments are also written to the user's attributes in Authentik. No question is open. · v0.4 (2026-11-30): **a role is held on a team membership** (operator, after a worked example of two teams and nine people and a class diagram). The role assignment is the fact "this person, in this team, has this role"; it is kept on the membership, not as a group. One group per team, none per role. v0.2's default (a role for the whole Environment) gave a person in two teams every role in both; a group per role per team was right and made the group model large. · v0.3 (2026-11-30): two Stacks that name the same role mean the same role. · v0.2 (2026-11-30): teams and roles are orthogonal; roles come with the Stacks; an Environment's administrators may add their own; a role may be held for a part of the work. · v0.1 (2026-11-30): first draft: detailed roles are within an Environment and across the Stacks in it, may be seen at the site, and a person in two Environments shows in each only the roles held there. |
 
 A Stack's manager needs to know more about a person than "is in this Environment": who writes, who
 reviews, who releases, who installs. If each Stack kept that itself, the same person would have a
@@ -126,54 +126,32 @@ administrators may add roles of their own.**
   attributes there, for the record and for an application that one day needs a role in its sign-in
   token (a claim can be built from them). Nothing depends on that today.
 
-### D5 — What the foundation-manager gains
+### D5 — What the foundation peer offers
 
-| Verb | Does |
+The site's foundation peer (ADR-054 D14) gains the routes an Environment uses to keep its teams and
+roles. Each is checked for the Environment the caller's certificate names and applied the
+foundation's way (identity-manager, with its validation), as a site job recorded as
+`env:<environment>`:
+
+| Route | Does |
 |---|---|
-| `team add <name> --display-name N`, `team remove <name>` | a team of the Environment; removed once nobody is in it |
-| `team member <team> <person> --roles R[,R] [--for <name>]` | puts the person in the team with exactly those roles (with `--for`, those roles for that part only); `--roles none` leaves them in the team with no role |
-| `team member <team> <person> --remove` | takes them out of the team, and their roles there with it |
-| `role add <name> --display-name N --about S`, `role remove <name>` | a role of the Environment; removed once nobody holds it, after saying which Stacks use it |
-| `team list`, `role list` | the teams with who is in them and as what; the roles, who holds each and where, which Stacks use it |
+| `GET /api/v1/duties` | the Environment's roles, who holds each and in which team |
+| `POST /api/v1/duties`, `DELETE /api/v1/duties/<name>` | a role of the Environment's own; removed once nobody holds it |
+| `POST /api/v1/teams`, `DELETE /api/v1/teams/<name>` | a team, a group of kind `team` named `<environment>-<name>`; removed once nobody is in it |
+| `POST /api/v1/teams/<team>/members` | `{user, roles, for?}`: the person in the team with exactly those roles; `roles: "none"` leaves them in the team with no role |
 
-Each is a call to the peer, which applies it the foundation's way (identity-manager, with its
-validation), as a site job recorded as `env:<environment>` with the administrator who asked. The peer
-refuses a role that is not this Environment's, a team of another Environment, and a person it could
-not otherwise change.
+The peer refuses a role that is not this Environment's, a team of another Environment, and a person
+it could not otherwise change. The console shows teams and roles, a team's people with their roles,
+and a relation's attributes in its graph.
 
-**The model** the foundation-manager reports:
-
-| Class or relation | Gains |
-|---|---|
-| `foundation.role` (label: Group) | `kind`: team, or one of the Environment's own two |
-| `foundation.duty` (label: Role), new | a role of the Environment: `name`, `about`, `stacks` (which use it) |
-| `member-of` | attributes: `roles`, the roles the person holds in that team, each with its `for` where it has one |
-
-(The class the foundation-manager calls `foundation.role` holds groups and keeps its name, because
-other Stacks' models already refer to it. The new class for a role is named apart from it.)
-
-The Environment's two own groups stay what they are. The Users page gains **Teams** and **Roles**; a
-team's page is a table of its people with their roles; a person's page shows their teams and what they
-are in each. The console's graph shows a relation's attributes, which it does not today.
+The verbs and model through which an Environment's administrators use these routes belong to the
+Environment manager, a paid module, and are designed with it.
 
 ### D6 — What other Stacks do with it
 
-- **They read, never copy.** A Stack's manager takes its teams, their people and their roles from the
-  Environment CMDB. A change in the foundation reaches the Stack's applications at the manager's next
-  reconcile, and a difference in between is that manager's drift, with cause `elsewhere` (ADR-055 D6).
-- **They say what a role means for them**, as data of their own, and turn an assignment into what
-  their application has. The devops Stack's manager makes a forge team per role in a team's
-  organisation and keeps its members to the people who hold that role there. That is the manager's
-  work through the application's API; it does not come from sign-in groups.
-- **An application that reads groups at sign-in** gets the team, which is what the artifact store and
-  the tracker need.
-- **A person who gives up a role in a team** loses what it gave there in every Stack, by one change in
-  one place. Taken out of the team, they lose everything the team gave; removed from the Environment,
-  everything.
-- **Rules can read them.** ADR-055's match language gains a relation's attributes
-  (`related[].edge.attr`, as ADR-049 has), so "one person holds every duty in this team" is a rule over
-  the memberships of a team that a Stack's manager declares, evaluated right after the foundation's
-  change (ADR-055 D7).
+Every Stack's manager reads the teams, the roles and the memberships with their roles from the
+Environment CMDB, and none keeps a copy. How a Stack turns an assignment into what its application
+has is designed with the Stack managers, a paid module.
 
 ### D7 — A person in two Environments
 
@@ -193,7 +171,7 @@ are in each. The console's graph shows a relation's attributes, which it does no
   does not show a role as a group. The consoles show teams, roles and assignments as such.
 - An application cannot gate on a role at sign-in without a claim being built for it. None does today.
 - New in the platform: `rolesIn` on a user and `environment` on a role (two schema fields) and their
-  validation; `roles` in a manager's model file; five foundation-manager verbs and their peer routes; a
+  validation; `roles` in a manager's model file; the peer's team and role routes; a
   class and the relation's attributes in the model; a relation's attributes in the console's graph and
   in ADR-055's match language; the Teams and Roles lists.
 - The devops Stack's development group (its own document) is a team in this sense, and the roles it
@@ -213,7 +191,7 @@ are in each. The console's graph shows a relation's attributes, which it does no
 
 | Phase | What | Done when |
 |---|---|---|
-| **T1** | `rolesIn` and `environment` in the schemas, with validation; `team` and `role` verbs and their peer routes; `member-of` reported with its roles; `roles` read from a manager's model file | two teams, three roles and a person in both teams with a different role in each are set up from the Environment Console; giving `admin` is refused; a second Environment shows none of it |
+| **T1** | `rolesIn` and `environment` in the schemas, with validation; the peer's team and role routes; `member-of` reported with its roles; `roles` read from a manager's model file | two teams, three roles and a person in both teams with a different role in each are set up from the Environment Console; giving `admin` is refused; a second Environment shows none of it |
 | **T2** | the Teams and Roles lists; a relation's attributes in the graph; `for`; the match on a relation's attributes; the first Stack reads them | a role taken away in the foundation is gone in that Stack's application after its next reconcile |
 
 ## Open questions

@@ -1,4 +1,4 @@
-// envwizard.test.ts — a Stack manager's wizards (ADR-056 W1): the template
+// envwizard.test.ts — a Stack manager's wizards (ADR-056 D1): the template
 // manager's example read from its own model file, its steps' state derived
 // from a fixture CMDB as the steps' jobs would leave it (so it resumes after a
 // reload from the answers alone), `each` and `when`, the templates, a malformed

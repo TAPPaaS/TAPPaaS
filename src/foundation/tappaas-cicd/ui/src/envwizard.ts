@@ -1,4 +1,4 @@
-// envwizard.ts — a Stack manager's wizards (ADR-056 W1): read from its model
+// envwizard.ts — a Stack manager's wizards (ADR-056 D1): read from its model
 // file (`wizards`), checked, and their state derived from the Environment CMDB.
 // A wizard is an ordered checklist over the manager's own verbs; each step is a
 // job with its preview and apply, run by the console's operate flow. Its answers

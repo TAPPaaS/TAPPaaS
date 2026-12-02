@@ -1,4 +1,4 @@
-// envhealthrules.test.ts — env-health assess (ADR-055 P1), without a CMDB: the
+// envhealthrules.test.ts — env-health assess (ADR-055 D1), without a CMDB: the
 // managers' findings from a sweep, the cmdb rules decided from the objects, a
 // finding's cause from the store's drift mark, a drift folded into the finding
 // it explains, since and hits kept, a finding gone only when its rule decided,

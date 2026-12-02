@@ -45,9 +45,9 @@ A Stack manager is a module of kind `application` that runs on `env-control`:
   through the foundation peer.
 
 It is released in a repository like any module: a free one in the forge's `TAPPaaS` organisation,
-a paid, closed-source one written in `TAPPaaSClosed/<solution>`, built by Woodpecker into one
-binary kept in Artifact Keeper, and released without its source in `TAPPaaSBiz/<solution>` (token
-only; ADR-054 D8). Install and update follow that repository's rhythm.
+built on the mothership from its TypeScript; a paid one as a ready binary (ADR-054 D8) from the paid
+module repository, read with the site's own credentials. Install and update follow that
+repository's release line.
 
 ## 2. The modules it manages
 

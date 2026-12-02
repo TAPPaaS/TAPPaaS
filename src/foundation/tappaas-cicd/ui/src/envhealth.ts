@@ -12,7 +12,7 @@
 //   console env-health list [--json]
 //   console env-health show <object id> [--json]
 //
-// Not here yet (ADR-055 P2–P5): rule settings, accepted exceptions and the
+// Not here yet (designed with the Stack rules, not built): rule settings, accepted exceptions and the
 // ack verbs, telling (notices, the digest, folding by cause, maintenance,
 // flapping), the summary to the site.
 
