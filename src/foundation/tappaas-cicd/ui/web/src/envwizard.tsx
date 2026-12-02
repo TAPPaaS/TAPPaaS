@@ -184,8 +184,10 @@ export function EnvWizardPage({ path }: { path: string }) {
             {state.steps.map((s) => (
               <li key={s.id}>
                 <div className="env-health-head">
-                  <Dot level={!s.applies ? "skip" : s.done ? "pass" : s.id === state.next ? "warn" : "unknown"} title={s.done ? "done" : s.applies ? "not done yet" : "does not apply"} />
-                  <b>{s.title}</b>
+                  <span className="env-step-name">
+                    <Dot level={!s.applies ? "skip" : s.done ? "pass" : s.id === state.next ? "warn" : "unknown"} title={s.done ? "done" : s.applies ? "not done yet" : "does not apply"} />
+                    <b>{s.title}</b>
+                  </span>
                   <span className="muted">{!s.applies ? "does not apply to these answers" : s.done ? "done" : s.runs.length > 1 ? `${s.runs.filter((r) => r.done).length} of ${s.runs.length} done` : "not done yet"}{s.optional ? " · may be left out" : ""}</span>
                 </div>
                 {s.about ? <p className="muted small">{s.about}</p> : null}

@@ -161,6 +161,12 @@ export const MODULE = "foundation.module";
 
 export const classLabel = (model: EnvModel | null | undefined, cls: string): string => model?.classes.find((c) => c.name === cls)?.label ?? cls;
 
+/** Has the class a name in plain words? One no installed model names shows as its id. */
+export const classNamed = (model: EnvModel | null | undefined, cls: string): boolean => !!model?.classes.find((c) => c.name === cls)?.label;
+
+/** "3 jobs", "1 job"; nothing for none: the empty list says so itself. */
+export const jobsWords = (n: number): string => (n === 0 ? "" : n === 1 ? "1 job" : `${n} jobs`);
+
 /** "Libraries", "Users", "Shared spaces": a heading over a list of a class. */
 export function plural(label: string): string {
   if (/(s|storage|data|software)$/i.test(label)) return label;
@@ -820,6 +826,7 @@ export interface ListPage {
   manager: string | null; // the manager that declares it; null: the console's own
   stack: string | null;
   where?: Record<string, string>; // only objects whose attributes match (Teams: the groups of kind team)
+  heading?: string; // over its objects, where the list shows one class narrowed (Teams, not Groups)
 }
 
 export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their groups and teams, the roles they hold in them, and what they have", classes: [USER, GROUP, DUTY], find: "Find a user, a group or a role", pick: "a user, a group or a role", back: "Users, groups and roles", manager: null, stack: null };
@@ -839,7 +846,9 @@ export function alternatives(labels: string[]): string {
 export function listPages(model: EnvModel | null | undefined): ListPage[] {
   const declared = (model?.lists ?? []).map((l): ListPage => {
     const kinds = alternatives(l.classes.map((c) => classLabel(model, c).toLowerCase()));
-    return { page: `lists/${l.path}`, title: l.title, about: l.about, classes: l.classes, find: `Find ${kinds}`, pick: kinds, back: l.title, manager: l.manager, stack: l.stack, ...(l.where && Object.keys(l.where).length ? { where: l.where } : {}) };
+    // One class narrowed (the groups of kind team): the list's own name says what they are, the class's does not.
+    const narrowed = l.classes.length === 1 && !!l.where && Object.keys(l.where).length > 0;
+    return { page: `lists/${l.path}`, title: l.title, about: l.about, classes: l.classes, find: narrowed ? `Find in ${l.title.toLowerCase()}` : `Find ${kinds}`, pick: kinds, back: l.title, manager: l.manager, stack: l.stack, ...(narrowed ? { where: l.where, heading: l.title } : l.where && Object.keys(l.where).length ? { where: l.where } : {}) };
   });
   return [...BUILT_IN_LISTS, ...declared];
 }

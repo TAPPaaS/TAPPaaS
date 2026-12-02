@@ -573,6 +573,11 @@ async function main(): Promise<void> {
     check(pages.map((p) => p.page).join() === "users,modules,lists/repositories,lists/keys" && pages[0] === M.USERS_PAGE && pages[1] === M.MODULES_PAGE, "pages of objects: Users and Modules, then each list a manager declares, in its model's order");
     check(pages[2].title === "Repositories" && pages[2].find === "Find a repository" && pages[2].pick === "a repository" && pages[2].back === "Repositories" && pages[3].find === "Find an access key" && pages[3].about === null && pages[2].manager === "forge-manager", "…a list's words: the search box and the hint from its classes' labels");
     check(M.listPages(null).length === 2 && M.listPages({ ...model, lists: undefined }).length === 2, "…Users and Modules only, before the model is read or from an older server");
+    const teams = M.listPages({ ...model, lists: [{ manager: "foundation-manager", stack: "foundation", title: "Teams", path: "teams", classes: [M.GROUP], about: null, where: { kind: "team" } }] }).find((p) => p.page === "lists/teams")!;
+    check(teams.heading === "Teams" && teams.find === "Find in teams" && teams.where!.kind === "team", "a list of one class narrowed is headed by its own name: Teams, not Groups");
+    check(pages.filter((p) => p.manager).every((p) => p.heading === undefined), "…a list of whole classes keeps their names");
+    check(M.classNamed(model, M.USER) && !M.classNamed(model, "nobody.knows") && !M.classNamed(null, M.USER), "classNamed: a class no installed model names has no words of its own");
+    check(M.jobsWords(0) === "" && M.jobsWords(1) === "1 job" && M.jobsWords(3) === "3 jobs", "jobsWords: a count with its word, nothing for none");
     check(M.alternatives(["repository", "organisation", "token"]) === "a repository, an organisation or a token" && M.alternatives(["user"]) === "a user" && M.alternatives([]) === "", "…several kinds in words");
     const items = (menu: M.MenuEntry[]): string => menu.map((e) => (e.kind === "heading" ? `[${e.label}]` : `${e.label}=${e.to}`)).join(",");
     check(items(M.envMenu(model)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys", "menu: Stacks, Health, Activity, then Foundation's entries, then a manager's lists under its Stack's name");

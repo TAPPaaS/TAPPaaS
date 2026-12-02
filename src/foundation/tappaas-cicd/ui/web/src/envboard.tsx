@@ -203,9 +203,9 @@ export function ListBoard({ g, list, pages, model, text = "" }: { g: EnvGraph; l
   return (
     <div className="bd bd-scroll">
       {m.groups.map((grp) => (
-        <section key={grp.cls} className="bd-group" aria-label={plural(kind(c, grp.cls))}>
+        <section key={grp.cls} className="bd-group" aria-label={list.heading ?? plural(kind(c, grp.cls))}>
           <h3 className="bd-group-head">
-            {grp.other ? `Other ${plural(kind(c, grp.cls)).toLowerCase()}` : plural(kind(c, grp.cls))}
+            {grp.other ? `Other ${plural(kind(c, grp.cls)).toLowerCase()}` : (list.heading ?? plural(kind(c, grp.cls)))}
             <span className="hc-count">{grp.nodes.length}</span>
           </h3>
           <ul className={`bd-map${grp.nodes.every((n) => n.kids.length === 0 && n.hangs.length === 0) ? " bd-map-plain" : ""}`}>

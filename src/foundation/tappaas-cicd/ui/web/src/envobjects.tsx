@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRead } from "./api";
 import { CiPanel } from "./pages/CiPanel";
 import { EnvGraph, EnvGraphObject, objectLabel } from "./envcmdbgraph";
-import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, DUTY, heldBy, isTeam, listHolds, listOf, listPages, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
+import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, classNamed, detailsPath, driftRows, DUTY, heldBy, isTeam, listHolds, listOf, listPages, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
 import { ListBoard, ObjectBoard } from "./envboard";
 import { Operations, TeamPeople } from "./envoperate";
 import { CiRecord } from "./types";
@@ -33,9 +33,11 @@ function ObjectList({ list, g, model, text, setText }: { list: ListPage; g: EnvG
       {g
         ? classes.map((cls) => {
             const rows = listOf(g, cls, text, list.where);
+            // A class no installed model names, and none of it recorded: nothing to head.
+            if (rows.length === 0 && !classNamed(model, cls)) return null;
             return (
               <div key={cls}>
-                <h3>{plural(classLabel(model, cls))}</h3>
+                <h3>{list.heading ?? plural(classLabel(model, cls))}</h3>
                 {rows.length === 0 ? <p className="muted small">{text ? "None matches." : "None recorded."}</p> : null}
                 <ul className="ht-list">
                   {rows.map((o) => (

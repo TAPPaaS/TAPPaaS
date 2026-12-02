@@ -13,7 +13,7 @@ import { EnvWizardPage } from "./envwizard";
 import { useEffect } from "react";
 import { useRead } from "./api";
 import { EnvGraph } from "./envcmdbgraph";
-import { EnvDoc, EnvModel, envMenu, envRoute, listPages, objectPath, pageOf } from "./envmodel";
+import { EnvDoc, EnvModel, envMenu, envRoute, jobsWords, listPages, objectPath, pageOf } from "./envmodel";
 import { EnvHealth } from "./envhealth";
 import { EnvModule } from "./envmodule";
 import { EnvObjects } from "./envobjects";
@@ -34,7 +34,7 @@ export function EnvActivity() {
         <span className="muted">what was run in this environment · read {since(a.env?.at)}</span>
       </div>
       <ReadState env={a.env} failure={a.failure} what="activity" />
-      <Section title="Jobs" aside={`${jobs.length} job(s)`}>
+      <Section title="Jobs" aside={jobsWords(jobs.length)}>
         <JobList jobs={jobs.slice(0, 100)} empty="Nothing has been run in this environment yet." />
       </Section>
     </div>

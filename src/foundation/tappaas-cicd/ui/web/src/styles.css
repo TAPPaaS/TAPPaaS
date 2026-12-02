@@ -1143,6 +1143,8 @@ body.dragging-place, body.dragging-place * { cursor: grabbing !important; user-s
 .env-jump { display: none; }
 /* a wizard's answers: the console's form rows, no wider than they read */
 .env-answers { max-width: 72ch; }
+/* a step's dot stays beside its title when the title wraps */
+.env-step-name { display: inline-flex; align-items: baseline; gap: var(--sp-8); min-width: 0; }
 .bd-cards { display: flex; flex-direction: column; gap: var(--sp-8); }
 .bd-card { min-width: 0; padding: var(--sp-8) var(--sp-12); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: 13px; }
 .bd-card-unreported { background: var(--bg); }
