@@ -11,14 +11,19 @@ import { FINGERPRINT_RE, fingerprint, publicKeyFromRaw } from "./sigs";
 
 export const HOME_URL = "https://licence.tappaas.org/api/licence/v1/";
 
-// Home's licence keys: the raw Ed25519 public key, base64. Filled in when
-// home's key is made on its VM (`subscriptions licence key show`).
-export const HOME_KEYS: string[] = [];
+// Home's licence keys: the raw Ed25519 public key, base64, as
+// `subscriptions licence key show` prints it on home's VM.
+export const HOME_KEYS: string[] = [
+  "C+lzOo0N0nsSHufGrIKgtX2dcbiagq9vEe0QurR4KFI=", // SHA256:kyXrjXj1VBmeh68yu1GqjeKVuYVXS3XPOT0S+G74zdo
+];
 
 // The release signers of the repositories a licence may name, by repository
 // path: what `site-manager repository add --signer` pins.
 export const REPOSITORY_SIGNERS: Record<string, string[]> = {
-  "TAPPaaSBiz/TAPPaaSBiz": [],
+  "TAPPaaSBiz/TAPPaaSBiz": [
+    "SHA256:Vv5LV6e07/r+PLMFlzcfZ9dtCXAbqdydrnIiBVBWzJk", // lars@tappaas.org
+    "SHA256:vcROgNHX0Z4wxU40fp2/46YeMqeg8TKbjLAttW0Q3y4", // recovery@tappaas.org
+  ],
 };
 
 // The platform's own subscriber line: the licence gives its credentials, but
@@ -31,9 +36,10 @@ export function homeUrl(): string {
 }
 
 // TAPPAAS_LICENCE_HOME_KEYS (comma-separated, base64) replaces the shipped
-// list: for an offline test against a home of its own.
+// list: for an offline test against a home of its own. Set but empty, it
+// stands for a release that names no home.
 export function trustedKeys(): Map<string, KeyObject> {
-  const list = process.env.TAPPAAS_LICENCE_HOME_KEYS ? process.env.TAPPAAS_LICENCE_HOME_KEYS.split(",").map((s) => s.trim()).filter(Boolean) : HOME_KEYS;
+  const list = process.env.TAPPAAS_LICENCE_HOME_KEYS !== undefined ? process.env.TAPPAAS_LICENCE_HOME_KEYS.split(",").map((s) => s.trim()).filter(Boolean) : HOME_KEYS;
   const m = new Map<string, KeyObject>();
   for (const b64 of list) {
     const k = publicKeyFromRaw(b64);
