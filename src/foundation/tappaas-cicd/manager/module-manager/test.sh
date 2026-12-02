@@ -1298,7 +1298,7 @@ SCREPO="$(cd "${HERE}/../../../../.." && pwd)"
 devonly=""; untested=""
 for h in "${SCREPO}"/src/*/*/stack-credential.sh; do
     rel="${h#"${SCREPO}/"}"
-    grep -vE '^\s*#' "${h}" | grep -qE '(^|[|;&(]|\$\()\s*(node|npx|bun|tsc|openssl|sqlite3)(\s|$)' && devonly+=" ${rel}"
+    grep -vE '^\s*#' "${h}" | grep -cE '(^|[|;&(]|\$\()\s*(node|npx|bun|tsc|openssl|sqlite3)(\s|$)' >/dev/null && devonly+=" ${rel}"
     t="$(dirname "${h}")/test-stack-credential.sh"
     [[ ! -f "${t}" ]] || grep -q 'mothership_path' "${t}" || untested+=" ${rel}"
 done
