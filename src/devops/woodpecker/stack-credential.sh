@@ -15,7 +15,8 @@
 # no command line for users or tokens. So the user is a row put in Woodpecker's
 # database on the VM (sqlite3), with a random hash, and its token is minted
 # here: a JWT signed with that hash, as Woodpecker signs a user's personal
-# token. The hash travels on ssh's stdin, never on a command line; issue checks
+# token, with python3 (the mothership has no node or openssl). The hash
+# travels on ssh's and python3's stdin, never on a command line; issue checks
 # that Woodpecker takes the token before printing it, and removes the user if
 # not. The token's format is Woodpecker's (2 and 3: claim user-id); a
 # Woodpecker that changes it refuses the token, and issue says so.
@@ -57,19 +58,20 @@ remove_user() {
 }
 
 # A Woodpecker user token: HS256 over the claims, keyed with the user's hash.
+# The hash goes on python3's stdin (printf is a builtin): on no command line.
 mint() {
-  jq -cn --arg k "$1" --arg id "$2" --arg l "${login}" '{key: $k, claims: {type: "user", "user-id": $id, text: $l}}' | node -e '
-    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
-      const { key, claims } = JSON.parse(s);
-      const b = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
-      const h = `${b({ alg: "HS256", typ: "JWT" })}.${b(claims)}`;
-      process.stdout.write(`${h}.${require("crypto").createHmac("sha256", key).update(h).digest("base64url")}`);
-    });'
+  printf '%s\n%s\n%s\n' "$1" "$2" "${login}" | python3 -c '
+import base64, hashlib, hmac, json, sys
+key, uid, login = sys.stdin.read().split("\n")[:3]
+b = lambda x: base64.urlsafe_b64encode(json.dumps(x, separators=(",", ":")).encode()).rstrip(b"=").decode()
+h = b({"alg": "HS256", "typ": "JWT"}) + "." + b({"type": "user", "user-id": uid, "text": login})
+sig = base64.urlsafe_b64encode(hmac.new(key.encode(), h.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+sys.stdout.write(h + "." + sig)'
 }
 
 case "${verb}" in
   issue)
-    command -v node >/dev/null || { echo "node is needed to make the token" >&2; exit 1; }
+    command -v python3 >/dev/null || { echo "python3 is needed to make the token" >&2; exit 1; }
     hash="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
     [[ "${hash}" =~ ^[0-9a-f]{64}$ ]] || { echo "no random hash" >&2; exit 1; }
     # Made again, so a reissue starts clean: a new hash, and the old token no longer works.

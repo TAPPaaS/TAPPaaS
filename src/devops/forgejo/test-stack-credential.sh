@@ -24,6 +24,7 @@ printf '{"vmname":"forgejo","zone0":"srv"}' > "${T}/config/forgejo.json"
 # of an organisation (the API stub marks it) is refused, --purge deletes it.
 cat > "${T}/ssh" <<'SH'
 #!/usr/bin/env bash
+PATH="${FULL_PATH}"
 args="$*"; input=""; [[ "${args}" == *"bash -s"* ]] && input="$(cat)"
 all="${args}
 ${input}"
@@ -54,7 +55,7 @@ exit 0
 SH
 chmod +x "${T}/ssh"
 printf '#!/usr/bin/env bash\necho "forgejo.srv.internal ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEHOSTKEY"\n' > "${T}/keyscan"; chmod +x "${T}/keyscan"
-export STACK_CRED_SSH="${T}/ssh" FAKE_LOG="${T}/ssh.log" FAKE_DIR="${T}" STACK_CRED_KEYSCAN="${T}/keyscan"
+export FULL_PATH="${PATH}" STACK_CRED_SSH="${T}/ssh" FAKE_LOG="${T}/ssh.log" FAKE_DIR="${T}" STACK_CRED_KEYSCAN="${T}/keyscan"
 PORT=$(( 30000 + RANDOM % 20000 ))
 node -e '
   const http = require("http"); const fs = require("fs"); const log = process.argv[1];
@@ -70,9 +71,15 @@ node -e '
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && break; sleep 0.1; done
 export FORGEJO_API="http://127.0.0.1:${PORT}/api/v1"
 cd "${HERE}"
+# The hook runs with only the commands a mothership has outside a dev shell.
+. "${HERE}/../../foundation/tappaas-cicd/mothership-tools.sh"
+MPATH="$(mothership_path "${T}/mpath")"
+hook() { PATH="${MPATH}" ./stack-credential.sh "$@"; }
+PATH="${MPATH}" command -v node >/dev/null && bad "the mothership PATH has node" \
+  || ok "the hook runs with the mothership's commands only (no node, openssl, sqlite3)"
 
 echo "== no organisations named: the read credential only =="
-out="$(./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.write // "none")"' <<<"${out}")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb none" ]] && ok "issue: the read credential, no write part" || bad "issue without write (rc=${rc}): ${out}"
 grep -q "user create --username stack-devops-manager-write\|tappaas-tmp" "${FAKE_LOG}" && bad "a write account or a throwaway administrator was made" || ok "…and no write account made, no throwaway administrator"
 
@@ -84,14 +91,14 @@ grep -q "restrict,command=\"sudo -n /run/current-system/sw/bin/forgejo-token-inv
   && ok "…its key's line on stack-inventory forces the one inventory command, restricted" || bad "forced command: $(grep -A3 inventory "${FAKE_LOG}" | head -5)"
 grep -q "grep -v ' stack-devops-manager-inventory" "${FAKE_LOG}" && ok "…replacing the manager's line, not adding another" || bad "line not replaced"
 printf '#!/usr/bin/env bash\nexit 1\n' > "${T}/keyscan-down"; chmod +x "${T}/keyscan-down"
-out2="$(STACK_CRED_KEYSCAN="${T}/keyscan-down" ./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+out2="$(STACK_CRED_KEYSCAN="${T}/keyscan-down" hook issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.inventory // "none")"' <<<"$(grep '^{' <<<"${out2}")")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb none" && "${out2}" == *"no token inventory for devops-manager"* ]] \
   && ok "a VM that cannot give an inventory: the read credential all the same, and it says so" || bad "no inventory (rc=${rc}): ${out2}"
 
 echo "== organisations named for the manager =="
 : > "${FAKE_LOG}"
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["tappaas"],"other-manager":["x"]}}' > "${T}/config/forgejo.json"
-out="$(./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.write.value) \(.write.account) \(.write.organisations | join(",")) \(.write.scopes | join(",")) \(.write.contract)"' <<<"${out}")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb token cccccccccccccccccccccccccccccccccccccccc stack-devops-manager-write tappaas write:organization,read:organization,read:repository,read:user forgejo-writer/1" ]] \
   && ok "issue: the write part, its account an owner of tappaas, write:organization and reads" || bad "issue with write (rc=${rc}): ${out}"
 grep -q "user create --username stack-devops-manager-write .*--must-change-password=false >/dev/null" "${FAKE_LOG}" && ! grep -q "username stack-devops-manager-write [^\n]*--admin" "${FAKE_LOG}" && ok "…the write account is no administrator" || bad "write account: $(grep write "${FAKE_LOG}")"
@@ -101,32 +108,32 @@ grep -q "admin user delete --username tappaas-tmp-" "${FAKE_LOG}" && ok "…and 
 echo "== an organisation without an Owners team: refused, nothing left behind =="
 : > "${FAKE_LOG}"
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["nowhere"]}}' > "${T}/config/forgejo.json"
-out="$(./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -ne 0 && "${out}" == *"nowhere has no Owners team"* ]] && ok "issue refused, and says why" || bad "no owners (rc=${rc}): ${out}"
 grep -q "admin user delete --username tappaas-tmp-" "${FAKE_LOG}" && grep -q "user delete --purge --username stack-devops-manager-write" "${FAKE_LOG}" && ! grep -qx stack-devops-manager-write "${T}/accounts" && ok "…the throwaway administrator and the write account deleted again" || bad "cleanup: $(cat "${FAKE_LOG}")"
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["bad name"]}}' > "${T}/config/forgejo.json"
-./stack-credential.sh issue forgejo devops-manager >/dev/null 2>&1 && bad "a bad organisation name was taken" || ok "a bad organisation name is refused before anything is made"
+hook issue forgejo devops-manager >/dev/null 2>&1 && bad "a bad organisation name was taken" || ok "a bad organisation name is refused before anything is made"
 
 echo "== a reissue: the write account, an owner, made again =="
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["tappaas"]}}' > "${T}/config/forgejo.json"
-./stack-credential.sh issue forgejo devops-manager >/dev/null 2>&1
+hook issue forgejo devops-manager >/dev/null 2>&1
 grep -qx stack-devops-manager-write "${T}/owners" && ok "the write account is an owner of tappaas" || bad "not an owner: $(cat "${T}/owners" 2>/dev/null)"
-out="$(./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '.write.value' <<<"${out}")" == "token cccccccccccccccccccccccccccccccccccccccc" ]] && ok "a second issue: the owner deleted with --purge and made again" || bad "second issue (rc=${rc}): ${out}"
-out="$(FAKE_NO_PURGE=1 ./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+out="$(FAKE_NO_PURGE=1 hook issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -ne 0 && "${out}" == *"stack-devops-manager-write could not be deleted"* ]] && ok "a delete that does not happen fails loudly, nothing issued" || bad "no purge (rc=${rc}): ${out}"
 
 echo "== revoke =="
 : > "${FAKE_LOG}"
-FAKE_NO_PURGE=1 ./stack-credential.sh revoke forgejo devops-manager >/dev/null 2>&1 && bad "revoke passed though the write account stayed" || ok "revoke fails loudly when the write account stays"
-./stack-credential.sh revoke forgejo devops-manager >/dev/null 2>&1; rc=$?
+FAKE_NO_PURGE=1 hook revoke forgejo devops-manager >/dev/null 2>&1 && bad "revoke passed though the write account stayed" || ok "revoke fails loudly when the write account stays"
+hook revoke forgejo devops-manager >/dev/null 2>&1; rc=$?
 grep -q "grep -v ' stack-devops-manager-inventory" "${FAKE_LOG}" && ok "revoke removes the manager's inventory key" || bad "inventory key not removed on revoke"
 [[ ${rc} -eq 0 ]] && ! grep -qx stack-devops-manager-write "${T}/accounts" && ! grep -qx stack-devops-manager "${T}/accounts" && grep -q "delete --purge --username stack-devops-manager-write" "${FAKE_LOG}" \
   && ok "revoke deletes the write account with --purge, and the read account" || bad "revoke (rc=${rc}): $(cat "${T}/accounts")"
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["tappaas"]}}' > "${T}/config/forgejo.json"
-./stack-credential.sh issue forgejo devops-manager >/dev/null 2>&1
+hook issue forgejo devops-manager >/dev/null 2>&1
 printf '{"vmname":"forgejo","zone0":"srv"}' > "${T}/config/forgejo.json"
-./stack-credential.sh issue forgejo devops-manager >/dev/null 2>&1
+hook issue forgejo devops-manager >/dev/null 2>&1
 ! grep -qx stack-devops-manager-write "${T}/accounts" && ok "organisations no longer named: the next issue deletes the write account" || bad "left behind: $(cat "${T}/accounts")"
 
 echo ""

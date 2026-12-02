@@ -160,6 +160,13 @@ for tool in "${python_tools[@]}"; do
     fi
 done
 
+info "  Commands a module hook may use here (mothership-tools.sh):"
+. "${SCRIPT_DIR}/mothership-tools.sh"
+missing=""
+for tool in "${MOTHERSHIP_TOOLS[@]}"; do command -v "${tool}" &>/dev/null || missing+=" ${tool}"; done
+[[ -z "${missing}" ]] && pass "every command a module hook may use is here" \
+    || fail "commands a module hook may use are missing:${missing}"
+
 # ── Test 3: Configuration files ─────────────────────────────────────
 
 info "${BOLD}Test 3: Configuration files${CL}"

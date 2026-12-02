@@ -1291,6 +1291,22 @@ grep -qx 'revoke jellyfin-foo hm' "${SCW}/hook.log" && grep -qx 'revoke navi-foo
     && ok "delete of a manager: every managed module is revoked and its file removed" \
     || bad "delete: hook '$(tr '\n' ';' < "${SCW}/hook.log")' ssh rm count $(grep -c 'rm -f' "${SCW}/ssh.log")"
 
+# Every module's credential hook runs on the mothership: no command only a dev
+# shell has (node, openssl, sqlite3…), and a hook's own test runs it with the
+# mothership's commands only (tappaas-cicd/mothership-tools.sh).
+SCREPO="$(cd "${HERE}/../../../../.." && pwd)"
+devonly=""; untested=""
+for h in "${SCREPO}"/src/*/*/stack-credential.sh; do
+    rel="${h#"${SCREPO}/"}"
+    grep -vE '^\s*#' "${h}" | grep -qE '(^|[|;&(]|\$\()\s*(node|npx|bun|tsc|openssl|sqlite3)(\s|$)' && devonly+=" ${rel}"
+    t="$(dirname "${h}")/test-stack-credential.sh"
+    [[ ! -f "${t}" ]] || grep -q 'mothership_path' "${t}" || untested+=" ${rel}"
+done
+[[ -z "${devonly}" ]] && ok "credential hooks call no command only a dev shell has" \
+    || bad "a credential hook calls a dev-shell-only command:${devonly}"
+[[ -z "${untested}" ]] && ok "…and each hook's own test runs it with the mothership's commands only" \
+    || bad "a hook's test does not use mothership_path:${untested}"
+
 # ---------------------------------------------------------------------------
 # Stack delivery (ADR-054 D7, D8): a manager built from TypeScript, or a ready
 # binary a paid manager's release fetched and checked. Offline: the Nix store,

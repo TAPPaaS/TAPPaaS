@@ -34,13 +34,14 @@ SQL
 printf '#!/usr/bin/env bash\nexec "$@"\n' > "${T}/vmbin/sudo"; chmod +x "${T}/vmbin/sudo"
 cat > "${T}/ssh" <<'SH'
 #!/usr/bin/env bash
+PATH="${FULL_PATH}"
 printf '%s\n' "$*" >> "${FAKE_ARGS}"
 [[ -n "${FAKE_SSH_DOWN:-}" ]] && { echo "ssh: connect to host: Connection refused" >&2; exit 255; }
 [[ "$*" == *"bash -s"* ]] || exit 0
 PATH="${FAKE_VMBIN}:${PATH}" bash -s
 SH
 chmod +x "${T}/ssh"
-export STACK_CRED_SSH="${T}/ssh" FAKE_ARGS="${T}/ssh.args" FAKE_VMBIN="${T}/vmbin" WOODPECKER_DB="${DB}"
+export FULL_PATH="${PATH}" STACK_CRED_SSH="${T}/ssh" FAKE_ARGS="${T}/ssh.args" FAKE_VMBIN="${T}/vmbin" WOODPECKER_DB="${DB}"
 PORT=$(( 30000 + RANDOM % 20000 ))
 node -e '
   const http = require("http"); const crypto = require("crypto"); const { execFileSync } = require("child_process");
@@ -62,11 +63,17 @@ node -e '
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && break; sleep 0.1; done
 export WOODPECKER_URL="http://127.0.0.1:${PORT}"
 cd "${HERE}"
+# The hook runs with only the commands a mothership has outside a dev shell.
+. "${HERE}/../../foundation/tappaas-cicd/mothership-tools.sh"
+MPATH="$(mothership_path "${T}/mpath")"
+hook() { PATH="${MPATH}" ./stack-credential.sh "$@"; }
+PATH="${MPATH}" command -v node >/dev/null && bad "the mothership PATH has node" \
+  || ok "the hook runs with the mothership's commands only (no node, openssl, sqlite3)"
 row() { sqlite3 "${DB}" "SELECT $1 FROM users WHERE login = 'stack-devops-manager'"; }
 user() { curl -s -H "Authorization: Bearer $1" "${WOODPECKER_URL}/api/user" | jq -r '.login // "refused"'; }
 
 echo "== issue =="
-out="$(./stack-credential.sh issue woodpecker devops-manager 2>"${T}/err")"; rc=$?
+out="$(hook issue woodpecker devops-manager 2>"${T}/err")"; rc=$?
 is "issue: exits 0, the credential for the manager" "${rc} $(jq -c '{credential, instance, module, kind, url, header, account, contract}' <<<"${out}" 2>/dev/null)" \
   '0 {"credential":1,"instance":"woodpecker","module":"woodpecker","kind":"api-key","url":"http://woodpecker.srv.internal:8000","header":"Authorization","account":"stack-devops-manager","contract":"woodpecker-reader/1"}'
 tok1="$(jq -r '.value' <<<"${out}" | sed 's/^Bearer //')"
@@ -79,7 +86,7 @@ grep -q "${hash1}" "${T}/ssh.args" && bad "the hash was on ssh's command line" |
 is "…anna, who signed in through the forge, untouched" "$(sqlite3 "${DB}" "SELECT login || ':' || hash FROM users WHERE login = 'anna'")" "anna:ANNAHASH"
 
 echo "== reissue =="
-out="$(./stack-credential.sh issue woodpecker devops-manager 2>/dev/null)"; rc=$?
+out="$(hook issue woodpecker devops-manager 2>/dev/null)"; rc=$?
 tok2="$(jq -r '.value' <<<"${out}" | sed 's/^Bearer //')"
 is "a reissue: one user still, a new hash" "${rc} $(row "count(*)") $([[ "$(row hash)" != "${hash1}" ]] && echo new)" "0 1 new"
 is "…the new token taken, the old one refused" "$(user "${tok2}") $(user "${tok1}")" "stack-devops-manager refused"
@@ -88,21 +95,21 @@ echo "== a token Woodpecker refuses =="
 kill "${API_PID}"; wait "${API_PID}" 2>/dev/null
 node -e 'require("http").createServer((q, r) => { r.statusCode = 401; r.end("{}"); }).listen(Number(process.argv[1]), "127.0.0.1")' "${PORT}" & API_PID=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && break; sleep 0.1; done
-out="$(./stack-credential.sh issue woodpecker devops-manager 2>"${T}/err")"; rc=$?
+out="$(hook issue woodpecker devops-manager 2>"${T}/err")"; rc=$?
 is "issue fails, prints no credential, leaves no user" "${rc} [${out}] $(row "count(*)")" "1 [] 0"
 grep -q "did not take stack-devops-manager's token" "${T}/err" && ok "…and says why" || bad "message: $(cat "${T}/err")"
 
 echo "== the VM cannot be reached =="
-out="$(FAKE_SSH_DOWN=1 ./stack-credential.sh issue woodpecker devops-manager 2>"${T}/err")"; rc=$?
+out="$(FAKE_SSH_DOWN=1 hook issue woodpecker devops-manager 2>"${T}/err")"; rc=$?
 is "issue fails and prints nothing" "${rc} [${out}]" "1 []"
 grep -q "could not make stack-devops-manager in Woodpecker" "${T}/err" && ok "…and says so" || bad "message: $(cat "${T}/err")"
 
 echo "== revoke =="
 sqlite3 "${DB}" "INSERT INTO users (forge_id, forge_remote_id, login, admin, hash, org_id) VALUES (2, 'tappaas-stack-devops-manager', 'stack-devops-manager', 1, 'H2', 0)"
-./stack-credential.sh revoke woodpecker devops-manager 2>"${T}/err"; rc=$?
+hook revoke woodpecker devops-manager 2>"${T}/err"; rc=$?
 is "revoke: the user removed, anna kept" "${rc} $(row "count(*)") $(sqlite3 "${DB}" "SELECT count(*) FROM users")" "0 0 1"
-./stack-credential.sh revoke woodpecker devops-manager 2>/dev/null; is "…a second revoke does nothing and succeeds" "$?" "0"
-./stack-credential.sh issue woodpecker 'Bad Name' >/dev/null 2>&1; is "a manager's name is checked" "$?" "2"
+hook revoke woodpecker devops-manager 2>/dev/null; is "…a second revoke does nothing and succeeds" "$?" "0"
+hook issue woodpecker 'Bad Name' >/dev/null 2>&1; is "a manager's name is checked" "$?" "2"
 
 echo ""
 echo "Results: ${PASSED} passed, ${FAILED} failed"
