@@ -9,7 +9,7 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvWizard, EnvWizardAnswer, fillTemplate } from "./envmodel";
+import { EnvModel, EnvWizard, EnvWizardAnswer, fillTemplate, stackLabel } from "./envmodel";
 import { OperateButton } from "./operate";
 import { Dot, ReadState, Section } from "./ui";
 
@@ -57,30 +57,34 @@ function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string |
   const choices = choicesOf(a, g);
   if (a.kind === "switch") {
     return (
-      <label className="field">
-        <input type="checkbox" checked={value === true} onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.checked)} /> {label}
-        {a.hint ? <small className="muted"> {a.hint}</small> : null}
+      <label className="form-check">
+        <input type="checkbox" checked={value === true} onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.checked)} />
+        <span>{label}</span>
+        {a.hint ? <small className="muted">{a.hint}</small> : null}
       </label>
     );
   }
   if (a.multiple && choices.length && !a.free) {
     const picked = new Set(Array.isArray(value) ? value : []);
     return (
-      <fieldset className="field">
-        <legend>{label}</legend>
-        {choices.map((c) => (
-          <label key={c.value}>
-            <input type="checkbox" checked={picked.has(c.value)} onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.checked ? [...picked, c.value] : [...picked].filter((x) => x !== c.value))} /> {c.label}
-          </label>
-        ))}
+      <div className="form-row" role="group" aria-label={label}>
+        <span>{label}</span>
+        <div className="form-pick">
+          {choices.map((c) => (
+            <label key={c.value} className="form-check">
+              <input type="checkbox" checked={picked.has(c.value)} onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.checked ? [...picked, c.value] : [...picked].filter((x) => x !== c.value))} />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </div>
         {a.hint ? <small className="muted">{a.hint}</small> : null}
-      </fieldset>
+      </div>
     );
   }
   if (choices.length && !a.free) {
     return (
-      <label className="field" htmlFor={id}>
-        {label}
+      <label className="form-row" htmlFor={id}>
+        <span>{label}</span>
         <select id={id} value={typeof value === "string" ? value : ""} onChange={(e: ChangeEvent<HTMLSelectElement>) => set(e.target.value)}>
           <option value="">choose…</option>
           {choices.map((c) => (
@@ -95,8 +99,8 @@ function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string |
   }
   const text = Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
   return (
-    <label className="field" htmlFor={id}>
-      {label}
+    <label className="form-row" htmlFor={id}>
+      <span>{label}</span>
       <input id={id} type="text" value={text} list={choices.length ? `${id}-list` : undefined}
         onChange={(e: ChangeEvent<HTMLInputElement>) => set(a.multiple ? e.target.value.split(",").map((s) => s.trim()).filter(Boolean) : e.target.value)} />
       {choices.length ? (
@@ -154,12 +158,12 @@ export function EnvWizardPage({ path }: { path: string }) {
     <div className="page">
       <div className="page-head">
         <h1>{w.title}</h1>
-        <span className="muted">{w.stack ?? w.manager}</span>
+        <span className="muted">{w.stack ? stackLabel(w.stack) : w.manager}</span>
       </div>
       {w.about ? <p>{w.about}</p> : null}
       {w.pages.map((p) => (
         <Section key={p.title} title={w.pages.length > 1 ? p.title : "What to set up"}>
-          <div className="form">
+          <div className="form env-answers">
             {p.answers.map((n) => byName.get(n)).filter((a): a is EnvWizardAnswer => !!a && asked(a, answers)).map((a) => (
               <AnswerField key={a.name} a={a} value={answers[a.name]} set={set(a.name)} g={g} />
             ))}

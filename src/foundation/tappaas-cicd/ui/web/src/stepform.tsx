@@ -95,6 +95,8 @@ function MultiPick({ offered, notes, free, value, set }: { offered: string[]; no
 function VerbForm({ step, verb, values, set: setRaw, part = "all" }: { step: Step; verb: ManifestVerb; values: Values; set: (v: Values) => void; part?: "all" | "bottom" }) {
   const set = (v: Values): void => setRaw(step.derive ? applyDerived(values, v, step.derive) : v);
   const label = (k: string, fallback: string) => step.labels?.[k] ?? fallback;
+  // A flag stands in the command font; the name a step gives it is the page's own words.
+  const named = (k: string): string | undefined => (step.labels?.[k] ? undefined : "mono");
   const { names: pos, options: opts, disruptions } = formParts(step, verb);
   const field = (key: string, arg0: string | null, choices: string[] | null, repeatable: boolean) => {
     const offered = step.choices?.[key] ?? choices;
@@ -145,7 +147,7 @@ function VerbForm({ step, verb, values, set: setRaw, part = "all" }: { step: Ste
   const optionRows = opts.map((o) =>
     o.takesValue ? (
       row(o.flag, <>
-        <span className="mono">{label(o.flag, o.flag)}</span>
+        <span className={named(o.flag)}>{label(o.flag, o.flag)}</span>
         {field(o.flag, o.arg, o.choices, o.repeatable)}
         {(step.descriptions?.[o.flag] ?? o.description) ? <small className="muted">{step.descriptions?.[o.flag] ?? o.description}</small> : null}
         {step.asides?.[o.flag] ? <small>{step.asides[o.flag]}</small> : null}
@@ -153,7 +155,7 @@ function VerbForm({ step, verb, values, set: setRaw, part = "all" }: { step: Ste
     ) : (
       <label key={o.flag} className="form-check">
         <input type="checkbox" checked={values[o.flag] === true} onChange={(e) => set({ ...values, [o.flag]: e.target.checked })} />
-        <span className="mono">{label(o.flag, o.flag)}</span> <small className="muted">{step.descriptions?.[o.flag] ?? o.description}</small>
+        <span className={named(o.flag)}>{label(o.flag, o.flag)}</span> <small className="muted">{step.descriptions?.[o.flag] ?? o.description}</small>
       </label>
     ),
   );

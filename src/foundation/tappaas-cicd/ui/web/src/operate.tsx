@@ -38,7 +38,8 @@ export function JobView({ id, label, collapsed }: { id: string; label: string; c
 
 // One step of a flow; also embedded in a wizard of its own, which learns when
 // the change starts (onApplied) as well as when it ends (onDone).
-export function StepView({ step, me, onDone, onApplied }: { step: Step; me: Me | null; onDone: (ok: boolean) => void; onApplied?: (jobId: string) => void }) {
+// untitled: the pop-up's own title already says it (a flow of this one step).
+export function StepView({ step, me, onDone, onApplied, untitled }: { step: Step; me: Me | null; onDone: (ok: boolean) => void; onApplied?: (jobId: string) => void; untitled?: boolean }) {
   const form = useStepForm(step);
   const { verb, argv } = form;
   if (!verb) return <p className="muted">reading the {step.bin} manifest…</p>;
@@ -46,7 +47,7 @@ export function StepView({ step, me, onDone, onApplied }: { step: Step; me: Me |
   const flow = stepFlow(step.bin, verb, argv, step.flow);
   return (
     <div className="step">
-      <h3>{step.title}</h3>
+      {untitled ? null : <h3>{step.title}</h3>}
       {writeMark ? <p className="readstate readstate-warn">{writeMark.flag} makes this a change: it {writeMark.touches}. It is queued like any change, never beside the sweep.</p> : null}
       {flow === "read" ? (
         <ReadFlow form={form} me={me} />
@@ -76,6 +77,7 @@ export function Operate({ title, steps, onClose, closeWhenDone }: { title: strin
           key={i}
           step={s}
           me={me}
+          untitled={steps.length === 1 && s.title === title}
           onDone={(ok) => {
             if (!ok) return;
             if (closeWhenDone && i === steps.length - 1) onClose(true);
