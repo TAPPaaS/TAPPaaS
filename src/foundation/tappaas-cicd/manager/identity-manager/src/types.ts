@@ -101,10 +101,17 @@ export interface PrimitiveClient {
   removeMember(user: string, group: string): void;
   assignRole(user: string, role: string): void;
   unassignRole(user: string, role: string): void;
-  // A one-time link where the user sets a password of their own; null when
+  // A one-time link where the user sets a password of their own, valid for
+  // validFor (3d, 12h, …; the controller's default when omitted); null when
   // Authentik has no recovery flow (then setPassword is the way).
-  recoveryLink(user: string): string | null;
+  recoveryLink(user: string, validFor?: string): RecoveryLink | null;
   setPassword(user: string, password: string): void;
+}
+
+// The link and when it stops working (ISO 8601, UTC).
+export interface RecoveryLink {
+  link: string;
+  expires: string;
 }
 
 // ── Reconcile plan ────────────────────────────────────────────────────

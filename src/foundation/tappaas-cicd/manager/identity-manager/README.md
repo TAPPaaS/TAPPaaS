@@ -104,7 +104,7 @@ identity-manager <kind> show   <name> [--json]       [--config-dir DIR]   (alias
 identity-manager <kind> add    <name> [field flags]  [--force] [--config-dir DIR]
 identity-manager <kind> modify <name> [--set <field>=<value>]... [--unset <field>] [field flags]  [--config-dir DIR]
 identity-manager <kind> delete <name> [--force]      [--config-dir DIR]
-identity-manager user reset-password <name> [--link | --password-stdin]  [--config-dir DIR]
+identity-manager user reset-password <name> [--link [--valid-for 3d] | --password-stdin]  [--config-dir DIR]
 identity-manager -h | --help
 ```
 
@@ -207,7 +207,9 @@ identity-manager reconcile --apply                  # apply to the identity serv
 
 A user who cannot sign in gets one of two things. `--link` (the default) prints a
 one-time link from Authentik's recovery flow: whoever opens it sets this user's
-password, so it is handed over like a key; it expires unused. Authentik builds the
+password, so it is handed over like a key. It works once, for `--valid-for` (3d, 12h,
+90m, 1w; default 3 days, at most 30), and the expiry is printed with it; an expired or
+used link says so on the page and asks for a new one. Authentik builds the
 link on the internal API address, so it is printed on the identity module's public
 sign-in address instead (`https://identity.<domain>`, derived as
 `module_public_domain` does; path and `flow_token` kept); a site with no public name
@@ -220,6 +222,7 @@ other way is the link. The user must exist in `config/identities`.
 
 ```
 identity-manager user reset-password lars                 # the link, on stdout
+identity-manager user reset-password lars --valid-for 12h # a shorter-lived link
 printf '%s\n' "$pw" | identity-manager user reset-password lars --password-stdin
 ```
 

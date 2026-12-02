@@ -9,7 +9,7 @@
 // status line we ignore. A non-zero exit (or unreachable Authentik) throws.
 
 import { captureResult, spawnGuarded } from "../../../lib/ts/src/exec";
-import { AkDiscovery, AkNamed, AkUser, PrimitiveClient } from "./types";
+import { AkDiscovery, AkNamed, AkUser, PrimitiveClient, RecoveryLink } from "./types";
 
 export class AuthentikUnreachable extends Error {}
 
@@ -68,12 +68,16 @@ export class CliPrimitiveClient implements PrimitiveClient {
     run(["delete-user", "--name", name]);
   }
 
-  recoveryLink(name: string): string | null {
-    const r = captureResult(BIN, ["user-recovery-link", name]);
+  recoveryLink(name: string, validFor?: string): RecoveryLink | null {
+    const args = ["user-recovery-link", name, "--json"];
+    if (validFor !== undefined) args.push("--valid-for", validFor);
+    const r = captureResult(BIN, args);
     if (!r.ran) throw new AuthentikUnreachable(`${BIN} user-recovery-link: ${r.stderr}`);
     if (r.rc === 2) return null; // no recovery flow on the brand
     if (r.rc !== 0) throw new Error(`${BIN} user-recovery-link ${name} failed (exit ${r.rc}): ${r.stderr.trim()}`);
-    return r.stdout.trim() || null;
+    const v = JSON.parse(r.stdout) as { link?: unknown; expires?: unknown };
+    if (typeof v.link !== "string" || !v.link) return null;
+    return { link: v.link, expires: String(v.expires ?? "") };
   }
 
   // The password on the controller's stdin: never in an argv.

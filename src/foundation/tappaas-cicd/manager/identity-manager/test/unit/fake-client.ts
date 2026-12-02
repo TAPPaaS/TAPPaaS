@@ -5,7 +5,7 @@
 // Records mutations so tests can assert exactly what the engine did, and so a
 // second sync against the resulting state proves idempotency.
 
-import { AkNamed, AkUser, PrimitiveClient, AkDiscovery } from "../../src/types";
+import { AkNamed, AkUser, PrimitiveClient, AkDiscovery, RecoveryLink } from "../../src/types";
 
 export class FakeClient implements PrimitiveClient {
   groups = new Set<string>();
@@ -28,10 +28,10 @@ export class FakeClient implements PrimitiveClient {
     this.users.set(u.name, { ...u, groups: [...u.groups], roles: [...u.roles] });
   }
 
-  recoveryLink(user: string): string | null {
-    this.log.push(`recoveryLink ${user}`);
+  recoveryLink(user: string, validFor?: string): RecoveryLink | null {
+    this.log.push(`recoveryLink ${user}${validFor === undefined ? "" : ` ${validFor}`}`);
     if (!this.users.has(user)) throw new Error(`user ${user} not found`);
-    return this.recoveryFlow ? `https://sso.example/recovery/?flow_token=tok-${user}` : null;
+    return this.recoveryFlow ? { link: `https://sso.example/recovery/?flow_token=tok-${user}`, expires: "2026-12-05T09:00:00Z" } : null;
   }
   setPassword(user: string, password: string): void {
     this.log.push(`setPassword ${user} ${"*".repeat(password.length)}`);

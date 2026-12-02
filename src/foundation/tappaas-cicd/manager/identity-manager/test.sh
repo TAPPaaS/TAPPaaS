@@ -268,6 +268,11 @@ if [[ -f "$UNIT_TSCONFIG" ]]; then
         else
             bad "TypeScript reset-password unit tests FAILED"
         fi
+        if run_ts "node '${DIST_TEST}/manager/identity-manager/test/unit/primitives-recovery.test.js'"; then
+            ok "TypeScript recovery-link client unit tests pass (validity, expiry)"
+        else
+            bad "TypeScript recovery-link client unit tests FAILED"
+        fi
         if run_ts "node '${DIST_TEST}/manager/identity-manager/test/unit/public-link.test.js'"; then
             ok "TypeScript public recovery-link unit tests pass"
         else

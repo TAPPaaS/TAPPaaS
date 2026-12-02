@@ -255,8 +255,13 @@ Nicer: print a **one-time reset link** instead of a password, and send them that
 person picks their own password and you never see it:
 
 ```bash
-identity-manager user reset-password jane --link
+identity-manager user reset-password jane --link                  # valid 3 days
+identity-manager user reset-password jane --link --valid-for 12h  # 1 minute to 30 days
 ```
+
+It prints the link and when it stops working ("valid until 2026-12-05 10:00 CET;
+one-time"). A link opened after that, or a second time, says "This link has expired or
+was already used. Ask your administrator for a new one." — make a new one.
 
 This works out of the box — `identity/update.sh` installs the recovery flow it needs and
 points the default Authentik brand at it (`brand.flow_recovery`). The flow is deliberately
@@ -271,7 +276,7 @@ authentik-controller recovery-flow-ensure     # idempotent; identity/update.sh r
 Three things worth knowing about the link:
 
 - **It is a bearer credential.** Anyone holding the URL can set that account's password
-  until the token expires. Send it over a channel you trust, same as a password.
+  until it is used or expires. Send it over a channel you trust, same as a password.
 - **It is printed on the identity module's public address.** Authentik builds the link
   from the address its API was called on — `authentik-controller user-recovery-link`
   talks to `http://identity.mgmt.internal:9000`, so its raw URL is internal-only.

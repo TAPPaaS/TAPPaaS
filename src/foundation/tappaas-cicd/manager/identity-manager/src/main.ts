@@ -22,7 +22,7 @@ import {
   parseFieldArgs,
 } from "./entity";
 import { CliPrimitiveClient, AuthentikUnreachable } from "./primitives";
-import { resetModeOf, resetPassword } from "./password";
+import { resetModeOf, resetPassword, validForOf } from "./password";
 import { childOrgs, deepGroup, deepOrg, groupsOfOrg, orgRoots, usersOfGroup } from "./queries";
 import { applyPlan, computePlan, pushEntityDeletion, snapshot } from "./reconcile";
 import { revokeSessions, sessionRevokers, usersLosingAccess } from "./sessions";
@@ -128,9 +128,10 @@ export const HELP: HelpSpec = {
       details: FIELD_FLAGS,
     },
     {
-      usage: "user reset-password <name> [--link | --password-stdin]", effect: { noPreview: "gives the user a new way in: a one-time link to set their own password (printed), or a password read from stdin" },
+      usage: "user reset-password <name> [--link [--valid-for <duration>] | --password-stdin]", effect: { noPreview: "gives the user a new way in: a one-time link to set their own password (printed), or a password read from stdin" },
       options: [
-        ["--link", "(default) Print a one-time link where the user sets a password of their own; the link is the authentication, it expires unused. Needs Authentik's recovery flow (identity's update.sh makes it)."],
+        ["--link", "(default) Print a one-time link where the user sets a password of their own, and when it stops working; the link is the authentication. Needs Authentik's recovery flow (identity's update.sh makes it)."],
+        ["--valid-for <duration>", "How long the link works: 3d, 12h, 90m or 1w (default 3d; 1 minute to 30 days). An expired or used link says so and asks for a new one."],
         ["--password-stdin", "Set the password that is the first line of stdin: never on a command line, never printed. The console's way; 8 characters or more."],
       ] },
     {
@@ -534,13 +535,15 @@ function cmdEntity(kind: string, opts: Opts, client: PrimitiveClient): void {
     if (!name || name.startsWith("--")) die("user reset-password: expected <name>");
     const mode = resetModeOf(opts.rest.slice(2));
     if (typeof mode !== "string") die(mode.error);
+    const valid = validForOf(opts.rest.slice(2));
+    const validFor = "error" in valid ? undefined : valid.validFor;
     const model = loadPeople(opts.configDir);
     if (!entityMap(model, "user").has(name)) die(`user '${name}' not found in ${opts.configDir}`);
     let r: ReturnType<typeof resetPassword>;
     try {
       // fd 0, not /dev/stdin: the console hands the password over a socket,
       // which /dev/stdin cannot open (ENXIO).
-      r = resetPassword(client, name, mode, () => readFd(0, "utf8"));
+      r = resetPassword(client, name, mode, () => readFd(0, "utf8"), undefined, validFor);
     } catch (e) {
       die(e instanceof Error ? e.message : String(e));
     }

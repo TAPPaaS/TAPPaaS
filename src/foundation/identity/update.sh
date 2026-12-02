@@ -337,4 +337,4 @@ install_note "  VM: ${VMNAME} (VMID: ${VMID})  Node: ${NODE}  Zone: ${ZONE0NAME}
 install_note "  Authentik UI : ${IDENTITY_PUBLIC}"
 install_note "  Admin login  : the site owner (member of '${AK_ADMIN_GROUP}') — break-glass: akadmin / (see /etc/secrets/authentik.env on ${IDENTITY_FQDN}: AUTHENTIK_BOOTSTRAP_PASSWORD)"
 install_note "  Per-app SSO  : every consumer with dependsOn: identity:accessControl gets forward-auth wired automatically"
-install_note "  Password reset: authentik-controller user-recovery-link <user>  (one-time link; the URL's host is the one the API was called on)"
+install_note "  Password reset: identity-manager user reset-password <user> [--valid-for 3d]  (one-time link on the public sign-in address, 3 days by default)"
