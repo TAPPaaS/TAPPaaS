@@ -19,7 +19,7 @@ import { gateHeaders, testGate } from "./gate-fixture";
 import { relationWords } from "../../web/src/relationwords";
 import { EnvCmdbReads, envGraph, envModel, parseField, parseList, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
 import { applyDerived, buildArgv, displayNameOf } from "../../web/src/argv";
-import { BIG_GROUP, edgeLabel, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
+import { edgeLabel } from "../../web/src/envcmdbgraph";
 import { board, hereWords, listMap, ownWords, sectionWords } from "../../web/src/envboardmodel";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
@@ -262,14 +262,14 @@ async function main(): Promise<void> {
   check(/^report failed: refused · 1 difference/.test(M.sweepLine({ component: "hm", time: null, report: { rc: 1, output: "refused" }, drift: { rc: 0, items: [{}] } })), "…a failed report says why");
   check(M.plural("Library") === "Libraries" && M.plural("User") === "Users" && M.plural("Shared space") === "Shared spaces" && M.plural("Access") === "Access" && M.plural("Personal storage") === "Personal storage", "a heading over a list of a kind");
 
-  // ── the CMDB browser (the graph, its ego view, the tree) ────────────
+  // ── the CMDB's graph as the console reads it, and an object's board ─
   {
     const O = (n: number, cls: string, name: string, ph = false): CmdbObject => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, class: cls, name, attributes: ph ? { placeholder: true } : {} });
     const mod = O(1, "foundation.module", "immich");
     const anna = O(2, "foundation.user", "anna");
     const fam = O(3, "foundation.role", "demo-family");
     const acct = O(4, "home.account", "immich/anna");
-    const guests = Array.from({ length: BIG_GROUP + 2 }, (_, i) => O(10 + i, "home.account", `immich/guest${i}`));
+    const guests = Array.from({ length: 8 }, (_, i) => O(10 + i, "home.account", `immich/guest${i}`));
     const objects = [mod, anna, fam, acct, ...guests];
     let rid = 0;
     const R = (type: string, a: CmdbObject, b: CmdbObject): CmdbRelationRow => ({ id: ++rid, type, from: { id: a.id, class: a.class, name: a.name }, to: { id: b.id, class: b.class, name: b.name } });
@@ -287,33 +287,25 @@ async function main(): Promise<void> {
     const g = envGraph(objects, rels, declared);
     check(g.relations.length === rels.length - 1 && g.objects.length === objects.length, "browser graph: a relation whose end is gone is left out");
 
-    const e0 = ego(g, mod.id, [], new Set());
-    const pill = e0.cards.find((c) => c.kind === "group");
-    check(!!pill && pill.group!.count === BIG_GROUP + 3 && pill.group!.type === "part-of" && pill.group!.dir === "in", "ego: a group bigger than the fold size stands as one pill, with its count");
-    check(e0.cards.filter((c) => c.kind === "object").length === 1, "…and none of its members on show");
-    check(e0.lines.some((l) => l.source === pill!.id && l.target === mod.id && l.label === "part-of"), "…its line runs as the relation does, member to module");
-    const e1 = ego(g, mod.id, [], new Set([pill!.group!.key]));
-    check(e1.cards.filter((c) => c.kind === "object").length === BIG_GROUP + 4, "ego: an opened pill spreads its members");
-    check(e1.lines.filter((l) => l.target === pill!.id).length === BIG_GROUP + 3 && !e1.lines.some((l) => l.source === acct.id && l.target === mod.id), "…which hang off the pill, not the module");
-
-    const ea = ego(g, acct.id, [], new Set());
-    check(ea.cards.some((c) => c.id === anna.id && c.plus) && ea.cards.some((c) => c.id === mod.id && c.plus), "ego: a neighbour with more beyond it has a +");
-    check(!ea.cards.some((c) => c.kind === "missing"), "…an account held by someone misses no declared relation");
-    const a1 = expand([], anna.id, acct.id);
-    const eb = ego(g, acct.id, a1, new Set());
-    check(eb.cards.some((c) => c.id === fam.id) && eb.cards.find((c) => c.id === anna.id)!.minus === true, "ego: + opens one more hop, and the opened card folds with −");
-    const a2 = expand(a1, fam.id, anna.id);
-    check(fold(a2, anna.id).length === 0 && fold(a2, fam.id).length === 1 && expand(a1, anna.id, acct.id) === a1, "…a fold takes the hops opened from it too");
-
-    const eg = ego(g, guests[0].id, [], new Set());
-    const miss = eg.cards.find((c) => c.kind === "missing");
-    check(!!miss && miss.missing!.type === "held-by" && miss.missing!.classes.join() === "foundation.user" && !miss.missing!.none, "ego: a relation the model declares and the object lacks stands dashed beside it");
-    check(!ego(g, mod.id, [], new Set()).cards.some((c) => c.kind === "missing"), "…asked of the relation's from-end only: a module need not have every kind of account");
-    check(eg.lines.some((l) => l.dashed && l.source === guests[0].id && l.target === miss!.id), "…its line dashed, as the relation would run");
-    check(missingLine(miss!.missing!, () => "User") === "held-by: none recorded" && missingLine({ ...miss!.missing!, none: true }, () => "User") === "none: no User in this environment", "…in words: none recorded, or none of that kind at all");
-    check(missingTitle({ type: "granted-to", classes: ["foundation.role", "foundation.user"], none: false, description: null, manager: "pm" }, (c) => (c === "foundation.role" ? "Group" : "User")) === "Group or User", "…a type with two ends names both");
-    check(ego(g, "nope", [], new Set()).cards.length === 0, "ego: an object that is not there shows nothing");
-
+    // Any object's board is drawn from that graph (Users and Modules too).
+    const bm = board(g, mod.id)!;
+    check(bm.sections.length === 1 && bm.sections[0].cls === "home.account" && bm.sections[0].items.length === 9 && sectionWords(bm.sections[0], "module") === "part-of this module", "board of a module: every account that is part of it in one column, however many");
+    check(bm.sections[0].items.find((i) => i.object.id === acct.id)!.hangs.length === 0, "…a card does not go on about what lies off the board (who holds the account)");
+    const ma = listMap(g, { classes: ["home.account"] });
+    check(ma.groups[0].nodes.find((n) => n.object.id === acct.id)!.hangs.some((h) => h.cls === "foundation.user" && h.objects[0].object.id === anna.id), "a map's card does: each reads on its own");
+    const mu = listMap(g, { classes: ["foundation.user", "foundation.role"] });
+    const card = (id: string) => mu.groups.flatMap((x) => x.nodes).find((n) => n.object.id === id)!;
+    check(card(anna.id).hangs.some((h) => h.cls === "foundation.role" && h.dir === "out") && card(fam.id).hangs.some((h) => h.cls === "foundation.user" && h.dir === "in"), "…two of the list joined without belonging name each other (a user its groups, a group its people)");
+    const bu = board(g, anna.id)!;
+    check(bu.sections.find((s) => s.cls === "foundation.role")!.items[0].hangs.every((h) => !h.others), "board of a user: a group with no other member has no others to count");
+    const ba = board(g, acct.id)!;
+    check(ba.above.length === 1 && ba.above[0].object.id === mod.id && ba.sections.length === 1 && ba.sections[0].cls === "foundation.user" && ba.missing.length === 0, "board of an account: its module above, its user beside; it misses no declared relation");
+    const bg = board(g, guests[0].id)!;
+    check(bg.missing.length === 1 && bg.missing[0].type === "held-by" && bg.missing[0].classes.join() === "foundation.user", "board: a relation the model declares and the object lacks is named");
+    check(board(g, mod.id)!.missing.length === 0, "…asked of the relation's from-end only: a module need not have every kind of account");
+    check(board(g, "nope") === null, "board: an object that is not there shows nothing");
+    const bf = board(g, fam.id)!;
+    check(bf.sections.length === 1 && bf.sections[0].items[0].object.id === anna.id, "board of a group: its members");
     void fam;
   }
 
@@ -808,6 +800,15 @@ async function main(): Promise<void> {
     check(listMap(bg, { classes: ["d.repo"], where: { private: "true" } }).count === 0 && listMap({ ...bg, objects: bg.objects.map((x) => (x.id === "r1" ? { ...x, attributes: { private: true } } : x)) }, { classes: ["d.repo"], where: { private: "true" } }).groups[0].nodes.map((x) => x.object.name).join() === "Community", "…a list's where keeps only the objects whose attributes match");
     const ring = listMap({ objects: [o("x", "c.a", "x"), o("y", "c.b", "y")], relations: [r("in", "x", "y"), r("in", "y", "x")], declared: [d("in", "c.a", "c.b", "n:1"), d("in", "c.b", "c.a", "n:1")] }, { classes: ["c.a", "c.b"] });
     check(ring.count === 2, "…a ring of belonging does not hang: its objects are all on the map");
+    // The board of one of a team's members: the team's card counts the others, it does not list them again.
+    const ba1 = board(bg, "a1")!;
+    const onTeam = ba1.sections.find((s) => s.cls === "d.team")!.items.find((i) => i.object.id === "t1")!.hangs.find((h) => h.cls === "d.acct")!;
+    check(onTeam.others === true && onTeam.objects.length === 1 && onTeam.objects[0].object.id === "a2", "board: a card's hang of the board's own kind, joined the same way, is its others");
+    check(board(bg, "p")!.sections.flatMap((s) => s.items).every((i) => i.hangs.every((h) => !h.others)), "…a project's board has none");
+    // Joined twice the same way with other words: both are said.
+    const twice = { ...bg, objects: [...bg.objects, o("ro", "f.duty", "developer")], relations: [...bg.relations, r("held-by", "ro", "u", { in: "tappaas" }), r("held-by", "ro", "u", { in: "websites" })] };
+    check(board(twice, "ro")!.sections[0].items[0].via.map((v) => v.words).join("; ") === "in tappaas; in websites", "board: a role held in two teams says both");
+
   }
 
   done("envconsole");

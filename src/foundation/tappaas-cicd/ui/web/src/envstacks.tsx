@@ -124,7 +124,7 @@ function ManagerView({ id, env, model, back }: { id: string; env: EnvDoc | null;
 }
 
 // A manager's kinds as an outline: each under the kind it belongs to.
-function Outline({ cards, under, depth, pick }: { cards: ModelCard[]; under: string | null; depth: number; pick: (p: Picked) => void }) {
+function Outline({ cards, under, pick }: { cards: ModelCard[]; under: string | null; pick: (p: Picked) => void }) {
   // The kind with most under it first.
   const weight = (c: ModelCard): number => cards.filter((k) => k.under === c.id).reduce((n, k) => n + 1 + weight(k), 0);
   const here = cards.filter((c) => !c.ref && c.under === under).sort((a, b) => weight(b) - weight(a));
@@ -133,15 +133,15 @@ function Outline({ cards, under, depth, pick }: { cards: ModelCard[]; under: str
     <>
       {here.map((c) => (
         <li key={c.id}>
-          <div className="ht-row" style={{ paddingLeft: depth * 16 }}>
+          <div className="ht-row">
             <span className="ht-caret" />
             <button className="ht-name" onClick={() => pick({ kind: "class", name: c.cls.name })}>
               <span className="hc-name">{c.cls.label ?? c.cls.name}</span>
             </button>
             <span className="ht-count">{c.cls.objects}</span>
           </div>
-          <ul className="ht-list">
-            <Outline cards={cards} under={c.id} depth={depth + 1} pick={pick} />
+          <ul className="ht-list env-under">
+            <Outline cards={cards} under={c.id} pick={pick} />
           </ul>
         </li>
       ))}
@@ -161,7 +161,7 @@ function Overview({ view, pick }: { view: ReturnType<typeof modelGraph>; pick: (
             </button>
           </div>
           <ul className="ht-list">
-            <Outline cards={view.cards.filter((c) => c.box === b.id)} under={null} depth={0} pick={pick} />
+            <Outline cards={view.cards.filter((c) => c.box === b.id)} under={null} pick={pick} />
           </ul>
         </div>
       ))}

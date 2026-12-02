@@ -44,6 +44,7 @@ export interface Hang {
   objects: { object: EnvGraphObject; words: string }[];
   here: number; // how many of them stand on the board themselves
   ofHere: number; // how many of that class stand on the board
+  others?: boolean; // the board's object is joined to the card the same way: these are the others (a group's other members)
 }
 
 export interface BoardItem {
@@ -145,7 +146,8 @@ export function board(g: G, centre: string, order: string[] = []): Board | null 
     }
     const items = sections.get(other.class) ?? new Map<string, BoardItem>();
     const item = items.get(other.id) ?? { object: other, via: [], hangs: [] };
-    if (!item.via.some((v) => v.type === r.type && v.dir === dir)) item.via.push({ type: r.type, dir, words: ownWords(r) });
+    // Joined twice the same way with other words (a role held in two teams): both are said.
+    if (!item.via.some((v) => v.type === r.type && v.dir === dir && v.words === ownWords(r))) item.via.push({ type: r.type, dir, words: ownWords(r) });
     items.set(other.id, item);
     sections.set(other.class, items);
   }
@@ -157,7 +159,8 @@ export function board(g: G, centre: string, order: string[] = []): Board | null 
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([cls, items]) => {
       const list = [...items.values()].sort((a, b) => byLabel(a.object, b.object));
-      for (const i of list) i.hangs = hangsOf(ix, i.object.id, skip, onBoard, false);
+      for (const i of list)
+        i.hangs = hangsOf(ix, i.object.id, skip, onBoard, false).map((h) => (h.cls === c0.class && i.via.some((v) => v.type === h.type && v.dir !== h.dir) ? { ...h, others: true } : h));
       const dirs = new Set(list.flatMap((i) => i.via.map((v) => v.dir)));
       return { cls, types: [...new Set(list.flatMap((i) => i.via.map((v) => v.type)))].sort(), dir: dirs.size > 1 ? "both" : ([...dirs][0] ?? "in"), items: list };
     });
@@ -177,7 +180,7 @@ export function board(g: G, centre: string, order: string[] = []): Board | null 
 export interface MapNode {
   object: EnvGraphObject;
   kids: { cls: string; nodes: MapNode[] }[]; // the list's objects that belong to it, by class
-  hangs: Hang[]; // what else hangs off it, of classes the list does not hold
+  hangs: Hang[]; // what else it is joined to, in the list or not
 }
 
 export interface MapGroup {
@@ -230,7 +233,8 @@ export function listMap(g: G, list: { classes: string[]; where?: Record<string, 
       .map((cls) => ({ cls, nodes: (kidsOf.get(o.id) ?? []).filter((k) => k.class === cls).sort(byLabel).map((k) => node(k, show)).filter((n): n is MapNode => n !== null) }))
       .filter((k) => k.nodes.length > 0);
     if (!show && kids.length === 0) return null;
-    return { object: o, kids, hangs: hangsOf(ix, o.id, inList, none, true) };
+    // Each card of a map reads on its own: what belongs to it stands in it, the rest it is joined to is named.
+    return { object: o, kids, hangs: hangsOf(ix, o.id, new Set((kidsOf.get(o.id) ?? []).map((k) => k.id)), none, true) };
   };
   const under = new Set(held.filter((o) => parent.has(o.id)).map((o) => o.class));
   let count = 0;

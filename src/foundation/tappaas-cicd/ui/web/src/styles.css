@@ -1125,30 +1125,34 @@ body.dragging-place, body.dragging-place * { cursor: grabbing !important; user-s
 .bd-name:hover, .bd-name:focus-visible { color: var(--accent); text-decoration: underline; }
 .bd-unreported { color: var(--muted); }
 .bd-above { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.bd-up { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); padding: var(--sp-4) var(--sp-12); background: var(--panel); border: 1px dashed var(--slate-300); border-radius: var(--radius-panel); font-size: 13px; }
+.bd-up { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); padding: var(--sp-4) var(--sp-12); background: var(--panel); border: 1px dashed var(--line-strong); border-radius: var(--radius-panel); font-size: 13px; }
 .bd-centre { position: relative; display: inline-flex; flex-direction: column; min-width: 220px; max-width: 100%; box-sizing: border-box; padding: var(--sp-8) var(--sp-16); background: var(--panel); border: 1px solid var(--accent); border-left: 4px solid var(--accent); border-radius: var(--radius-panel); }
 .bd-centre.bd-under { margin-top: var(--sp-16); }
-.bd-centre.bd-under::before { content: ""; position: absolute; left: var(--sp-24); top: calc(-1 * var(--sp-16) - 1px); height: var(--sp-16); border-left: 2px solid var(--slate-300); }
+.bd-centre.bd-under::before { content: ""; position: absolute; left: var(--sp-24); top: calc(-1 * var(--sp-16) - 1px); height: var(--sp-16); border-left: 2px solid var(--line-strong); }
 .bd-kind { font-size: 12px; color: var(--muted); }
-.bd-centre-name { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.bd-centre-name { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
 .bd-none, .bd-missing { margin: var(--sp-12) 0 0; }
-.bd-sections { position: relative; columns: 280px; column-gap: var(--sp-16); margin-top: var(--sp-16); padding-top: var(--sp-16); border-top: 2px solid var(--slate-300); }
-.bd-sections::before { content: ""; position: absolute; left: var(--sp-24); top: calc(-1 * var(--sp-16) - 2px); height: var(--sp-16); border-left: 2px solid var(--slate-300); }
-.bd-section { break-inside: avoid; min-width: 0; margin: 0 0 var(--sp-16); padding: var(--sp-8) var(--sp-12) var(--sp-12); background: var(--slate-100-a85); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.bd-sections { position: relative; columns: 280px; column-gap: var(--sp-16); margin-top: var(--sp-16); padding-top: var(--sp-16); border-top: 2px solid var(--line-strong); }
+.bd-sections::before { content: ""; position: absolute; left: var(--sp-24); top: calc(-1 * var(--sp-16) - 2px); height: var(--sp-16); border-left: 2px solid var(--line-strong); }
+.bd-section { break-inside: avoid; min-width: 0; margin: 0 0 var(--sp-16); padding: var(--sp-8) var(--sp-12) var(--sp-12); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .bd-section-head, .bd-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin: 0 0 var(--sp-8); font-size: 13.5px; }
 .bd-said { font-weight: 400; font-size: 12px; text-transform: none; letter-spacing: 0; }
 .env-tall .health-centre { container-type: inline-size; }
 .env-model { width: 100%; }
+.env-under { padding-left: var(--sp-16); }
+.env-jump { display: none; }
+/* a wizard's answers: the console's form rows, no wider than they read */
+.env-answers { max-width: 72ch; }
 .bd-cards { display: flex; flex-direction: column; gap: var(--sp-8); }
 .bd-card { min-width: 0; padding: var(--sp-8) var(--sp-12); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: 13px; }
-.bd-card-unreported { background: var(--gray-100); }
+.bd-card-unreported { background: var(--bg); }
 .bd-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); }
 .bd-card-head .badge { margin-right: 0; }
 .bd-words { color: var(--muted); font-size: 12.5px; }
 .bd-lit { border-color: var(--accent); }
 .bd-dim { opacity: .4; }
 .bd .bd-hangs { margin-top: var(--sp-4); }
-.bd-hang { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); font-size: 12.5px; line-height: 1.6; color: var(--gray-700); }
+.bd-hang { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
 .bd-hang-kind { flex: none; color: var(--muted); }
 .bd-hang-names { display: flex; flex-wrap: wrap; gap: 0 var(--sp-12); min-width: 0; }
 .bd-hang .bd-name { font-weight: 400; }
@@ -1156,11 +1160,11 @@ body.dragging-place, body.dragging-place * { cursor: grabbing !important; user-s
 .bd-map { columns: 280px; column-gap: var(--sp-12); }
 .bd-map > .bd-card { break-inside: avoid; margin: 0 0 var(--sp-12); }
 .bd .bd-map-plain { columns: 220px; }
-.bd-root { border-top: 3px solid var(--slate-400); border-radius: var(--radius-panel); }
-.bd-root > .bd-card-head .bd-name { font-size: 15px; }
+.bd-root { border-top: 3px solid var(--line-strong); border-radius: var(--radius-panel); }
+.bd-root > .bd-card-head .bd-name { font-size: 1rem; }
 .bd-kids { margin-top: var(--sp-8); }
 .bd-kids-head { display: flex; align-items: center; gap: var(--sp-8); margin: 0; line-height: 1.8; font-size: 12px; font-weight: 600; color: var(--muted); }
-.bd-kid-list > li { padding: 0 0 0 var(--sp-12); line-height: 1.6; border-left: 2px solid var(--slate-200); }
+.bd-kid-list > li { padding: 0 0 0 var(--sp-12); line-height: 1.6; border-left: 2px solid var(--line); }
 .bd-kid-list .bd-name { font-weight: 400; }
 .bd-kid-under { margin: 0 0 var(--sp-4); }
 .bd-kid-under .bd-kids { margin-top: 0; }
@@ -1169,4 +1173,7 @@ body.dragging-place, body.dragging-place * { cursor: grabbing !important; user-s
   .health-view.env-split.env-tall { flex-direction: column; align-items: stretch; min-height: 0; }
   .health-view.env-split.env-tall .env-side { display: block; position: static; width: auto; max-height: none; box-shadow: none; border-radius: var(--radius-panel); z-index: auto; }
   .health-view.env-split.env-tall .health-centre { flex: none; height: auto; min-height: 0; }
+  .env-jump { display: inline-block; margin: 0 0 var(--sp-8); }
+  /* The map under it names them all: the plain list of names is left out. */
+  .env-tall .env-names { display: none; }
 }

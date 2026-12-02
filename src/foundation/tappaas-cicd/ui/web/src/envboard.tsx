@@ -33,17 +33,35 @@ function Name({ c, o }: { c: Ctx; o: EnvGraphObject }) {
   );
 }
 
-function HangLine({ c, h, twice }: { c: Ctx; h: Hang; twice: boolean }) {
+// A hang of the card's own kind (a module's modules) says which way it goes.
+function hangKind(c: Ctx, h: Hang, own: string): string {
+  const n = h.objects.length;
+  const one = kind(c, h.cls);
+  if (h.others) return `Other ${n === 1 ? one.toLowerCase() : plural(one).toLowerCase()}`;
+  if (h.cls === own) return h.dir === "out" ? h.type : `${n === 1 ? one : plural(one)} that ${h.type} it`;
+  return n === 1 ? one : plural(one);
+}
+
+function HangLine({ c, h, twice, own }: { c: Ctx; h: Hang; twice: boolean; own: string }) {
   const [all, setAll] = useState(false);
   const n = h.objects.length;
   // All of them stand on the board as cards of their own: counted, not named again.
   if (h.here === n && n > 0) return <li className="bd-hang">{hereWords(h, plural(kind(c, h.cls)).toLowerCase(), kindLower(c, h.cls))}</li>;
+  // A group's other members, on the board of one of them: counted until asked for.
+  if (h.others && !all)
+    return (
+      <li className="bd-hang">
+        <button className="hlink" onClick={() => setAll(true)}>
+          {n === 1 ? `1 other ${kindLower(c, h.cls)}` : `${n} other ${plural(kind(c, h.cls)).toLowerCase()}`}
+        </button>
+      </li>
+    );
   const shown = all ? h.objects : h.objects.slice(0, HANG_NAMES);
   return (
     <li className="bd-hang" title={h.type}>
       <span className="bd-hang-kind">
-        {n === 1 ? kind(c, h.cls) : `${plural(kind(c, h.cls))} · ${n}`}
-        {twice ? ` (${h.type})` : ""}
+        {hangKind(c, h, own)}
+        {twice && h.cls !== own ? ` (${h.type})` : ""}
       </span>
       <span className="bd-hang-names">
         {shown.map((x) => (
@@ -54,7 +72,7 @@ function HangLine({ c, h, twice }: { c: Ctx; h: Hang; twice: boolean }) {
         ))}
         {n > shown.length ? (
           <button className="hlink" onClick={() => setAll(true)}>
-            and {n - shown.length} more
+            and {n - shown.length} more of {n}
           </button>
         ) : null}
       </span>
@@ -62,14 +80,14 @@ function HangLine({ c, h, twice }: { c: Ctx; h: Hang; twice: boolean }) {
   );
 }
 
-function Hangs({ c, hangs }: { c: Ctx; hangs: Hang[] }) {
+function Hangs({ c, hangs, own }: { c: Ctx; hangs: Hang[]; own: string }) {
   if (hangs.length === 0) return null;
   const seen = new Map<string, number>();
   for (const h of hangs) seen.set(h.cls, (seen.get(h.cls) ?? 0) + 1);
   return (
     <ul className="bd-hangs">
       {hangs.map((h) => (
-        <HangLine key={`${h.cls}|${h.type}|${h.dir}`} c={c} h={h} twice={(seen.get(h.cls) ?? 0) > 1} />
+        <HangLine key={`${h.cls}|${h.type}|${h.dir}`} c={c} h={h} twice={(seen.get(h.cls) ?? 0) > 1} own={own} />
       ))}
     </ul>
   );
@@ -82,11 +100,11 @@ function ItemCard({ c, item, mixed, state, light }: { c: Ctx; item: BoardItem; m
     <li className={`bd-card${state ? ` bd-${state}` : ""}${o.placeholder ? " bd-card-unreported" : ""}`} onMouseEnter={() => light(o.id)} onMouseLeave={() => light(null)} onFocus={() => light(o.id)} onBlur={() => light(null)}>
       <div className="bd-card-head">
         <Name c={c} o={o} />
-        {mixed ? item.via.map((v) => <span key={`${v.type}|${v.dir}`} className="badge">{v.type}</span>) : null}
+        {mixed ? [...new Set(item.via.map((v) => v.type))].map((type) => <span key={type} className="badge">{type}</span>) : null}
       </div>
       {words.length ? <div className="bd-words">{words.join("; ")}</div> : null}
       {o.placeholder ? <div className="bd-words">not reported yet</div> : null}
-      <Hangs c={c} hangs={item.hangs} />
+      <Hangs c={c} hangs={item.hangs} own={o.class} />
     </li>
   );
 }
@@ -178,10 +196,10 @@ function MapKids({ c, n }: { c: Ctx; n: MapNode }) {
 }
 
 /** A whole list as a map. */
-export function ListBoard({ g, list, pages, model }: { g: EnvGraph; list: ListPage; pages: ListPage[]; model: EnvModel | null }) {
+export function ListBoard({ g, list, pages, model, text = "" }: { g: EnvGraph; list: ListPage; pages: ListPage[]; model: EnvModel | null; text?: string }) {
   const c: Ctx = { page: list.page, pages, model };
-  const m: ListMap = listMap(g, list);
-  if (m.count === 0) return <p className="muted env-hint">None recorded.</p>;
+  const m: ListMap = listMap(g, list, text);
+  if (m.count === 0) return <p className="muted env-hint">{text.trim() ? "None matches." : "None recorded."}</p>;
   return (
     <div className="bd bd-scroll">
       {m.groups.map((grp) => (
@@ -197,7 +215,7 @@ export function ListBoard({ g, list, pages, model }: { g: EnvGraph; list: ListPa
                   <Name c={c} o={n.object} />
                 </div>
                 <MapKids c={c} n={n} />
-                <Hangs c={c} hangs={n.hangs} />
+                <Hangs c={c} hangs={n.hangs} own={n.object.class} />
               </li>
             ))}
           </ul>

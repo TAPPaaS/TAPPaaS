@@ -621,4 +621,10 @@ models' cardinality, nothing of one Stack in the console:
   of the board is said once, on the card it starts from ("may-write every repository here"), and
   pointing at a card lights the cards it is joined to. The columns wrap; on a phone they stand
   under each other.
-- **Users and Modules** keep the object graph.
+- **Users and Modules** are drawn the same way (the object graph of §2 is gone: line names piled
+  up on the middle card, and on a phone it was a window onto a shrunk drawing). A card of a map
+  reads on its own: a user's card names its groups with the roles held, a group's its people. On
+  the board of one of a group's members the group's card counts the others ("6 other users")
+  until asked. A role's board shows who holds it and in which team. At tablet width and below
+  the board stands under the object's view, with a link to it at the top; the plain list of names
+  is left out there, as the map names them all and follows the search box.

@@ -835,22 +835,20 @@ applications and what joins them, so each operation is offered on the object it 
   version and repository, its last sweep (report and drift) and the verbs no operation names
   (status, drift, reconcile, adopt, report, the lists), each run as before. Under the graph: the
   models left out and why, and what could not be read.
-- **Users** (`/users`, `/users/<object id>`) and **Modules** (`/modules`,
-  `/modules/<object id>`) — two ways into the same graph of objects (`web/src/envobjects.tsx`).
-  On the left the list (users then groups, with **Add a user** and **Add a group**; or the
-  modules, each with its health) and a search box. Picking one puts it in the middle of the
-  graph (`web/src/envcmdbgraph.ts`: its neighbours by relation, big groups folded into pills,
-  `+` and `−` for one more hop, dashed cards for a relation the model declares and nobody
-  records) and turns the left into its view: its name and kind, the attributes its model
-  declares, its drift, the **Operations** the managers offer on it (by manager), its full
-  record and history in the CI panel and, on a module, **Details**. Each object is its own
+- **Users** (`/users`, `/users/<object id>`), **Modules** (`/modules`, `/modules/<object id>`)
+  and **a list a Stack manager declares** (`/lists/<path>`, `/lists/<path>/<object id>`) — ways
+  into the same objects, one page (`web/src/envobjects.tsx`). On the left the list (users then
+  groups, with **Add a user** and **Add a group**; the modules, each with its health; or the
+  classes a manager's list names) and a search box. Beside it boards in the page's own text
+  (`web/src/envboard.tsx`, the data in `envboardmodel.ts`), nothing zoomed: with nothing picked
+  the list as a map, a card per object naming what it is joined to, an object that belongs to
+  another of the list standing in its card (a project, its repositories and teams); the map
+  follows the search box. Picking one turns the left into its view (its name and kind, the
+  attributes its model declares, its drift, the **Operations** the managers offer on it, its
+  full record and history in the CI panel and, on a module, **Details**) and the right into its
+  board: what it belongs to above it and a column per kind joined to it, each card saying what
+  hangs off it; pointing at a card lights the cards it is joined to. Each object is its own
   address, so the browser's back returns to the one before.
-- **A list a Stack manager declares** (`/lists/<path>`, `/lists/<path>/<object id>`) — the same
-  page with boards in place of the graph (`web/src/envboard.tsx`, the data in
-  `envboardmodel.ts`): with nothing picked the list as a map (each object that belongs to nothing
-  in the list holding those that belong to it: a project, its repositories and teams); with one
-  picked what it belongs to above it and a column per kind joined to it, each card saying what
-  hangs off it. Plain HTML that wraps, nothing zoomed.
 - **A module's page** (`/modules/<name>/details`, also `/modules/<name>`, `web/src/envmodule.tsx`)
   — the site console's module page where the site tells, drawn by its own components
   (`pages/ModulePage.tsx` with `inEnvironment`): the head with its badges; Overview with Health,
