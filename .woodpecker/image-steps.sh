@@ -8,9 +8,10 @@
 #   image-steps.sh remove  <image>    take a test run's release away again
 #
 # <image> is nixos or opnsense. A tag push (nixos-template-v1.5) builds and
-# publishes that release. A manual run is always a test: it needs
-# IMAGE_VERSION (e.g. 0.0-e2e1), publishes to the repository tappaas-images-test
-# and a GitHub draft, and its remove step takes both away.
+# publishes that release, to the artifact repository and GitHub. A manual run is
+# always a test: it needs IMAGE_VERSION (e.g. 0.0-e2e1), publishes only to the
+# repository tappaas-images-test (with a token that may write nothing else, and
+# no GitHub token), and its remove step takes it away again.
 set -euo pipefail
 
 die() { printf '[Error] %s\n' "$*" >&2; exit 1; }
@@ -52,14 +53,14 @@ case "${step}" in
         ;;
     publish)
         if [[ ${test} -eq 1 ]]; then
-            AK_REPO=tappaas-images-test bash release/publish-image-release.sh "${tag}" "${out}" --draft
+            AK_REPO=tappaas-images-test bash release/publish-image-release.sh "${tag}" "${out}" --ak-only
         else
             bash release/publish-image-release.sh "${tag}" "${out}"
         fi
         ;;
     remove)
         [[ ${test} -eq 1 ]] || { say "a release, not a test run: nothing to remove"; exit 0; }
-        AK_REPO=tappaas-images-test bash release/publish-image-release.sh --remove "${tag}"
+        AK_REPO=tappaas-images-test bash release/publish-image-release.sh --remove "${tag}" --ak-only
         ;;
     *) die "unknown step: ${step}" ;;
 esac

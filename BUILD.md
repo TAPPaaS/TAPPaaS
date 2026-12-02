@@ -79,7 +79,8 @@ cloned from.
   on any Linux host whose nix daemon offers `kvm`.
 - **Trigger:** a tag `nixos-template-v<version>` on the forge (release managers only). A
   manual run with `IMAGE=nixos` and `IMAGE_VERSION=<test version>` is a test: it publishes to
-  `tappaas-images-test` and a GitHub draft, and removes both.
+  `tappaas-images-test` only (not GitHub), reads it back and removes it. A test run has only a
+  token for that repository; the release tokens are given to tag runs alone.
 - **Result:** the asset with the **stable, unversioned** name `tappaas-nixos.qcow2.zst` (the
   tag carries the version) and `SHA256SUMS`, published by
   [release/publish-image-release.sh](release/publish-image-release.sh) to

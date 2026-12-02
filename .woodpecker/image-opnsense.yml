@@ -4,13 +4,16 @@
 #
 # A push of a tag opnsense-firewall-v<version> publishes that release; only release
 # managers may push it (a protected tag on the forge). A manual run with
-# IMAGE=opnsense and IMAGE_VERSION=<test version> is a test: it publishes to the
-# repository tappaas-images-test and a GitHub draft, and removes both at the end.
+# IMAGE=opnsense and IMAGE_VERSION=<test version> is a test: it publishes only to
+# the repository tappaas-images-test and removes it again at the end.
 # A release manager signs SHA256SUMS afterwards (release/sign-image-release.sh).
 #
-# Secrets on this repository, for events tag and manual:
-#   ak_image_token        an Artifact Keeper token that may write to the image repositories
-#   github_release_token  a GitHub token with Contents read/write on TAPPaaS/images
+# Secrets on this repository, each for one event only (a step names only the
+# secrets of its own event, so a manual run never sees the release ones):
+#   ak_image_token        tag: an Artifact Keeper token that may write tappaas-images
+#   github_release_token  tag: a GitHub token with Contents read/write on TAPPaaS/images
+#   ak_image_test_token   manual: an Artifact Keeper token that may write only
+#                         tappaas-images-test
 
 when:
   - event: tag
@@ -37,14 +40,24 @@ steps:
         from_secret: github_release_token
     commands:
       - bash .woodpecker/image-steps.sh publish opnsense
+    when:
+      - event: tag
+
+  - name: publish-test
+    image: bash
+    environment:
+      AK_TOKEN:
+        from_secret: ak_image_test_token
+    commands:
+      - bash .woodpecker/image-steps.sh publish opnsense
+    when:
+      - event: manual
 
   - name: remove-test-release
     image: bash
     environment:
       AK_TOKEN:
-        from_secret: ak_image_token
-      GITHUB_TOKEN:
-        from_secret: github_release_token
+        from_secret: ak_image_test_token
     commands:
       - bash .woodpecker/image-steps.sh remove opnsense
     when:

@@ -30,7 +30,7 @@ flowchart LR
 | `test-roadmap-roundtrip.py` | All of them against a fake Vikunja (and a fake Forgejo for the public seed): seed, generate, compare with ROADMAP.md, the relay's rewrite, `--cut` against `roadmap-cut.py`, titles, the public list and `--public`, the editing CLI. Run by `scripts/test/test-roadmap-generate.sh`. |
 | `changelog.sh` | Release notes between two refs: the issues delivered and the changes, grouped, plus the config migrations added (ADR-025 D6). `--enrich` adds issue titles from the forge. |
 | `bump-version.sh` | Repoints `templates/tappaas-nixos.json` and `network/network.json` at newly built VM images and writes each image's SHA-256 beside its URL, from the release's signed `SHA256SUMS`; `--check` reports drift. Tested by `scripts/test/test-image-hashes.sh`. |
-| `publish-image-release.sh` | Publishes a built image release (a build script's output directory) to `artifacts.tappaas.org` and to the GitHub backup release in `TAPPaaS/images`, then reads both back; `--draft` and `--remove` for test runs. The image pipelines run it. Tested by `scripts/test/test-publish-image-release.sh`. |
+| `publish-image-release.sh` | Publishes a built image release (a build script's output directory) to `artifacts.tappaas.org` and to the GitHub backup release in `TAPPaaS/images`, then reads both back; `--ak-only` (the test repository, no GitHub) and `--remove` for test runs, `--draft` for a GitHub draft by hand. The image pipelines run it. Tested by `scripts/test/test-publish-image-release.sh`. |
 | `mirror-image-release.sh` | The repair tool: copies an image release from GitHub into `artifacts.tappaas.org` (each file checked against `SHA256SUMS` first), or with `--sig-only` its signature alone. Run from inside the site with a write token. Tested by `scripts/test/test-mirror-image-release.sh`. |
 | `image-hosts.sh` | What those scripts and `sign-image-release.sh` share: uploads, downloads and read-backs on both hosts. |
 | `sign-image-release.sh` | Signs an image release's `SHA256SUMS` with a release manager's key and uploads `SHA256SUMS.sig` — the step CI cannot do. See `src/foundation/tappaas-cicd/SIGNING.md`, *Signing an image release*. |
@@ -188,8 +188,10 @@ inside the site, with its token; otherwise `mirror-image-release.sh <tag> --sig-
 later).
 
 A test run first, when the build itself changed: run the pipeline by hand with `IMAGE=nixos` (or
-`opnsense`) and `IMAGE_VERSION=0.0-<something>`. It publishes to `tappaas-images-test` and a
-GitHub draft, reads both back and removes both.
+`opnsense`) and `IMAGE_VERSION=0.0-<something>`. It publishes to `tappaas-images-test` only,
+reads it back and removes it. It never touches GitHub or the real repository: a manual run gets
+only the test repository's token (`ak_image_test_token`); `ak_image_token` and
+`github_release_token` are given to tag runs alone.
 
 Installs download from `artifacts.tappaas.org` first (`imageLocation`) and from the GitHub
 release when that fails (`imageLocationFallback`); either way the file must match

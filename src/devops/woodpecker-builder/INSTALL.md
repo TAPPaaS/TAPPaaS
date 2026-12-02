@@ -26,9 +26,14 @@ UI, **Agents** then lists it, with the labels `repo=<repository>` and `!image-bu
 
 ## Post-install
 
-1. In the repository's Woodpecker settings, add the image pipelines' secrets (an Artifact Keeper
-   token that may write to the image repository, a GitHub token for the backup releases),
-   available to tag and manual events only.
+1. In the repository's Woodpecker settings, add the image pipelines' secrets, each for one event:
+   - `ak_image_token`, event `tag`: an Artifact Keeper token that may write to `tappaas-images`;
+   - `github_release_token`, event `tag`: a GitHub token for the backup releases;
+   - `ak_image_test_token`, event `manual`: a token that may write only to `tappaas-images-test`,
+     for test runs.
+
+   A manual run can be started by anyone who may push to the repository, with a pipeline file
+   of their own, so the release tokens never go to `manual`.
 2. On the forge, protect the image tags (`nixos-template-v*`, `opnsense-firewall-v*`) so only
    release managers may push them: a tag push runs a publish with those secrets.
 

@@ -188,6 +188,27 @@ ck "--remove takes the test release away" "0" "${rc}"
 ck "… the draft is gone" "null" "$(gh_rel opnsense-firewall-v0.0-e2e1 '.id')"
 [[ -z "$(ls -A "${T}/ak/tappaas-images-test/opnsense-firewall-v0.0-e2e1" 2>/dev/null)" ]] && ok "… and so are its files" || bad "left: $(ls "${T}/ak/tappaas-images-test/opnsense-firewall-v0.0-e2e1")"
 
+echo "── the pipelines' test run: --ak-only, without a GitHub token ──"
+out="$(REPO=tappaas-images pub nixos-template-v9.8 "${D}" --ak-only)"; rc=$?
+ck "--ak-only refuses a repository that is not a test one" "1" "${rc}"
+[[ ! -e "${T}/ak/tappaas-images/nixos-template-v9.8" ]] && ok "… and uploads nothing" || bad "uploaded to the real repository"
+out="$(REPO=tappaas-images-test pub nixos-template-v0.0-e2e2 "${D}" --ak-only --draft)"; rc=$?
+ck "--ak-only with --draft is refused" "1" "${rc}"
+n0="$(jq length "${T}/releases.json")"
+out="$(GHT= REPO=tappaas-images-test pub nixos-template-v0.0-e2e2 "${D}" --ak-only)"; rc=$?
+ck "an --ak-only publish succeeds with no GitHub token" "0" "${rc}"
+ck "… the image is in the test repository" "$(sha "${D}/tappaas-nixos.qcow2.zst")" "$(sha "${T}/ak/tappaas-images-test/nixos-template-v0.0-e2e2/tappaas-nixos.qcow2.zst" 2>/dev/null)"
+ck "… and nothing went to GitHub" "${n0}" "$(jq length "${T}/releases.json")"
+[[ "${out}" == *"not on GitHub"* ]] && ok "… and it says so" || bad "no 'not on GitHub' line: ${out}"
+out="$(GHT= REPO=tappaas-images-test pub --remove nixos-template-v0.0-e2e2 --ak-only)"; rc=$?
+ck "--remove --ak-only takes it away with no GitHub token" "0" "${rc}"
+[[ -z "$(ls -A "${T}/ak/tappaas-images-test/nixos-template-v0.0-e2e2" 2>/dev/null)" ]] && ok "… every file its SHA256SUMS listed" || bad "left: $(ls "${T}/ak/tappaas-images-test/nixos-template-v0.0-e2e2")"
+out="$(GHT= REPO=tappaas-images-test pub --remove nixos-template-v0.0-e2e2 --ak-only)"; rc=$?
+ck "… and again, when it is gone already, without an error" "0" "${rc}"
+out="$(GHT= REPO=tappaas-images pub --remove nixos-template-v9.9 --ak-only)"; rc=$?
+ck "--remove --ak-only refuses a repository that is not a test one" "1" "${rc}"
+[[ -f "${T}/ak/tappaas-images/nixos-template-v9.9/SHA256SUMS" ]] && ok "… and removes nothing" || bad "a real release was touched"
+
 echo ""
 echo "publish image release: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]
