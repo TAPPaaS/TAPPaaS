@@ -9,8 +9,9 @@ when:
   - event: cron
     cron: publish
     evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
-  - event: manual
-    evaluate: 'CI_FORGE_URL != "https://codeberg.org"'
+# Not on manual: its secrets are cron-only, and a workflow that takes every manual
+# run fails every manual run of this repository. To publish now, run the cron
+# (Woodpecker: the repository's Crons, "Run now").
 
 steps:
   - name: publish
