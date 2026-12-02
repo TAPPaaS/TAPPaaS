@@ -33,6 +33,7 @@ export interface GEdge {
   dashed?: boolean;
   arrow?: boolean;
   side?: boolean; // from the source's right side into the target's left: a line along a row of cards
+  back?: boolean; // with arrow: its head at the source's end
 }
 
 type BoxData = { g: GNode; vertical: boolean };
@@ -154,7 +155,8 @@ export function layout(nodes: GNode[], edges: GEdge[], rankdir: "TB" | "LR", nod
       style: { stroke: e.color ?? "var(--slate-400)", strokeWidth: 1.6, strokeDasharray: e.dashed ? "5 4" : undefined },
       labelStyle: { fontSize: 11, fill: "var(--slate-600)" },
       labelBgStyle: { fill: "var(--slate-50)" },
-      markerEnd: e.arrow ? { type: MarkerType.ArrowClosed, color: e.color ?? "var(--slate-400)", width: 16, height: 16 } : undefined,
+      markerEnd: e.arrow && !e.back ? { type: MarkerType.ArrowClosed, color: e.color ?? "var(--slate-400)", width: 16, height: 16 } : undefined,
+      markerStart: e.arrow && e.back ? { type: MarkerType.ArrowClosed, color: e.color ?? "var(--slate-400)", width: 16, height: 16 } : undefined,
     })),
   };
 }
@@ -165,7 +167,7 @@ export function layout(nodes: GNode[], edges: GEdge[], rankdir: "TB" | "LR", nod
 // fitMinZoom: a graph too big for its pane is not shrunk past this; it opens
 // centred at that zoom, and the rest is reached by dragging and the controls.
 const FIT = { padding: 0.08 };
-function Refit({ flow, fit }: { flow: unknown; fit: typeof FIT & { minZoom?: number } }) {
+function Refit({ flow, fit }: { flow: unknown; fit: typeof FIT & { minZoom?: number; maxZoom?: number } }) {
   const { fitView } = useReactFlow();
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
@@ -175,9 +177,10 @@ function Refit({ flow, fit }: { flow: unknown; fit: typeof FIT & { minZoom?: num
   return null;
 }
 
-export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30, ranksep = 60, grid, fitMinZoom }: { nodes: GNode[]; edges: GEdge[]; rankdir?: "TB" | "LR"; height?: number | string; nodesep?: number; ranksep?: number; grid?: TreeGrid; fitMinZoom?: number }) {
+export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30, ranksep = 60, grid, fitMinZoom, fitMaxZoom, pageScroll }: { nodes: GNode[]; edges: GEdge[]; rankdir?: "TB" | "LR"; height?: number | string; nodesep?: number; ranksep?: number; grid?: TreeGrid; fitMinZoom?: number; fitMaxZoom?: number; pageScroll?: boolean }) {
   const flow = useMemo(() => layout(nodes, edges, rankdir, nodesep, ranksep, grid), [nodes, edges, rankdir, nodesep, ranksep, grid]);
-  const fit = useMemo(() => (fitMinZoom ? { ...FIT, minZoom: fitMinZoom } : FIT), [fitMinZoom]);
+  // fitMaxZoom: a picture smaller than its pane is not blown up past this.
+  const fit = useMemo(() => (fitMinZoom || fitMaxZoom ? { ...FIT, ...(fitMinZoom ? { minZoom: fitMinZoom } : {}), ...(fitMaxZoom ? { maxZoom: fitMaxZoom } : {}) } : FIT), [fitMinZoom, fitMaxZoom]);
   return (
     <div className="graph" style={{ height }}>
       <ReactFlow
@@ -189,6 +192,9 @@ export function Graph({ nodes, edges, rankdir = "TB", height = 520, nodesep = 30
         fitViewOptions={fit}
         minZoom={0.2}
         maxZoom={1.5}
+        // pageScroll: a picture as tall as the page shows it: the wheel scrolls the page, the controls zoom.
+        zoomOnScroll={!pageScroll}
+        preventScrolling={!pageScroll}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}

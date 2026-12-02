@@ -1,7 +1,11 @@
 // envstacks.tsx — the Stacks page (design: the Environment Console by
 // relations, §4): the model as a graph. One box per installed Stack manager
-// holding the kinds of object it manages, a line per relation its model
-// declares, between boxes where a relation crosses Stacks. Selecting a kind
+// holding the kinds of object it manages, each under the kind it belongs to
+// (a repository under its project), a line between two kinds naming the
+// relations its model declares between them; another Stack's kind they are
+// joined to stands in the box as a reference, so each box reads on its own.
+// The boxes stand one under the other at the size the text is read at: the
+// page scrolls, the picture is not shrunk. Selecting a kind
 // or a manager opens its view on the left: a kind's objects and the
 // operations that make a new one; a manager's version, its last sweep and the
 // verbs no operation names, each run as today.
@@ -10,9 +14,12 @@ import { useMemo, useState } from "react";
 import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, classCounts, classOwner, driftItemLine, listOf, listPages, listPath, managerVerbs, modelGraph, newOperations, objectPath, pageHolding, pageOf, plural, sweepLine } from "./envmodel";
+import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, ModelCard, classCounts, classOwner, declaredOf, driftItemLine, listOf, listPages, listPath, managerVerbs, modelGraph, modelSize, newOperations, objectPath, pageHolding, pageOf, plural, sweepLine, stackLabel } from "./envmodel";
 import { Operations, ReadOnlyLine, VerbButton, useManifests } from "./envoperate";
 import { Link, KV, ReadState, Section, since, when } from "./ui";
+
+// The picture is not shrunk past this: in a narrow pane it opens centred and is dragged.
+const MODEL_MIN_ZOOM = 0.7;
 
 type Picked = { kind: "class"; name: string } | { kind: "manager"; id: string } | null;
 
@@ -22,6 +29,7 @@ function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvMode
   const page = pageOf(c.name, model.declared, pages);
   const holding = pageHolding(c.name, pages);
   const ops = newOperations(model.operations, [c.name]);
+  const joined = declaredOf(model, c.name);
   return (
     <div className="env-view">
       <button className="hlink" onClick={back}>← All Stacks</button>
@@ -37,6 +45,16 @@ function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvMode
       </p>
       {c.description ? <p>{c.description}</p> : null}
       <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={graph} model={model} />
+      {joined.length ? (
+        <>
+          <h3>Joined to</h3>
+          <ul className="plain small">
+            {joined.map((j) => (
+              <li key={j.words} title={j.description ?? undefined}>{j.words}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <h3>{plural(c.label ?? c.name)}</h3>
       {graph && objects.length === 0 ? <p className="muted">None recorded.</p> : null}
       <ul className="ht-list">
@@ -105,10 +123,36 @@ function ManagerView({ id, env, model, back }: { id: string; env: EnvDoc | null;
   );
 }
 
+// A manager's kinds as an outline: each under the kind it belongs to.
+function Outline({ cards, under, depth, pick }: { cards: ModelCard[]; under: string | null; depth: number; pick: (p: Picked) => void }) {
+  // The kind with most under it first.
+  const weight = (c: ModelCard): number => cards.filter((k) => k.under === c.id).reduce((n, k) => n + 1 + weight(k), 0);
+  const here = cards.filter((c) => !c.ref && c.under === under).sort((a, b) => weight(b) - weight(a));
+  if (here.length === 0) return null;
+  return (
+    <>
+      {here.map((c) => (
+        <li key={c.id}>
+          <div className="ht-row" style={{ paddingLeft: depth * 16 }}>
+            <span className="ht-caret" />
+            <button className="ht-name" onClick={() => pick({ kind: "class", name: c.cls.name })}>
+              <span className="hc-name">{c.cls.label ?? c.cls.name}</span>
+            </button>
+            <span className="ht-count">{c.cls.objects}</span>
+          </div>
+          <ul className="ht-list">
+            <Outline cards={cards} under={c.id} depth={depth + 1} pick={pick} />
+          </ul>
+        </li>
+      ))}
+    </>
+  );
+}
+
 function Overview({ view, pick }: { view: ReturnType<typeof modelGraph>; pick: (p: Picked) => void }) {
   return (
     <div className="env-view">
-      <p className="muted small">Pick a manager or a kind of object.</p>
+      <p className="muted small">Pick a manager or a kind of object. A kind stands under the kind it belongs to.</p>
       {view.boxes.map((b) => (
         <div key={b.id}>
           <div className="ht-row ht-facet">
@@ -117,17 +161,7 @@ function Overview({ view, pick }: { view: ReturnType<typeof modelGraph>; pick: (
             </button>
           </div>
           <ul className="ht-list">
-            {view.cards
-              .filter((c) => c.box === b.id)
-              .map((c) => (
-                <li key={c.id} className="ht-row">
-                  <span className="ht-caret" />
-                  <button className="ht-name" onClick={() => pick({ kind: "class", name: c.cls.name })}>
-                    <span className="hc-name">{c.cls.label ?? c.cls.name}</span>
-                  </button>
-                  <span className="ht-count">{c.cls.objects}</span>
-                </li>
-              ))}
+            <Outline cards={view.cards.filter((c) => c.box === b.id)} under={null} depth={0} pick={pick} />
           </ul>
         </div>
       ))}
@@ -168,21 +202,22 @@ export function EnvStacks() {
         h: CLASS_H,
         parent: c.box,
         at: c.at,
-        className: picked?.kind === "class" && picked.name === c.cls.name ? "gcard-on" : undefined,
+        className: `${picked?.kind === "class" && picked.name === c.cls.name ? "gcard-on" : ""}${c.ref ? " ecb-missing" : ""}`.trim() || undefined,
         content: (
           <>
             <div className="cf-title">
               <span className="hc-name">{c.cls.label ?? c.cls.name}</span>
             </div>
-            <div className="cf-sub">{classCounts(c.cls)}{c.self.length ? ` · ${c.self.join(", ")} itself` : ""}</div>
+            <div className="cf-sub">{c.ref ? `${stackLabel(c.cls.stack)}'s` : `${classCounts(c.cls)}${c.self.length ? ` · ${c.self.join(", ")} itself` : ""}`}</div>
           </>
         ),
         onClick: () => setPicked({ kind: "class", name: c.cls.name }),
       })),
     ];
-    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: true, side: l.within }));
+    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: l.arrow, back: l.back, side: l.side }));
     return { nodes, edges };
   }, [view, picked]);
+  const size = useMemo(() => (view ? modelSize(view) : { w: 0, h: 0 }), [view]);
   const cls = picked?.kind === "class" ? model?.classes.find((c) => c.name === picked.name) : undefined;
   const back = () => setPicked(null);
   return (
@@ -193,7 +228,7 @@ export function EnvStacks() {
       </div>
       <ReadState env={r.env} failure={r.failure} what="the Stack managers' models" />
       {env && env.managers.length === 0 ? <p className="muted">No Stack managers are installed in this environment.</p> : null}
-      <div className="health-view env-split">
+      <div className="health-view env-split env-tall">
         <div className="health-side env-side">
           {model && cls ? (
             <ClassView c={cls} model={model} graph={g.env?.data ?? null} back={back} />
@@ -203,10 +238,17 @@ export function EnvStacks() {
             <Overview view={view} pick={setPicked} />
           ) : null}
         </div>
-        <div className="health-centre">{nodes.length ? <Graph nodes={nodes} edges={edges} rankdir="TB" height="100%" nodesep={24} ranksep={90} fitMinZoom={0.4} /> : null}</div>
+        <div className="health-centre">
+          {nodes.length ? (
+            // As tall as the picture at the pane's width: never taller than at full size, nor lower than at its smallest.
+            <div className="env-model" style={{ height: `clamp(${Math.round(MODEL_MIN_ZOOM * (size.h + 48))}px, calc(100cqw * ${((size.h + 48) / (size.w + 64)).toFixed(4)}), ${size.h + 48}px)` }}>
+              <Graph nodes={nodes} edges={edges} rankdir="TB" height="100%" nodesep={24} ranksep={90} fitMinZoom={MODEL_MIN_ZOOM} fitMaxZoom={1} pageScroll />
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="legend">
-        <span className="muted">a box: a Stack manager and the kinds of object it manages · a line: how one kind is joined to another · click a box or a card to see what it is</span>
+        <span className="muted">a box: a Stack manager and the kinds of object it manages · a kind stands under the kind it belongs to · a line: how two kinds are joined · dashed: another Stack's kind, where this manager's are joined to it · click a box or a card to see what it is</span>
       </div>
       {model && model.problems.length ? (
         <Section title="Left out of the model">

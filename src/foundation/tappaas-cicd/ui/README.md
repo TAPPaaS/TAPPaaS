@@ -823,14 +823,18 @@ then the app shows four pages instead of the site's, built around relations
 ([design](../../../../docs/plans/env-console-relations.md)): an administrator thinks in people,
 applications and what joins them, so each operation is offered on the object it changes.
 
-- **Stacks** (`/`) — the model as a graph (`web/src/envstacks.tsx`): one box per installed
-  Stack manager holding the kinds of object it manages (each card its label and how many
-  objects it has), a line per relation its model declares, named, between boxes where a
-  relation crosses Stacks. Selecting a kind opens on the left what it is, whose it is, its
-  objects (each opens its graph) and the operations that make a new one; selecting a manager
-  shows its version and repository, its last sweep (report and drift) and the verbs no
-  operation names (status, drift, reconcile, adopt, report, the lists), each run as before.
-  Under the graph: the models left out and why, and what could not be read.
+- **Stacks** (`/`) — the model as a graph (`web/src/envstacks.tsx`, laid out by `envmodel.ts`
+  `modelGraph`): one box per installed Stack manager holding the kinds of object it manages (each
+  card its label and how many objects it has), a kind under the kind it belongs to (a relation
+  declared `n:1` or `1:1`: a repository under its project), a line between two kinds naming the
+  relations declared between them. Another Stack's kind they are joined to stands in the box as a
+  dashed reference, so no line leaves a box; the boxes stand one under the other, the foundation's
+  last, at the size the text is read at, and the page scrolls. Selecting a kind opens on the left
+  what it is, whose it is, every relation it is declared to have (**Joined to**), its objects
+  (each opens on its page) and the operations that make a new one; selecting a manager shows its
+  version and repository, its last sweep (report and drift) and the verbs no operation names
+  (status, drift, reconcile, adopt, report, the lists), each run as before. Under the graph: the
+  models left out and why, and what could not be read.
 - **Users** (`/users`, `/users/<object id>`) and **Modules** (`/modules`,
   `/modules/<object id>`) — two ways into the same graph of objects (`web/src/envobjects.tsx`).
   On the left the list (users then groups, with **Add a user** and **Add a group**; or the
@@ -841,6 +845,12 @@ applications and what joins them, so each operation is offered on the object it 
   declares, its drift, the **Operations** the managers offer on it (by manager), its full
   record and history in the CI panel and, on a module, **Details**. Each object is its own
   address, so the browser's back returns to the one before.
+- **A list a Stack manager declares** (`/lists/<path>`, `/lists/<path>/<object id>`) — the same
+  page with boards in place of the graph (`web/src/envboard.tsx`, the data in
+  `envboardmodel.ts`): with nothing picked the list as a map (each object that belongs to nothing
+  in the list holding those that belong to it: a project, its repositories and teams); with one
+  picked what it belongs to above it and a column per kind joined to it, each card saying what
+  hangs off it. Plain HTML that wraps, nothing zoomed.
 - **A module's page** (`/modules/<name>/details`, also `/modules/<name>`, `web/src/envmodule.tsx`)
   — the site console's module page where the site tells, drawn by its own components
   (`pages/ModulePage.tsx` with `inEnvironment`): the head with its badges; Overview with Health,

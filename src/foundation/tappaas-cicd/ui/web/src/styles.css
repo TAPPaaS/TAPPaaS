@@ -1112,3 +1112,61 @@ body.dragging-place, body.dragging-place * { cursor: grabbing !important; user-s
   .thr-view { flex-direction: column; align-items: stretch; }
   .thr-view .health-panel { width: auto; max-width: 100%; position: static; max-height: none; }
 }
+
+/* the Environment Console's boards (envboard.tsx): a list's map, an object's
+   board. Text at its own size; the columns wrap and the pane scrolls. */
+/* A view as tall as what it shows (Stacks, the boards): the page scrolls, the view on the left stays. */
+.health-view.env-split.env-tall { height: auto; align-items: flex-start; }
+.env-tall .env-side { position: sticky; top: var(--sp-12); max-height: calc(100vh - var(--sp-24)); box-sizing: border-box; }
+.env-tall .health-centre { min-width: 0; }
+.bd-scroll { padding: 0 0 var(--sp-16); }
+.bd ul { list-style: none; margin: 0; padding: 0; }
+.bd-name { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.bd-name:hover, .bd-name:focus-visible { color: var(--accent); text-decoration: underline; }
+.bd-unreported { color: var(--muted); }
+.bd-above { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.bd-up { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); padding: var(--sp-4) var(--sp-12); background: var(--panel); border: 1px dashed var(--slate-300); border-radius: var(--radius-panel); font-size: 13px; }
+.bd-centre { position: relative; display: inline-flex; flex-direction: column; min-width: 220px; max-width: 100%; box-sizing: border-box; padding: var(--sp-8) var(--sp-16); background: var(--panel); border: 1px solid var(--accent); border-left: 4px solid var(--accent); border-radius: var(--radius-panel); }
+.bd-centre.bd-under { margin-top: var(--sp-16); }
+.bd-centre.bd-under::before { content: ""; position: absolute; left: var(--sp-24); top: calc(-1 * var(--sp-16) - 1px); height: var(--sp-16); border-left: 2px solid var(--slate-300); }
+.bd-kind { font-size: 12px; color: var(--muted); }
+.bd-centre-name { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.bd-none, .bd-missing { margin: var(--sp-12) 0 0; }
+.bd-sections { position: relative; columns: 280px; column-gap: var(--sp-16); margin-top: var(--sp-16); padding-top: var(--sp-16); border-top: 2px solid var(--slate-300); }
+.bd-sections::before { content: ""; position: absolute; left: var(--sp-24); top: calc(-1 * var(--sp-16) - 2px); height: var(--sp-16); border-left: 2px solid var(--slate-300); }
+.bd-section { break-inside: avoid; min-width: 0; margin: 0 0 var(--sp-16); padding: var(--sp-8) var(--sp-12) var(--sp-12); background: var(--slate-100-a85); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.bd-section-head, .bd-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin: 0 0 var(--sp-8); font-size: 13.5px; }
+.bd-said { font-weight: 400; font-size: 12px; text-transform: none; letter-spacing: 0; }
+.env-tall .health-centre { container-type: inline-size; }
+.env-model { width: 100%; }
+.bd-cards { display: flex; flex-direction: column; gap: var(--sp-8); }
+.bd-card { min-width: 0; padding: var(--sp-8) var(--sp-12); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: 13px; }
+.bd-card-unreported { background: var(--gray-100); }
+.bd-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); }
+.bd-card-head .badge { margin-right: 0; }
+.bd-words { color: var(--muted); font-size: 12.5px; }
+.bd-lit { border-color: var(--accent); }
+.bd-dim { opacity: .4; }
+.bd .bd-hangs { margin-top: var(--sp-4); }
+.bd-hang { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); font-size: 12.5px; line-height: 1.6; color: var(--gray-700); }
+.bd-hang-kind { flex: none; color: var(--muted); }
+.bd-hang-names { display: flex; flex-wrap: wrap; gap: 0 var(--sp-12); min-width: 0; }
+.bd-hang .bd-name { font-weight: 400; }
+.bd-group + .bd-group { margin-top: var(--sp-24); }
+.bd-map { columns: 280px; column-gap: var(--sp-12); }
+.bd-map > .bd-card { break-inside: avoid; margin: 0 0 var(--sp-12); }
+.bd .bd-map-plain { columns: 220px; }
+.bd-root { border-top: 3px solid var(--slate-400); border-radius: var(--radius-panel); }
+.bd-root > .bd-card-head .bd-name { font-size: 15px; }
+.bd-kids { margin-top: var(--sp-8); }
+.bd-kids-head { display: flex; align-items: center; gap: var(--sp-8); margin: 0; line-height: 1.8; font-size: 12px; font-weight: 600; color: var(--muted); }
+.bd-kid-list > li { padding: 0 0 0 var(--sp-12); line-height: 1.6; border-left: 2px solid var(--slate-200); }
+.bd-kid-list .bd-name { font-weight: 400; }
+.bd-kid-under { margin: 0 0 var(--sp-4); }
+.bd-kid-under .bd-kids { margin-top: 0; }
+/* Too narrow for the view beside it: the view on top, at tablet width already. */
+@media (max-width: var(--bp-md)) {
+  .health-view.env-split.env-tall { flex-direction: column; align-items: stretch; min-height: 0; }
+  .health-view.env-split.env-tall .env-side { display: block; position: static; width: auto; max-height: none; box-shadow: none; border-radius: var(--radius-panel); z-index: auto; }
+  .health-view.env-split.env-tall .health-centre { flex: none; height: auto; min-height: 0; }
+}

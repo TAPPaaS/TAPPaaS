@@ -3,21 +3,24 @@
 // declares, ways into the same graph, one page drawn from its ListPage
 // (envmodel.ts). On the left the list (users then groups, the modules with
 // their health, or the classes a manager's list names), a search box
-// and the operations that make a new one; picking one puts it in the middle
-// of the graph (envcmdbgraph.ts: its neighbours by relation, big groups
-// folded into pills, + and − for one more hop, dashed for a relation the
-// model declares and nobody records) and turns the left into its view: its
-// data, its drift, the operations the managers offer on it (each manager's
-// part: what is set now beside the button that changes it), its record in the
-// CI panel and, on a module, Details. Each object is its own address, so the
-// browser's back returns to the one before.
+// and the operations that make a new one; picking one turns the left into its
+// view: its data, its drift, the operations the managers offer on it (each
+// manager's part: what is set now beside the button that changes it), its
+// record in the CI panel and, on a module, Details. Beside it, on Users and
+// Modules, the one picked stands in the middle of the graph (envcmdbgraph.ts:
+// its neighbours by relation, big groups folded into pills, + and − for one
+// more hop, dashed for a relation the model declares and nobody records); a
+// manager's list is drawn as boards instead (envboard.tsx): the whole list as
+// a map, then the board of the one picked. Each object is its own address, so
+// the browser's back returns to the one before.
 
 import { useEffect, useMemo, useState } from "react";
 import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
-import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, hierarchyLayout, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
+import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
 import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, DUTY, heldBy, isTeam, listHolds, listOf, listPages, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
+import { ListBoard, ObjectBoard } from "./envboard";
 import { Operations, TeamPeople } from "./envoperate";
 import { CiRecord } from "./types";
 import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, replacePath, since } from "./ui";
@@ -68,16 +71,11 @@ function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: s
   const [anchors, setAnchors] = useState<Anchor[]>([]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const view = useMemo(() => ego(g, centre, anchors, openGroups), [g, centre, anchors, openGroups]);
-  // A manager's list shows its objects as a hierarchy (a project, its
-  // repositories, the teams beside them, their members under them), not one column.
-  const tree = page.startsWith("lists/");
-  const at = useMemo(() => (tree ? hierarchyLayout(view) : null), [tree, view]);
   const { nodes, edges } = useMemo(() => {
     const nodes: GNode[] = view.cards.map((c) => ({
       id: c.id,
       w: c.w,
       h: c.h,
-      ...(at?.[c.id] ? { at: at[c.id] } : {}),
       className: c.kind === "missing" ? "ecb-missing" : c.centre ? "ecb-centre" : c.object?.placeholder ? "ecb-placeholder" : undefined,
       content: <CardBody c={c} label={label} grow={() => setAnchors((a) => (c.plus ? expand(a, c.id, c.via ?? centre) : fold(a, c.id)))} />,
       onClick:
@@ -97,7 +95,7 @@ function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: s
     const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label || undefined, dashed: l.dashed, arrow: true }));
     return { nodes, edges };
     // eslint-disable-next-line
-  }, [view, page, pages, model, at]);
+  }, [view, page, pages, model]);
   const shown = g.objects.find((o) => o.id === centre)!;
   const missing = view.cards.filter((c) => c.kind === "missing").length;
   return (
@@ -107,7 +105,7 @@ function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: s
           ? `${objectLabel(shown)}: ${missing} relation${missing === 1 ? "" : "s"} its ${label(shown.class)} is declared to have and nobody records (dashed)`
           : `${objectLabel(shown)} and what it is joined to`}
       </p>
-      <Graph nodes={nodes} edges={edges} rankdir={tree ? "TB" : "LR"} height="100%" nodesep={18} ranksep={70} fitMinZoom={0.5} />
+      <Graph nodes={nodes} edges={edges} rankdir="LR" height="100%" nodesep={18} ranksep={70} fitMinZoom={0.5} />
     </>
   );
 }
@@ -248,6 +246,8 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
       </div>
     );
   }
+  // A manager's list is drawn as boards: its map, and the board of the one picked.
+  const boards = page.startsWith("lists/");
   return (
     <div className="page page-wide">
       <div className="page-head">
@@ -262,16 +262,22 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
           That object is not in the Environment CMDB any more. <Link to={listPath(page)}>{list.back}</Link>
         </p>
       ) : null}
-      <div className="health-view env-split">
+      <div className={boards ? "health-view env-split env-tall" : "health-view env-split"}>
         <div className="health-side env-side">{shown ? <ObjectView o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList list={list} g={g} model={model} />}</div>
-        <div className="health-centre">
-          {shown && g ? <ObjectGraph key={shown.id} g={g} centre={shown.id} page={page} pages={pages} model={model} /> : g ? <p className="muted env-hint">Pick {list.pick} to see what it is joined to.</p> : null}
+        <div className={boards ? "health-centre env-board" : "health-centre"}>
+          {boards && g ? (
+            shown ? <ObjectBoard key={shown.id} g={raw ?? g} centre={shown.id} page={page} pages={pages} model={model} /> : <ListBoard g={raw ?? g} list={list} pages={pages} model={model} />
+          ) : shown && g ? (
+            <ObjectGraph key={shown.id} g={g} centre={shown.id} page={page} pages={pages} model={model} />
+          ) : g ? (
+            <p className="muted env-hint">Pick {list.pick} to see what it is joined to.</p>
+          ) : null}
         </div>
         {shown && panel === shown.id ? <CiPanel key={shown.id} start={{ id: shown.id }} close={() => setPanel(null)} only={["events", "attributes", "drift", "relations", "history"]} /> : null}
       </div>
       {shown ? (
         <div className="legend">
-          <span className="muted">click a card: put it in the middle · + one more hop · − fold · a pill: a group too big to show, click to open · dashed: declared by a Stack manager's model, recorded for nobody</span>
+          <span className="muted">{boards ? "click a name: open it · point at a card: the cards it is joined to stay lit" : "click a card: put it in the middle · + one more hop · − fold · a pill: a group too big to show, click to open · dashed: declared by a Stack manager's model, recorded for nobody"}</span>
         </div>
       ) : null}
     </div>

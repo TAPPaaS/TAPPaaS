@@ -595,3 +595,30 @@ console's own with Repositories and Access keys). Where it differs or says more:
 - **A module's page** links an object to the page `pageOf` gives without the lists (the module page
   is unchanged); the page it opens moves the object to its list, the address replaced.
 - **A list no installed manager declares** (`/lists/<path>` after the manager is removed) says so.
+
+## 12. Layouts that read (2026-12-02)
+
+With a real manager's data (devops: 5 projects, 13 repositories, 15 teams) the Stacks graph and a
+list's object graph stopped being readable: a fan-out of ten cards is one row, shrunk to fit and
+still cut off, with a line from every team to every repository. Two changes, both read from the
+models' cardinality, nothing of one Stack in the console:
+
+- **Stacks**: inside a manager's box a class stands under the class it belongs to (a relation
+  declared `n:1` or `1:1` puts its from-end under its to-end, `1:n` the other way round), so a box
+  reads top down: Project; Repository and Team under it; Pipeline and Mirror under Repository.
+  Another Stack's class is a dashed reference card inside the box, so no line leaves a box and the
+  boxes stand one under the other, the foundation's last. One line between two classes names every
+  relation between them; a belonging said directly and through another draws the nearer line only
+  (the class's view lists them all under **Joined to**). The picture is as tall as it needs at
+  the size the text is read at, and the page scrolls. The view on the left is the same as an
+  outline (`envmodel.ts` `modelGraph`).
+- **A manager's list** is drawn as boards, in the page's own text, not on a canvas
+  (`envboardmodel.ts`, `envboard.tsx`). Nothing picked: the list as a map, each object that
+  belongs to nothing in the list holding those that belong to it (a project, its repositories with
+  their mirrors, its teams), and what else hangs off it. One picked: what it belongs to above it,
+  then a column per class joined to it; a card says what hangs off it (a team's accounts with the
+  roles held on the membership, a repository's pipeline and mirror). A relation between two cards
+  of the board is said once, on the card it starts from ("may-write every repository here"), and
+  pointing at a card lights the cards it is joined to. The columns wrap; on a phone they stand
+  under each other.
+- **Users and Modules** keep the object graph.

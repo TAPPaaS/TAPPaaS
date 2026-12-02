@@ -249,13 +249,14 @@ export function accessWords(access: unknown, groupsHere = 0): string {
 
 export const CLASS_W = 200;
 export const CLASS_H = 56;
-export const BOX_PAD = 12;
+export const BOX_PAD = 16;
 export const BOX_HEAD = 48;
-export const BOX_GAP = 12;
 
-export const ROW_GAP = 84; // between two classes of a row: room for the name of a line between them
-export const TIER_GAP = 120; // between the managers' row and the foundation's: room for the lines and their names
-export const BOX_SPACE = 36; // between two boxes of a row
+export const CARD_GAP = 28; // between two cards of a row
+export const LINE_GAP = 30; // …when a line runs between them: this and the width of its name (lineGap)
+export const TIER_GAP = 64; // between two rows of a box: room for the lines and their names
+export const BOX_SPACE = 32; // between two boxes
+export const ROW_MAX = 3; // the cards of a row, in a box where no kind belongs to another
 export const FOUNDATION = "foundation";
 
 export interface ModelBox {
@@ -264,24 +265,29 @@ export interface ModelBox {
   stack: string;
   w: number;
   h: number;
-  at: { x: number; y: number }; // where it stands: the foundation's at the bottom, the others in a row above
+  at: { x: number; y: number }; // where it stands: one under the other, the foundation's last
 }
 
 export interface ModelCard {
-  id: string; // c:<class>
+  id: string; // c:<class>; x:<box>:<class> for another Stack's class shown in this box
   cls: EnvModelClass;
   box: string;
   at: { x: number; y: number }; // inside its box
   self: string[]; // relations from the class to itself: "depends-on"
+  ref: boolean; // another Stack's class, shown where this box's classes are joined to it
+  tier: number; // its row: a class stands under the class it belongs to
+  under: string | null; // the card of this box's own it belongs to (the nearest), for an outline
 }
 
 export interface ModelLine {
   id: string;
-  source: string; // a card
+  source: string; // the upper card, or the left one of a row
   target: string;
-  label: string;
+  label: string; // the relations between the two, by name: "may-read · may-write"
   description: string | null;
-  within: boolean; // both ends in one box: drawn along the row, not down to another box
+  side: boolean; // both cards in one row: drawn along it
+  back: boolean; // the relation runs from the target to the source: its arrow at the source
+  arrow: boolean; // false when the relations between the two run both ways
 }
 
 export interface ModelView {
@@ -290,12 +296,30 @@ export interface ModelView {
   lines: ModelLine[];
 }
 
-/** One box per installed manager holding the classes it owns (a manager
- *  that records nothing still has its box), one per Stack whose classes
- *  others refer to but whose manager is not here; one line per declared
- *  relation between two classes, its name on it. */
+/** The room between two cards of a row for a line with this name on it. */
+export const lineGap = (label: string): number => LINE_GAP + Math.round(label.length * 5.5);
+
+/** Which end of a declared relation stands under the other: its from-end
+ *  where many (or one) of them have one to-end (n:1, 1:1: a repository
+ *  part-of a project), its to-end the other way round (1:n); neither for n:m
+ *  and for a class joined to itself. */
+export function belongsTo(d: Pick<EnvDeclared, "cardinality" | "from" | "to">): "from" | "to" | null {
+  if (d.from === d.to) return null;
+  return d.cardinality === "n:1" || d.cardinality === "1:1" ? "from" : d.cardinality === "1:n" ? "to" : null;
+}
+
+/** One box per installed manager holding the classes it owns (a manager that
+ *  records nothing still has its box), one per Stack whose classes others
+ *  refer to but whose manager is not here. Inside a box a class stands under
+ *  the class it belongs to (a relation declared n:1 or 1:1: a repository under
+ *  its project), so the box reads top down; another Stack's class its classes
+ *  are joined to stands in the box too, as a reference, so no line leaves a
+ *  box. One line between two classes names every relation between them; where
+ *  a class belongs to another both directly and through a third, only the
+ *  nearer line is drawn. */
 export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
   const boxOf = new Map<string, string>();
+  const byName = new Map(model.classes.map((c) => [c.name, c]));
   const order: { id: string; manager: EnvManager | null; stack: string; classes: EnvModelClass[] }[] = managers.map((m) => ({ id: `m:${m.component}`, manager: m, stack: m.stack, classes: [] }));
   const byId = new Map(order.map((b) => [b.id, b]));
   for (const c of model.classes) {
@@ -312,54 +336,157 @@ export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
     byId.get(id)!.classes.push(c);
     boxOf.set(c.name, id);
   }
+  // Each declared relation once, in the box of the manager that declares it
+  // when one of its ends is there, else in its from-end's.
+  interface Rel { type: string; from: string; to: string; description: string | null; child: string | null; parent: string | null }
+  const relsOf = new Map<string, Rel[]>(order.map((b) => [b.id, []]));
   const self = new Map<string, string[]>();
-  const lines: ModelLine[] = [];
   const seen = new Set<string>();
   for (const d of model.declared) {
     const key = `${d.type}|${d.from}|${d.to}`;
     if (seen.has(key) || !boxOf.has(d.from) || !boxOf.has(d.to)) continue;
     seen.add(key);
-    if (d.from === d.to) self.set(d.from, [...(self.get(d.from) ?? []), d.type]);
-    else lines.push({ id: `r:${key}`, source: `c:${d.from}`, target: `c:${d.to}`, label: d.type, description: d.description, within: boxOf.get(d.from) === boxOf.get(d.to) });
+    if (d.from === d.to) {
+      self.set(d.from, [...(self.get(d.from) ?? []), d.type]);
+      continue;
+    }
+    const declaring = `m:${d.manager}`;
+    const home = byId.has(declaring) && (boxOf.get(d.from) === declaring || boxOf.get(d.to) === declaring) ? declaring : boxOf.get(d.from)!;
+    const end = belongsTo(d);
+    relsOf.get(home)!.push({ type: d.type, from: d.from, to: d.to, description: d.description, child: end ? d[end] : null, parent: end ? d[end === "from" ? "to" : "from"] : null });
   }
+
   const boxes: ModelBox[] = [];
   const cards: ModelCard[] = [];
+  const lines: ModelLine[] = [];
   for (const b of order) {
-    // The classes in a row. One that another of the box is joined from stands
-    // left of it, so a line inside the box runs left to right between
-    // neighbours; otherwise by label.
-    const byLabel = [...b.classes].sort((x, y) => (x.label ?? x.name).localeCompare(y.label ?? y.name));
-    const inside = lines.filter((l) => l.within && boxOf.get(l.source.slice(2)) === b.id);
-    const cls: EnvModelClass[] = [];
-    const left = new Set(byLabel.map((c) => c.name));
-    while (left.size) {
-      const free = byLabel.filter((c) => left.has(c.name) && !inside.some((l) => l.target === `c:${c.name}` && left.has(l.source.slice(2))));
-      const next = free[0] ?? byLabel.find((c) => left.has(c.name))!; // a ring of relations: by label
-      cls.push(next);
-      left.delete(next.name);
+    const own = new Set(b.classes.map((c) => c.name));
+    const idOf = (cls: string): string => (own.has(cls) ? `c:${cls}` : `x:${b.id}:${cls}`);
+    const label = (cls: string): string => byName.get(cls)!.label ?? cls;
+    let rels = relsOf.get(b.id)!;
+    // The classes of the box: its own by label, then the others its relations name, as they come.
+    const names = [...[...b.classes].sort((x, y) => (x.label ?? x.name).localeCompare(y.label ?? y.name)).map((c) => c.name)];
+    const refs: string[] = [];
+    for (const r of rels) for (const e of [r.to, r.from]) if (!own.has(e) && !refs.includes(e)) refs.push(e);
+    // What belongs to what. A ring of belonging is cut where it closes.
+    const parents = new Map<string, string[]>([...names, ...refs].map((n) => [n, []]));
+    const reaches = (from: string, to: string, via = new Set<string>()): boolean => from === to || (!via.has(from) && (via.add(from), parents.get(from)!.some((p) => reaches(p, to, via))));
+    for (const r of rels) if (r.child && !parents.get(r.child)!.includes(r.parent!) && !reaches(r.parent!, r.child)) parents.get(r.child)!.push(r.parent!);
+    // Belonging said twice: directly, and through another it belongs to. The direct line is left out.
+    const implied = (r: Rel): boolean => !!r.child && parents.get(r.child)!.some((q) => q !== r.parent && reaches(q, r.parent!));
+    rels = rels.filter((r) => !implied(r));
+    for (const [n, ps] of parents) parents.set(n, ps.filter((p) => rels.some((r) => r.child === n && r.parent === p)));
+    const tierOf = new Map<string, number>();
+    const tier = (n: string): number => {
+      if (!tierOf.has(n)) tierOf.set(n, parents.get(n)!.length ? 1 + Math.max(...parents.get(n)!.map(tier)) : 0);
+      return tierOf.get(n)!;
+    };
+    const all = [...refs, ...names];
+    all.forEach(tier);
+    const joined = (x: string, y: string): boolean => rels.some((r) => (r.from === x && r.to === y) || (r.from === y && r.to === x));
+    const flat = all.every((n) => tier(n) === 0);
+    // The rows. Where nothing belongs to anything: the classes in rows of a few,
+    // one that another is joined from right of it, those joined to nothing last.
+    const rows: string[][] = [];
+    if (flat) {
+      const left = new Set(all);
+      const chain: string[] = [];
+      const lone = (n: string): boolean => !rels.some((r) => r.from === n || r.to === n);
+      while (left.size) {
+        const free = all.filter((n) => left.has(n) && !rels.some((r) => r.to === n && left.has(r.from)));
+        const next = free.find((n) => !lone(n)) ?? free[0] ?? all.find((n) => left.has(n))!; // a ring of relations: as they come
+        chain.push(next);
+        left.delete(next);
+      }
+      for (let i = 0; i < chain.length; i += ROW_MAX) rows.push(chain.slice(i, i + ROW_MAX));
+    } else {
+      // Row by row, each class under what it belongs to: its place is its
+      // share of its row's width. Of two under the same:
+      const x = new Map<string, number>();
+      for (let t = 0; t <= Math.max(...all.map(tier)); t++) {
+        const mean = (ns: string[]): number => (ns.length ? ns.reduce((sum, p) => sum + x.get(p)!, 0) / ns.length : 0);
+        // …the one with more under it first;
+        const weigh = (n: string): number => all.filter((c) => c !== n && reaches(c, n)).length;
+        // …then the one nearer what else it is joined to, among those placed; then as they came.
+        const near = (n: string): number => mean([...x.keys()].filter((p) => joined(n, p)));
+        const row = all.filter((n) => tier(n) === t).map((n, i) => ({ n, i, k: mean(parents.get(n)!), j: near(n), w: weigh(n) })).sort((p, q) => p.k - q.k || q.w - p.w || p.j - q.j || p.i - q.i).map((p) => p.n);
+        row.forEach((n, i) => x.set(n, (i + 0.5) / row.length));
+        rows.push(row);
+      }
     }
-    cls.forEach((c, i) => cards.push({ id: `c:${c.name}`, cls: c, box: b.id, at: { x: BOX_PAD + i * (CLASS_W + ROW_GAP), y: BOX_HEAD }, self: self.get(c.name) ?? [] }));
-    const w = Math.max(1, cls.length) * (CLASS_W + ROW_GAP) - ROW_GAP + 2 * BOX_PAD;
-    const h = cls.length ? BOX_HEAD + CLASS_H + BOX_PAD : BOX_HEAD + 24;
+    const names_ = (l: string, r: string): string => [...new Set(rels.filter((x) => (x.from === l && x.to === r) || (x.from === r && x.to === l)).map((x) => x.type))].sort().join(" · ");
+    const gap = (l: string, r: string): number => (joined(l, r) ? lineGap(names_(l, r)) : CARD_GAP);
+    const widthOf = (row: string[]): number => row.reduce((w, n, i) => w + CLASS_W + (i ? gap(row[i - 1], n) : 0), 0);
+    const inner = Math.max(CLASS_W, ...rows.map(widthOf));
+    const at = new Map<string, { x: number; y: number }>();
+    rows.forEach((row, t) => {
+      let px = BOX_PAD + (inner - widthOf(row)) / 2;
+      row.forEach((n, i) => {
+        if (i) px += gap(row[i - 1], n);
+        at.set(n, { x: px, y: BOX_HEAD + t * (CLASS_H + TIER_GAP) });
+        px += CLASS_W;
+      });
+    });
+    for (const n of all) {
+      const mine = parents.get(n)!.filter((p) => own.has(p)).sort((p, q) => tier(q) - tier(p));
+      cards.push({ id: idOf(n), cls: byName.get(n)!, box: b.id, at: at.get(n)!, self: own.has(n) ? (self.get(n) ?? []) : [], ref: !own.has(n), tier: rows.findIndex((row) => row.includes(n)), under: own.has(n) && mine.length ? idOf(mine[0]) : null });
+    }
+    // One line between two classes, naming every relation between them.
+    const pairs = new Map<string, Rel[]>();
+    for (const r of rels) {
+      const key = [r.from, r.to].sort().join("|");
+      pairs.set(key, [...(pairs.get(key) ?? []), r]);
+    }
+    for (const [key, rs] of pairs) {
+      const [p, q] = key.split("|");
+      const [ap, aq] = [at.get(p)!, at.get(q)!];
+      const side = ap.y === aq.y;
+      const [source, target] = (side ? ap.x <= aq.x : ap.y <= aq.y) ? [p, q] : [q, p];
+      const toSource = rs.filter((r) => r.to === source).length;
+      lines.push({
+        id: `r:${b.id}|${key}`,
+        source: idOf(source),
+        target: idOf(target),
+        label: names_(p, q),
+        description: rs.map((r) => `${label(r.from)} ${r.type} ${label(r.to)}${r.description ? `: ${r.description}` : ""}`).join(" "),
+        side,
+        back: toSource === rs.length,
+        arrow: toSource === 0 || toSource === rs.length,
+      });
+    }
+    const w = inner + 2 * BOX_PAD;
+    const h = rows.length ? BOX_HEAD + rows.length * (CLASS_H + TIER_GAP) - TIER_GAP + BOX_PAD : BOX_HEAD + 24;
     boxes.push({ id: b.id, manager: b.manager, stack: b.stack, w, h, at: { x: 0, y: 0 } });
   }
-  // Two rows: every manager joins its objects to the foundation's, so the
-  // foundation stands at the bottom and the others in a row above it, each
-  // row centred on the wider one.
-  const top = boxes.filter((b) => b.stack !== FOUNDATION);
-  const bottom = boxes.filter((b) => b.stack === FOUNDATION);
-  const width = (row: ModelBox[]): number => row.reduce((n, b) => n + b.w, 0) + Math.max(0, row.length - 1) * BOX_SPACE;
-  const wide = Math.max(width(top), width(bottom));
-  const place = (row: ModelBox[], y: number): void => {
-    let x = (wide - width(row)) / 2;
-    for (const b of row) {
-      b.at = { x, y };
-      x += b.w + BOX_SPACE;
-    }
-  };
-  place(top, 0);
-  place(bottom, top.length ? Math.max(...top.map((b) => b.h)) + TIER_GAP : 0);
+  // One under the other, centred: every manager joins its objects to the
+  // foundation's, so the foundation stands last.
+  const wide = Math.max(0, ...boxes.map((b) => b.w));
+  let y = 0;
+  for (const b of [...boxes.filter((x) => x.stack !== FOUNDATION), ...boxes.filter((x) => x.stack === FOUNDATION)]) {
+    b.at = { x: (wide - b.w) / 2, y };
+    y += b.h + BOX_SPACE;
+  }
   return { boxes, cards, lines };
+}
+
+/** The size of the whole picture. */
+export function modelSize(v: Pick<ModelView, "boxes">): { w: number; h: number } {
+  return { w: Math.max(0, ...v.boxes.map((b) => b.at.x + b.w)), h: Math.max(0, ...v.boxes.map((b) => b.at.y + b.h)) };
+}
+
+/** Every relation a class is declared to have, in words: "Repository part-of
+ *  Project (n:1)", each once. */
+export function declaredOf(model: Pick<EnvModel, "classes" | "declared">, cls: string): { words: string; description: string | null }[] {
+  const label = (c: string): string => model.classes.find((x) => x.name === c)?.label ?? c;
+  const seen = new Set<string>();
+  const out: { words: string; description: string | null }[] = [];
+  for (const d of model.declared) {
+    const key = `${d.type}|${d.from}|${d.to}`;
+    if ((d.from !== cls && d.to !== cls) || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ words: `${label(d.from)} ${d.type} ${label(d.to)}${d.cardinality ? ` (${d.cardinality})` : ""}`, description: d.description });
+  }
+  return out;
 }
 
 /** The verbs of a manager no operation names: offered on the manager. */

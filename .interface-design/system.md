@@ -107,6 +107,7 @@ Each has one place in the code. Use it; do not write a second one.
 - **Overview tiles**: `src/pages/Overview.tsx`: `.ov-grid`, 2×2 down to one column at `--bp-md`, each `.ov-tile` with a status left border.
 - **Assets tree**: `src/pages/Assets.tsx`: `.atree`, the tree on the left and the side panel on the right.
 - **Physical rack view**: `src/physical/rack.tsx`: the SVG drawing, Unplaced and How to on the left, the selection's side panel on the right.
+- **Board** (the Environment Console's lists): `src/envboard.tsx`, `.bd-*`: objects under what they belong to as cards in columns that wrap, in the page's own text. For a fan-out of more than a handful, a board, not a graph: a graph is shrunk to fit and its text with it.
 
 ## Wording
 

@@ -19,7 +19,8 @@ import { gateHeaders, testGate } from "./gate-fixture";
 import { relationWords } from "../../web/src/relationwords";
 import { EnvCmdbReads, envGraph, envModel, parseField, parseList, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
 import { applyDerived, buildArgv, displayNameOf } from "../../web/src/argv";
-import { BIG_GROUP, edgeLabel, ego, expand, fold, hierarchyLayout, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
+import { BIG_GROUP, edgeLabel, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
+import { board, hereWords, listMap, ownWords, sectionWords } from "../../web/src/envboardmodel";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
 import { JobSummary, ManifestVerb } from "../../web/src/types";
@@ -356,20 +357,45 @@ async function main(): Promise<void> {
     const managers = [mgr("foundation-manager", "foundation"), mgr("household-manager", "home"), mgr("productivity-manager", "collaboration"), mgr("forge-manager", "forge")];
     const mv = M.modelGraph(model, managers);
     check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager,m:forge-manager", "model graph: one box per installed manager");
-    check(mv.cards.filter((c) => c.box === "m:foundation-manager").map((c) => c.cls.label).join() === "User,Group,Module" && mv.cards.filter((c) => c.box === "m:household-manager").map((c) => c.cls.label).join() === "Library,Account,Profile", "…holding the classes it owns in a row: one joined from another stands right of it, the rest by label");
+    const inBox = (box: string): M.ModelCard[] => mv.cards.filter((c) => c.box === box);
+    const cardOf = (box: string, cls: string): M.ModelCard => inBox(box).find((c) => c.cls.name === cls)!;
     const fbox = mv.boxes[0];
-    const fcards = mv.cards.filter((c) => c.box === fbox.id);
-    check(fcards.every((c) => c.at.y === M.BOX_HEAD && c.at.x >= M.BOX_PAD && c.at.x + M.CLASS_W <= fbox.w - M.BOX_PAD + 1) && fbox.w === 3 * M.CLASS_W + 2 * M.ROW_GAP + 2 * M.BOX_PAD && fbox.h === M.BOX_HEAD + M.CLASS_H + M.BOX_PAD, "…each card inside its box, the box sized to hold the row");
+    const frow = inBox(fbox.id).sort((a, b) => a.at.x - b.at.x);
+    check(frow.map((c) => c.cls.label).join() === "User,Group,Module" && frow.every((c) => c.at.y === M.BOX_HEAD && !c.ref && c.tier === 0), "…where no class belongs to another, its classes in a row: one joined from another right of it");
+    check(frow[1].at.x === frow[0].at.x + M.CLASS_W + M.lineGap("member-of") && fbox.w === 3 * M.CLASS_W + M.lineGap("member-of") + M.lineGap("may-use") + 2 * M.BOX_PAD && fbox.h === M.BOX_HEAD + M.CLASS_H + M.BOX_PAD, "…the room between two cards that of the line's name, the box sized to hold the row");
+    const hm = "m:household-manager";
+    check(cardOf(hm, "foundation.module").ref && cardOf(hm, "foundation.module").id === `x:${hm}:foundation.module` && cardOf(hm, "home.account").id === "c:home.account", "…another Stack's class its classes are joined to stands in the box, as a reference");
+    check(cardOf(hm, "foundation.module").tier === 0 && cardOf(hm, "home.library").tier === 1 && cardOf(hm, "home.library").at.y === M.BOX_HEAD + M.CLASS_H + M.TIER_GAP, "…a class stands under the class it belongs to (declared n:1): a library under its module");
+    check(cardOf(hm, "home.profile").tier === 0 && cardOf(hm, "foundation.user").tier === 1 && cardOf(hm, "home.account").tier === 2, "…a relation declared 1:n puts its to-end under its from-end; an account under the user and the module it belongs to");
+    check(inBox(hm).every((c) => c.at.x >= M.BOX_PAD && c.at.x + M.CLASS_W <= mv.boxes[1].w - M.BOX_PAD + 1 && c.at.y + M.CLASS_H <= mv.boxes[1].h - M.BOX_PAD + 1), "…each card inside its box");
+    const line = (label: string, box: string): M.ModelLine => mv.lines.find((l) => l.label === label && l.id.startsWith(`r:${box}|`))!;
+    check(line("member-of", fbox.id).side && line("member-of", fbox.id).source === "c:foundation.user" && line("member-of", fbox.id).arrow && !line("member-of", fbox.id).back, "…a line between two cards of a row runs along it, from the left one");
+    const held = line("held-by", hm);
+    check(!held.side && held.source === `x:${hm}:foundation.user` && held.target === "c:home.account" && held.back && held.arrow, "…a line between two rows runs from the upper card, its arrow at the end the relation points to");
+    check(mv.lines.every((l) => mv.cards.find((c) => c.id === l.source)!.box === mv.cards.find((c) => c.id === l.target)!.box), "…no line leaves its box");
+    check(mv.lines.filter((l) => l.label === "part-of").length === 4 && cardOf(fbox.id, "foundation.module").self.join() === "depends-on" && cardOf(hm, "foundation.module").self.length === 0, "…each pair once; a relation of a class to itself on its own card");
     const upper = mv.boxes.filter((b) => b.stack !== "foundation");
-    check(upper.every((b) => b.at.y === 0) && fbox.at.y === Math.max(...upper.map((b) => b.h)) + M.TIER_GAP && upper[1].at.x === upper[0].at.x + upper[0].w + M.BOX_SPACE, "…the foundation's box at the bottom, the other managers in a row above it");
-    const mid = (b: M.ModelBox[]): number => (Math.min(...b.map((x) => x.at.x)) + Math.max(...b.map((x) => x.at.x + x.w))) / 2;
-    check(Math.abs(mid(upper) - mid([fbox])) < 1, "…the two rows centred on each other");
-    check(mv.lines.find((l) => l.label === "member-of")!.within && mv.lines.find((l) => l.label === "open-to")!.within && !mv.lines.find((l) => l.label === "held-by")!.within, "…a line inside a box runs along its row; one to the foundation runs down");
-    check(mv.lines.some((l) => l.source === "c:foundation.user" && l.target === "c:foundation.role" && l.label === "member-of") && mv.lines.some((l) => l.source === "c:home.account" && l.target === "c:foundation.user" && l.label === "held-by"), "…a line per declared relation, inside a box or across");
-    check(mv.lines.filter((l) => l.label === "part-of").length === 4 && mv.cards.find((c) => c.cls.name === "foundation.module")!.self.join() === "depends-on", "…each pair once; a relation of a class to itself on its card");
+    check(upper[0].at.y === 0 && upper[1].at.y === upper[0].h + M.BOX_SPACE && fbox.at.y === upper[2].at.y + upper[2].h + M.BOX_SPACE, "…the boxes one under the other, the foundation's last");
+    check(mv.boxes.every((b) => Math.abs(b.at.x + b.w / 2 - M.modelSize(mv).w / 2) < 1) && M.modelSize(mv).h === fbox.at.y + fbox.h, "…centred; the picture's size is theirs");
     const solo = M.modelGraph(model, [managers[1]]);
     check(solo.boxes.some((b) => b.id === "s:foundation" && b.manager === null) && solo.boxes.some((b) => b.id === "s:collaboration"), "…a Stack whose manager is not installed: a box of its own");
     check(M.modelGraph({ ...model, classes: [] }, [mgr("lonely", "x")]).boxes[0].h === M.BOX_HEAD + 24, "…a manager that records nothing still has its box");
+    // A manager whose classes belong to each other: a tree, top down.
+    const kc = (name: string, label: string, owner = "dm"): M.EnvModelClass => ({ name, label, description: null, stack: name.split(".")[0], owner, fields: [], objects: 1, placeholders: 0 });
+    const kd = (type: string, from: string, to: string, cardinality: string) => ({ type, from, to, cardinality, description: null, manager: "dm" });
+    const tree = M.modelGraph({ ...model, classes: [kc("d.org", "Project"), kc("d.repo", "Repository"), kc("d.team", "Team"), kc("d.pipe", "Pipeline"), kc("d.secret", "Secret"), kc("d.acct", "Account"), kc("f.module", "Module", "fm")],
+      declared: [kd("part-of", "d.org", "f.module", "n:1"), kd("part-of", "d.repo", "d.org", "n:1"), kd("part-of", "d.repo", "f.module", "n:1"), kd("part-of", "d.team", "d.org", "n:1"), kd("builds", "d.pipe", "d.repo", "1:1"), kd("part-of", "d.secret", "d.pipe", "n:1"), kd("part-of", "d.secret", "d.org", "n:1"), kd("reads", "d.pipe", "d.secret", "n:m"),
+        kd("may-write", "d.team", "d.repo", "n:m"), kd("may-read", "d.team", "d.repo", "n:m"), kd("member-of", "d.acct", "d.team", "n:m"), kd("part-of", "d.acct", "f.module", "n:1")] }, [mgr("dm", "d"), mgr("fm", "f")]);
+    const tc = (cls: string): M.ModelCard => tree.cards.find((c) => c.box === "m:dm" && c.cls.name === cls)!;
+    check(["f.module", "d.org", "d.repo", "d.pipe", "d.secret"].map((c) => tc(c).tier).join() === "0,1,2,3,4" && tc("d.team").tier === 2 && tc("d.acct").tier === 1, "a tree of classes: the project under its module, repositories and teams under the project, a pipeline under its repository, a secret under its pipeline");
+    check(tc("d.org").at.x < tc("d.acct").at.x && tc("d.repo").at.x < tc("d.team").at.x, "…of two in a row under the same, the one with more under it first; then the one nearer what it is joined to");
+    check(tc("d.repo").under === "c:d.org" && tc("d.secret").under === "c:d.pipe" && tc("d.org").under === null && tc("d.acct").under === null, "…each knows the card of the box's own it stands under, for an outline");
+    const tl = (a: string, b: string): M.ModelLine | undefined => tree.lines.find((l) => l.id === `r:m:dm|${[a, b].sort().join("|")}`);
+    check(!tl("d.repo", "f.module") && !tl("d.secret", "d.org") && !!tl("d.repo", "d.org") && !!tl("d.acct", "f.module"), "…a belonging said twice, directly and through another, draws only the nearer line");
+    check(tl("d.team", "d.repo")!.label === "may-read · may-write" && tl("d.team", "d.repo")!.side && tc("d.team").at.x - tc("d.repo").at.x === M.CLASS_W + M.lineGap("may-read · may-write"), "…one line between two classes names every relation between them, with room for the names");
+    check(tl("d.pipe", "d.secret")!.label === "part-of · reads" && !tl("d.pipe", "d.secret")!.arrow && tl("d.repo", "d.org")!.back && tl("d.repo", "d.org")!.source === "c:d.org", "…relations both ways between two classes: a line without an arrow; a belonging's arrow points up");
+    check(M.belongsTo({ cardinality: "n:1", from: "a", to: "b" }) === "from" && M.belongsTo({ cardinality: "1:n", from: "a", to: "b" }) === "to" && M.belongsTo({ cardinality: "n:m", from: "a", to: "b" }) === null && M.belongsTo({ cardinality: "n:1", from: "a", to: "a" }) === null, "belongsTo: the end that stands under the other, by cardinality");
+    check(M.declaredOf({ classes: [kc("d.org", "Project"), kc("d.repo", "Repository")], declared: [kd("part-of", "d.repo", "d.org", "n:1"), kd("part-of", "d.repo", "d.org", "n:1"), kd("x", "d.org", "d.org", "n:m")] }, "d.repo").map((j) => j.words).join("|") === "Repository part-of Project (n:1)", "declaredOf: every relation a class is declared to have, each once, in words");
     check(M.pageFrom("foundation.user", "modules") === "users" && M.pageFrom("foundation.role", "modules") === "users" && M.pageFrom("foundation.module", "users") === "modules" && M.pageFrom("home.account", "modules") === "modules", "an object's page: a user or group on Users, a module on Modules, anything else where it was reached from");
     check(M.attributeRows({ fields: [{ name: "name", label: "User name", description: null }, { name: "shared", hidden: true, description: null }, { name: "email", label: "Email", description: null }, { name: "displayName", description: null }] } as unknown as M.EnvModelClass, { name: "anna", attributes: { shared: true, email: "a@x.example", displayName: "Anna" } }).map((r) => `${r.label}=${r.value}`).join("|") === "User name=anna|Email=a@x.example|display name=Anna", "an object's rows: a field's own label, the name where the model gives it one, a hidden field left out");
     const userVerbs = [{ verb: "user add" }, { verb: "status" }, { verb: "user groups" }] as ManifestVerb[];
@@ -725,7 +751,7 @@ async function main(): Promise<void> {
     check(fmModel.operations.find((o) => o.on === M.GROUP && o.verb === "team member")?.label === "Add a member with roles", "…a team's page adds a member with roles");
   }
 
-  // ── roles in the graph, and a hierarchy for a manager's list ─────────
+  // ── roles in the graph ───────────────────────────────────────────────
   {
     check(edgeLabel({ type: "member-of", attributes: { roles: ["developer", { role: "release-manager", for: "billing" }] } }) === "member-of, as developer, release-manager for billing" && edgeLabel({ type: "member-of" }) === "member-of" && edgeLabel({ type: "held-by", attributes: { in: "Community" } }) === "held-by, in Community", "a membership's line says the roles held; a role's line the team");
     const rg = { objects: [
@@ -736,13 +762,52 @@ async function main(): Promise<void> {
     check(M.heldBy(rg, "developer").map((h) => `${h.person.name} in ${h.team.name}`).join() === "andreas in tappaas-community", "a role is held by andreas in tappaas-community");
     const linked = M.withRoleLinks(rg);
     check(linked.relations.some((r) => r.type === "held-by" && r.from === "d1" && r.to === "u1" && r.attributes?.in === "Community"), "…and in the graph the role is linked to him, in his team");
-    const card = (id: string, cls: string, name: string, centre = false) => ({ id, kind: "object" as const, w: 100, h: 40, object: { id, class: cls, name, displayName: null, placeholder: false, attributes: {} }, ...(centre ? { centre: true } : {}) });
-    const hv = { cards: [card("o", "devops.organisation", "tappaas", true), card("r1", "devops.repository", "Community"), card("r2", "devops.repository", "TAPPaaS"), card("t", "devops.team", "community-developers"), card("a", "devops.account", "andreas")],
-      lines: [{ id: "1", source: "r1", target: "o", label: "part-of", dashed: false }, { id: "2", source: "r2", target: "o", label: "part-of", dashed: false }, { id: "3", source: "t", target: "o", label: "part-of", dashed: false },
-        { id: "4", source: "t", target: "r1", label: "may-write", dashed: false }, { id: "5", source: "a", target: "t", label: "member-of, as developer", dashed: false }] };
-    const at = hierarchyLayout(hv);
-    check(at.o.y < at.r1.y && at.r1.y === at.t.y && at.r2.y === at.r1.y && at.a.y > at.t.y, "a hierarchy: the project on top, repositories and the team beside them below it, the member under the team");
-    check(Math.abs(at.t.x - at.r1.x) < Math.abs(at.t.x - at.r2.x) || at.t.x < at.r2.x, "…the team stands next to the repository it reaches");
+  }
+  // ── a manager's list as boards (envboardmodel.ts) ────────────────────
+  {
+    const o = (id: string, cls: string, name: string, attributes: Record<string, unknown> = {}) => ({ id, class: cls, name, displayName: null, placeholder: false, attributes });
+    const d = (type: string, from: string, to: string, cardinality: string) => ({ type, from, to, cardinality, description: null, manager: "dm" });
+    let n = 0;
+    const r = (type: string, from: string, to: string, attributes?: Record<string, unknown>) => ({ id: String(++n), type, from, to, ...(attributes ? { attributes } : {}) });
+    const bg = {
+      objects: [o("m", "f.module", "forgejo"), o("p", "d.org", "tappaas"), o("p2", "d.org", "websites"), o("r1", "d.repo", "Community"), o("r2", "d.repo", "TAPPaaS"), o("r3", "d.repo", "site"), o("lone", "d.repo", "scratch"),
+        o("t1", "d.team", "developers"), o("t2", "d.team", "readers"), o("a1", "d.acct", "anna"), o("a2", "d.acct", "lars"), o("mi", "d.mirror", "TAPPaaS to codeberg"), o("k", "d.token", "laptop"), o("u", "f.user", "anna")],
+      relations: [r("part-of", "p", "m"), r("part-of", "p2", "m"), r("part-of", "r1", "p"), r("part-of", "r2", "p"), r("part-of", "r3", "p2"), r("part-of", "lone", "m"), r("part-of", "t1", "p"), r("part-of", "t2", "p"),
+        r("may-write", "t1", "r1"), r("may-write", "t1", "r2"), r("may-read", "t2", "r2"), r("member-of", "a1", "t1", { roles: ["developer"] }), r("member-of", "a2", "t1"), r("member-of", "a2", "t2"),
+        r("copies", "mi", "r2"), r("issued-to", "k", "a1"), r("held-by", "a1", "u")],
+      declared: [d("part-of", "d.org", "f.module", "n:1"), d("part-of", "d.repo", "d.org", "n:1"), d("part-of", "d.repo", "f.module", "n:1"), d("part-of", "d.team", "d.org", "n:1"), d("may-write", "d.team", "d.repo", "n:m"), d("may-read", "d.team", "d.repo", "n:m"),
+        d("member-of", "d.acct", "d.team", "n:m"), d("copies", "d.mirror", "d.repo", "n:1"), d("issued-to", "d.token", "d.acct", "n:1"), d("held-by", "d.acct", "f.user", "n:1"), d("builds", "d.pipe", "d.repo", "1:1")],
+    };
+    const classes = ["d.org", "d.repo", "d.team", "d.mirror"];
+    const pb = board(bg, "p", classes)!;
+    check(pb.above.map((a) => `${a.type} ${a.object.name}`).join() === "part-of forgejo" && pb.sections.map((s) => `${s.cls}:${s.items.map((i) => i.object.name).join("+")}`).join() === "d.repo:Community+TAPPaaS,d.team:developers+readers", "a project's board: what it belongs to above it, a column per class under it, in the list's order, by name");
+    check(sectionWords(pb.sections[0], "project") === "part-of this project" && pb.sections[0].dir === "in", "…how a column is joined to it, said once over the column");
+    const hang = (cls: string, name: string) => pb.sections.find((s) => s.cls === cls)!.items.find((i) => i.object.name === name)!.hangs;
+    check(hang("d.repo", "TAPPaaS").map((h) => `${h.cls}:${h.objects.map((x) => x.object.name).join("+")}`).join() === "d.mirror:TAPPaaS to codeberg" && hang("d.repo", "Community").length === 0, "…a repository's card: its mirror; the teams that reach it are cards of their own and are not said twice");
+    const dev = hang("d.team", "developers");
+    check(dev.map((h) => `${h.type}:${h.here}/${h.ofHere}`).join() === "member-of:0/0,may-write:2/2" && dev[0].objects.map((x) => `${x.object.name} ${x.words}`.trim()).join() === "anna as developer,lars", "…a team's card: its accounts with the roles held, and the repositories of the board it may write");
+    check(hereWords(dev[1], "repositories", "repository") === "may-write every repository here" && hereWords(hang("d.team", "readers").find((h) => h.type === "may-read")!, "repositories", "repository") === "may-read 1 of the 2 repositories here" && hereWords({ type: "x", here: 1, ofHere: 1 }, "ys", "y") === "x the y here", "…in words: every repository here, 1 of the 2, the one");
+    check(pb.near.t2.join() === "r2" && pb.near.r2.sort().join() === "t1,t2" && pb.near.r1.join() === "t1", "…the cards a card is joined to on the board, to light them with it");
+    check(pb.missing.length === 0 && board(bg, "mi", classes)!.above[0].object.name === "TAPPaaS" && board(bg, "nobody") === null, "…nothing its class declares is missing; a mirror stands under its repository; no such object: no board");
+    const rb = board(bg, "r2", classes)!;
+    check(rb.sections.map((s) => `${s.cls}:${s.types.join("+")}:${s.dir}`).join() === "d.team:may-read+may-write:in,d.mirror:copies:in" && sectionWords(rb.sections[0], "repository") === "" && rb.sections[0].items.map((i) => `${i.object.name} ${i.via.map((v) => v.type).join("+")}`).join() === "developers may-write,readers may-read", "a repository's board: its teams in one column, each card saying how it reaches it");
+    const ab = board(bg, "a1", classes)!;
+    check(ab.above.map((a) => a.object.name).join() === "anna" && ab.sections.map((s) => `${s.cls}:${s.dir}`).join() === "d.team:out,d.token:in" && sectionWords(ab.sections[0], "account") === "this account member-of" && ab.sections[0].items[0].via[0].words === "as developer", "an account's board: its user above, its teams (with the roles held) and its tokens under it");
+    check(board(bg, "a2", classes)!.missing.map((m) => `${m.type}:${m.classes.join()}`).join() === "held-by:f.user", "…what its class is declared to have and it has not");
+    check(ownWords({ type: "member-of", attributes: { roles: ["developer", "reviewer"] } }) === "as developer, reviewer" && ownWords({ type: "part-of" }) === "", "a relation's own words, after its type");
+    const turned = board({ ...bg, objects: [...bg.objects, o("pr", "h.profile", "child")], relations: [...bg.relations, r("applies-to", "pr", "u")], declared: [...bg.declared, d("applies-to", "h.profile", "f.user", "1:n")] }, "u", [])!;
+    check(turned.above.map((a) => `${a.type} ${a.object.name}`).join() === "applies-to child" && turned.sections.map((s) => s.cls).join() === "d.acct", "a relation declared 1:n: its to-end stands under its from-end");
+
+    const lm = listMap(bg, { classes });
+    check(lm.groups.map((g) => `${g.cls}${g.other ? "*" : ""}:${g.nodes.map((x) => x.object.name).join("+")}`).join() === "d.org:tappaas+websites,d.repo*:scratch" && lm.count === 9, "a list's map: the objects that belong to none of the list on top, by class; a repository of no project among the others");
+    const tp = lm.groups[0].nodes[0];
+    check(tp.kids.map((k) => `${k.cls}:${k.nodes.map((x) => x.object.name).join("+")}`).join() === "d.repo:Community+TAPPaaS,d.team:developers+readers" && tp.kids[0].nodes[1].kids.map((k) => k.nodes[0].object.name).join() === "TAPPaaS to codeberg", "…each holding what belongs to it, by class: a project its repositories and teams, a repository its mirror");
+    const am = listMap(bg, { classes: ["d.acct", "d.token"] });
+    check(am.groups.length === 1 && am.groups[0].nodes[0].kids[0].nodes[0].object.name === "laptop" && am.groups[0].nodes[0].hangs.map((h) => `${h.cls}:${h.type}`).join() === "d.team:member-of", "…an account holds its tokens, and says the teams it is in");
+    check(listMap(bg, { classes }, "codeberg").groups.map((g) => g.nodes.map((x) => `${x.object.name}>${x.kids.map((k) => k.nodes.map((y) => y.object.name).join("+")).join("|")}`).join()).join() === "tappaas>TAPPaaS" && listMap(bg, { classes }, "websites").groups[0].nodes[0].kids[0].nodes[0].object.name === "site" && listMap(bg, { classes }, "zzz").count === 0, "…a search keeps what matches, what it stands under and what stands under it");
+    check(listMap(bg, { classes: ["d.repo"], where: { private: "true" } }).count === 0 && listMap({ ...bg, objects: bg.objects.map((x) => (x.id === "r1" ? { ...x, attributes: { private: true } } : x)) }, { classes: ["d.repo"], where: { private: "true" } }).groups[0].nodes.map((x) => x.object.name).join() === "Community", "…a list's where keeps only the objects whose attributes match");
+    const ring = listMap({ objects: [o("x", "c.a", "x"), o("y", "c.b", "y")], relations: [r("in", "x", "y"), r("in", "y", "x")], declared: [d("in", "c.a", "c.b", "n:1"), d("in", "c.b", "c.a", "n:1")] }, { classes: ["c.a", "c.b"] });
+    check(ring.count === 2, "…a ring of belonging does not hang: its objects are all on the map");
   }
 
   done("envconsole");
