@@ -197,3 +197,61 @@ export function missingTitle(m: NonNullable<EgoCard["missing"]>, label: (cls: st
 export function missingLine(m: NonNullable<EgoCard["missing"]>, label: (cls: string) => string): string {
   return m.none ? `none: no ${missingTitle(m, label)} in this environment` : `${m.type}: none recorded`;
 }
+
+// ── a hierarchy instead of a column (the manager lists' graphs) ─────────
+
+/** Relations whose source stands under their target (a repository under its
+ *  project, a member under its team, a token under its account), those whose
+ *  target stands under their source (the secrets a pipeline reads), and those
+ *  whose two ends stand side by side (a team beside the repositories it reaches). */
+const BELOW_SOURCE = new Set(["reads", "used-by"]);
+const BESIDE = new Set(["may-write", "may-read", "may-use"]);
+
+/** Where each card stands when the graph is a hierarchy: rows by depth (a
+ *  parent above its children, side-by-side relations on one row), each row
+ *  ordered under its parents and centred. */
+export function hierarchyLayout(view: Ego, gapX = 24, gapY = 70): Record<string, { x: number; y: number }> {
+  const ids = view.cards.map((c) => c.id);
+  const card = new Map(view.cards.map((c) => [c.id, c]));
+  const parents = new Map<string, Set<string>>(ids.map((i) => [i, new Set()]));
+  const beside: [string, string][] = [];
+  for (const l of view.lines) {
+    if (!card.has(l.source) || !card.has(l.target) || l.source === l.target) continue;
+    const type = l.label.split(",")[0].trim();
+    if (BESIDE.has(type)) beside.push([l.source, l.target]);
+    else if (BELOW_SOURCE.has(type)) parents.get(l.target)!.add(l.source);
+    else parents.get(l.source)!.add(l.target); // BELOW_TARGET and any other: the source under its target
+  }
+  const rank = new Map<string, number>(ids.map((i) => [i, 0]));
+  for (let round = 0; round < ids.length + 1; round++) {
+    let moved = false;
+    for (const [c, ps] of parents) for (const p of ps) if (rank.get(c)! < rank.get(p)! + 1 && rank.get(p)! < ids.length) { rank.set(c, rank.get(p)! + 1); moved = true; }
+    for (const [a, b] of beside) {
+      const r = Math.max(rank.get(a)!, rank.get(b)!);
+      if (rank.get(a) !== r || rank.get(b) !== r) { rank.set(a, r); rank.set(b, r); moved = true; }
+    }
+    if (!moved) break;
+  }
+  const rows = [...new Set(rank.values())].sort((a, b) => a - b);
+  const at: Record<string, { x: number; y: number }> = {};
+  const name = (i: string): string => (card.get(i)!.object ? objectLabel(card.get(i)!.object!) : i);
+  let y = 0;
+  for (const r of rows) {
+    const inRow = ids.filter((i) => rank.get(i) === r);
+    const key = (i: string): number => {
+      const xs = [...parents.get(i)!].filter((p) => at[p]).map((p) => at[p].x);
+      const side = beside.filter(([a, b]) => a === i || b === i).map(([a, b]) => (a === i ? b : a)).filter((o) => at[o]).map((o) => at[o].x);
+      const all = [...xs, ...side];
+      return all.length ? all.reduce((s, v) => s + v, 0) / all.length : Number.POSITIVE_INFINITY;
+    };
+    inRow.sort((a, b) => key(a) - key(b) || (card.get(b)!.centre ? 1 : 0) - (card.get(a)!.centre ? 1 : 0) || name(a).localeCompare(name(b)));
+    const width = inRow.reduce((s, i) => s + card.get(i)!.w, 0) + gapX * Math.max(0, inRow.length - 1);
+    let x = -width / 2;
+    for (const i of inRow) {
+      at[i] = { x, y };
+      x += card.get(i)!.w + gapX;
+    }
+    y += Math.max(...inRow.map((i) => card.get(i)!.h)) + gapY;
+  }
+  return at;
+}

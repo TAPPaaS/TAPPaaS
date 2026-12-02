@@ -19,7 +19,7 @@ import { gateHeaders, testGate } from "./gate-fixture";
 import { relationWords } from "../../web/src/relationwords";
 import { EnvCmdbReads, envGraph, envModel, parseField, parseList, parseNow, parseOperation, parseUnit, readDeclared, readModelFiles, readSweep } from "../../src/envcmdb";
 import { applyDerived, buildArgv, displayNameOf } from "../../web/src/argv";
-import { BIG_GROUP, ego, expand, fold, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
+import { BIG_GROUP, edgeLabel, ego, expand, fold, hierarchyLayout, missingLine, missingTitle } from "../../web/src/envcmdbgraph";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
 import { JobSummary, ManifestVerb } from "../../web/src/types";
@@ -723,6 +723,26 @@ async function main(): Promise<void> {
     const put = fmModel.operations.find((o) => o.on === M.USER && o.verb === "team member");
     check(!!put && put.values["@person"] === "{name}" && put.fields["@team"].choose[0].where.kind === "team", "…a person's page puts them in a team with roles");
     check(fmModel.operations.find((o) => o.on === M.GROUP && o.verb === "team member")?.label === "Add a member with roles", "…a team's page adds a member with roles");
+  }
+
+  // ── roles in the graph, and a hierarchy for a manager's list ─────────
+  {
+    check(edgeLabel({ type: "member-of", attributes: { roles: ["developer", { role: "release-manager", for: "billing" }] } }) === "member-of, as developer, release-manager for billing" && edgeLabel({ type: "member-of" }) === "member-of" && edgeLabel({ type: "held-by", attributes: { in: "Community" } }) === "held-by, in Community", "a membership's line says the roles held; a role's line the team");
+    const rg = { objects: [
+      { id: "d1", class: M.DUTY, name: "developer", displayName: "Developer", placeholder: false, attributes: {} },
+      { id: "t1", class: M.GROUP, name: "tappaas-community", displayName: "Community", placeholder: false, attributes: { kind: "team" } },
+      { id: "u1", class: M.USER, name: "andreas", displayName: "Andreas", placeholder: false, attributes: {} },
+    ], relations: [{ id: "r1", type: "member-of", from: "u1", to: "t1", attributes: { roles: ["developer"] } }], declared: [] };
+    check(M.heldBy(rg, "developer").map((h) => `${h.person.name} in ${h.team.name}`).join() === "andreas in tappaas-community", "a role is held by andreas in tappaas-community");
+    const linked = M.withRoleLinks(rg);
+    check(linked.relations.some((r) => r.type === "held-by" && r.from === "d1" && r.to === "u1" && r.attributes?.in === "Community"), "…and in the graph the role is linked to him, in his team");
+    const card = (id: string, cls: string, name: string, centre = false) => ({ id, kind: "object" as const, w: 100, h: 40, object: { id, class: cls, name, displayName: null, placeholder: false, attributes: {} }, ...(centre ? { centre: true } : {}) });
+    const hv = { cards: [card("o", "devops.organisation", "tappaas", true), card("r1", "devops.repository", "Community"), card("r2", "devops.repository", "TAPPaaS"), card("t", "devops.team", "community-developers"), card("a", "devops.account", "andreas")],
+      lines: [{ id: "1", source: "r1", target: "o", label: "part-of", dashed: false }, { id: "2", source: "r2", target: "o", label: "part-of", dashed: false }, { id: "3", source: "t", target: "o", label: "part-of", dashed: false },
+        { id: "4", source: "t", target: "r1", label: "may-write", dashed: false }, { id: "5", source: "a", target: "t", label: "member-of, as developer", dashed: false }] };
+    const at = hierarchyLayout(hv);
+    check(at.o.y < at.r1.y && at.r1.y === at.t.y && at.r2.y === at.r1.y && at.a.y > at.t.y, "a hierarchy: the project on top, repositories and the team beside them below it, the member under the team");
+    check(Math.abs(at.t.x - at.r1.x) < Math.abs(at.t.x - at.r2.x) || at.t.x < at.r2.x, "…the team stands next to the repository it reaches");
   }
 
   done("envconsole");

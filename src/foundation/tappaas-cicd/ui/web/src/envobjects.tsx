@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
-import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
+import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, hierarchyLayout, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
 import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, DUTY, heldBy, isTeam, listHolds, listOf, listPages, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
 import { Operations, TeamPeople } from "./envoperate";
 import { CiRecord } from "./types";
@@ -68,11 +68,16 @@ function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: s
   const [anchors, setAnchors] = useState<Anchor[]>([]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const view = useMemo(() => ego(g, centre, anchors, openGroups), [g, centre, anchors, openGroups]);
+  // A manager's list shows its objects as a hierarchy (a project, its
+  // repositories, the teams beside them, their members under them), not one column.
+  const tree = page.startsWith("lists/");
+  const at = useMemo(() => (tree ? hierarchyLayout(view) : null), [tree, view]);
   const { nodes, edges } = useMemo(() => {
     const nodes: GNode[] = view.cards.map((c) => ({
       id: c.id,
       w: c.w,
       h: c.h,
+      ...(at?.[c.id] ? { at: at[c.id] } : {}),
       className: c.kind === "missing" ? "ecb-missing" : c.centre ? "ecb-centre" : c.object?.placeholder ? "ecb-placeholder" : undefined,
       content: <CardBody c={c} label={label} grow={() => setAnchors((a) => (c.plus ? expand(a, c.id, c.via ?? centre) : fold(a, c.id)))} />,
       onClick:
@@ -92,7 +97,7 @@ function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: s
     const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label || undefined, dashed: l.dashed, arrow: true }));
     return { nodes, edges };
     // eslint-disable-next-line
-  }, [view, page, pages, model]);
+  }, [view, page, pages, model, at]);
   const shown = g.objects.find((o) => o.id === centre)!;
   const missing = view.cards.filter((c) => c.kind === "missing").length;
   return (
@@ -102,7 +107,7 @@ function ObjectGraph({ g, centre, page, pages, model }: { g: EnvGraph; centre: s
           ? `${objectLabel(shown)}: ${missing} relation${missing === 1 ? "" : "s"} its ${label(shown.class)} is declared to have and nobody records (dashed)`
           : `${objectLabel(shown)} and what it is joined to`}
       </p>
-      <Graph nodes={nodes} edges={edges} rankdir="LR" height="100%" nodesep={18} ranksep={70} fitMinZoom={0.5} />
+      <Graph nodes={nodes} edges={edges} rankdir={tree ? "TB" : "LR"} height="100%" nodesep={18} ranksep={70} fitMinZoom={0.5} />
     </>
   );
 }
