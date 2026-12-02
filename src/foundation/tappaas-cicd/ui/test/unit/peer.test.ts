@@ -129,7 +129,7 @@ async function main(): Promise<void> {
     group: [...(rec.group ?? []), { name: "home-web", environment: "home", type: "team" }, { name: "home-shop", environment: "home", type: "team" }, { name: "lab-web", environment: "lab", type: "team" }],
     role: [{ name: "admin" }, { name: "home-reviewer", displayName: "Reviewer", environment: "home", description: "Reviews changes." }, { name: "home-developer", environment: "home" }, { name: "home-release-manager", environment: "home" }, { name: "lab-reviewer", environment: "lab" }],
     user: [
-      { name: "carla", memberOf: ["home-web", "home-shop", "lab-web"], rolesIn: { "home-web": ["home-reviewer"], "home-shop": ["home-developer", { role: "home-release-manager", for: "billing" }], "lab-web": ["lab-reviewer"] } },
+      { name: "carla", memberOf: ["home-web", "home-shop", "lab-web"], rolesIn: { "home-web": ["reviewer"], "home-shop": ["home-developer", { role: "release-manager", for: "billing" }], "lab-web": ["reviewer"] } },
       { name: "dan", memberOf: ["home-web"], rolesIn: { "home-web": ["home-developer"] } },
     ],
   };
@@ -150,7 +150,7 @@ async function main(): Promise<void> {
   check(t.ok && t.argv.slice(-2).join(" ") === "--type team" && t.argv.includes("--environment"), "team add: a group of kind team of the Environment");
   check(!removeTeam(tr, "home", "home-admins").ok && !removeTeam(tr, "home", "lab-web").ok && !removeTeam(tr, "home", "home-web").ok, "team remove: not its own two, not another's, not one with people");
   t = teamMember(tr, "home", "home-shop", { user: "dan", roles: ["developer", "reviewer"], for: "billing" });
-  check(t.ok && t.argv.join(" ") === "identity-manager user modify dan --add-memberOf home-shop --add-rolesIn home-shop=home-developer@billing,home-reviewer@billing", "team member: into the team with exactly those roles, for a part");
+  check(t.ok && t.argv.join(" ") === "identity-manager user modify dan --add-memberOf home-shop --add-rolesIn home-shop=developer@billing,reviewer@billing", "team member: into the team with exactly those roles, for a part");
   t = teamMember(tr, "home", "home-web", { user: "carla", roles: "none" });
   check(t.ok && t.argv.join(" ") === "identity-manager user modify carla --add-rolesIn home-web=", "team member --roles none: in the team, no role");
   t = teamMember(tr, "home", "home-web", { user: "carla", remove: true });

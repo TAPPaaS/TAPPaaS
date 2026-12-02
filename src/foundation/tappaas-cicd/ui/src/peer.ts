@@ -37,7 +37,8 @@
 //
 // An Environment's role is a site Role record named <environment>-<role>, with
 // its environment; the Environment sees and names it by <role> alone, so two
-// Environments may each have a reviewer.
+// Environments may each have a reviewer. A user's rolesIn names it so too (an
+// older entry with the prefix is still read).
 //
 // A change is a site job (jobs.ts): the foundation's own verb, with its
 // preview and validation, recorded in the site's Activity as `env:<environment>`,
@@ -536,7 +537,8 @@ export function teamMember(rec: IdentityRecords, env: string, team: string, body
     if (theSite.length) return refuse(403, `${theSite.join(", ")}: a role of the site, never given from an environment`);
     return refuse(404, `${site.join(", ")}: not ${env}'s roles (role add makes one)`);
   }
-  const spec = `${team}=${roles.map((r) => `${env}-${r}${part ? `@${part}` : ""}`).join(",")}`;
+  // Named as the Environment names them; the site resolves them in the team's Environment.
+  const spec = `${team}=${roles.map((r) => `${r}${part ? `@${part}` : ""}`).join(",")}`;
   return { ok: true, argv: ["identity-manager", "user", "modify", user, ...(inTeam ? [] : ["--add-memberOf", team]), "--add-rolesIn", spec] };
 }
 

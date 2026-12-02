@@ -17,7 +17,7 @@ import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { CiPanel } from "./pages/CiPanel";
 import { Anchor, EgoCard, EnvGraph, EnvGraphObject, ego, expand, fold, missingLine, missingTitle, objectLabel } from "./envcmdbgraph";
-import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, isTeam, listHolds, listOf, listPages, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
+import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, DUTY, heldBy, isTeam, listHolds, listOf, listPages, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
 import { Operations, TeamPeople } from "./envoperate";
 import { CiRecord } from "./types";
 import { DetailsLinks, Dot, Link, ReadState, levelOf, navigate, replacePath, since } from "./ui";
@@ -185,6 +185,23 @@ function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | 
       {model && groups.length === 0 ? <p className="muted small">No Stack manager offers anything on this {classLabel(model, o.class).toLowerCase()}.</p> : null}
       <Operations groups={groups} object={o} g={g} model={model} />
       {g && isTeam(o) ? <TeamPeople team={o} g={g} model={model} /> : null}
+      {g && o.class === DUTY ? (
+        <>
+          <h3>Held by</h3>
+          {heldBy(g, o.name).length ? (
+            <ul className="plain small">
+              {heldBy(g, o.name).map((h) => (
+                <li key={`${h.person.id}|${h.team.id}|${h.part ?? ""}`}>
+                  {objectLabel(h.person)} in {objectLabel(h.team)}
+                  {h.part ? ` for ${h.part}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">Nobody holds this role yet.</p>
+          )}
+        </>
+      ) : null}
       <h3>Record</h3>
       <p className="small">
         <button className="hlink" onClick={record}>Its full record and history</button>
@@ -197,7 +214,8 @@ function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | 
 export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
   const r = useRead<EnvGraph>("cmdb/graph", 60_000);
   const m = useRead<EnvModel>("cmdb/model", 120_000);
-  const g = r.env?.data ?? null;
+  const raw = r.env?.data ?? null;
+  const g = useMemo(() => (raw ? withRoleLinks(raw) : null), [raw]);
   const model = m.env?.data ?? null;
   const [panel, setPanel] = useState<string | null>(null);
   const pages = useMemo(() => (model ? listPages(model) : BUILT_IN_LISTS), [model]);

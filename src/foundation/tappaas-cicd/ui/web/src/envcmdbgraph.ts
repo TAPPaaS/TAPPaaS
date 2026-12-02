@@ -78,6 +78,15 @@ export interface Ego {
   lines: EgoLine[];
 }
 
+/** A relation's words on its line: its type, and the roles held on a team
+ *  membership ("member-of, as developer") or the team a role is held in. */
+export function edgeLabel(r: Pick<EnvGraphRelation, "type" | "attributes">): string {
+  const roles = Array.isArray(r.attributes?.roles) ? (r.attributes!.roles as unknown[]) : null;
+  if (roles && roles.length) return `${r.type}, as ${roles.map((x) => (typeof x === "string" ? x : `${String((x as { role?: unknown }).role)} for ${String((x as { for?: unknown }).for)}`)).join(", ")}`;
+  if (typeof r.attributes?.in === "string") return `${r.type}, in ${r.attributes.in}`;
+  return r.type;
+}
+
 export const objectLabel = (o: Pick<EnvGraphObject, "name" | "displayName">): string => o.displayName || o.name;
 
 /** Open one more hop from `id`, reached from `parent`. */
@@ -153,7 +162,7 @@ export function ego(g: EnvGraph, centre: string, anchors: Anchor[], openGroups: 
       lines.push({ id: `r:${r.id}`, source: member === r.to ? pill.id : member, target: member === r.to ? member : pill.id, label: "", dashed: false });
       continue;
     }
-    lines.push({ id: `r:${r.id}`, source: r.from, target: r.to, label: r.type, dashed: false });
+    lines.push({ id: `r:${r.id}`, source: r.from, target: r.to, label: edgeLabel(r), dashed: false });
   }
 
   // What the centre's class is declared to have and does not: a relation type

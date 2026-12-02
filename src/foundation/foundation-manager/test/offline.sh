@@ -262,7 +262,7 @@ fm role list | grep -q '^operator (Operator): not made yet; used by devops' && o
 out="$(fm team member home-web dag --roles developer 2>&1)"; rc=$?
 [[ ${rc} -eq 2 && "${out}" == *"would put dag in home-web as developer"* ]] && ok "team member without --apply: the plan" || bad "team member plan (rc=${rc}): ${out}"
 out="$(fm team member home-web dag --roles developer,reviewer --for billing --apply 2>&1)"; rc=$?
-[[ ${rc} -eq 0 && "$(jq -r '"\(.who) \(.argv | join(" "))"' "${T}/jobs" | tail -1)" == "env:home identity-manager user modify dag --add-memberOf home-web --add-rolesIn home-web=home-developer@billing,home-reviewer@billing" ]] \
+[[ ${rc} -eq 0 && "$(jq -r '"\(.who) \(.argv | join(" "))"' "${T}/jobs" | tail -1)" == "env:home identity-manager user modify dag --add-memberOf home-web --add-rolesIn home-web=developer@billing,reviewer@billing" ]] \
   && ok "team member --apply: a job on the mothership, the roles for a part" || bad "team member apply (rc=${rc}): ${out} $(tail -1 "${T}/jobs")"
 out="$(fm team member home-web dag --roles admin --apply 2>&1)"; rc=$?
 [[ ${rc} -ne 0 && "${out}" == *"admin: not one of this environment's roles"* ]] && ok "team member: giving admin is refused before anything is sent" || bad "admin (rc=${rc}): ${out}"

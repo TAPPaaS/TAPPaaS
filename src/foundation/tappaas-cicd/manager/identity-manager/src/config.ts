@@ -81,6 +81,13 @@ export function asRolesIn(v: unknown): Record<string, RoleHeld[]> | undefined {
 /** The role's name of a role held. */
 export const roleNameOf = (h: RoleHeld): string => (typeof h === "string" ? h : h.role);
 
+/** The record of a role held in a team of `env`: `<env>-<name>` for the
+ *  Environment's name (developer), or the name itself (an older entry that
+ *  carries the prefix, or a site role, which validation then refuses). */
+export function envRoleOf(m: PeopleModel, env: string, name: string): Role | undefined {
+  return (!name.startsWith(`${env}-`) ? m.roles.get(`${env}-${name}`) : undefined) ?? m.roles.get(name);
+}
+
 export function toOrg(o: Record<string, unknown>): Organization {
   return {
     name: asString(o.name),
@@ -231,7 +238,9 @@ export function validateRefs(m: PeopleModel, environments: Set<string> | null = 
         const key = `${rn}|${typeof h === "string" ? "" : h.for}`;
         if (seen.has(key)) errs.push(`user '${u.name}': rolesIn '${grp}' names '${rn}' twice`);
         seen.add(key);
-        const r = m.roles.get(rn);
+        // A role held in a team is named as its Environment names it (developer);
+        // its record is <environment>-<role>. A name with the prefix is taken too.
+        const r = envRoleOf(m, g.environment, rn);
         if (!r) errs.push(`user '${u.name}': rolesIn '${grp}' references unknown role '${rn}'`);
         else if (r.environment !== g.environment) {
           errs.push(`user '${u.name}': rolesIn '${grp}' names '${rn}', which is ${r.environment ? `a role of the environment ${r.environment}` : "a role of the site"}, not of ${g.environment}`);

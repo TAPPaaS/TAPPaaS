@@ -911,3 +911,27 @@ export const heldWords = (roles: HeldRole[]): string => (roles.length ? roles.ma
 
 /** Is this group a team (kind team; not the Environment's own two)? */
 export const isTeam = (o: Pick<EnvGraphObject, "class" | "attributes">): boolean => o.class === GROUP && o.attributes.kind === "team";
+
+/** Who holds a role, and in which team: from the team memberships' roles. */
+export function heldBy(g: Pick<EnvGraph, "objects" | "relations">, role: string): { person: EnvGraphObject; team: EnvGraphObject; part: string | null }[] {
+  const byId = new Map(g.objects.map((o) => [o.id, o]));
+  const out: { person: EnvGraphObject; team: EnvGraphObject; part: string | null }[] = [];
+  for (const r of g.relations) {
+    if (r.type !== "member-of" || !Array.isArray(r.attributes?.roles)) continue;
+    const person = byId.get(r.from);
+    const team = byId.get(r.to);
+    if (!person || !team) continue;
+    for (const h of r.attributes!.roles as HeldRole[]) if ((typeof h === "string" ? h : h.role) === role) out.push({ person, team, part: typeof h === "string" ? null : h.for });
+  }
+  return out.sort((a, b) => objectLabel(a.person).localeCompare(objectLabel(b.person)) || objectLabel(a.team).localeCompare(objectLabel(b.team)));
+}
+
+/** The graph with each role linked to the people who hold it ("held-by", in
+ *  their team), drawn from the memberships: the CMDB keeps the assignment on
+ *  the membership, and a role would otherwise stand alone. */
+export function withRoleLinks(g: EnvGraph): EnvGraph {
+  const extra = g.objects
+    .filter((o) => o.class === DUTY)
+    .flatMap((d) => heldBy(g, d.name).map((h) => ({ id: `held:${d.id}:${h.person.id}:${h.team.id}:${h.part ?? ""}`, type: "held-by", from: d.id, to: h.person.id, attributes: { in: h.part ? `${objectLabel(h.team)} for ${h.part}` : objectLabel(h.team) } })));
+  return extra.length ? { ...g, relations: [...g.relations, ...extra] } : g;
+}

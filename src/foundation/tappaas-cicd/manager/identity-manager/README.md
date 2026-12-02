@@ -53,10 +53,12 @@ sync does not stop for it. A group without the field is site-wide.
 
 A role may belong to an Environment (`environment`; its name is `<env>-<role>`). Such a role is
 held only on a membership of one of that Environment's teams, recorded on the user as `rolesIn`
-(`{"<team>": ["<env>-<role>", {"role": "<env>-<role>", "for": "<part>"}]}`), never through a
+(`{"<team>": ["<role>", {"role": "<role>", "for": "<part>"}]}`, the role named as its Environment
+names it, `developer`; an older entry with the `<env>-` prefix is still read), never through a
 group's or a user's `roles`, and it is no Authentik role (reconcile leaves it out). `validate`
 refuses an entry for a group the user is not in, a group that is not a team of an Environment, or
-a role of the site or of another Environment. `user modify --add-rolesIn "<team>=<role>[@<for>],…"`
+a role of the site or of another Environment (a role is looked up as `<team's environment>-<role>`).
+`user modify --add-rolesIn "<team>=<role>[@<for>],…"`
 sets one team's roles (nothing after `=` is none), `--remove-rolesIn <team>` drops them, and
 leaving a team drops its entry. The foundation peer writes these for an Environment's
 foundation-manager. Not done yet: writing the assignments to the user's attributes in Authentik.

@@ -331,7 +331,9 @@ export function referencesTo(model: PeopleModel, kind: Kind, name: string): stri
       }
       for (const u of model.users.values()) {
         if ((u.roles ?? []).includes(name)) refs.push(`user '${u.name}' (roles)`);
-        for (const [t, held] of Object.entries(u.rolesIn ?? {})) if (held.some((h) => roleNameOf(h) === name)) refs.push(`user '${u.name}' (rolesIn ${t})`);
+        const r = model.roles.get(name);
+        const short = r?.environment && name.startsWith(`${r.environment}-`) ? name.slice(r.environment.length + 1) : null;
+        for (const [t, held] of Object.entries(u.rolesIn ?? {})) if (held.some((h) => roleNameOf(h) === name || (short !== null && roleNameOf(h) === short && model.groups.get(t)?.environment === r!.environment))) refs.push(`user '${u.name}' (rolesIn ${t})`);
       }
       break;
     case "org":
