@@ -29,6 +29,7 @@
 //   team member <team> <person> --remove [--apply]
 //   role add <name> --display-name N --about S [--apply]
 //   role remove <name> [--apply]
+//   role make --stack <stack> [--apply]        every role that Stack's model names, not made yet
 //
 // A change is a plan by default and exits 2 when there is something to do;
 // --apply asks the peer, which makes it a job on the mothership.
@@ -73,6 +74,7 @@ export const HELP: HelpSpec = {
     { usage: "team member <team> <person> [--roles <role>[,<role>]] [--for <name>] [--remove] [--apply]", note: "Put someone in a team with exactly these roles there (none: in the team with no role), or take them out of it with --remove.", options: [["--roles R", "The roles they hold in this team, comma-separated, or none."], ["--for NAME", "Hold these roles for one part of the team's work only, such as one project."], ["--remove", "Take them out of the team, and their roles there with it."], apply("Change it")] },
     { usage: "role add <name> --display-name <name> --about <sentence> [--apply]", note: "A role of this environment, to give on a team membership.", options: [["--display-name N", "Its name as people read it, for example Release manager."], ["--about S", "What it is about, in a sentence."], apply("Make it")] },
     { usage: "role remove <name> [--apply]", note: "Remove one of this environment's roles once no one holds it.", options: [apply("Remove it")] },
+    { usage: "role make --stack <stack> [--apply]", note: "Make every role a Stack's manager says it uses and that this environment has not made yet, with the name and words its model gives.", options: [["--stack S", "The Stack whose roles to make, for example devops."], apply("Make them")] },
   ],
 };
 
@@ -575,6 +577,32 @@ export async function run(args: string[]): Promise<number> {
     if (a.status !== 200) die(`the foundation did not ${plan.says}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
     info(`done: ${plan.says} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
     await reportAfterChange(`group ${args[1]}`);
+    return 0;
+  }
+
+  if (args[0] === "role" && args[1] === "make") {
+    const stack = opt(args, "--stack");
+    if (!stack) die("role make --stack <stack>");
+    const duties = readDuties();
+    const used = stackRolesOf().filter((r) => r.stacks.includes(stack));
+    if (!used.length) die(`no installed Stack manager of ${stack} names a role`);
+    const todo = used.filter((r) => !duties.some((d) => d.name === r.name));
+    if (!todo.length) {
+      info(`every role ${stack} uses is made: ${used.map((r) => r.name).join(", ")}`);
+      return 0;
+    }
+    if (!args.includes("--apply")) {
+      info(`would make ${todo.length} role(s) ${stack} uses:`);
+      for (const r of todo) info(`  ${r.name} (${r.label ?? r.name})${r.about ? `: ${r.about}` : ""}`);
+      return 2;
+    }
+    for (const r of todo) {
+      const a = callPeer("POST", "duties", { name: r.name, displayName: r.label ?? r.name, about: r.about ?? `A role the ${stack} Stack uses.` });
+      const out = (a.data as { output?: string } | undefined)?.output;
+      if (a.status !== 200) die(`the foundation did not make the role ${r.name}: ${a.error ?? `HTTP ${a.status}`}${out ? `\n${out}` : ""}`);
+      info(`made the role ${r.name} (job ${(a.data as { job?: string }).job ?? "?"} on the mothership)`);
+    }
+    await reportAfterChange("role make");
     return 0;
   }
 

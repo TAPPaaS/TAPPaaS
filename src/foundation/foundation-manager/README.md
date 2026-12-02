@@ -52,6 +52,7 @@ foundation-manager team member <team> <person> --roles <role>[,<role>]|none [--f
 foundation-manager team member <team> <person> --remove [--apply]
 foundation-manager role add <name> --display-name <name> --about <sentence> [--apply]
 foundation-manager role remove <name> [--apply]
+foundation-manager role make --stack <stack> [--apply]
 ```
 
 **Teams and roles** (ADR-057). A team is a group of this Environment of kind `team`; a role is
@@ -62,7 +63,8 @@ the site (`admin`, `user`) is never given from here. The site keeps a role as a 
 `<environment>-<role>` with its `environment`, and the assignments on the user (`rolesIn`); the
 Environment names a role by its short name. The report gives each group its `kind`, each role a
 `foundation.duty` (with the Stacks whose models name it in their `roles`), and each `member-of`
-of a team its `roles`. `role list` also names a role a Stack uses that is not made yet. `group
+of a team its `roles`. `role list` also names a role a Stack uses that is not made yet; `role make --stack devops` makes
+every such role of that Stack in one step, with the name and words its model gives. `group
 list` is what `role list` was before: the groups and the site roles they carry.
 
 `module list --json` carries, per module, the conditions open on its objects as the site console's

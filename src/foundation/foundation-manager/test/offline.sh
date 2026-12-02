@@ -160,7 +160,16 @@ initdb -D "${T}/pg" -U tappaas --auth=trust -E UTF8 --no-locale >/dev/null 2>&1 
   && pg_ctl -D "${T}/pg" -o "-k ${T} -c listen_addresses='' -p ${PGP}" -w -l "${T}/pg.log" start >/dev/null 2>&1 \
   && PGHOST="${T}" PGPORT="${PGP}" PGUSER=tappaas createdb envcmdb && PGHOST="${T}" PGPORT="${PGP}" PGUSER=tappaas psql -q -d envcmdb -c 'CREATE EXTENSION IF NOT EXISTS btree_gist'
 ES="${T}/estack"; mkdir -p "${ES}/foundation-manager" "${T}/etokens"
-printf '{"descriptor":1,"component":"foundation-manager","role":"manager","module":"foundation-manager","stack":"foundation","version":"0.1.0","bin":"bin/foundation-manager","cmdbModel":"cmdb-model.json"}\n' > "${ES}/foundation-manager/descriptor.json"
+# Its rules too (a test rule set), written before the CMDB starts: it starts again on any change here.
+printf '{"descriptor":1,"component":"foundation-manager","module":"foundation-manager","stack":"foundation","version":"0.1.0","bin":"bin/foundation-manager","cmdbModel":"cmdb-model.json","rules":"stack-rules.json"}\n' > "${ES}/foundation-manager/descriptor.json"
+cat > "${ES}/foundation-manager/stack-rules.json" <<'JSON'
+{ "schema": 1, "rules": [
+  { "id": "foundation.admins-single-person", "kind": "sanity", "type": "upkeep", "on": "foundation.role", "title": "one administrator",
+    "says": "{object.label} has one member, {related.member-of.names}: if they are away, nobody can administer this environment.",
+    "severity": "warning", "evaluate": "cmdb", "causes": ["elsewhere", "changed"],
+    "match": { "object": { "name": { "glob": "*-admins" } }, "related": [ { "relation": "member-of", "walk": "inbound", "count": { "lte": 1 } } ] },
+    "fix": [ { "operation": "user groups", "label": "Add a second administrator" }, { "decision": "One person administers this environment." } ] } ] }
+JSON
 cp "${HERE}/cmdb-model.json" "${ES}/foundation-manager/"
 printf 'fm-token-%s-0123456789abcdef0123456789' "$$" | tee "${T}/etokens/foundation-manager" > "${T}/stack/credentials/cmdb-token"
 printf 'health-token-%s-0123456789abcdef0123456789' "$$" | tee "${T}/etokens/env-health" > "${T}/ehealth"
@@ -206,15 +215,6 @@ d="$(fm drift --json)"
 
 echo "== env-health: findings, their cause, conditions (ADR-055 P1) =="
 # The foundation-manager's rules (a test rule set), and a sweep in which its drift found dag changed.
-printf '{"descriptor":1,"component":"foundation-manager","module":"foundation-manager","stack":"foundation","version":"0.1.0","bin":"bin/foundation-manager","cmdbModel":"cmdb-model.json","rules":"stack-rules.json"}\n' > "${ES}/foundation-manager/descriptor.json"
-cat > "${ES}/foundation-manager/stack-rules.json" <<'JSON'
-{ "schema": 1, "rules": [
-  { "id": "foundation.admins-single-person", "kind": "sanity", "type": "upkeep", "on": "foundation.role", "title": "one administrator",
-    "says": "{object.label} has one member, {related.member-of.names}: if they are away, nobody can administer this environment.",
-    "severity": "warning", "evaluate": "cmdb", "causes": ["elsewhere", "changed"],
-    "match": { "object": { "name": { "glob": "*-admins" } }, "related": [ { "relation": "member-of", "walk": "inbound", "count": { "lte": 1 } } ] },
-    "fix": [ { "operation": "user groups", "label": "Add a second administrator" }, { "decision": "One person administers this environment." } ] } ] }
-JSON
 SWD="${T}/sweep"; mkdir -p "${SWD}"
 sweepfile() { jq -n --argjson f "$1" '{component: "foundation-manager", time: "x", report: {rc: 0, output: ""}, drift: {rc: 0, items: [], version: 2, findings: $f, notDecided: [], unreached: []}}' > "${SWD}/foundation-manager.json"; }
 sweepfile '[{"rule":"foundation.drift","object":{"class":"foundation.user","name":"dag"},"key":"name","severity":"warning","values":{"change":"Dag X should be Dag D"}}]'
@@ -271,6 +271,11 @@ out="$(fm team member home-shop carla --remove --apply 2>&1)"; rc=$?
 out="$(fm role add operator --display-name Operator --about "Installs and runs." --apply 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '.argv | join(" ")' "${T}/jobs" | tail -1)" == "identity-manager role add home-operator --displayName Operator --environment home --description Installs and runs." ]] \
   && ok "role add: the site's record of the environment's role" || bad "role add (rc=${rc}): ${out}"
+out="$(fm role make --stack devops 2>&1)"; rc=$?
+[[ ${rc} -eq 2 && "${out}" == *"would make 1 role(s) devops uses:"* && "${out}" == *"operator (Operator): Installs."* ]] && ok "role make --stack devops: the plan names the role devops uses that is not made" || bad "role make plan (rc=${rc}): ${out}"
+out="$(fm role make --stack devops --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '.argv | join(" ")' "${T}/jobs" | tail -1)" == "identity-manager role add home-operator --displayName Operator --environment home --description Installs." ]] \
+  && ok "role make --apply: each role made, with the words the Stack's model gives" || bad "role make apply (rc=${rc}): ${out} $(tail -1 "${T}/jobs")"
 out="$(fm role remove reviewer --apply 2>&1)"; rc=$?
 [[ ${rc} -ne 0 && "${out}" == *"held by carla in home-web"* ]] && ok "role remove: refused while held" || bad "role remove (rc=${rc}): ${out}"
 out="$(fm team add home-ops --display-name Ops --apply 2>&1)"; rc=$?
