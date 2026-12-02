@@ -1,0 +1,69 @@
+# licence-manager
+
+The site's key, its licence from TAPPaaS, and the tokens it reads the paid modules with.
+
+| | |
+|---|---|
+| Owns | `~/secrets/licence/` (mode 700): `site-key.pem`, `licence.json`, `tokens.json`, `state.json` |
+| Writes | `~/secrets/artifact-keeper.json` (the site's Artifact Keeper token, once it has one); git's per-repository credential helper |
+| Calls | home, `https://licence.tappaas.org/api/licence/v1/`: register, sync, rotate-key, leave. Nothing else, and never from a site that did not register |
+| Runs | `curl` and `git`, on its PATH from its nix build |
+
+## How it works
+
+1. `licence-manager register --name <name>` makes the site key (Ed25519; it never leaves the
+   mothership) and sends home the name and the key's public part. A name another site holds is
+   refused. Send TAPPaaS the name, or the key's fingerprint, with your order.
+2. TAPPaaS attaches the registration to your customer record.
+3. `licence-manager sync` (the nightly update runs it before it fetches) brings the licence: a
+   document signed by TAPPaaS, valid 21 days, listing the paid modules this site may install and
+   the repository they come from. With it come the tokens: each new token is stored, tested and
+   acknowledged, and only then is the old one deleted at home.
+4. `module-manager install` of a paid module asks `licence-manager check <module>` first.
+
+Every call is signed with the site key, with a time and a number used once, so a copied call
+cannot be replayed. `show --last-call` prints exactly what the last call sent: the site's name,
+its TAPPaaS version and line, the paid modules installed and their versions, a fingerprint of
+the cluster, and the names (never the values) of the tokens it holds.
+
+## The rules
+
+| | |
+|---|---|
+| Install | A paid module installs only when a valid licence lists it, active or in grace |
+| Update | Refused only when a valid licence leaves the module out, or the key is revoked. An expired licence (home out of reach) does not stop updates |
+| Lapse | An installed module the licence leaves out keeps running at its version, without updates, shown as unlicensed. Nothing is uninstalled |
+| Home out of reach | The nightly update goes on; the licence held stays valid until its date |
+| Revoked key | Home answers with a signed notice; the site stops calling and fetches nothing more. `leave --confirm`, then register again |
+
+A paid module is one whose JSON says `"licence": "tappaas"`, or one from a repository of paid
+modules under `TAPPaaSBiz/`.
+
+## Trust
+
+The release carries home's public keys (`src/home.ts`, a list so a new key can overlap the old
+one) and the release signers of the paid modules' repository. A licence can only say what a
+site may run: what a repository holds is still decided by its release signatures, and those
+signers come with the platform, never in a licence.
+
+Git is told to ask this manager for exactly the repositories in the licence
+(`credential.<url>.helper` with `useHttpPath`), never for a whole host.
+
+## Verbs
+
+```
+licence-manager register --name <name>
+licence-manager sync [--nightly] [--no-repositories]
+licence-manager show [--json] [--last-call]
+licence-manager check <module> [--for install|update] [--no-sync]
+licence-manager rotate-key
+licence-manager leave --confirm
+licence-manager credential <get|store|erase>     (git's credential helper)
+```
+
+Exit codes: 0 ok, 1 refused or failed.
+
+## Tests
+
+`./test.sh`: the unit suite (the rules, the signatures, the helper), then the CLI against a
+fake home on 127.0.0.1 with a temporary secrets directory and git config.

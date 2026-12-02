@@ -86,6 +86,14 @@
       "cmdbSource": true
     },
     {
+      "name": "licence-manager",
+      "kind": "manager",
+      "path": "manager/licence-manager",
+      "language": "typescript",
+      "package": "licence-manager",
+      "manifest": "help-json"
+    },
+    {
       "name": "asset-manager",
       "kind": "manager",
       "path": "manager/asset-manager",

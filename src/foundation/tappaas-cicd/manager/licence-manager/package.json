@@ -1,0 +1,13 @@
+{
+  "name": "licence-manager",
+  "version": "0.1.0",
+  "description": "TAPPaaS licence manager — the site key, calling home for the licence and the paid modules' tokens — TypeScript",
+  "license": "MIT",
+  "private": true,
+  "bin": {
+    "licence-manager": "dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

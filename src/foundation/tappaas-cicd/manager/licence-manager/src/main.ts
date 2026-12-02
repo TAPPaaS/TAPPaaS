@@ -1,0 +1,636 @@
+// licence-manager — the site's key, and its call home for the licence that says
+// which paid modules it may install, and the tokens it reads them with.
+//
+// A site registers once with a unique name and a key it makes itself; TAPPaaS
+// attaches that pair to the customer's record. From then on `sync` (run by the
+// nightly update before it fetches) brings the licence and keeps the tokens
+// fresh: a new token is stored, tested and acknowledged, and home deletes the
+// old one. `check <module>` is what module-manager asks before it installs a
+// paid module. Home being out of reach never stops a running site.
+//
+// Calls home: register, sync, rotate-key, leave, and check when the stored
+// licence is missing or more than a day old. Nothing else; a site that never
+// registered never calls.
+//
+// Exit codes: ok=0, refused or error=1.
+
+import { existsSync, readdirSync, readFileSync } from "fs";
+import { createHash, KeyObject } from "crypto";
+import { join, basename } from "path";
+import { spawnGuarded } from "../../../lib/ts/src/exec";
+import { CL, GN, YW, info, warn, die, DieError } from "../../../lib/ts/src/cli";
+import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
+import { defaultConfigDir, readJsonObject, simulating } from "../../../lib/ts/src/config-io";
+import { runningVersion } from "../../../lib/ts/src/version";
+import * as S from "./sigs";
+import { homeUrl, PLATFORM_REPOSITORY, signersFor, trustedKeys } from "./home";
+import { checkInstall, checkUpdate, expired, Known, Licence, openLicence, openRevoked, stale } from "./licence";
+import { postJson, probe, Unreachable } from "./http";
+import { HeldToken, State, Store, System } from "./store";
+import * as G from "./git";
+
+const VERSION = "0.1.0";
+export const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
+
+export const HELP: HelpSpec = {
+  name: "licence-manager",
+  version: VERSION,
+  tagline: "the site key, the licence from home, and the paid modules' tokens",
+  verbs: [
+    {
+      usage: "register --name <name>",
+      effect: { noPreview: "makes the site key (once) and sends home the name and the key's public part" },
+      options: [["--name N", "The site's name: lower-case letters, digits and dashes. Unique among TAPPaaS sites; a taken name is refused."]],
+      details:
+        "Makes the site key if there is none (it never leaves this mothership) and registers the name\n" +
+        "and the key with home. Then send TAPPaaS the name or the key's fingerprint, with your order.\n" +
+        "Until TAPPaaS attaches the site, sync answers 'registered, waiting for TAPPaaS'.",
+    },
+    {
+      usage: "sync [--nightly] [--no-repositories]",
+      effect: { noPreview: "calls home; stores the licence and new tokens, tests and acknowledges them, sets the repositories' credentials" },
+      options: [
+        ["--nightly", "As the nightly update runs it: never fails the night; a site that never registered makes no call."],
+        ["--no-repositories", "Leave the site's repository registrations as they are (credentials are still set)."],
+      ],
+      details: "Sends home exactly what `show --last-call` prints: the site's name, its TAPPaaS version and line,\nthe paid modules installed with their versions, a fingerprint of the cluster, and the names (never\nthe values) of the tokens it holds.",
+    },
+    { usage: "show [--json] [--last-call]", effect: "read", options: [["--json", "The state as JSON (never a token)."], ["--last-call", "Exactly what the last call home sent, and its result."]] },
+    {
+      usage: "check <module> [--for install|update] [--no-sync]",
+      effect: "read",
+      options: [
+        ["--for W", "install (the default): the module must be in a valid licence. update: refused only when a valid licence leaves it out, or the key is revoked."],
+        ["--no-sync", "Do not call home, even when the stored licence is missing or more than a day old."],
+      ],
+    },
+    { usage: "rotate-key", effect: { noPreview: "makes a new site key and replaces the old one at home, in one call signed by the old one" } },
+    {
+      usage: "leave --confirm",
+      effect: { noPreview: "tells home (if it can) and forgets the key, the licence and the tokens" },
+      destructive: true,
+      options: [["--confirm", "Leaving cannot be undone: the site registers again under a new key."]],
+    },
+    { usage: "credential <get|store|erase>", effect: "read", note: "(git's credential helper; answers only for the repositories in the licence)" },
+  ],
+};
+
+// ── what the site knows ──────────────────────────────────────────────
+
+function known(store: Store): Known & { why?: string } {
+  const st = store.state();
+  const fp = store.hasKey() ? S.fingerprint(store.key()) : "";
+  const trusted = trustedKeys();
+  const revoked = st.revoked ? openRevoked(st.revoked, trusted, fp) : null;
+  const doc = store.licenceDoc();
+  if (!doc || !fp) return { registered: store.hasKey() && !!st.name, licence: null, revoked };
+  const o = openLicence(doc, trusted, fp);
+  return { registered: true, licence: o.ok ? o.licence : null, revoked, why: o.ok ? undefined : o.why };
+}
+
+function siteRepos(cfg: string): { name?: string; url?: string; path?: string; branch?: string }[] {
+  const site = readJsonObject(join(cfg, "site.json")) as { repositories?: { name?: string; url?: string; path?: string; branch?: string }[] } | null;
+  return site?.repositories ?? [];
+}
+
+// The paid modules installed here: an installed module's JSON says "licence": "tappaas".
+export function installedPaid(cfg: string): { name: string; module: string; version: string | null }[] {
+  if (!existsSync(cfg)) return [];
+  const out: { name: string; module: string; version: string | null }[] = [];
+  for (const f of readdirSync(cfg).filter((x) => x.endsWith(".json")).sort()) {
+    let j: Record<string, unknown> | null = null;
+    try {
+      j = readJsonObject(join(cfg, f));
+    } catch {
+      continue;
+    }
+    if (!j || j.licence !== "tappaas") continue;
+    const name = basename(f, ".json");
+    out.push({ name, module: typeof j.moduleName === "string" ? j.moduleName : typeof j.moduleSource === "string" ? basename(j.moduleSource) : name, version: typeof j.version === "string" ? j.version : null });
+  }
+  return out;
+}
+
+function clusterFingerprint(cfg: string): string {
+  let id = "";
+  for (const f of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
+    if (existsSync(f)) {
+      id = readFileSync(f, "utf8").trim();
+      break;
+    }
+  }
+  const site = readJsonObject(join(cfg, "site.json")) as { name?: string } | null;
+  return createHash("sha256").update(`${process.env.TAPPAAS_LICENCE_CLUSTER_ID ?? id}:${site?.name ?? ""}`).digest("hex").slice(0, 32);
+}
+
+// ── calling home ─────────────────────────────────────────────────────
+
+class HomeRefusal extends Error {
+  constructor(readonly status: number, readonly code: string, message: string, readonly json: Record<string, unknown>) {
+    super(message);
+  }
+}
+
+function callHome(store: Store, key: KeyObject, call: string, body: Record<string, unknown>, extra?: (h: S.SignedHeaders) => Record<string, unknown>): Record<string, unknown> {
+  const url = `${homeUrl()}${call}`;
+  const path = new URL(url).pathname;
+  // rotate-key's proof signs the request's own time and nonce, so the headers come first.
+  const pre = S.signRequest(key, "POST", path, "");
+  const full = extra ? { ...body, ...extra(pre) } : body;
+  const text = JSON.stringify(full);
+  const h = extra ? resign(key, path, text, pre) : S.signRequest(key, "POST", path, text);
+  const record = (ok: boolean, result: string): void => {
+    store.updateState((s) => {
+      s.lastCall = { at: new Date().toISOString(), call, sent: redact(full), ok, result };
+      if (ok) s.lastSuccess = s.lastCall.at;
+    });
+  };
+  let a;
+  try {
+    a = postJson(url, h as unknown as Record<string, string>, text);
+  } catch (e) {
+    record(false, `home did not answer: ${(e as Error).message}`);
+    throw e;
+  }
+  if (a.status !== 200) {
+    const msg = typeof a.json.message === "string" ? a.json.message : `HTTP ${a.status}`;
+    record(false, `${a.status} ${String(a.json.error ?? "")}: ${msg}`);
+    throw new HomeRefusal(a.status, String(a.json.error ?? ""), msg, a.json);
+  }
+  record(true, String(a.json.state ?? "ok"));
+  return a.json;
+}
+
+// The same headers' time and nonce, signed over the final body.
+function resign(key: KeyObject, path: string, text: string, pre: S.SignedHeaders): S.SignedHeaders {
+  const fp = pre["X-Tappaas-Key"];
+  return { ...pre, "X-Tappaas-Signature": S.signText(key, S.canonical("POST", path, text, pre["X-Tappaas-Time"], pre["X-Tappaas-Nonce"], fp)) };
+}
+
+function redact(b: Record<string, unknown>): Record<string, unknown> {
+  const { proof: _p, ...rest } = b;
+  void _p;
+  return rest;
+}
+
+function handleRevoked(store: Store, e: HomeRefusal): void {
+  if (e.status === 403 && e.code === "revoked" && e.json.notice) {
+    const fp = S.fingerprint(store.key());
+    const n = openRevoked(e.json.notice, trustedKeys(), fp);
+    if (n) {
+      store.updateState((s) => {
+        s.revoked = e.json.notice;
+        s.homeState = "revoked";
+      });
+    }
+  }
+}
+
+// ── register ─────────────────────────────────────────────────────────
+
+function register(store: Store, name: string): number {
+  if (!NAME_RE.test(name)) die("--name: lower-case letters, digits and dashes, 1 to 32, starting and ending with a letter or digit");
+  const st = store.state();
+  if (st.revoked) die("this site's key is revoked: leave (licence-manager leave --confirm) and register again");
+  if (!store.hasKey()) {
+    store.saveKey(S.newPrivateKey());
+    info(`made the site key in ${store.keyFile} (it never leaves this mothership)`);
+  }
+  const key = store.key();
+  let r;
+  try {
+    r = callHome(store, key, "register", { name, publicKey: S.publicKeyB64(key) });
+  } catch (e) {
+    if (e instanceof HomeRefusal && e.code === "name-taken") die(`the name ${name} is taken: pick another`);
+    if (e instanceof HomeRefusal || e instanceof Unreachable) die(`home refused or did not answer: ${e.message}`);
+    throw e;
+  }
+  store.updateState((s) => {
+    s.name = String(r.name ?? name);
+    s.registeredAt = s.registeredAt ?? new Date().toISOString();
+    s.homeState = r.state === "attached" ? "licensed" : "pending";
+  });
+  info(`${GN}registered${CL} as ${r.name} (${r.state})`);
+  info(`Send TAPPaaS this name: ${r.name}`);
+  info(`             or this key fingerprint: ${S.fingerprint(key)}`);
+  info("Once TAPPaaS has attached the site, `licence-manager sync` (and every nightly update) brings the licence.");
+  return 0;
+}
+
+// ── sync ─────────────────────────────────────────────────────────────
+
+interface IssuedToken {
+  system: System;
+  host: string;
+  account: string;
+  name: string;
+  value: string;
+}
+
+function testUrlBase(host: string): string {
+  return `${process.env.TAPPAAS_LICENCE_TEST_HTTP === "1" ? "http" : "https"}://${host}`;
+}
+
+// Does the token work? The forge: read a repository of the licence. Artifact Keeper: who am I.
+function testToken(t: IssuedToken, l: Licence): boolean {
+  if (t.system === "forge") {
+    const r = l.repositories.find((x) => new URL(x.url).host === t.host) ?? l.repositories[0];
+    if (!r) return false;
+    const u = new URL(r.url);
+    const base = process.env.TAPPAAS_LICENCE_TEST_HTTP === "1" ? `http://${u.host}` : u.origin;
+    return probe(`${base}/api/v1/repos${u.pathname.replace(/\.git$/, "")}`, `Authorization: token ${t.value}`) === 200;
+  }
+  const code = probe(`${testUrlBase(t.host)}/api/v1/auth/me`, `Authorization: Bearer ${t.value}`);
+  return code >= 200 && code < 300;
+}
+
+// A new token is stored as pending, tested, then acknowledged; home deletes the
+// old one when the acknowledgement lands. One that does not work is dropped (not
+// reported, so home deletes it and issues another). One whose acknowledgement
+// was lost is used, and stays pending until the ack is sent again.
+function promote(store: Store, system: System, held: HeldToken, acked: boolean): void {
+  const now = store.tokens();
+  if (system === "forge") now.forge = held;
+  else {
+    store.saveAk(held);
+    store.updateState((s) => {
+      s.akWritten = true;
+    });
+  }
+  if (acked) {
+    if (system === "forge") delete now.forgePending;
+    else delete now.akPending;
+  }
+  store.saveTokens(now);
+}
+
+function dropPending(store: Store, system: System): void {
+  const now = store.tokens();
+  if (system === "forge") delete now.forgePending;
+  else delete now.akPending;
+  store.saveTokens(now);
+}
+
+function sendAck(store: Store, key: KeyObject, system: System, name: string): string | null {
+  try {
+    callHome(store, key, "ack", { system, name });
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+function takeTokens(store: Store, key: KeyObject, l: Licence, issued: IssuedToken[]): string[] {
+  const notes: string[] = [];
+  for (const t of issued) {
+    const held: HeldToken = { name: t.name, value: t.value, account: t.account, host: t.host, since: new Date().toISOString() };
+    const toks = store.tokens();
+    if (t.system === "forge") toks.forgePending = held;
+    else toks.akPending = held;
+    store.saveTokens(toks);
+    if (!testToken(t, l)) {
+      dropPending(store, t.system);
+      notes.push(`${t.system}: the new token ${t.name} did not work; the one held is kept, and the next sync asks for another`);
+      continue;
+    }
+    const err = sendAck(store, key, t.system, t.name);
+    promote(store, t.system, held, err === null);
+    notes.push(err === null ? `${t.system}: new token ${t.name} stored, tested and acknowledged` : `${t.system}: new token ${t.name} stored and tested; home did not take the acknowledgement (${err}), the next sync sends it again`);
+  }
+  return notes;
+}
+
+// Before a sync: the acknowledgements still owed. A pending token that is
+// already in use was tested; one that is not is tested first (a sync that
+// stopped half-way), and dropped when it does not work.
+function resendAcks(store: Store, key: KeyObject, l: Licence | null): void {
+  const t = store.tokens();
+  const ak = store.akToken() as { name?: string } | null;
+  for (const [system, p] of [["forge", t.forgePending], ["artifact-keeper", t.akPending]] as [System, HeldToken | undefined][]) {
+    if (!p) continue;
+    const inUse = system === "forge" ? t.forge?.name === p.name : ak?.name === p.name;
+    if (!inUse && !(l && testToken({ system, host: p.host, account: p.account, name: p.name, value: p.value }, l))) {
+      dropPending(store, system);
+      continue;
+    }
+    if (sendAck(store, key, system, p.name) === null) promote(store, system, p, true);
+  }
+}
+
+function heldNames(store: Store): { system: System; name: string }[] {
+  const t = store.tokens();
+  const out: { system: System; name: string }[] = [];
+  if (t.forge) out.push({ system: "forge", name: t.forge.name });
+  if (t.forgePending) out.push({ system: "forge", name: t.forgePending.name });
+  const st = store.state();
+  const ak = store.akToken() as { name?: string } | null;
+  if (st.akWritten && ak?.name) out.push({ system: "artifact-keeper", name: ak.name });
+  if (t.akPending) out.push({ system: "artifact-keeper", name: t.akPending.name });
+  return out.filter((x, i) => out.findIndex((y) => y.system === x.system && y.name === x.name) === i);
+}
+
+function applyRepositories(store: Store, cfg: string, l: Licence, register: boolean): string[] {
+  const notes: string[] = [];
+  const st = store.state();
+  const want = l.repositories.map((r) => r.url);
+  for (const u of want) G.setHelper(u);
+  for (const u of st.helpers ?? []) if (!want.includes(u)) G.removeHelper(u);
+  const added = new Set(st.repositoriesAdded ?? []);
+  if (register) {
+    const have = siteRepos(cfg).map((r) => (r.url ?? "").replace(/^https?:\/\//, "").replace(/\/+$/, ""));
+    for (const r of l.repositories) {
+      const u = new URL(r.url);
+      const path = u.pathname.replace(/^\/+/, "").replace(/\.git$/, "");
+      const bare = `${u.host}/${path}`;
+      if (path === PLATFORM_REPOSITORY || have.includes(bare)) continue;
+      const signers = signersFor(path);
+      if (!signers.length) {
+        notes.push(`${path}: not registered, this release names no signers for it`);
+        continue;
+      }
+      const args = ["repository", "add", r.url, "--branch", r.branch, "--catalog", "module-catalog.json", ...signers.flatMap((s) => ["--signer", s])];
+      const res = spawnGuarded(process.env.SITE_MANAGER_BIN || "site-manager", args, { encoding: "utf8", stdio: "inherit" });
+      if (res.status === 0) {
+        added.add(r.url);
+        notes.push(`${path}: registered on ${r.branch}`);
+      } else notes.push(`${path}: site-manager repository add failed (exit ${res.status})`);
+    }
+    for (const u of [...added]) {
+      if (want.includes(u)) continue;
+      const name = basename(new URL(u).pathname).replace(/\.git$/, "");
+      const res = spawnGuarded(process.env.SITE_MANAGER_BIN || "site-manager", ["repository", "delete", name, "--force"], { encoding: "utf8", stdio: "inherit" });
+      if (res.status === 0) {
+        added.delete(u);
+        notes.push(`${name}: unregistered, the licence no longer names it`);
+      }
+    }
+  }
+  store.updateState((s) => {
+    s.helpers = want;
+    s.repositoriesAdded = [...added];
+  });
+  return notes;
+}
+
+export function syncBody(store: Store, cfg: string): Record<string, unknown> {
+  const repos = siteRepos(cfg);
+  const platform = repos.find((r) => r.name === "TAPPaaS");
+  return {
+    site: store.state().name ?? "",
+    version: runningVersion(platform?.path ?? "/home/tappaas/TAPPaaS") ?? "unknown",
+    line: platform?.branch ?? "unknown",
+    modules: installedPaid(cfg).map((m) => ({ name: m.name, module: m.module, version: m.version })),
+    cluster: clusterFingerprint(cfg),
+    tokens: heldNames(store),
+  };
+}
+
+function sync(store: Store, cfg: string, nightly: boolean, registerRepos: boolean): number {
+  const soft = (msg: string): number => {
+    if (nightly) {
+      warn(`licence: ${msg}; the night goes on`);
+      return 0;
+    }
+    die(msg);
+  };
+  if (!store.hasKey() || !store.state().name) {
+    if (nightly) return 0; // never registered: never calls
+    die("this site is not registered: licence-manager register --name <site name>");
+  }
+  if (store.state().revoked) return soft(`this site's key is revoked (${known(store).revoked?.reason ?? "see show"}): nothing is fetched from home`);
+  const key = store.key();
+  resendAcks(store, key, known(store).licence);
+  let r: Record<string, unknown>;
+  try {
+    r = callHome(store, key, "sync", syncBody(store, cfg));
+  } catch (e) {
+    if (e instanceof HomeRefusal) {
+      handleRevoked(store, e);
+      return soft(`home refused: ${e.message}`);
+    }
+    if (e instanceof Unreachable) return soft(`home did not answer (${e.message}); the licence held stays as it is`);
+    throw e;
+  }
+  if (r.state === "pending") {
+    store.updateState((s) => {
+      s.homeState = "pending";
+    });
+    info(`registered as ${store.state().name}, waiting for TAPPaaS (send them the name or the fingerprint ${S.fingerprint(key)})`);
+    return 0;
+  }
+  const o = openLicence(r.licence, trustedKeys(), S.fingerprint(key));
+  if (!o.ok) return soft(`the licence home sent is refused: ${o.why}; the licence held stays as it is`);
+  store.saveLicence(r.licence);
+  store.updateState((s) => {
+    s.homeState = "licensed";
+    delete s.revoked;
+  });
+  const notes = takeTokens(store, key, o.licence, Array.isArray(r.tokens) ? (r.tokens as IssuedToken[]) : []);
+  notes.push(...applyRepositories(store, cfg, o.licence, registerRepos));
+  for (const e of Array.isArray(r.errors) ? (r.errors as string[]) : []) notes.push(`home: ${e}`);
+  info(`${GN}licensed${CL} until ${o.licence.validUntil.slice(0, 10)}: ${o.licence.products.map((p) => `${p.module} (${p.state})`).join(", ") || "no paid module"}`);
+  for (const n of notes) info(`  ${n}`);
+  return 0;
+}
+
+// ── show / check ─────────────────────────────────────────────────────
+
+export function showDoc(store: Store, cfg: string): Record<string, unknown> {
+  const st: State = store.state();
+  const k = known(store);
+  const installed = installedPaid(cfg);
+  const l = k.licence;
+  const now = new Date();
+  const toks = store.tokens();
+  const ak = store.akToken() as { name?: string; user?: string; since?: string } | null;
+  return {
+    registered: k.registered,
+    name: st.name ?? null,
+    fingerprint: store.hasKey() ? S.fingerprint(store.key()) : null,
+    home: homeUrl(),
+    state: k.revoked ? "revoked" : !k.registered ? "not-registered" : st.homeState === "pending" && !l ? "pending" : !l ? "no-licence" : expired(l, now) ? "expired" : "licensed",
+    revoked: k.revoked ? { reason: k.revoked.reason, at: k.revoked.at } : null,
+    licence: l ? { issued: l.issued, validUntil: l.validUntil, expired: expired(l, now), line: l.line, products: l.products, repositories: l.repositories, accounts: l.accounts } : null,
+    licenceProblem: k.why ?? null,
+    tokens: {
+      forge: toks.forge ? { name: toks.forge.name, account: toks.forge.account, since: toks.forge.since } : null,
+      "artifact-keeper": st.akWritten && ak ? { name: ak.name ?? null, account: ak.user ?? null, since: ak.since ?? null } : null,
+      pending: [toks.forgePending ? "forge" : null, toks.akPending ? "artifact-keeper" : null].filter(Boolean),
+    },
+    installed: installed.map((m) => ({ ...m, licensed: !!l && !expired(l, now) && checkInstall(k, m.module, now).ok })),
+    unlicensed: installed.filter((m) => !checkUpdate(k, m.module, now).ok).map((m) => m.name),
+    lastCall: st.lastCall ? { at: st.lastCall.at, call: st.lastCall.call, ok: st.lastCall.ok, result: st.lastCall.result } : null,
+    lastSuccess: st.lastSuccess ?? null,
+  };
+}
+
+function show(store: Store, cfg: string, json: boolean, lastCall: boolean): number {
+  if (lastCall) {
+    const c = store.state().lastCall;
+    if (json) info(JSON.stringify(c ?? null, null, 2));
+    else if (!c) info("no call home yet");
+    else info(`${c.at} ${c.call}: ${c.ok ? "ok" : "failed"}, ${c.result}\nsent:\n${JSON.stringify(c.sent, null, 2)}`);
+    return 0;
+  }
+  const d = showDoc(store, cfg);
+  if (json) {
+    info(JSON.stringify(d, null, 2));
+    return 0;
+  }
+  info(`site ${d.name ?? "(not registered)"}: ${d.state}${d.fingerprint ? `, key ${d.fingerprint}` : ""}`);
+  const l = d.licence as { validUntil: string; products: { module: string; state: string; paidUntil: string }[] } | null;
+  if (l) {
+    info(`licence valid until ${l.validUntil.slice(0, 10)}`);
+    for (const p of l.products) info(`  ${p.module.padEnd(22)} ${p.state.padEnd(7)} paid until ${p.paidUntil}`);
+  }
+  if (d.revoked) info(`${YW}revoked${CL}: ${(d.revoked as { reason: string }).reason}`);
+  for (const n of d.unlicensed as string[]) warn(`${n} is installed and unlicensed: it keeps running at its version, without updates`);
+  const lc = d.lastCall as { at: string; call: string; ok: boolean; result: string } | null;
+  info(lc ? `last call home ${lc.at} (${lc.call}): ${lc.ok ? "ok" : "failed"}, ${lc.result}` : "no call home yet");
+  if (d.lastSuccess) info(`last successful call ${d.lastSuccess}`);
+  return 0;
+}
+
+function check(store: Store, cfg: string, module: string, forWhat: string, mayCall: boolean): number {
+  let k = known(store);
+  if (mayCall && k.registered && !k.revoked && stale(k.licence)) {
+    try {
+      sync(store, cfg, true, false);
+    } catch (e) {
+      if (!(e instanceof DieError)) throw e;
+    }
+    k = known(store);
+  }
+  const v = forWhat === "update" ? checkUpdate(k, module) : checkInstall(k, module);
+  if (v.ok) {
+    info(v.message);
+    return 0;
+  }
+  console.error(`[refused] ${v.message}`);
+  return 1;
+}
+
+// ── rotate-key / leave ───────────────────────────────────────────────
+
+function rotateKey(store: Store): number {
+  if (!store.hasKey()) die("this site has no key: register first");
+  const old = store.key();
+  const next = S.newPrivateKey();
+  try {
+    callHome(store, old, "rotate-key", { publicKey: S.publicKeyB64(next) }, (h) => ({ proof: S.rotateProof(next, S.fingerprint(old), h) }));
+  } catch (e) {
+    if (e instanceof HomeRefusal) handleRevoked(store, e);
+    die(`the key was not replaced: ${(e as Error).message}`);
+  }
+  store.replaceKey(next);
+  info(`${GN}new site key${CL} ${S.fingerprint(next)}; home knows it, the old one is revoked`);
+  return 0;
+}
+
+function leave(store: Store): number {
+  if (store.hasKey()) {
+    try {
+      callHome(store, store.key(), "leave", {});
+      info("home is told: the key is revoked and the site's tokens are deleted there");
+    } catch (e) {
+      warn(`home could not be told (${(e as Error).message}); the key is forgotten here anyway`);
+    }
+  }
+  const st = store.state();
+  for (const u of st.helpers ?? []) G.removeHelper(u);
+  if (st.akWritten) store.forgetAk();
+  store.forget();
+  info("the key, the licence and the tokens are forgotten; the site follows what it had before");
+  return 0;
+}
+
+// ── the git credential helper ────────────────────────────────────────
+
+function credential(store: Store, op: string): number {
+  if (op !== "get") return 0;
+  let input = "";
+  try {
+    input = readFileSync(0, "utf8");
+  } catch {
+    return 0;
+  }
+  const k = known(store);
+  if (!k.licence || k.revoked) return 0;
+  const repo = G.repositoryFor(k.licence, G.parseRequest(input));
+  const t = store.tokens().forge;
+  if (!repo || !t) return 0;
+  process.stdout.write(`username=${t.account}\npassword=${t.value}\n`);
+  return 0;
+}
+
+// ── dispatch ─────────────────────────────────────────────────────────
+
+const opt = (args: string[], name: string): string | undefined => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+
+export function run(argv: string[]): number {
+  const args = argv;
+  if (args.length === 0 || args[0] === "help" || ((args[0] === "--help" || args[0] === "-h") && !args.includes("--json"))) {
+    info(renderHelp(HELP));
+    return 0;
+  }
+  if (args[0] === "--version" || args[0] === "version") {
+    info(`licence-manager ${VERSION}`);
+    return 0;
+  }
+  const rc = checkArgs(HELP, args);
+  if (rc !== undefined) return rc;
+  const store = new Store();
+  const cfg = defaultConfigDir();
+  // A call home changes home (a registration, tokens issued, a key revoked):
+  // simulated, it is said and not made.
+  if (simulating() && ["register", "sync", "rotate-key", "leave"].includes(args[0])) {
+    console.error(`[simulate] licence-manager ${args.join(" ")}: calls home, not run`);
+    return 0;
+  }
+  switch (args[0]) {
+    case "register": {
+      const name = opt(args, "--name");
+      if (!name) die("register --name <name>");
+      return register(store, name);
+    }
+    case "sync":
+      return sync(store, cfg, args.includes("--nightly"), !args.includes("--no-repositories"));
+    case "show":
+      return show(store, cfg, args.includes("--json"), args.includes("--last-call"));
+    case "check": {
+      const module = args[1];
+      if (!module || module.startsWith("--")) die("check <module>");
+      const w = opt(args, "--for") ?? "install";
+      if (!["install", "update"].includes(w)) die("--for install|update");
+      return check(store, cfg, module, w, !args.includes("--no-sync"));
+    }
+    case "rotate-key":
+      return rotateKey(store);
+    case "leave":
+      if (!args.includes("--confirm")) die("leave forgets the site key for good: add --confirm");
+      return leave(store);
+    case "credential":
+      return credential(store, args[1] ?? "");
+  }
+  die(`unknown verb '${args[0]}' — see 'licence-manager --help'`);
+}
+
+function guardedRun(argv: string[]): number {
+  try {
+    return run(argv);
+  } catch (e) {
+    if (e instanceof DieError) return 1;
+    if (e instanceof Error) {
+      console.error(`[Error] ${e.message}`);
+      return 1;
+    }
+    throw e;
+  }
+}
+
+if (require.main === module) {
+  process.exitCode = guardedRun(process.argv.slice(2));
+}
