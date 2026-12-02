@@ -14,7 +14,7 @@
 import { ReactNode } from "react";
 import { useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvOperation, Fillable, NowObject, NowRow, fieldForm, fillOperation, heldWords, nowGroups, operationReason, sharedReason, teamPeople } from "./envmodel";
+import { EnvModel, EnvOperation, Fillable, NowObject, NowRow, fieldForm, fillOperation, heldWords, nowGroups, operationDetail, operationReason, sharedReason, teamPeople } from "./envmodel";
 import { EnvGraphObject } from "./envcmdbgraph";
 import { Values } from "./argv";
 import { OperateButton } from "./operate";
@@ -37,11 +37,13 @@ type Opened = Fillable & { id?: string; displayName?: string | null; class?: str
 // An object of the graph, whose values its rows can read; not a list's `new` operations.
 const isGraphObject = (o: Opened | null): o is NowObject => !!o && typeof o.id === "string" && typeof o.class === "string";
 
-// A button that cannot run; `why` beside it unless it is said above (quiet).
-function Blocked({ label, why, quiet, aria }: { label: string; why: string; quiet?: boolean; aria?: string }) {
+// A button that cannot run; `why`, in the operator's words, beside it unless
+// it is said above (quiet). `detail` (the verb, the command) is for whoever
+// looks closer: a tooltip, never on the page.
+function Blocked({ label, why, detail, quiet, aria }: { label: string; why: string; detail?: string | null; quiet?: boolean; aria?: string }) {
   return (
-    <span className="envop-blocked">
-      <button className="btn" disabled title={quiet ? why : undefined} aria-label={aria}>{label}</button>
+    <span className="envop-blocked" title={quiet ? (detail ? `${why} (${detail})` : why) : (detail ?? undefined)}>
+      <button className="btn" disabled aria-label={aria}>{label}</button>
       {quiet ? null : <small className="muted">{why}</small>}
     </span>
   );
@@ -51,10 +53,10 @@ function Blocked({ label, why, quiet, aria }: { label: string; why: string; quie
 // fields are worked out as it opens, from the graph as it is then. `button`:
 // the button's words where not the operation's label ("Change" in a row);
 // `aria` its name for a screen reader where the words alone do not say it.
-function OperationButton({ op, button, aria, object, g, model, manifests, reason, quiet }: { op: EnvOperation; button?: string; aria?: string; object: Opened | null; g: EnvGraph | null; model: EnvModel | null; manifests: Map<string, Manifest>; reason: string | null; quiet: boolean }) {
+function OperationButton({ op, button, aria, object, g, model, manifests, read, reason, quiet }: { op: EnvOperation; button?: string; aria?: string; object: Opened | null; g: EnvGraph | null; model: EnvModel | null; manifests: Map<string, Manifest>; read: boolean; reason: string | null; quiet: boolean }) {
   const words = button ?? op.label;
-  if (reason) return <Blocked label={words} why={reason} quiet={quiet} aria={aria} />;
   const verb = verbOf(manifests, op.manager, op.verb);
+  if (reason) return <Blocked label={words} why={reason} detail={operationDetail(op, verb, read)} quiet={quiet} aria={aria} />;
   const filled = fillOperation(op, object, verb);
   if ("missing" in filled) return <Blocked label={words} why={filled.missing} aria={aria} />;
   const what = object ? objectLabel({ name: object.name, displayName: object.displayName ?? null }) : null;
@@ -102,18 +104,20 @@ export function Operations({ groups, object, g, model, wrap }: { groups: { manag
   const me = useMe();
   const { byName, read } = useManifests();
   const may = canOperate(me);
-  const reasons = new Map(groups.flatMap((grp) => grp.ops.map((op) => [op, operationReason(op, object, verbOf(byName, op.manager, op.verb), read, may)] as const)));
+  const reasons = new Map(groups.flatMap((grp) => grp.ops.map((op) => [op, operationReason(op, object, verbOf(byName, op.manager, op.verb), read, may, model)] as const)));
+  // What is behind a reason said once over several buttons: each one's, for the tooltip.
+  const behind = (ops: EnvOperation[]): string | undefined => [...new Set(ops.map((op) => (may ? operationDetail(op, verbOf(byName, op.manager, op.verb), read) : null)).filter((d): d is string => !!d))].join("; ") || undefined;
   const all = sharedReason([...reasons.values()]);
   const body = (grp: { manager: string; ops: EnvOperation[] }) => {
     const mine = all ? null : sharedReason(grp.ops.map((op) => reasons.get(op) ?? null));
     const quiet = all !== null || (mine !== null && groups.length > 1);
     const now = isGraphObject(object) ? nowGroups([grp], object, g, model)[0] : { rows: [], plain: grp.ops };
     const button = (op: EnvOperation, words?: string, aria?: string) => (
-      <OperationButton key={`${op.manager} ${op.verb} ${op.label}`} op={op} button={words} aria={aria} object={object} g={g} model={model} manifests={byName} reason={reasons.get(op) ?? null} quiet={quiet} />
+      <OperationButton key={`${op.manager} ${op.verb} ${op.label}`} op={op} button={words} aria={aria} object={object} g={g} model={model} manifests={byName} read={read} reason={reasons.get(op) ?? null} quiet={quiet} />
     );
     return (
       <>
-        {mine && groups.length > 1 ? <p className="muted small env-opwhy">{sentence(mine)}</p> : null}
+        {mine && groups.length > 1 ? <p className="muted small env-opwhy" title={behind(grp.ops)}>{sentence(mine)}</p> : null}
         {now.rows.length ? <NowRows rows={now.rows} button={button} /> : null}
         {now.plain.length ? <div className="toolbar env-ops">{now.plain.map((op) => button(op))}</div> : null}
       </>
@@ -122,7 +126,7 @@ export function Operations({ groups, object, g, model, wrap }: { groups: { manag
   if (groups.length === 0) return null;
   return (
     <>
-      {all ? <p className="muted small env-opwhy">{sentence(all)}</p> : null}
+      {all ? <p className="muted small env-opwhy" title={behind(groups.flatMap((grp) => grp.ops))}>{sentence(all)}</p> : null}
       {groups.map((grp) =>
         wrap ? (
           <div key={grp.manager}>{wrap(grp.manager, body(grp))}</div>

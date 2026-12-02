@@ -119,4 +119,4 @@ Constraints on new components as much as colours are.
 - A Continue after a selection; never a step that collapses on select.
 - The output panel sticks to the last line.
 - Side panels have a "Details" link at the top, not Change or Open in.
-- A disabled button says why.
+- A disabled button says why, in the operator's words: what cannot be done and where to do it instead ("the Foundation Stack installed here can't do this yet", "run it from the Home Stack's command line"). A verb, a command or a manager's name is never in that reason; it goes in the button's tooltip, for whoever looks closer.

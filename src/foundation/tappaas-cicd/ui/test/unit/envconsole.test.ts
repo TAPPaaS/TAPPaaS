@@ -429,6 +429,14 @@ async function main(): Promise<void> {
     check(!("missing" in fn) && fn.fixed.length === 0 && Object.keys(fn.initial).length === 0, "fill: a new object starts with an empty form");
     const pw = { ...verb("--x", false), preview: { kind: "none" as const, touches: "sets a password, read from stdin" } };
     check(M.operationBlocked(addUser, null, true) !== null && M.operationBlocked(addUser, null, false) === null && /password/.test(M.operationBlocked(addUser, pw, true) ?? "") && M.operationBlocked(addUser, verb("--x", false), true) === null, "blocked: a verb the manager does not declare (once read), one that reads a password from stdin");
+    // The reason is in the operator's words; the verb and the command are the tooltip's.
+    const why = M.operationBlocked(addUser, null, true, model)!;
+    check(why === "the Foundation Stack installed here can't do this yet" && !why.includes(addUser.manager) && !why.includes(addUser.verb), "blocked: the Stack by its name, nothing of the manager or the verb in the reason");
+    check(M.operationDetail(addUser, null, true) === `${addUser.manager} has no verb "${addUser.verb}"` && M.operationDetail(addUser, null, false) === null && M.operationDetail(addUser, verb("--x", false), true) === null, "…those are the detail, and only where there is a reason");
+    const whyPw = M.operationBlocked(addUser, pw, true, model)!;
+    check(/asks for a password/.test(whyPw) && /the Foundation Stack's command line/.test(whyPw) && !/env-control/.test(whyPw) && M.operationDetail(addUser, pw, true) === `on env-control: ${addUser.manager} ${addUser.verb}`, "blocked by a password: where to run it in plain words, the command in the detail");
+    check(M.managerWords(model, "foundation-manager") === "the Foundation Stack" && M.managerWords(model, "nobody-manager") === "nobody-manager" && M.managerWords(null, "x") === "x", "managerWords: a manager by its Stack, or its own name where no model says");
+    check(M.operationReason(addUser, null, null, true, true, model) === why && M.operationReason(addUser, null, null, true, false, model) === "your sign-in may only read", "operationReason: the same words; a sign-in that may only read comes first");
 
     // ── forms that pick (design §7) ──────────────────────────────────
     // The fields, as the server reads them.

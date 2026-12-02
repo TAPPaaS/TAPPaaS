@@ -870,8 +870,10 @@ and `where`, fills `args` (fixed positionals) and `values` (the form's first val
 and runs it through the shared operate components (`web/src/envoperate.tsx`): a preview
 first, then apply, a job in Activity; closing it reads the graph again. An entry that is
 malformed is left out and named under the Stacks graph, never a crash (`src/envcmdb.ts`
-`parseOperation`). A button that cannot run says why beside it: a sign-in that may only read,
-a verb the manager does not declare, a verb that reads a password from stdin.
+`parseOperation`). A button that cannot run says why beside it, in the operator's words: a
+sign-in that may only read; "the Foundation Stack installed here can't do this yet" (a verb the
+manager does not declare); a password to type, with where to run it (a verb that reads one from
+stdin). The verb or the command behind the reason is the button's tooltip, not on the page.
 
 The API: `GET /api/v1/cmdb/model` (the classes with their labels, owners, fields and counts;
 the declared relations; the operations; the problems), `GET /api/v1/cmdb/graph` (every object

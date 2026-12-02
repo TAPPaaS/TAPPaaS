@@ -666,21 +666,41 @@ export function fieldForm(
   return form;
 }
 
-/** Why an operation cannot be offered as a button, or null: the manager does
- *  not declare its verb, or the verb reads a password from stdin, which the
- *  console cannot pass on. */
-export function operationBlocked(op: EnvOperation, verb: ManifestVerb | null | undefined, manifestsRead: boolean): string | null {
-  if (!verb) return manifestsRead ? `${op.manager} does not offer this (no ${op.verb} among its verbs)` : null;
-  if (verb.preview.kind === "none" && /stdin/i.test(verb.preview.touches)) return "it asks for a password, which the console cannot pass on yet: run it on env-control";
+/** A manager in the operator's words: its Stack ("the Foundation Stack"), or
+ *  its own name where no installed model says whose it is. */
+export function managerWords(model: EnvModel | null | undefined, manager: string): string {
+  const stack = model?.classes.find((c) => c.owner === manager)?.stack ?? model?.lists?.find((l) => l.manager === manager)?.stack ?? null;
+  return stack ? `the ${stackLabel(stack)} Stack` : manager;
+}
+
+// The verb reads a password from stdin, which the console cannot pass on.
+const asksPassword = (verb: ManifestVerb): boolean => verb.preview.kind === "none" && /stdin/i.test(verb.preview.touches);
+
+/** Why an operation cannot be offered as a button, or null, in the
+ *  operator's words: the Stack installed here cannot do it (its manager does
+ *  not declare the verb), or the verb asks for a password. Nothing of the
+ *  command in it: that is operationDetail's. */
+export function operationBlocked(op: EnvOperation, verb: ManifestVerb | null | undefined, manifestsRead: boolean, model?: EnvModel | null): string | null {
+  if (!verb) return manifestsRead ? `${managerWords(model, op.manager)} installed here can't do this yet` : null;
+  if (asksPassword(verb)) return `it asks for a password, which this page can't take yet: run it from ${managerWords(model, op.manager)}'s command line`;
+  return null;
+}
+
+/** What is behind that reason, for whoever looks closer (a tooltip): the
+ *  verb the manager lacks, or the command to run. Null where the reason says
+ *  it all. */
+export function operationDetail(op: EnvOperation, verb: ManifestVerb | null | undefined, manifestsRead: boolean): string | null {
+  if (!verb) return manifestsRead ? `${op.manager} has no verb "${op.verb}"` : null;
+  if (asksPassword(verb)) return `on env-control: ${op.manager} ${op.verb}`;
   return null;
 }
 
 /** Why an operation's button cannot run on this object, or null: the
  *  sign-in may only read; the verb is not offered or reads a password; the
  *  object lacks what the operation fills in. */
-export function operationReason(op: EnvOperation, object: Fillable | null, verb: ManifestVerb | null | undefined, manifestsRead: boolean, mayOperate: boolean): string | null {
+export function operationReason(op: EnvOperation, object: Fillable | null, verb: ManifestVerb | null | undefined, manifestsRead: boolean, mayOperate: boolean, model?: EnvModel | null): string | null {
   if (!mayOperate) return "your sign-in may only read";
-  const blocked = operationBlocked(op, verb, manifestsRead);
+  const blocked = operationBlocked(op, verb, manifestsRead, model);
   if (blocked) return blocked;
   const filled = fillOperation(op, object, verb ?? null);
   return "missing" in filled ? filled.missing : null;
