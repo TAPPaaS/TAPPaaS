@@ -137,7 +137,8 @@ in
     enable = true;
     autoPrune = { enable = true; dates = "weekly"; flags = [ "--all" "--filter" "until=168h" ]; };
   };
-  environment.systemPackages = with pkgs; [ jq curl ];
+  # sqlite: stack-credential.sh puts a Stack manager's user in the server's database.
+  environment.systemPackages = with pkgs; [ jq curl sqlite ];
 
   systemd.services.woodpecker-env = {
     description = "Woodpecker: the server's and agent's environment";

@@ -49,6 +49,19 @@ module-manager module modify woodpecker --set 'woodpeckerAdmins=["lars"]'
 
 The name is their Forgejo username.
 
+### A Stack manager's credential
+
+A Stack manager that manages Woodpecker (devops-manager) gets its own Woodpecker user
+`stack-<manager>` and a token, issued by `stack-credential.sh` when either is installed and removed
+when either is deleted. Woodpecker makes users only when someone signs in through Forgejo and has no
+command line for tokens, so the hook puts the user in Woodpecker's database on the VM (`sqlite3`)
+with a random hash and makes its token on the mothership, signed with that hash as Woodpecker signs a
+personal token; it checks that Woodpecker takes the token before handing it over. The user is an
+**administrator**: only an administrator can list every repository switched on, the secrets by name
+and the crons. Woodpecker has no read-only administrator, so the manager only reads with it, but
+the token could do what an administrator can. A Woodpecker whose token format changes refuses the
+token, and the issue fails saying so. Tested offline by `test-stack-credential.sh`.
+
 ## What is not included
 
 - **Privileged plugins** (Docker-in-Docker image builds, `plugins/docker`). Allow one by name

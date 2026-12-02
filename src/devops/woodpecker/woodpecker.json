@@ -27,6 +27,11 @@
   "appVersion": "3.18.0",
   "woodpeckerAdmins": [],
   "woodpeckerRemoteAgents": false,
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 8000,
+    "contract": "woodpecker-reader/1"
+  },
   "config": {
     "cluster:vm": {
       "cores": 4,
