@@ -51,6 +51,15 @@ let
       ${fcfg.package}/bin/forgejo --work-path ${fcfg.stateDir} \
         --custom-path ${fcfg.customDir} --config ${fcfg.customDir}/conf/app.ini "$@"
   '';
+
+  # Every token of the forge, for a Stack manager's inventory (stack-credential.sh's
+  # inventory part): per token its account, name, scopes, when it was made and
+  # last used (Forgejo moves updated_unix on use). Never token_hash, token_salt or
+  # token_last_eight: the columns are named one by one, read-only.
+  tokenInventory = pkgs.writeShellScriptBin "forgejo-token-inventory" ''
+    exec ${pkgs.util-linux}/bin/runuser -u ${fcfg.user} -- ${pkgs.sqlite}/bin/sqlite3 -readonly -json ${fcfg.database.path} \
+      'SELECT u.lower_name AS account, t.name AS name, t.scope AS scope, t.created_unix AS created, t.updated_unix AS used, t.resource_all_repos AS allRepositories FROM access_token t JOIN "user" u ON u.id = t.uid ORDER BY u.lower_name, t.name;'
+  '';
 in
 {
   imports = [
@@ -251,6 +260,9 @@ in
   # had: tmpfiles skipped both lines and every nightly backup failed with
   # 217/USER (found on hrossen 2026-10-06, #282's live test).
   systemd.tmpfiles.rules = [
+    # A Stack manager's token inventory (below): its keys, one line per manager.
+    "d /var/lib/stack-inventory/.ssh 0700 stack-inventory stack-inventory -"
+    "f /var/lib/stack-inventory/.ssh/authorized_keys 0600 stack-inventory stack-inventory -"
     "d /var/lib/forgejo/repositories 0750 ${fcfg.user} ${fcfg.group} -"
     "d /var/backup/forgejo            0700 ${fcfg.user} ${fcfg.group} -"
   ];
@@ -302,5 +314,23 @@ in
 
   # === System packages ===
   # vim, wget, curl, htop and git come from the baseline.
-  environment.systemPackages = with pkgs; [ rsync sqlite forgejoCli ];
+  environment.systemPackages = with pkgs; [ rsync sqlite forgejoCli tokenInventory ];
+
+  # === A Stack manager's token inventory ===
+  # stack-inventory has no rights of its own: its keys (one line per manager,
+  # written by stack-credential.sh) each force the one command below, which it
+  # may run through sudo and nothing else.
+  users.groups.stack-inventory = { };
+  users.users.stack-inventory = {
+    isSystemUser = true;
+    group = "stack-inventory";
+    home = "/var/lib/stack-inventory";
+    createHome = true;
+    shell = pkgs.bashInteractive;
+  };
+  security.sudo.extraRules = [{
+    users = [ "stack-inventory" ];
+    runAs = "root";
+    commands = [{ command = "/run/current-system/sw/bin/forgejo-token-inventory"; options = [ "NOPASSWD" ]; }];
+  }];
 }

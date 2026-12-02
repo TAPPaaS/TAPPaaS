@@ -26,6 +26,14 @@
 # Putting it in the Owners teams takes an administrator's token: a throwaway
 # administrator is made for it and deleted again, its token with it, whatever
 # happens. `revoke` deletes the write account too.
+#
+# An inventory part, for every manager: the forge's API lists only an
+# account's own tokens, so `issue` also makes an ssh key for the manager whose
+# line on the VM's stack-inventory user forces one command,
+# forgejo-token-inventory (forgejo.nix): every token's account, name, scopes,
+# made and last used, never a value or a hash. The private key and the VM's
+# host key go into the credential as `inventory`; `revoke` removes the line.
+# A VM without the inventory user (an older forgejo) gets no inventory part.
 set -euo pipefail
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh" >/dev/null 2>&1 || true
 
@@ -49,6 +57,28 @@ api="${FORGEJO_API:-http://${host}:3000/api/v1}" # FORGEJO_API: tests
 public="$(jq -r '(.config["network:proxy"].proxyDomain // .proxyDomain // "") as $d
   | if $d != "" and (.proxyPublished != false) then "https://\($d)" else "" end' "${cfg}")"
 on_vm() { ${STACK_CRED_SSH:-ssh} -o BatchMode=yes -o ConnectTimeout=20 "tappaas@${host}" "$@"; }
+
+# The manager's inventory key: its line on stack-inventory replaced, the private
+# key and the VM's host key printed as JSON on stdout. Non-zero: no inventory.
+inventory_key() {
+  local d pub hostkey
+  d="$(mktemp -d)"
+  ssh-keygen -q -t ed25519 -N '' -C "stack-${mgr}-inventory" -f "${d}/k" >/dev/null 2>&1 || { rm -rf "${d}"; return 1; }
+  pub="$(cat "${d}/k.pub")"
+  on_vm 'bash -s' <<EOSH >/dev/null || { rm -rf "${d}"; return 1; }
+set -euo pipefail
+id stack-inventory >/dev/null 2>&1 || { echo "no stack-inventory user on ${host}" >&2; exit 1; }
+f=/var/lib/stack-inventory/.ssh/authorized_keys
+{ sudo grep -v ' stack-${mgr}-inventory\$' "\$f" 2>/dev/null || true
+  echo 'restrict,command="sudo -n /run/current-system/sw/bin/forgejo-token-inventory" ${pub}'; } | sudo tee "\$f.new" >/dev/null
+sudo chown stack-inventory:stack-inventory "\$f.new"; sudo chmod 0600 "\$f.new"; sudo mv "\$f.new" "\$f"
+EOSH
+  hostkey="$(${STACK_CRED_KEYSCAN:-ssh-keyscan} -t ed25519 -T 10 "${host}" 2>/dev/null | grep -v '^#' | head -1)"
+  [[ -n "${hostkey}" ]] || { rm -rf "${d}"; return 1; }
+  jq -cn --rawfile k "${d}/k" --arg h "${host}" --arg hk "${hostkey}" \
+    '{kind: "ssh-user", host: $h, port: 22, user: "stack-inventory", key: $k, hostKey: $hk, contract: "forgejo-token-inventory/1"}'
+  rm -rf "${d}"
+}
 
 # The write account gone, for certain: an owner of an organisation is deleted
 # only with --purge (Forgejo refuses a plain delete of a member of an Owners
@@ -112,6 +142,7 @@ case "${verb}" in
         --scopes ${scopes} --raw
     '" | tail -1 | tr -d '[:space:]')" || { echo "could not make ${account} on ${host}" >&2; exit 1; }
     [[ "${token}" =~ ^[0-9a-f]{40}$ ]] || { echo "${host} made no token for ${account}" >&2; exit 1; }
+    inventory="$(inventory_key)" || { inventory=""; echo "${host}: no token inventory for ${mgr} (no stack-inventory user there yet?)" >&2; }
     wtoken=""
     if [[ -n "${worgs}" ]]; then
       wtoken="$(issue_write)" || { delete_write_account || echo "remove ${waccount} on ${host} by hand: forgejo-admin admin user delete --purge --username ${waccount}" >&2; exit 1; }
@@ -121,15 +152,18 @@ case "${verb}" in
     fi
     jq -cn --arg i "${inst}" --arg u "http://${host}:3000" --arg v "token ${token}" --arg a "${account}" \
       --arg s "${scopes}" --arg p "${public}" --arg wv "${wtoken}" --arg wa "${waccount}" --arg ws "${wscopes}" \
-      --arg wo "${worgs}" \
+      --arg wo "${worgs}" --arg inv "${inventory}" \
       '{credential: 1, instance: $i, module: "forgejo", kind: "api-key", url: $u,
         header: "Authorization", value: $v, account: $a, tokenName: $a,
         scopes: ($s | split(",")), publicUrl: (if $p == "" then null else $p end), contract: "forgejo-reader/1"}
        + (if $wv == "" then {} else {write: {value: ("token " + $wv), header: "Authorization", account: $wa, tokenName: $wa,
-            scopes: ($ws | split(",")), organisations: ($wo | split("\n") | map(select(. != ""))), contract: "forgejo-writer/1"}} end)'
+            scopes: ($ws | split(",")), organisations: ($wo | split("\n") | map(select(. != ""))), contract: "forgejo-writer/1"}} end)
+       + (if $inv == "" then {} else {inventory: ($inv | fromjson)} end)'
     ;;
   revoke)
     delete_write_account || { echo "could not remove ${waccount} on ${host}" >&2; exit 1; }
+    on_vm "f=/var/lib/stack-inventory/.ssh/authorized_keys; [ -f \"\$f\" ] || exit 0; sudo grep -v ' stack-${mgr}-inventory\$' \"\$f\" | sudo tee \"\$f.new\" >/dev/null; sudo chown stack-inventory:stack-inventory \"\$f.new\"; sudo chmod 0600 \"\$f.new\"; sudo mv \"\$f.new\" \"\$f\"" \
+      || echo "could not remove ${mgr}'s inventory key on ${host}" >&2
     on_vm "sudo forgejo-admin admin user delete --username ${account} >/dev/null 2>&1 || true" \
       || { echo "could not reach ${host} to remove ${account}" >&2; exit 1; }
     ;;

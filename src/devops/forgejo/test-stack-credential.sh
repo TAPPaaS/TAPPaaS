@@ -53,7 +53,8 @@ done <<<"$(printf '%s\n' "${all}" | tr ';' '\n' | sed 's/&&/\n/g')"
 exit 0
 SH
 chmod +x "${T}/ssh"
-export STACK_CRED_SSH="${T}/ssh" FAKE_LOG="${T}/ssh.log" FAKE_DIR="${T}"
+printf '#!/usr/bin/env bash\necho "forgejo.srv.internal ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEHOSTKEY"\n' > "${T}/keyscan"; chmod +x "${T}/keyscan"
+export STACK_CRED_SSH="${T}/ssh" FAKE_LOG="${T}/ssh.log" FAKE_DIR="${T}" STACK_CRED_KEYSCAN="${T}/keyscan"
 PORT=$(( 30000 + RANDOM % 20000 ))
 node -e '
   const http = require("http"); const fs = require("fs"); const log = process.argv[1];
@@ -74,6 +75,18 @@ echo "== no organisations named: the read credential only =="
 out="$(./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
 [[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.write // "none")"' <<<"${out}")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb none" ]] && ok "issue: the read credential, no write part" || bad "issue without write (rc=${rc}): ${out}"
 grep -q "user create --username stack-devops-manager-write\|tappaas-tmp" "${FAKE_LOG}" && bad "a write account or a throwaway administrator was made" || ok "…and no write account made, no throwaway administrator"
+
+echo "== the token inventory part =="
+inv="$(jq -c '.inventory | {kind, host, port, user, hostKey, contract, key: (.key | startswith("-----BEGIN OPENSSH PRIVATE KEY-----"))}' <<<"${out}")"
+[[ "${inv}" == '{"kind":"ssh-user","host":"forgejo.srv.internal","port":22,"user":"stack-inventory","hostKey":"forgejo.srv.internal ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEHOSTKEY","contract":"forgejo-token-inventory/1","key":true}' ]] \
+  && ok "issue: an inventory part, the manager's private key and the VM's host key" || bad "inventory part: ${inv}"
+grep -q "restrict,command=\"sudo -n /run/current-system/sw/bin/forgejo-token-inventory\" ssh-ed25519 .* stack-devops-manager-inventory" "${FAKE_LOG}" \
+  && ok "…its key's line on stack-inventory forces the one inventory command, restricted" || bad "forced command: $(grep -A3 inventory "${FAKE_LOG}" | head -5)"
+grep -q "grep -v ' stack-devops-manager-inventory" "${FAKE_LOG}" && ok "…replacing the manager's line, not adding another" || bad "line not replaced"
+printf '#!/usr/bin/env bash\nexit 1\n' > "${T}/keyscan-down"; chmod +x "${T}/keyscan-down"
+out2="$(STACK_CRED_KEYSCAN="${T}/keyscan-down" ./stack-credential.sh issue forgejo devops-manager 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.inventory // "none")"' <<<"$(grep '^{' <<<"${out2}")")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb none" && "${out2}" == *"no token inventory for devops-manager"* ]] \
+  && ok "a VM that cannot give an inventory: the read credential all the same, and it says so" || bad "no inventory (rc=${rc}): ${out2}"
 
 echo "== organisations named for the manager =="
 : > "${FAKE_LOG}"
@@ -107,6 +120,7 @@ echo "== revoke =="
 : > "${FAKE_LOG}"
 FAKE_NO_PURGE=1 ./stack-credential.sh revoke forgejo devops-manager >/dev/null 2>&1 && bad "revoke passed though the write account stayed" || ok "revoke fails loudly when the write account stays"
 ./stack-credential.sh revoke forgejo devops-manager >/dev/null 2>&1; rc=$?
+grep -q "grep -v ' stack-devops-manager-inventory" "${FAKE_LOG}" && ok "revoke removes the manager's inventory key" || bad "inventory key not removed on revoke"
 [[ ${rc} -eq 0 ]] && ! grep -qx stack-devops-manager-write "${T}/accounts" && ! grep -qx stack-devops-manager "${T}/accounts" && grep -q "delete --purge --username stack-devops-manager-write" "${FAKE_LOG}" \
   && ok "revoke deletes the write account with --purge, and the read account" || bad "revoke (rc=${rc}): $(cat "${T}/accounts")"
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["tappaas"]}}' > "${T}/config/forgejo.json"

@@ -71,10 +71,19 @@ deletes the write account too; being an owner, it is deleted with `--purge`, and
 happen fails the issue or the revoke instead of passing unseen. A manager no longer named loses its
 write account at the next issue. Tested offline by `test-stack-credential.sh`.
 
+**Every token, for the manager's inventory.** Forgejo's API lists only an account's own tokens.
+So the credential also carries an `inventory` part: an ssh key for the VM's user `stack-inventory`,
+whose line forces one command, `forgejo-token-inventory`, which prints every token's account, name,
+scopes, when it was made and when it was last used, read-only from Forgejo's database. It never
+prints a token's hash, salt or last eight characters (the columns are named one by one; the fast
+tier checks it). The user may run that one command through sudo and nothing else. `revoke` removes
+the manager's line. A VM without the user (an older forgejo) gives no inventory part, and says so.
+
 **The credential file holds secrets.** On `env-control` it is
 `/var/lib/tappaas/stack/<manager>/credentials/<instance>.json`, readable by the manager's user only.
-The read token is its `value` (`"token …"`), the write token `write.value`: print the file with those
-left out, for example `jq 'del(.value, .write.value)'`, never `cat`.
+The read token is its `value` (`"token …"`), the write token `write.value`, the inventory's private
+key `inventory.key`: print the file with those left out, for example
+`jq 'del(.value, .write.value, .inventory.key)'`, never `cat`.
 
 ## Dependencies
 

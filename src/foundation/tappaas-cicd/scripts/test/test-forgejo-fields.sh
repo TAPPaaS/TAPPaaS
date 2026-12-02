@@ -27,6 +27,16 @@ command -v jq >/dev/null 2>&1 || { echo "jq not found — cannot run here."; exi
 PASS=0; FAIL=0
 ck() { if [[ "$2" == "$3" ]]; then echo "  ok: $1"; PASS=$((PASS+1)); else echo "  FAIL: $1 (expected '$2', got '$3')"; FAIL=$((FAIL+1)); fi; }
 
+# ── 0. the token inventory never prints a token's secret parts ───────────────
+echo "token inventory"
+SEL="$(grep -o "'SELECT [^']*'" "${FORGEJO}/forgejo.nix")"
+ck "the inventory names its columns: account, name, scope, made, used, all repositories" \
+    "u.lower_name AS account, t.name AS name, t.scope AS scope, t.created_unix AS created, t.updated_unix AS used, t.resource_all_repos AS allRepositories" \
+    "$(sed -E "s/^'SELECT (.*) FROM .*/\1/" <<<"${SEL}")"
+ck "…never token_hash, token_salt or token_last_eight, never *" "0" "$(grep -cE 'token_hash|token_salt|token_last_eight|\*' <<<"${SEL}")"
+ck "the forced command and the sudo rule name the same command" "2" \
+    "$( (grep -c 'command = "/run/current-system/sw/bin/forgejo-token-inventory"' "${FORGEJO}/forgejo.nix"; grep -c 'command="sudo -n /run/current-system/sw/bin/forgejo-token-inventory"' "${FORGEJO}/stack-credential.sh") | paste -sd+ - | bc)"
+
 # ── 1. one default, in both places ──────────────────────────────────────────
 echo "defaults agree"
 F="${FORGEJO}/fields.json"; NIX="${FORGEJO}/forgejo.nix"
