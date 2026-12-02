@@ -144,6 +144,6 @@ out="$("${SUB}" repo add TAPPaaSBiz/TAPPaaSBiz 2>&1)"; rc=$?
 [[ ${rc} == 1 && "$(lm_entry)" == "|/home/tappaas/bin/licence-manager credential" ]] && ok "repo add refuses it too" || bad "repo add on a licence repository (rc ${rc}): ${out}"
 out="$(echo "tok-ci3" | "${SUB}" set --host forge.example --no-check 2>&1)"
 [[ "$(lm_entry)" == "|/home/tappaas/bin/licence-manager credential" ]] && ok "renewing the subscription leaves the licence's entry alone" || bad "set overwrote the licence's entry: $(lm_entry)"
-"${SUB}" show --offline 2>&1 | grep -q "not registered" && bad "show warns about the licence's repository" || ok "show does not ask to re-register it"
+out="$("${SUB}" show --offline 2>&1)"; grep -q "not registered" <<<"${out}" && bad "show warns about the licence's repository" || ok "show does not ask to re-register it"
 
 echo; echo "${PASS} passed, ${FAIL} failed"; (( FAIL == 0 ))
