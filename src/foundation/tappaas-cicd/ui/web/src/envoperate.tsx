@@ -64,7 +64,7 @@ function OperationButton({ op, button, aria, object, g, model, manifests, reason
     const f = fieldForm(op, opened, g, model, filled.initial);
     // A form with fields is the administrator's to fill in first: its preview waits for them.
     const waits = Object.keys(f.labels).length > 0;
-    return [{ title, bin: op.manager, verb: op.verb, fixed: filled.fixed, initial: filled.initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, derive: f.derive, ...(waits ? { previewOnOpen: false } : {}) }];
+    return [{ title, bin: op.manager, verb: op.verb, fixed: filled.fixed, initial: filled.initial, plain: true, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, derive: f.derive, ...(waits ? { previewOnOpen: false } : {}) }];
   };
   return <OperateButton label={words} title={title} ariaLabel={aria} kind={verb?.destructive ? "danger" : undefined} steps={steps} />;
 }
@@ -150,7 +150,7 @@ export function VerbButton({ component, verb }: { component: string; verb: Manif
   const me = useMe();
   const label = verb.verb.charAt(0).toUpperCase() + verb.verb.slice(1);
   if (!canOperate(me)) return <Blocked label={label} why="your sign-in may only read" quiet />;
-  return <OperateButton label={label} title={`${component}: ${verb.verb}`} kind={verb.destructive ? "danger" : undefined} steps={[{ title: `${component}: ${verb.verb}`, bin: component, verb: verb.verb }]} />;
+  return <OperateButton label={label} title={`${component}: ${verb.verb}`} kind={verb.destructive ? "danger" : undefined} steps={[{ title: `${component}: ${verb.verb}`, plain: true, bin: component, verb: verb.verb }]} />;
 }
 
 // ── a team's people with their roles (ADR-057 T2) ───────────────────────
@@ -169,7 +169,7 @@ export function TeamPeople({ team, g, model }: { team: Opened & { id: string; cl
     const opened = { id: team.id, name: team.name, displayName: team.displayName ?? null };
     const filled = fillOperation(op, team, verb);
     const f = fieldForm(op, opened, g, model, "missing" in filled ? {} : filled.initial);
-    return [{ title, bin: op.manager, verb: op.verb, fixed: "missing" in filled ? [team.name] : filled.fixed, initial, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, hide: ["--remove"] }];
+    return [{ title, bin: op.manager, verb: op.verb, fixed: "missing" in filled ? [team.name] : filled.fixed, initial, plain: true, labels: f.labels, choices: f.choices, suggest: f.suggest, suggestNotes: f.suggestNotes, placeholders: f.placeholders, descriptions: f.descriptions, multiple: f.multiple, hide: ["--remove"] }];
   };
   return (
     <>

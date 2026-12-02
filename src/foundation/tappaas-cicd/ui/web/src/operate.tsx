@@ -38,7 +38,7 @@ export function JobView({ id, label, collapsed }: { id: string; label: string; c
 
 // One step of a flow; also embedded in a wizard of its own, which learns when
 // the change starts (onApplied) as well as when it ends (onDone).
-// untitled: the pop-up's own title already says it (a flow of this one step).
+// untitled: the pop-up's own title already says it (a plain flow of this one step).
 export function StepView({ step, me, onDone, onApplied, untitled }: { step: Step; me: Me | null; onDone: (ok: boolean) => void; onApplied?: (jobId: string) => void; untitled?: boolean }) {
   const form = useStepForm(step);
   const { verb, argv } = form;
@@ -77,7 +77,7 @@ export function Operate({ title, steps, onClose, closeWhenDone }: { title: strin
           key={i}
           step={s}
           me={me}
-          untitled={steps.length === 1 && s.title === title}
+          untitled={!!s.plain && steps.length === 1 && s.title === title}
           onDone={(ok) => {
             if (!ok) return;
             if (closeWhenDone && i === steps.length - 1) onClose(true);

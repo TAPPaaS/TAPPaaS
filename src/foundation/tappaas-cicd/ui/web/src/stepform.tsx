@@ -20,6 +20,7 @@ export interface Step extends ArgvStep {
   multiple?: string[]; // of the fields with choices or suggestions, those where several may be picked: one value, joined with commas
   derive?: Record<string, string>; // a field proposed from another as it is typed (a display name from a name), by target then source
   labels?: Record<string, string>;
+  plain?: boolean; // an operation in the operator's own words (the Environment Console's): its labels in the page's type, its title not repeated under the pop-up's
   descriptions?: Record<string, ReactNode>; // an option's text in the wizard's words, in place of the verb's help, by flag (by "@name": under a positional)
   placeholders?: Record<string, string>; // an example in place of the help's <arg>, by "@name" or flag
   kinds?: Record<string, FieldKind>; // a calendar in place of text, by "@name" or flag (an arg of <date> is one already)
@@ -95,8 +96,8 @@ function MultiPick({ offered, notes, free, value, set }: { offered: string[]; no
 function VerbForm({ step, verb, values, set: setRaw, part = "all" }: { step: Step; verb: ManifestVerb; values: Values; set: (v: Values) => void; part?: "all" | "bottom" }) {
   const set = (v: Values): void => setRaw(step.derive ? applyDerived(values, v, step.derive) : v);
   const label = (k: string, fallback: string) => step.labels?.[k] ?? fallback;
-  // A flag stands in the command font; the name a step gives it is the page's own words.
-  const named = (k: string): string | undefined => (step.labels?.[k] ? undefined : "mono");
+  // A flag stands in the command font; the name a plain step gives it is the page's own words.
+  const named = (k: string): string | undefined => (step.plain && step.labels?.[k] ? undefined : "mono");
   const { names: pos, options: opts, disruptions } = formParts(step, verb);
   const field = (key: string, arg0: string | null, choices: string[] | null, repeatable: boolean) => {
     const offered = step.choices?.[key] ?? choices;
