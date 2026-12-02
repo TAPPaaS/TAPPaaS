@@ -11,7 +11,7 @@
 //   node                   → list | add | delete
 //   repository             → list | add | modify | delete | reconcile
 //   support                → list | bundle | mail | test (support.ts)
-//   subscription           → set | show | clear | set-artifact-keeper | clear-artifact-keeper (subscription.sh)
+//   subscription           → set | show | clear | repo | repo-token | set-artifact-keeper | clear-artifact-keeper (subscription.sh)
 // Plus top-level lifecycle verbs:
 //   add        create the site singleton (= create-site.sh: cluster discovery)
 //   validate   validate site.json well-formed (= validate-site.sh)
@@ -352,7 +352,7 @@ export const HELP: HelpSpec = {
         ["--deep", "Forward --deep to each module test (heavy / regression suite; creates real VMs)."],
         ["--verbose", "Print every module test's whole output as it runs, instead of one line per module."],
       ] },
-    { usage: "subscription set --user <account> [--host <h>] [--repo <org/name>] [--branch <b>] [--switch] [--no-check]", effect: { noPreview: "stores this site's subscriber token in ~/secrets and registers git's credential helper for the forge" },
+    { usage: "subscription set --user <account> [--host <h>] [--repo <org/name>] [--branch <b>] [--switch] [--no-check]", effect: { noPreview: "stores this site's subscriber token in ~/secrets and registers git's credential helper for the repositories it reads, not the whole forge" },
       note: "(the token is read from the terminal, never from the command line)",
       options: [
         ["--user <account>", "The forge account the token was issued to (needed the first time)."],
@@ -366,6 +366,16 @@ export const HELP: HelpSpec = {
       options: [["--offline", "Do not ask the forge whether it accepts the token."]] },
     { usage: "subscription clear [--switch]", effect: { noPreview: "removes the token and the credential helper" },
       options: [["--switch", "Also point the TAPPaaS repository back at the public line."]] },
+    { usage: "subscription repo add|remove <org/name>", effect: { noPreview: "lets the subscription token read one more repository on its forge (or stops it), registering git's credential helper for that repository's URLs only" } },
+    { usage: "subscription repo-token set <org/name> --user <account> [--host <h>] [--no-check]", effect: { noPreview: "stores a repository's own read token in ~/secrets and registers git's credential helper for that repository's URLs only" },
+      note: "(for a repository read with an account of its own; the token is read from the terminal, never from the command line)",
+      options: [
+        ["--user <account>", "The forge account the token was issued to (needed the first time)."],
+        ["--host <h>", "The forge (default: the subscription's, else forgejo.tappaas.org)."],
+        ["--no-check", "Do not ask the forge whether the account can read the repository."],
+      ] },
+    { usage: "subscription repo-token clear <org/name> [--host <h>]", effect: { noPreview: "removes a repository's own token; nothing answers for it unless the subscription token reads it" },
+      options: [["--host <h>", "The forge (default: the subscription's, else forgejo.tappaas.org)."]] },
     { usage: "subscription set-artifact-keeper --user <account> [--host <h>] [--no-check]", effect: { noPreview: "stores this site's Artifact Keeper token (a closed solution's binaries) in ~/secrets" },
       note: "(the token is read from the terminal, never from the command line; account and token come on the hand-over sheet with the forge token)",
       options: [

@@ -21,10 +21,23 @@ site-manager subscription set --user <account> --switch
 ```
 
 The token is read from the terminal, stored in `~/secrets/subscription.json` (readable by the
-`tappaas` account only) and handed to git by a credential helper that answers for the forge's host
-and no other. It is never written to `site.json`, to a URL or to the repository's git config.
-`--switch` points the TAPPaaS repository at the subscriber line; without it, `set` prints the
-command that does.
+`tappaas` account only) and handed to git by a credential helper registered for the exact
+repository URLs the token reads (`credential.https://<host>/<org>/<name>` and its `.git`
+spelling, an empty reset first so no wider helper answers, with `useHttpPath`), and no other
+(ADR-002 D7): another repository on the same forge is answered by no helper. It is never written
+to `site.json`, to a URL or to the repository's git config. `--switch` points the TAPPaaS
+repository at the subscriber line; without it, `set` prints the command that does.
+
+A repository on the same forge that the subscription token also reads is added by name; one that
+is read with an account of its own gets its own token, answered for that repository only:
+
+```bash
+site-manager subscription repo add TAPPaaSBiz/devops-manager
+site-manager subscription repo-token set TAPPaaSBiz/TAPPaaSBiz --user <account>
+```
+
+Sites that had the older registration for the whole host are rewritten by migration 0030 on the
+update: the line and every repository the site reads on that host keep their credential.
 
 ```bash
 site-manager subscription show       # account, since when, whether the forge accepts the token
