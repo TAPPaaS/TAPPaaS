@@ -26,7 +26,8 @@ Subcommands:
   brand-ensure --site-name N [--logo F]     — the login page shows the site (#479)
                                               and point the default brand at it
   user-set-password <user> [--password …]   — set a password directly
-  user-recovery-link <user>                 — one-time password-reset link (needs the flow above)
+  user-recovery-link <user> [--valid-for 3d] [--json]
+                                            — one-time password-reset link (needs the flow above)
   app-password-issue <user> --label L       — a person's app password (mail, CalDAV, WebDAV), shown once
   app-password-list [<user>]                — app passwords with their age
   app-password-revoke <identifier>          — revoke one
@@ -53,6 +54,7 @@ import functools
 import json
 import os
 import sys
+from datetime import timezone
 from pathlib import Path
 
 import secrets
@@ -265,9 +267,18 @@ def cmd_user_set_password(mgr: AuthentikManager, args: argparse.Namespace) -> in
 
 
 def cmd_user_recovery_link(mgr: AuthentikManager, args: argparse.Namespace) -> int:
-    link = mgr.user_recovery_link(args.username)
-    if link:
-        print(link)
+    try:
+        res = mgr.user_recovery_link(args.username, args.valid_for)
+    except ValueError as e:
+        print(f"user-recovery-link: {e}", file=sys.stderr)
+        return 1
+    if res:
+        expires = res["expires"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if args.json:
+            print(json.dumps({"link": res["link"], "expires": expires}))
+        else:
+            print(res["link"])
+            print(f"valid until {expires}; one-time", file=sys.stderr)
         return 0
     print("no recovery flow configured on the brand — run "
           "'authentik-controller recovery-flow-ensure' (identity/update.sh does this "
@@ -649,6 +660,11 @@ def main(argv: list[str] | None = None) -> int:
 
     ur = sub.add_parser("user-recovery-link", help="print a one-time recovery/enrollment link")
     ur.add_argument("username")
+    ur.add_argument("--valid-for", default=None,
+                    help="how long the link works: 3d, 12h, 90m, 1w or Authentik's "
+                         "days=3;hours=2 (default 3 days; 1 minute to 30 days)")
+    ur.add_argument("--json", action="store_true",
+                    help='print {"link", "expires"} (expires in UTC, ISO 8601)')
     ur.set_defaults(handler=cmd_user_recovery_link)
 
     bg = sub.add_parser("app-bind-groups",

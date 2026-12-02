@@ -28,6 +28,11 @@ from identity_controller.authentik_manager import (
     RECOVERY_WRITE_STAGE_NAME,
     RECOVERY_PROMPT_PASSWORD,
     RECOVERY_PROMPT_PASSWORD_REPEAT,
+    RECOVERY_EXPIRED_STAGE_NAME,
+    RECOVERY_EXPIRED_POLICY_NAME,
+    RECOVERY_EXPIRED_MESSAGE,
+    RECOVERY_EXPIRED_EXPRESSION,
+    recovery_duration,
 )
 
 
@@ -861,6 +866,11 @@ class TestRecoveryFlowEnsure(unittest.TestCase):
             ("POST", "/stages/prompt/stages/"): {"pk": "PSTAGE"},
             ("GET", "/stages/user_write/"): {"results": []},
             ("POST", "/stages/user_write/"): {"pk": "WSTAGE"},
+            ("GET", "/stages/deny/"): {"results": []},
+            ("POST", "/stages/deny/"): {"pk": "DSTAGE"},
+            ("GET", "/policies/expression/"): {"results": []},
+            ("POST", "/policies/expression/"): {"pk": "POLICY"},
+            ("GET", "/policies/bindings/"): {"results": []},
             ("GET", "/flows/bindings/"): {"results": []},
             ("POST", "/flows/bindings/"): {"pk": "BINDING"},
             ("GET", "/core/brands/"): {"results": [dict(self.BRAND)]},
@@ -878,7 +888,16 @@ class TestRecoveryFlowEnsure(unittest.TestCase):
                 {"pk": "PSTAGE", "name": RECOVERY_PROMPT_STAGE_NAME}]},
             ("GET", "/stages/user_write/"): {"results": [
                 {"pk": "WSTAGE", "name": RECOVERY_WRITE_STAGE_NAME}]},
+            ("GET", "/stages/deny/"): {"results": [
+                {"pk": "DSTAGE", "name": RECOVERY_EXPIRED_STAGE_NAME,
+                 "deny_message": RECOVERY_EXPIRED_MESSAGE}]},
+            ("GET", "/policies/expression/"): {"results": [
+                {"pk": "POLICY", "name": RECOVERY_EXPIRED_POLICY_NAME,
+                 "expression": RECOVERY_EXPIRED_EXPRESSION}]},
+            ("GET", "/policies/bindings/"): {"results": [
+                {"pk": "PB", "target": "B0", "policy": "POLICY", "order": 0}]},
             ("GET", "/flows/bindings/"): {"results": [
+                {"pk": "B0", "target": "FLOW", "stage": "DSTAGE", "order": 5},
                 {"pk": "B1", "target": "FLOW", "stage": "PSTAGE", "order": 10},
                 {"pk": "B2", "target": "FLOW", "stage": "WSTAGE", "order": 20}]},
             ("GET", "/core/brands/"): {"results": [dict(self.BRAND, flow_recovery="FLOW")]},
@@ -895,15 +914,70 @@ class TestRecoveryFlowEnsure(unittest.TestCase):
         self.assertEqual(brand["json"], {"flow_recovery": "FLOW"})
         self.assertTrue(res["brand_changed"])
 
-    def test_binds_prompt_then_write_in_order(self):
+    def test_binds_expired_check_then_prompt_then_write_in_order(self):
         mgr, calls = _make_manager(self._fresh_routes())
         res = mgr.recovery_flow_ensure()
-        self.assertEqual(res["bindings_created"], 2)
+        self.assertEqual(res["bindings_created"], 3)
         bindings = [c["json"] for c in calls
                     if c["method"] == "POST" and c["path"] == "/flows/bindings/"]
-        self.assertEqual([b["stage"] for b in bindings], ["PSTAGE", "WSTAGE"])
-        self.assertEqual([b["order"] for b in bindings], [10, 20])
+        self.assertEqual([b["stage"] for b in bindings], ["DSTAGE", "PSTAGE", "WSTAGE"])
+        self.assertEqual([b["order"] for b in bindings], [5, 10, 20])
         self.assertTrue(all(b["target"] == "FLOW" for b in bindings))
+
+    def test_an_expired_or_used_link_is_refused_with_a_message(self):
+        # A link Authentik no longer knows opens the flow with no pending
+        # user: the first stage denies with a message of its own, instead of
+        # the password prompt that then fails at the write stage (1 Dec).
+        mgr, calls = _make_manager(self._fresh_routes())
+        mgr.recovery_flow_ensure()
+        deny = next(c["json"] for c in calls
+                    if c["method"] == "POST" and c["path"] == "/stages/deny/")
+        self.assertEqual(deny, {"name": RECOVERY_EXPIRED_STAGE_NAME,
+                                "deny_message": "This link has expired or was already used. "
+                                                "Ask your administrator for a new one."})
+        policy = next(c["json"] for c in calls
+                      if c["method"] == "POST" and c["path"] == "/policies/expression/")
+        self.assertIn('"pending_user" not in request.context', policy["expression"])
+        pb = next(c["json"] for c in calls
+                  if c["method"] == "POST" and c["path"] == "/policies/bindings/")
+        # Bound to the deny stage's flow binding, not to the flow itself.
+        self.assertEqual((pb["target"], pb["policy"], pb["negate"]), ("BINDING", "POLICY", False))
+        first = next(c["json"] for c in calls
+                     if c["method"] == "POST" and c["path"] == "/flows/bindings/")
+        # Evaluated when reached, against the plan's context (where the link's
+        # pending user is), not when the plan is made.
+        self.assertEqual((first["evaluate_on_plan"], first["re_evaluate_policies"]), (False, True))
+
+    def test_the_expression_passes_only_without_a_pending_user(self):
+        def run(context):
+            ns = {}
+            body = "".join("    " + ln + "\n" for ln in RECOVERY_EXPIRED_EXPRESSION.splitlines())
+            exec("def f(request):\n" + body, ns)  # noqa: S102 — our own constant
+            return ns["f"](type("R", (), {"context": context})())
+        self.assertTrue(run({}))
+        self.assertFalse(run({"pending_user": object()}))
+
+    def test_reconciles_a_drifted_deny_message_and_expression(self):
+        routes = self._converged_routes()
+        routes[("GET", "/stages/deny/")] = {"results": [
+            {"pk": "DSTAGE", "name": RECOVERY_EXPIRED_STAGE_NAME, "deny_message": "old"}]}
+        routes[("GET", "/policies/expression/")] = {"results": [
+            {"pk": "POLICY", "name": RECOVERY_EXPIRED_POLICY_NAME, "expression": "return True"}]}
+        mgr, calls = _make_manager(routes)
+        mgr.recovery_flow_ensure()
+        paths = {c["path"] for c in calls if c["method"] == "PATCH"}
+        self.assertIn("/stages/deny/DSTAGE/", paths)
+        self.assertIn("/policies/expression/POLICY/", paths)
+        self.assertFalse([c for c in calls if c["method"] == "POST"])
+
+    def test_a_missing_policy_binding_is_restored(self):
+        routes = self._converged_routes()
+        routes[("GET", "/policies/bindings/")] = {"results": []}
+        mgr, calls = _make_manager(routes)
+        mgr.recovery_flow_ensure()
+        posts = [c for c in calls if c["method"] == "POST"]
+        self.assertEqual([c["path"] for c in posts], ["/policies/bindings/"])
+        self.assertEqual(posts[0]["json"]["target"], "B0")
 
     def test_prompt_asks_for_password_twice(self):
         # Two password-type fields is what makes Authentik enforce the match.
@@ -935,6 +1009,7 @@ class TestRecoveryFlowEnsure(unittest.TestCase):
     def test_moves_a_binding_left_at_the_wrong_order(self):
         routes = self._converged_routes()
         routes[("GET", "/flows/bindings/")] = {"results": [
+            {"pk": "B0", "target": "FLOW", "stage": "DSTAGE", "order": 5},
             {"pk": "B1", "target": "FLOW", "stage": "PSTAGE", "order": 10},
             {"pk": "B2", "target": "FLOW", "stage": "WSTAGE", "order": 5}]}
         mgr, calls = _make_manager(routes)
@@ -956,6 +1031,91 @@ class TestRecoveryFlowEnsure(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             mgr.recovery_flow_ensure()
 
+
+
+class TestRecoveryLink(unittest.TestCase):
+    """The link's validity: Authentik's default (30 min) is too short (1 Dec)."""
+
+    def _mgr(self, status=200):
+        mgr, calls = _make_manager({
+            ("GET", "/core/users/"): {"results": [{"pk": 7, "username": "andreas"}]},
+            ("POST", "/core/users/7/recovery/"): {"link": "http://x/if/flow/tappaas-recovery/?flow_token=T"},
+        })
+        if status != 200:
+            post = mgr._client.post.side_effect  # noqa: SLF001
+
+            def failing(path, json=None):
+                r = post(path, json=json)
+                r.status_code = status
+                return r
+            mgr._client.post.side_effect = failing  # noqa: SLF001
+        return mgr, calls
+
+    def test_default_is_three_days(self):
+        from datetime import datetime, timedelta, timezone
+        mgr, calls = self._mgr()
+        before = datetime.now(timezone.utc)
+        res = mgr.user_recovery_link("andreas")
+        sent = next(c for c in calls if c["method"] == "POST")
+        self.assertEqual(sent["json"], {"token_duration": "days=3"})
+        self.assertEqual(res["link"], "http://x/if/flow/tappaas-recovery/?flow_token=T")
+        self.assertLessEqual(abs(res["expires"] - before - timedelta(days=3)), timedelta(seconds=5))
+
+    def test_valid_for_is_sent_in_authentiks_format(self):
+        mgr, calls = self._mgr()
+        mgr.user_recovery_link("andreas", "12h")
+        self.assertEqual(next(c for c in calls if c["method"] == "POST")["json"],
+                         {"token_duration": "hours=12"})
+
+    def test_no_recovery_flow_is_none(self):
+        mgr, _ = self._mgr(status=400)
+        self.assertIsNone(mgr.user_recovery_link("andreas"))
+
+    def test_a_bad_duration_is_refused_before_authentik_is_asked(self):
+        mgr, calls = self._mgr()
+        with self.assertRaises(ValueError):
+            mgr.user_recovery_link("andreas", "forever")
+        self.assertFalse(calls)
+
+    def test_duration_forms(self):
+        from datetime import timedelta
+        self.assertEqual(recovery_duration(None), ("days=3", timedelta(days=3)))
+        self.assertEqual(recovery_duration("3d"), ("days=3", timedelta(days=3)))
+        self.assertEqual(recovery_duration("90m"), ("minutes=90", timedelta(minutes=90)))
+        self.assertEqual(recovery_duration("1w"), ("weeks=1", timedelta(weeks=1)))
+        self.assertEqual(recovery_duration("hours=1; minutes=30"),
+                         ("hours=1;minutes=30", timedelta(minutes=90)))
+        self.assertEqual(recovery_duration("days=1.5"), ("days=1.5", timedelta(hours=36)))
+        for bad in ("", "day=3", "3", "3y", "days=3;days=1", "hours=x", "31d", "30s", "-1d"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                recovery_duration(bad)
+
+    def test_cli_prints_the_link_and_json_with_expiry(self):
+        import argparse
+        from identity_controller.authentik_cli import cmd_user_recovery_link
+        mgr, _ = self._mgr()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = cmd_user_recovery_link(mgr, argparse.Namespace(username="andreas", valid_for="2d", json=False))
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.getvalue().strip(), "http://x/if/flow/tappaas-recovery/?flow_token=T")
+        self.assertIn("valid until", err.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = cmd_user_recovery_link(mgr, argparse.Namespace(username="andreas", valid_for=None, json=True))
+        got = __import__("json").loads(out.getvalue())
+        self.assertEqual(set(got), {"link", "expires"})
+        self.assertRegex(got["expires"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_cli_refuses_a_bad_duration(self):
+        import argparse
+        from identity_controller.authentik_cli import cmd_user_recovery_link
+        mgr, _ = self._mgr()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = cmd_user_recovery_link(mgr, argparse.Namespace(username="andreas", valid_for="soon", json=False))
+        self.assertEqual(rc, 1)
+        self.assertIn("3d", err.getvalue())
 
 
 class TestBeforeFilesApi(unittest.TestCase):

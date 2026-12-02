@@ -22,8 +22,9 @@ import httpx
 import hashlib
 import os
 import sys
+import re
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape as _xml_escape
 
 from . import app_passwords as ap
@@ -128,6 +129,51 @@ RECOVERY_PROMPT_STAGE_NAME = "tappaas-recovery-prompt"
 RECOVERY_WRITE_STAGE_NAME = "tappaas-recovery-write"
 RECOVERY_PROMPT_PASSWORD = "tappaas-recovery-field-password"
 RECOVERY_PROMPT_PASSWORD_REPEAT = "tappaas-recovery-field-password-repeat"
+# The first stage: a link that expired or was used opens the flow with no
+# pending user, and this stage says so instead of a password prompt that
+# then fails at the write stage with "Request has been denied".
+RECOVERY_EXPIRED_STAGE_NAME = "tappaas-recovery-expired"
+RECOVERY_EXPIRED_POLICY_NAME = "tappaas-recovery-no-pending-user"
+RECOVERY_EXPIRED_MESSAGE = ("This link has expired or was already used. "
+                            "Ask your administrator for a new one.")
+# Passes (so the deny stage runs) only when the flow has no pending user: the
+# link's flow_token is what puts one in the plan.
+RECOVERY_EXPIRED_EXPRESSION = 'return "pending_user" not in request.context\n'
+
+# How long a recovery link stays valid (Authentik's own default is 30 minutes,
+# too short for a link handed over by chat or mail).
+RECOVERY_LINK_VALID_FOR = "days=3"
+RECOVERY_LINK_MAX = timedelta(days=30)
+_DURATION_KEYS = ("weeks", "days", "hours", "minutes", "seconds")
+_DURATION_SHORT = {"w": "weeks", "d": "days", "h": "hours", "m": "minutes", "s": "seconds"}
+
+
+def recovery_duration(value: str | None) -> tuple[str, timedelta]:
+    """Parse a link validity: '3d', '12h', '90m', '1w' or Authentik's own
+    'days=3;hours=2'. Returns (Authentik's timedelta string, timedelta).
+
+    Authentik silently drops an unknown key (and a key with a space before
+    it), so the string sent is rebuilt here from parts that are known good.
+    Between 1 minute and 30 days; anything else is refused.
+    """
+    raw = (RECOVERY_LINK_VALID_FOR if value is None else value).strip().lower()
+    parts: dict[str, float] = {}
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([wdhms])", raw)
+    if m:
+        parts[_DURATION_SHORT[m.group(2)]] = float(m.group(1))
+    else:
+        for pair in raw.split(";"):
+            key, sep, num = pair.partition("=")
+            key = key.strip()
+            if not sep or key not in _DURATION_KEYS or key in parts \
+                    or not re.fullmatch(r"\d+(?:\.\d+)?", num.strip()):
+                raise ValueError(f"link validity {value!r}: give e.g. 3d, 12h, 90m or days=3;hours=2")
+            parts[key] = float(num.strip())
+    delta = timedelta(**parts)
+    if delta < timedelta(minutes=1) or delta > RECOVERY_LINK_MAX:
+        raise ValueError(f"link validity {value!r}: between 1 minute and 30 days")
+    text = ";".join(f"{k}={parts[k]:g}" for k in _DURATION_KEYS if k in parts)
+    return text, delta
 
 
 @dataclass
@@ -759,18 +805,26 @@ class AuthentikManager:
         if r.status_code not in (200, 204):
             r.raise_for_status()
 
-    def user_recovery_link(self, username: str) -> str | None:
-        """Return a one-time recovery/enrollment link, or None if no recovery flow
-        is configured on the brand (then the caller falls back to set_password).
+    def user_recovery_link(self, username: str, valid_for: str | None = None) -> dict | None:
+        """Return ``{"link", "expires"}`` for a one-time recovery link valid for
+        ``valid_for`` (see recovery_duration; default 3 days), or None if no
+        recovery flow is configured on the brand (then the caller falls back to
+        set_password). ``expires`` is an aware UTC datetime: Authentik does not
+        return the token's expiry, so it is reckoned from the request time
+        (Authentik's own clock may set it a moment later, never earlier).
         """
+        duration, delta = recovery_duration(valid_for)
         user = self.user_get(username)
         if not user:
             raise RuntimeError(f"user {username!r} not found")
-        r = self.client.post(f"/core/users/{user['pk']}/recovery/")
+        expires = datetime.now(timezone.utc) + delta
+        r = self.client.post(f"/core/users/{user['pk']}/recovery/",
+                             json={"token_duration": duration})
         if r.status_code in (400, 404):
             return None          # brand has no flow_recovery set → caller falls back
         r.raise_for_status()
-        return r.json().get("link")
+        link = r.json().get("link")
+        return {"link": link, "expires": expires} if link else None
 
     # ── Password recovery: admin-issued link, no SMTP (option B) ────────
     #
@@ -838,8 +892,9 @@ class AuthentikManager:
             return existing["pk"]
         return self._post_json("/stages/user_write/", body)["pk"]
 
-    def _flow_binding_ensure(self, flow_pk: str, stage_pk: str, order: int) -> bool:
-        """Bind a stage into a flow at ``order`` (idempotent). True if created.
+    def _flow_binding_ensure(self, flow_pk: str, stage_pk: str, order: int) -> tuple[bool, str]:
+        """Bind a stage into a flow at ``order`` (idempotent). Returns
+        (created, the binding's pk).
 
         Authentik ignores ?target= here as elsewhere, so the (target, stage)
         pair is matched client-side; a binding that exists at the wrong order
@@ -850,14 +905,51 @@ class AuthentikManager:
             if b.get("target") == flow_pk and b.get("stage") == stage_pk:
                 if b.get("order") != order:
                     self._patch_json(f"/flows/bindings/{b['pk']}/", {"order": order})
-                return False
-        self._post_json("/flows/bindings/", {
+                return False, b["pk"]
+        made = self._post_json("/flows/bindings/", {
             "target": flow_pk,
             "stage": stage_pk,
             "order": order,
             # Mirrors Authentik's own default-password-change bindings.
             "evaluate_on_plan": False,
             "re_evaluate_policies": True,
+        })
+        return True, made["pk"]
+
+    def _expression_policy_ensure(self, name: str, expression: str) -> str:
+        """Create/update an expression policy by name. Returns its pk."""
+        rows = self._get_json("/policies/expression/", page_size=1000).get("results", [])
+        existing = self._find_by_name(rows, name)
+        body = {"name": name, "expression": expression, "execution_logging": False}
+        if existing:
+            if existing.get("expression") != expression:
+                self._patch_json(f"/policies/expression/{existing['pk']}/", body)
+            return existing["pk"]
+        return self._post_json("/policies/expression/", body)["pk"]
+
+    def _deny_stage_ensure(self, name: str, message: str) -> str:
+        """Create/update a deny stage by name, showing ``message``. Returns its pk."""
+        rows = self._get_json("/stages/deny/", page_size=1000).get("results", [])
+        existing = self._find_by_name(rows, name)
+        body = {"name": name, "deny_message": message}
+        if existing:
+            if existing.get("deny_message") != message:
+                self._patch_json(f"/stages/deny/{existing['pk']}/", body)
+            return existing["pk"]
+        return self._post_json("/stages/deny/", body)["pk"]
+
+    def _policy_binding_ensure(self, target_pk: str, policy_pk: str) -> bool:
+        """Bind a policy to a target (here a flow-stage binding). True if created.
+
+        Matched client-side on (target, policy), as Authentik ignores ?target=.
+        """
+        rows = self._get_json("/policies/bindings/", page_size=1000).get("results", [])
+        for b in rows:
+            if b.get("target") == target_pk and b.get("policy") == policy_pk:
+                return False
+        self._post_json("/policies/bindings/", {
+            "target": target_pk, "policy": policy_pk, "order": 0,
+            "enabled": True, "negate": False, "timeout": 30,
         })
         return True
 
@@ -1048,10 +1140,21 @@ class AuthentikManager:
             RECOVERY_PROMPT_STAGE_NAME, [password_pk, repeat_pk],
         )
         write_stage_pk = self._user_write_stage_ensure(RECOVERY_WRITE_STAGE_NAME)
+        expired_stage_pk = self._deny_stage_ensure(RECOVERY_EXPIRED_STAGE_NAME, RECOVERY_EXPIRED_MESSAGE)
+        expired_policy_pk = self._expression_policy_ensure(
+            RECOVERY_EXPIRED_POLICY_NAME, RECOVERY_EXPIRED_EXPRESSION,
+        )
 
+        # First: an expired or used link has no pending user, and is refused
+        # here with a message of its own. The binding is evaluated when the
+        # stage is reached (evaluate_on_plan False), against the plan's context,
+        # so a valid link's pending user skips it.
         bindings_created = 0
-        bindings_created += self._flow_binding_ensure(flow_pk, prompt_stage_pk, 10)
-        bindings_created += self._flow_binding_ensure(flow_pk, write_stage_pk, 20)
+        made, expired_binding_pk = self._flow_binding_ensure(flow_pk, expired_stage_pk, 5)
+        bindings_created += made
+        self._policy_binding_ensure(expired_binding_pk, expired_policy_pk)
+        bindings_created += self._flow_binding_ensure(flow_pk, prompt_stage_pk, 10)[0]
+        bindings_created += self._flow_binding_ensure(flow_pk, write_stage_pk, 20)[0]
 
         brand_changed, brand_domain = False, ""
         if attach_to_brand:
