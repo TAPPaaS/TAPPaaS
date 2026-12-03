@@ -24,6 +24,9 @@
 //   POST /api/v1/users/<name>/groups      {add?: [], remove?: []}: in or out of its groups
 //   PATCH /api/v1/users/<name>            {displayName?, email?}: a user who is only its own
 //   DELETE /api/v1/users/<name>           a user who is only its own
+//   POST /api/v1/users/<name>/recovery-link  {validFor?}: a one-time link for a user who is only its own
+//                                         to set a password (3 days unless validFor says, 1m to 30d); the
+//                                         link is in the answer's output, as in the site's own job
 //   POST /api/v1/groups                   {name, displayName}: a group of its own, named <environment>-<name>
 //   DELETE /api/v1/groups/<name>          one of its own groups, not <environment>-admins or -users
 //   GET  /api/v1/duties                   its roles (ADR-057: a role of the Environment, held on a team
@@ -464,6 +467,25 @@ export function removeGroup(rec: IdentityRecords, env: string, name: string): Ch
   return { ok: true, argv: ["identity-manager", "group", "delete", name], confirm: name };
 }
 
+const VALID_FOR = /^[1-9][0-9]{0,4}[mhdw]$/;
+
+/** A one-time link to set a password (identity-manager's reset-password
+ *  --link): only for a user who is this Environment's alone, never for one
+ *  who is also in another Environment's or a site group. identity-manager
+ *  checks the length (one minute to 30 days). */
+export function recoveryLink(rec: IdentityRecords, env: string, name: string, body: Rec): Change {
+  const u = userOf(rec, env, name);
+  if (!u) return refuse(404, `${name} is not one of ${env}'s users`);
+  if (u.shared) return refuse(403, `${name} is also in groups that are not ${env}'s: only the site's administrator sends them a link`);
+  if ((u.state ?? "active") !== "active") return refuse(409, `${name} is ${u.state}: a link would not let them in`);
+  const argv = ["identity-manager", "user", "reset-password", name, "--link"];
+  if (body.validFor !== undefined) {
+    if (typeof body.validFor !== "string" || !VALID_FOR.test(body.validFor)) return refuse(400, "validFor: a length such as 3d, 12h or 90m");
+    argv.push("--valid-for", body.validFor);
+  }
+  return { ok: true, argv };
+}
+
 /** Removing a user: only one who is this Environment's alone; one in other
  *  groups too is taken out of this Environment's groups instead. */
 export function removeUser(rec: IdentityRecords, env: string, name: string): Change {
@@ -747,6 +769,7 @@ export class FoundationPeer {
       }
       if (method === "POST" && !name) change = addUser(rec, env, await readJsonBody(req));
       else if (method === "POST" && name && sub === "groups") change = changeGroups(rec, env, name, await readJsonBody(req));
+      else if (method === "POST" && name && sub === "recovery-link") change = recoveryLink(rec, env, name, await readJsonBody(req));
       else if (method === "PATCH" && name && !sub) change = modifyUser(rec, env, name, await readJsonBody(req));
       else if (method === "DELETE" && name && !sub) change = removeUser(rec, env, name);
       else return sendJson(res, 405, { error: `${method} ${url.pathname}` });
