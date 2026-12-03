@@ -60,6 +60,23 @@ export const HELP: HelpSpec = {
         "name, and once TAPPaaS approves it, is moved to the platform's repository on the forge. Where that\n" +
         "stands is in config/platform-move.json and on the Health page.",
     },
+    {
+      usage: "subscribe [--name <name>] [--apply]",
+      effect: { apply: "--apply" },
+      options: [
+        ["--name N", "The site's name, when it is not registered yet and its own name cannot be used or is taken."],
+        ["--apply", "Register if needed, sync, and move the repositories. Without it: what would happen, and which repositories would move where."],
+      ],
+      details:
+        "Gets this site's licence and moves the repositories TAPPaaS controls onto what it gives: the\n" +
+        "platform to the line the licence names (with the platform subscription, TAPPaaSBiz/TAPPaaS on the\n" +
+        "site's line; on unstable, tappaas/TAPPaaS main), and the other repositories of TAPPaaS on Codeberg\n" +
+        "to their tappaas/<name> counterpart on the forge. The operator's own repositories, and those of\n" +
+        "other forges and organisations, are never touched. The licence's credential is used; no token is\n" +
+        "copied by hand. While TAPPaaS has not approved the site, nothing moves: the nightly update\n" +
+        "finishes the move once it has. Without --apply nothing is changed and home is not called; the\n" +
+        "plan is from the licence held (apply syncs first).",
+    },
     { usage: "show [--json] [--last-call]", effect: "read", options: [["--json", "The state as JSON (never a token)."], ["--last-call", "Exactly what the last call home sent, and its result."]] },
     {
       usage: "check <module> [--for install|update] [--no-sync]",
@@ -520,6 +537,114 @@ function noteMove(cfg: string, store: Store, state: "pending" | "refused", why =
   M.writeMove(cfg, state, state === "pending" ? M.WORDS.pending(name) : M.WORDS.refused(name, why), name);
 }
 
+// ── subscribe: the licence, and the repositories TAPPaaS controls onto it ──
+
+// Moves what the plan says (move.ts planRepositories), with the licence's
+// credential for the platform's line. Once nothing is left to move the
+// operator's request is done. Never moves a repository TAPPaaS does not control.
+function moveRepositories(store: Store, cfg: string, l: Licence): { notes: string[]; failed: number; waiting: number } {
+  const notes: string[] = [];
+  let failed = 0;
+  let waiting = 0;
+  const name = store.state().name ?? M.siteName(cfg);
+  for (const p of M.planRepositories(cfg, l)) {
+    if (p.action === "waits") {
+      waiting++;
+      notes.push(M.planLine(p));
+      continue;
+    }
+    if (p.action !== "move") continue;
+    const url = p.platform ? M.licencePlatform(l)!.url : `https://${p.to}`;
+    if (p.platform) {
+      if (!store.tokens().forge) {
+        waiting++;
+        notes.push(`${p.name}: waits for the forge token; the next sync brings it`);
+        continue;
+      }
+      G.setHelper(url);
+      store.updateState((s) => {
+        s.platformHelper = url;
+        s.helpers = [...new Set([...(s.helpers ?? []), url])];
+      });
+    }
+    info(`moving ${p.name} from ${p.from} (${p.fromBranch}) to ${p.to} (${p.toBranch})`);
+    const res = spawnGuarded(process.env.SITE_MANAGER_BIN || "site-manager", ["repository", "modify", p.name, "--url", p.to!, "--branch", p.toBranch!], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    if (res.stdout) process.stdout.write(res.stdout);
+    if (res.stderr) process.stderr.write(res.stderr);
+    const now = siteRepos(cfg).find((r) => r.name === p.name);
+    const done = res.status === 0 && !!now && M.bareUrl(now.url ?? "") === p.to && now.branch === p.toBranch;
+    const from = `https://${p.from} (${p.fromBranch})`;
+    if (done) {
+      if (p.platform) M.writeMove(cfg, "moved", M.WORDS.moved(url), name, url, from);
+      notes.push(`${p.name} now follows ${p.to} (${p.toBranch}); the next update comes from there`);
+    } else {
+      failed++;
+      const why = res.status === 0 ? "the site's repositories still name the old place" : M.modifyError(`${res.stdout ?? ""}\n${res.stderr ?? ""}`) || `site-manager repository modify exit ${res.status ?? "signal"}`;
+      if (p.platform) M.writeMove(cfg, "switch-failed", M.WORDS.switchFailed(url, why), name, url, from);
+      notes.push(`moving ${p.name} to ${p.to} failed (${why}); it stays where it is and the next nightly update tries again`);
+    }
+  }
+  if (!failed && !waiting && store.state().subscribe) {
+    store.updateState((s) => {
+      delete s.subscribe;
+    });
+  }
+  return { notes, failed, waiting };
+}
+
+function subscribe(store: Store, cfg: string, name: string | undefined, apply: boolean): number {
+  const st = store.state();
+  const registered = store.hasKey() && !!st.name;
+  const want = (name ?? M.siteName(cfg)).trim().toLowerCase();
+  if (!homeConfigured()) die(`${NO_HOME}: update TAPPaaS, then subscribe`);
+  if (st.revoked) die(`this site's key is revoked (${known(store).revoked?.reason ?? "see show"}): ask TAPPaaS, or leave (licence-manager leave --confirm) and subscribe again`);
+  if (!registered && !NAME_RE.test(want)) die(`${name ? "--name" : `this site's name "${want}"`} cannot be a TAPPaaS site name (lower-case letters, digits and dashes, up to 32): give one with --name`);
+  if (!apply) {
+    const k = known(store);
+    let changes = !registered;
+    info(registered ? `Registered as ${st.name}${k.licence ? `; licence issued ${k.licence.issued.slice(0, 10)}` : st.homeState === "pending" ? "; waiting for TAPPaaS to approve it" : ""}.` : `Not registered: apply registers this site with TAPPaaS as ${want}, then syncs.`);
+    if (registered) info("Apply syncs with TAPPaaS, then moves the repositories as below.");
+    const plan = M.planRepositories(cfg, k.licence);
+    if (!k.licence) info("No licence yet: the repositories TAPPaaS controls move once TAPPaaS approves the site; the nightly update finishes it.");
+    info("");
+    info("Repositories:");
+    for (const p of plan) {
+      info(`  ${M.planLine(p)}`);
+      if (p.action === "move" || p.action === "waits") changes = true;
+    }
+    if (!plan.length) info("  (none)");
+    return changes ? 2 : 0;
+  }
+  if (!registered) {
+    info(`registering this site with TAPPaaS as ${want}`);
+    const r = registerCall(store, want);
+    if (!r.ok) {
+      if (r.code === "name-taken") die(`the name ${want} is taken at TAPPaaS: give another with --name`);
+      die(`not registered: ${r.why}`);
+    }
+    info(`  registered as ${r.name} (${r.state}); key ${S.fingerprint(store.key())}`);
+  }
+  store.updateState((s) => {
+    s.subscribe = true;
+  });
+  const rc = sync(store, cfg, { nightly: false, registerRepos: true, move: true, switchNow: false });
+  if (rc !== 0) return rc;
+  const lic = known(store).licence;
+  if (store.state().homeState !== "licensed" || !lic) {
+    info(`${YW}Waiting for TAPPaaS${CL} to approve ${store.state().name}: nothing moves yet. Send TAPPaaS the name, or the key ${S.fingerprint(store.key())}. Once approved, the nightly update moves the repositories.`);
+    return 0;
+  }
+  const r = moveRepositories(store, cfg, lic);
+  for (const n of r.notes) info(`  ${n}`);
+  for (const p of M.planRepositories(cfg, lic).filter((x) => x.action === "stays")) info(`  ${M.planLine(p)}`);
+  if (r.failed) {
+    warn(`${r.failed} repositor${r.failed === 1 ? "y" : "ies"} did not move (see above); the nightly update tries again`);
+    return 1;
+  }
+  info(`${GN}done${CL}: the repositories TAPPaaS controls follow the licence${r.waiting ? `; ${r.waiting} wait${r.waiting === 1 ? "s" : ""} for what the licence does not name yet` : ""}`);
+  return 0;
+}
+
 interface SyncOpts {
   nightly: boolean;
   registerRepos: boolean;
@@ -586,7 +711,8 @@ function sync(store: Store, cfg: string, o: SyncOpts): number {
   });
   const notes = takeTokens(store, key, lic.licence, Array.isArray(r.tokens) ? (r.tokens as IssuedToken[]) : []);
   notes.push(...applyRepositories(store, cfg, lic.licence, registerRepos));
-  if (o.move) notes.push(...movePlatform(store, cfg, lic.licence, o.switchNow));
+  if (o.move && o.switchNow && store.state().subscribe) notes.push(...moveRepositories(store, cfg, lic.licence).notes);
+  else if (o.move) notes.push(...movePlatform(store, cfg, lic.licence, o.switchNow));
   for (const e of Array.isArray(r.errors) ? (r.errors as string[]) : []) notes.push(`home: ${e}`);
   info(`${GN}licensed${CL} until ${lic.licence.validUntil.slice(0, 10)}: ${lic.licence.products.map((p) => `${p.module} (${p.state})`).join(", ") || "no paid module"}`);
   for (const n of notes) info(`  ${n}`);
@@ -746,7 +872,7 @@ export function run(argv: string[]): number {
   const cfg = defaultConfigDir();
   // A call home changes home (a registration, tokens issued, a key revoked):
   // simulated, it is said and not made.
-  if (simulating() && ["register", "sync", "rotate-key", "leave"].includes(args[0])) {
+  if (simulating() && (["register", "sync", "rotate-key", "leave"].includes(args[0]) || (args[0] === "subscribe" && args.includes("--apply")))) {
     console.error(`[simulate] licence-manager ${args.join(" ")}: calls home, not run`);
     return 0;
   }
@@ -756,6 +882,8 @@ export function run(argv: string[]): number {
       if (!name) die("register --name <name>");
       return register(store, cfg, name);
     }
+    case "subscribe":
+      return subscribe(store, cfg, opt(args, "--name"), args.includes("--apply"));
     case "sync":
       return sync(store, cfg, { nightly: args.includes("--nightly"), registerRepos: !args.includes("--no-repositories"), move: true, switchNow: !args.includes("--no-switch") });
     case "show":

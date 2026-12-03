@@ -45,6 +45,24 @@ site on Codeberg main and write `config/platform-move.json`, which the Health pa
 plain notice (`platform-move`); none of them fails an update. A taken name: `licence-manager
 register --name <another>`, and the next night does the rest.
 
+## Subscribe: the licence, and the repositories onto it
+
+`subscribe --apply` (the Licence page's one button) registers the site under its own name if it is
+not registered yet (`--name` when that name cannot be used or is taken), syncs, and moves the
+repositories TAPPaaS controls onto what the licence gives, with the licence's credential:
+
+| The site's repository | Moves to |
+|---|---|
+| TAPPaaS, from Codeberg or the forge (`tappaas/TAPPaaS`, `TAPPaaSBiz/TAPPaaS`) | the licence's platform line: with the platform subscription `TAPPaaSBiz/TAPPaaS` on the site's line (staging, canary, production); on unstable `tappaas/TAPPaaS` main |
+| another repository of TAPPaaS on Codeberg (Community, …) | `tappaas/<name>` on the forge, same branch |
+| any other: the operator's own, other forges, other organisations | stays |
+
+Without `--apply` it changes nothing and does not call home: it lists what would move where, and what
+stays, from the licence held (exit 2 when something would change). While TAPPaaS has not approved the
+site nothing moves; the request is kept, and the nightly sync makes the move once the licence is in.
+A repository that cannot move is named, and the nightly tries again. A site that never asked is
+never moved this way.
+
 ## The rules
 
 | | |
@@ -79,6 +97,7 @@ then fails. Every sync warns, until it is removed, with `site-manager repository
 
 ```
 licence-manager register --name <name>
+licence-manager subscribe [--name <name>] [--apply]
 licence-manager sync [--nightly] [--no-repositories] [--no-switch]
 licence-manager show [--json] [--last-call]
 licence-manager check <module> [--for install|update] [--no-sync]

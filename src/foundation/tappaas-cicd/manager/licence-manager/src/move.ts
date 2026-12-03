@@ -103,14 +103,14 @@ export function readMove(cfg: string): MoveDoc | null {
   }
 }
 
-export function writeMove(cfg: string, state: MoveState, message: string, site: string, to: string | null = null): MoveDoc {
+export function writeMove(cfg: string, state: MoveState, message: string, site: string, to: string | null = null, from: string | null = null): MoveDoc {
   const prev = readMove(cfg);
   const now = new Date().toISOString();
   const d: MoveDoc = {
     v: 1,
     state,
     site,
-    from: prev?.from ?? `https://${CODEBERG_MAIN} (main)`,
+    from: from ?? prev?.from ?? `https://${CODEBERG_MAIN} (main)`,
     to: to ?? prev?.to ?? null,
     message,
     since: prev && prev.state === state ? prev.since : now,
@@ -140,6 +140,82 @@ export const WORDS = {
   unreachable: (why: string) => `This site follows TAPPaaS main on Codeberg, which no longer changes, and could not register with TAPPaaS (${why}). The next nightly update tries again.`,
   approved: (n: string, to: string) => `Site ${n} is approved: the next nightly update moves TAPPaaS to ${to}.`,
   waitingPlatform: (n: string) => `Site ${n} is approved; TAPPaaS has not yet given it the platform's repository on the forge. The nightly update moves the site once it has.`,
-  switchFailed: (to: string, why: string) => `The site is approved, but pointing TAPPaaS at ${to} failed (${why}). It stays on Codeberg main; the next nightly update tries again.`,
+  switchFailed: (to: string, why: string) => `The site is approved, but pointing TAPPaaS at ${to} failed (${why}). It stays where it is; the next nightly update tries again.`,
   moved: (to: string) => `TAPPaaS follows ${to}.`,
 };
+
+// ── subscribe: which of the site's repositories move where ───────────
+//
+// Only the repositories TAPPaaS controls ever move: the platform (TAPPaaS on
+// Codeberg, or tappaas/TAPPaaS or TAPPaaSBiz/TAPPaaS on the forge) to the
+// platform line the licence names, and the other repositories of TAPPaaS on
+// Codeberg (Community, …) to their tappaas/<name> counterpart on the forge, on
+// the same branch. Every other repository stays as it is.
+
+export const CODEBERG_ORG = "codeberg.org/TAPPaaS/";
+export const SUBSCRIBER_PLATFORM_PATH = "TAPPaaSBiz/TAPPaaS";
+
+export interface PlanItem {
+  name: string;
+  from: string; // host/path, as site.json has it
+  fromBranch: string;
+  to: string | null; // host/path; null when it stays
+  toBranch: string | null;
+  action: "move" | "already" | "stays" | "waits";
+  why: string;
+  platform: boolean;
+}
+
+// The platform line the licence names: the subscriber line, else main.
+export function licencePlatform(l: Licence | null): Repository | undefined {
+  if (!l) return undefined;
+  return l.repositories.find((r) => repoPathOf(r.url) === SUBSCRIBER_PLATFORM_PATH) ?? platformRepo(l);
+}
+
+function forgeHostOf(l: Licence | null): string | null {
+  const r = l?.repositories[0];
+  if (!r) return null;
+  const b = bareUrl(r.url);
+  return b.slice(0, b.indexOf("/"));
+}
+
+export function planRepositories(cfg: string, l: Licence | null): PlanItem[] {
+  const site = readJsonObject(join(cfg, "site.json")) as { repositories?: SiteRepo[] } | null;
+  const forge = forgeHostOf(l);
+  const target = licencePlatform(l);
+  const out: PlanItem[] = [];
+  for (const r of site?.repositories ?? []) {
+    if (typeof r.url !== "string" || typeof r.name !== "string") continue;
+    const from = bareUrl(r.url);
+    const fromBranch = r.branch ?? "";
+    const base = { name: r.name, from, fromBranch, to: null, toBranch: null };
+    const host = from.slice(0, from.indexOf("/"));
+    const onForge = [MAIN_PLATFORM_PATH, SUBSCRIBER_PLATFORM_PATH].includes(repoPathOf(from)) && (forge ? host === forge : host !== "codeberg.org");
+    if (from === CODEBERG_MAIN || onForge) {
+      if (!target) {
+        out.push({ ...base, action: "waits", why: l ? "the licence names no platform line" : "moves to the platform line the licence names", platform: true });
+        continue;
+      }
+      const to = bareUrl(target.url);
+      if (to === from && target.branch === fromBranch) out.push({ ...base, to, toBranch: target.branch, action: "already", why: "already follows the licence", platform: true });
+      else out.push({ ...base, to, toBranch: target.branch, action: "move", why: "the platform line the licence names", platform: true });
+      continue;
+    }
+    if (from.startsWith(CODEBERG_ORG)) {
+      const repo = from.slice(CODEBERG_ORG.length);
+      if (!forge) out.push({ ...base, action: "waits", why: "moves to its tappaas/" + repo + " counterpart on the forge, with the licence", platform: false });
+      else out.push({ ...base, to: `${forge}/tappaas/${repo}`, toBranch: fromBranch, action: "move", why: "its counterpart on the forge", platform: false });
+      continue;
+    }
+    out.push({ ...base, action: "stays", why: "not a repository of TAPPaaS", platform: false });
+  }
+  return out;
+}
+
+export function planLine(p: PlanItem): string {
+  const at = (u: string, b: string | null): string => `${u}${b ? ` (${b})` : ""}`;
+  if (p.action === "move") return `${p.name}: ${at(p.from, p.fromBranch)} → ${at(p.to!, p.toBranch)}`;
+  if (p.action === "already") return `${p.name}: stays at ${at(p.from, p.fromBranch)} (${p.why})`;
+  if (p.action === "waits") return `${p.name}: ${at(p.from, p.fromBranch)} ${p.why}`;
+  return `${p.name}: stays at ${at(p.from, p.fromBranch)} (${p.why})`;
+}

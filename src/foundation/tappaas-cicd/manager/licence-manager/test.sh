@@ -208,8 +208,9 @@ msite() { # <dir> <name> <url> <branch>
 #!/usr/bin/env bash
 echo "\$*" >> "${FIX}/$1/site-manager.log"
 [[ -f "${FIX}/$1/modify-fails" ]] && { printf '\\033[01;31m[ERROR]\\033[m   Module %s not found in new repository\\n' "'env-control'" >&2; exit 1; }
-if [[ "\$1 \$2 \$3" == "repository modify TAPPaaS" ]]; then
-    jq --arg u "\$5" --arg b "\$7" '.repositories |= map(if .name == "TAPPaaS" then .url = \$u | .branch = \$b else . end)' "${FIX}/$1/cfg/site.json" > "${FIX}/$1/s.tmp" && mv "${FIX}/$1/s.tmp" "${FIX}/$1/cfg/site.json"
+[[ -f "${FIX}/$1/modify-fails-\$3" ]] && { printf '\\033[01;31m[ERROR]\\033[m Cannot reach repository: https://%s\\n' "\$5" >&2; exit 1; }
+if [[ "\$1 \$2" == "repository modify" ]]; then
+    jq --arg n "\$3" --arg u "\$5" --arg b "\$7" '.repositories |= map(if .name == \$n then .url = \$u | .branch = \$b else . end)' "${FIX}/$1/cfg/site.json" > "${FIX}/$1/s.tmp" && mv "${FIX}/$1/s.tmp" "${FIX}/$1/cfg/site.json"
 fi
 SM
     chmod +x "${FIX}/$1/site-manager"
@@ -339,6 +340,96 @@ ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","platform":true
 MV ck register --name check-dev >/dev/null 2>&1
 MV ck check tool >/dev/null 2>&1
 [[ "$(siteurl ck)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ! grep -q 'modify' "${FIX}/ck/site-manager.log" 2>/dev/null && ok "move: check's own sync never moves the repository" || bad "check moved the site"
+
+# ── subscribe: the licence, and the repositories TAPPaaS controls onto it ──
+addrepo() { # <dir> <name> <url> <branch>
+    jq --arg n "$2" --arg u "$3" --arg b "$4" --arg p "${FIX}/$1/$2" '.repositories += [{name: $n, url: $u, branch: $b, path: $p}]' "${FIX}/$1/cfg/site.json" > "${FIX}/$1/s.tmp" && mv "${FIX}/$1/s.tmp" "${FIX}/$1/cfg/site.json"
+}
+repo() { jq -r --arg n "$2" '.repositories[] | select(.name == $n) | .url + " " + .branch' "${FIX}/$1/cfg/site.json"; }
+substate() { jq -r '.subscribe // false' "${FIX}/$1/secrets/licence/state.json" 2>/dev/null || echo none; }
+F="127.0.0.1:${PORT}"
+
+# an unstable site on Codeberg main, with Community and a repository of its own
+msite su sub-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+addrepo su Community "codeberg.org/TAPPaaS/Community" main
+addrepo su mine "github.com/someone/mine" main
+addrepo su elsewhere "codeberg.org/someone/TAPPaaS" main
+ctl '{"state":"pending"}'
+n="$(calls)"; out="$(MV su subscribe 2>&1)"; rc=$?
+[[ ${rc} -eq 2 && "$(calls)" == "${n}" ]] && grep -q 'Not registered: apply registers this site with TAPPaaS as sub-dev' <<<"${out}" \
+    && grep -q 'mine: stays at github.com/someone/mine (main) (not a repository of TAPPaaS)' <<<"${out}" && grep -q 'elsewhere: stays at' <<<"${out}" \
+    && ok "subscribe: the preview calls nobody, exit 2, names the registration and what stays" || bad "subscribe preview (rc ${rc}): ${out}"
+ctl '{"attachOnRegister":true,"products":[],"issue":"good","platformOnly":true,"platform":true}'
+out="$(MV su subscribe --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(repo su TAPPaaS)" == "${F}/tappaas/TAPPaaS main" && "$(repo su Community)" == "${F}/tappaas/Community main" ]] \
+    && ok "subscribe --apply (unstable): registered, approved, TAPPaaS to tappaas/TAPPaaS main, Community to tappaas/Community" || bad "subscribe unstable (rc ${rc}): $(repo su TAPPaaS) / $(repo su Community)
+${out}"
+[[ "$(repo su mine)" == "github.com/someone/mine main" && "$(repo su elsewhere)" == "codeberg.org/someone/TAPPaaS main" ]] && ! grep -q 'modify mine\|modify elsewhere' "${FIX}/su/site-manager.log" \
+    && ok "…the operator's repository and another organisation's on Codeberg are untouched" || bad "subscribe touched others: $(cat "${FIX}/su/site-manager.log")"
+[[ "$(mstate su .state)" == moved && "$(substate su)" == false && -n "$(HOME="${FIX}/su/user" git config --global --get-all "credential.http://${F}/tappaas/TAPPaaS.helper")" ]] \
+    && ok "…the move recorded for Health, the licence's credential for the platform, the request done" || bad "subscribe state: $(mstate su .state) $(substate su)"
+out="$(MV su subscribe 2>&1)"; rc=$?
+[[ ${rc} -eq 0 ]] && grep -q 'TAPPaaS: stays at .*(already follows the licence)' <<<"${out}" && ok "…and the preview then has nothing to do (exit 0)" || bad "subscribe after (rc ${rc}): ${out}"
+
+# a production site on Codeberg stable with the platform subscription: TAPPaaSBiz/TAPPaaS production
+msite sp sub-prod "codeberg.org/TAPPaaS/TAPPaaS" stable
+addrepo sp Community "codeberg.org/TAPPaaS/Community" stable
+ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","line":"production"}'
+out="$(MV sp subscribe --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(repo sp TAPPaaS)" == "${F}/TAPPaaSBiz/TAPPaaS production" && "$(repo sp Community)" == "${F}/tappaas/Community stable" ]] \
+    && ok "subscribe --apply (production): TAPPaaS to TAPPaaSBiz/TAPPaaS production; Community keeps its branch" || bad "subscribe production (rc ${rc}): $(repo sp TAPPaaS)
+${out}"
+[[ -n "$(HOME="${FIX}/sp/user" git config --global --get-all "credential.http://${F}/TAPPaaSBiz/TAPPaaS.helper")" ]] && ok "…read with the licence's credential, no hand token" || bad "subscribe production: no helper for TAPPaaSBiz/TAPPaaS"
+MV sp sync --nightly >/dev/null 2>&1
+[[ -n "$(HOME="${FIX}/sp/user" git config --global --get-all "credential.http://${F}/TAPPaaSBiz/TAPPaaS.helper")" ]] && ok "…and the nightly sync keeps that credential" || bad "nightly dropped the platform helper"
+
+# a staging site already on the forge's tappaas/TAPPaaS: to TAPPaaSBiz/TAPPaaS staging
+msite ss sub-stag "${F}/tappaas/TAPPaaS" staging
+ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","line":"staging"}'
+MV ss register --name sub-stag >/dev/null 2>&1; MV ss sync >/dev/null 2>&1
+out="$(MV ss subscribe 2>&1)"; rc=$?
+[[ ${rc} -eq 2 ]] && grep -q "TAPPaaS: ${F}/tappaas/TAPPaaS (staging) → ${F}/TAPPaaSBiz/TAPPaaS (staging)" <<<"${out}" && ok "subscribe (staging): the preview lists the move" || bad "subscribe staging preview (rc ${rc}): ${out}"
+MV ss subscribe --apply >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 && "$(repo ss TAPPaaS)" == "${F}/TAPPaaSBiz/TAPPaaS staging" ]] && ok "…and apply makes it" || bad "subscribe staging (rc ${rc}): $(repo ss TAPPaaS)"
+
+# pending: nothing moves; the nightly finishes once approved
+msite sw sub-wait "codeberg.org/TAPPaaS/TAPPaaS" stable
+ctl '{"state":"pending"}'
+out="$(MV sw subscribe --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(repo sw TAPPaaS)" == "codeberg.org/TAPPaaS/TAPPaaS stable" && "$(substate sw)" == true ]] && grep -q 'Waiting for TAPPaaS' <<<"${out}" \
+    && ok "subscribe pending: says so, nothing moves, the request kept" || bad "subscribe pending (rc ${rc}): ${out}"
+ctl '{"products":["tool"],"issue":"good","line":"production"}'
+MV sw sync --nightly >/dev/null 2>&1
+[[ "$(repo sw TAPPaaS)" == "${F}/TAPPaaSBiz/TAPPaaS production" && "$(substate sw)" == false ]] && ok "…the nightly sync after approval moves it" || bad "pending then nightly: $(repo sw TAPPaaS) $(substate sw)"
+
+# a site that never asked: the nightly never moves a stable site
+msite sn sub-none "codeberg.org/TAPPaaS/TAPPaaS" stable
+MV sn register --name sub-none >/dev/null 2>&1; MV sn sync --nightly >/dev/null 2>&1
+[[ "$(repo sn TAPPaaS)" == "codeberg.org/TAPPaaS/TAPPaaS stable" ]] && ok "a stable site that never subscribed is not moved by the nightly" || bad "nightly moved an unasked site"
+
+# a move that fails: exit 1, named, the rest still moves, the request kept
+msite sf sub-fail "codeberg.org/TAPPaaS/TAPPaaS" stable
+addrepo sf Community "codeberg.org/TAPPaaS/Community" stable
+touch "${FIX}/sf/modify-fails-Community"
+out="$(MV sf subscribe --apply 2>&1)"; rc=$?
+[[ ${rc} -eq 1 && "$(repo sf TAPPaaS)" == "${F}/TAPPaaSBiz/TAPPaaS production" && "$(repo sf Community)" == "codeberg.org/TAPPaaS/Community stable" && "$(substate sf)" == true ]] \
+    && grep -q 'moving Community to .* failed (Cannot reach repository' <<<"${out}" && ok "subscribe: a repository that cannot move is named, exit 1, the rest moved" || bad "subscribe fail (rc ${rc}): ${out}"
+
+# refused, and a name that cannot be used
+msite sr sub-ref "codeberg.org/TAPPaaS/TAPPaaS" stable
+ctl '{"revoked":true}'
+out="$(MV sr subscribe --apply 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "$(repo sr TAPPaaS)" == "codeberg.org/TAPPaaS/TAPPaaS stable" ]] && grep -q 'not registered' <<<"${out}" && ok "subscribe refused: exit ${rc}, nothing moved" || bad "subscribe refused (rc ${rc}): ${out}"
+msite sb "Bad Name!" "codeberg.org/TAPPaaS/TAPPaaS" stable
+out="$(MV sb subscribe 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && ${rc} -ne 2 ]] && grep -q 'cannot be a TAPPaaS site name.*--name' <<<"${out}" && ok "subscribe: an unusable site name asks for --name" || bad "subscribe bad name (rc ${rc}): ${out}"
+ctl '{"state":"pending"}'
+out="$(MV sb subscribe --name taken --apply 2>&1)"; rc=$?
+[[ ${rc} -ne 0 ]] && grep -q 'taken at TAPPaaS: give another with --name' <<<"${out}" && ok "…a taken name asks for another" || bad "subscribe taken (rc ${rc}): ${out}"
+MV sb subscribe --name sub-good --apply >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 && "$(MV sb show --json 2>/dev/null | jq -r .name)" == sub-good ]] && ok "…and --name registers under the given name" || bad "subscribe --name (rc ${rc})"
+out="$(TAPPAAS_SIMULATE=1 MV sb subscribe --apply 2>&1)"
+grep -q 'simulate' <<<"${out}" && ok "subscribe --apply simulated: said, not run" || bad "subscribe simulated: ${out}"
 
 n="$(calls)"; out="$(TAPPAAS_SIMULATE=1 LM sync 2>&1)"
 [[ "$(calls)" == "${n}" ]] && grep -q 'simulate' <<<"${out}" && ok "simulated, sync says it and does not call home" || bad "simulated sync called home"

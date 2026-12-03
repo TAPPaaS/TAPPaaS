@@ -49,7 +49,8 @@ export interface State {
   repositoriesAdded?: string[]; // what sync registered (and so may unregister)
   helpers?: string[]; // the repository URLs whose credential helper sync set
   dropped?: string[]; // repositories the licence stopped naming that site.json still lists (added by hand)
-  platformHelper?: string; // the platform's own repository on the forge, once the site moved to it
+  platformHelper?: string;
+  subscribe?: boolean; // the operator asked (subscribe --apply): move what TAPPaaS controls once the licence names it // the platform's own repository on the forge, once the site moved to it
   akWritten?: boolean; // ~/secrets/artifact-keeper.json is ours
 }
 
