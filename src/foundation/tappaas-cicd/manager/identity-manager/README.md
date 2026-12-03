@@ -106,7 +106,7 @@ identity-manager <kind> show   <name> [--json]       [--config-dir DIR]   (alias
 identity-manager <kind> add    <name> [field flags]  [--force] [--config-dir DIR]
 identity-manager <kind> modify <name> [--set <field>=<value>]... [--unset <field>] [field flags]  [--config-dir DIR]
 identity-manager <kind> delete <name> [--force]      [--config-dir DIR]
-identity-manager user reset-password <name> [--link [--valid-for 3d] | --password-stdin]  [--config-dir DIR]
+identity-manager user reset-password <name> [--link [--valid-for 3d] [--once] | --password-stdin]  [--config-dir DIR]
 identity-manager -h | --help
 ```
 
@@ -220,11 +220,15 @@ flow `identity/update.sh` makes (`authentik-controller recovery-flow-ensure`); w
 it the verb says so. `--password-stdin` sets the password that is the first line of
 stdin — 8 characters or more, never on a command line, never printed — which is how
 the web console's "Reset a user's password" sets a temporary password; the console's
-other way is the link. The user must exist in `config/identities`.
+other way is the link. With `--once` the link is printed on a line that starts
+`one-time value:`: a console keeps that line out of the job's output, Activity and logs
+and shows it once to whoever ran the verb (an Environment's link goes this way). The
+user must exist in `config/identities`.
 
 ```
 identity-manager user reset-password lars                 # the link, on stdout
 identity-manager user reset-password lars --valid-for 12h # a shorter-lived link
+identity-manager user reset-password lars --once          # the link, for a console to show once
 printf '%s\n' "$pw" | identity-manager user reset-password lars --password-stdin
 ```
 

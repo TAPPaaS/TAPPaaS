@@ -26,7 +26,7 @@
 //   DELETE /api/v1/users/<name>           a user who is only its own
 //   POST /api/v1/users/<name>/recovery-link  {validFor?}: a one-time link for a user who is only its own
 //                                         to set a password (3 days unless validFor says, 1m to 30d); the
-//                                         link is in the answer's output, as in the site's own job
+//                                         link is in the answer's `once` alone, never in a job's output
 //   POST /api/v1/groups                   {name, displayName}: a group of its own, named <environment>-<name>
 //   DELETE /api/v1/groups/<name>          one of its own groups, not <environment>-admins or -users
 //   GET  /api/v1/duties                   its roles (ADR-057: a role of the Environment, held on a team
@@ -478,7 +478,7 @@ export function recoveryLink(rec: IdentityRecords, env: string, name: string, bo
   if (!u) return refuse(404, `${name} is not one of ${env}'s users`);
   if (u.shared) return refuse(403, `${name} is also in groups that are not ${env}'s: only the site's administrator sends them a link`);
   if ((u.state ?? "active") !== "active") return refuse(409, `${name} is ${u.state}: a link would not let them in`);
-  const argv = ["identity-manager", "user", "reset-password", name, "--link"];
+  const argv = ["identity-manager", "user", "reset-password", name, "--link", "--once"];
   if (body.validFor !== undefined) {
     if (typeof body.validFor !== "string" || !VALID_FOR.test(body.validFor)) return refuse(400, "validFor: a length such as 3d, 12h or 90m");
     argv.push("--valid-for", body.validFor);
@@ -836,7 +836,10 @@ export class FoundationPeer {
     await this.reads.refreshIdentity().catch(() => undefined);
     const out = this.jobs.output(id).split("\n").slice(-20).join("\n");
     const ok = j?.state === "done" && j.exit === 0;
+    // A value its verb made to be shown once (a password link): in the answer
+    // alone, for the Environment's manager to show its operator once.
+    const once = this.jobs.takeOnceFor(id);
     this.cfg.log(`peer ${env}${actor ? ` (${actor})` : ""}: ${change.argv.slice(0, 3).join(" ")} → ${ok ? "done" : j?.state === "refused" ? "refused" : `exit ${j?.exit ?? "?"}`} (job ${id})`);
-    return sendJson(res, ok ? 200 : j?.state === "refused" ? 409 : j && j.state !== "done" ? 202 : 422, { data: { job: id, state: j?.state ?? "unknown", exit: j?.exit ?? null, output: out }, ...(ok ? {} : { error: j?.refused ?? `the change did not apply (exit ${j?.exit ?? "?"})` }) });
+    return sendJson(res, ok ? 200 : j?.state === "refused" ? 409 : j && j.state !== "done" ? 202 : 422, { data: { job: id, state: j?.state ?? "unknown", exit: j?.exit ?? null, output: out, ...(once ? { once } : {}) }, ...(ok ? {} : { error: j?.refused ?? `the change did not apply (exit ${j?.exit ?? "?"})` }) });
   }
 }

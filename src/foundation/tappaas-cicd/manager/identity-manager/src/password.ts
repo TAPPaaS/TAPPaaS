@@ -41,7 +41,8 @@ export function resetModeOf(flags: string[]): ResetMode | { error: string } {
   const stdin = v.rest.includes("--password-stdin");
   if (link && stdin) return { error: "user reset-password: --link or --password-stdin, not both" };
   if (stdin && v.validFor !== undefined) return { error: "user reset-password: --valid-for is for a link, not --password-stdin" };
-  const stray = v.rest.filter((f) => f !== "--link" && f !== "--password-stdin");
+  if (stdin && v.rest.includes("--once")) return { error: "user reset-password: --once is for a link, not --password-stdin" };
+  const stray = v.rest.filter((f) => f !== "--link" && f !== "--password-stdin" && f !== "--once");
   if (stray.length) return { error: `user reset-password: unknown option ${stray[0]}` };
   return stdin ? "stdin" : "link";
 }

@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   c = modifyUser(rec, "home", "erik", { email: "x@x.dk" });
   check(!c.ok && c.status === 404, "modify: another Environment's user is not even named");
   c = recoveryLink(rec, "home", "anna", {});
-  check(c.ok && c.argv.join(" ") === "identity-manager user reset-password anna --link", "recovery link: for a user who is only its own, three days by default");
+  check(c.ok && c.argv.join(" ") === "identity-manager user reset-password anna --link --once", "recovery link: for a user who is only its own, three days by default, the link to be shown once");
   c = recoveryLink(rec, "home", "anna", { validFor: "12h" });
   check(c.ok && c.argv.slice(-2).join(" ") === "--valid-for 12h", "recovery link: …or as long as asked");
   c = recoveryLink(rec, "home", "anna", { validFor: "3 days; rm" });
@@ -178,7 +178,8 @@ async function main(): Promise<void> {
       return { status: 201, job: { id: "j1" } };
     },
     get: () => ({ state: "done", exit: 0 }),
-    output: () => "added",
+    output: () => "added\n[console] a value to show once, kept for env:home alone and not written here",
+    takeOnceFor: () => ((created.at(-1)?.argv as string[] | undefined)?.includes("--once") ? ["https://id.example/recovery/s3cr3t"] : null),
   } as unknown as Jobs;
   let refreshed = 0;
   const peer = new FoundationPeer(
@@ -241,6 +242,11 @@ async function main(): Promise<void> {
   check(r.status === 200 && created[1].confirm === "anna", "DELETE /users/<name>: the job gets the typed name");
   r = await call("POST", "/api/v1/users/lars/groups", "home", { remove: ["installer"] });
   check(r.status === 403 && created.length === 2, "a refused change never becomes a job");
+  r = await call("POST", "/api/v1/users/anna/recovery-link", "home", { validFor: "3d" });
+  {
+    const d = r.json().data as { output: string; once?: string[] };
+    check(r.status === 200 && JSON.stringify(d.once) === JSON.stringify(["https://id.example/recovery/s3cr3t"]) && !d.output.includes("s3cr3t"), "POST /users/<name>/recovery-link: the link in the answer's once alone, not its output");
+  }
   r = await call("PUT", "/api/v1/modules", "home", {});
   check(r.status === 404, "nothing but users changes");
   // ── one of its modules, as the site console's page reads it ────────

@@ -29,6 +29,7 @@ import { revokeSessions, sessionRevokers, usersLosingAccess } from "./sessions";
 import { Action, PeopleModel, PrimitiveClient } from "./types";
 import { readFileSync as readFd } from "fs";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
+import { onceLine } from "../../../lib/ts/src/once";
 import { MODIFY_SHORTCUTS, SetError, expandSet } from "../../../lib/ts/src/setfields";
 import { CL, DieError, GN, RD, die, guarded, info, warn } from "../../../lib/ts/src/cli";
 import { CmdbObject } from "../../../lib/ts/src/cmdb";
@@ -128,10 +129,11 @@ export const HELP: HelpSpec = {
       details: FIELD_FLAGS,
     },
     {
-      usage: "user reset-password <name> [--link [--valid-for <duration>] | --password-stdin]", effect: { noPreview: "gives the user a new way in: a one-time link to set their own password (printed), or a password read from stdin" },
+      usage: "user reset-password <name> [--link [--valid-for <duration>] [--once] | --password-stdin]", effect: { noPreview: "gives the user a new way in: a one-time link to set their own password (printed), or a password read from stdin" },
       options: [
         ["--link", "(default) Print a one-time link where the user sets a password of their own, and when it stops working; the link is the authentication. Needs Authentik's recovery flow (identity's update.sh makes it)."],
         ["--valid-for <duration>", "How long the link works: 3d, 12h, 90m or 1w (default 3d; 1 minute to 30 days). An expired or used link says so and asks for a new one."],
+        ["--once", "Print the link as a value to show once: the console shows it to whoever ran this, once, and keeps it in no output, Activity or log."],
         ["--password-stdin", "Set the password that is the first line of stdin: never on a command line, never printed. The console's way; 8 characters or more."],
       ] },
     {
@@ -547,7 +549,9 @@ function cmdEntity(kind: string, opts: Opts, client: PrimitiveClient): void {
     } catch (e) {
       die(e instanceof Error ? e.message : String(e));
     }
-    for (const l of r.lines) info(l);
+    // --once: the link on a line of its own a console shows its operator once and never keeps.
+    const once = opts.rest.slice(2).includes("--once");
+    for (const l of r.lines) info(once && l === r.link ? onceLine(l) : l);
     return;
   }
 
