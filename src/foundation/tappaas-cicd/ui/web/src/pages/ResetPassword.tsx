@@ -8,8 +8,6 @@
 
 import { useMemo, useState } from "react";
 import { post, useRead } from "../api";
-import { Job } from "../types";
-import { stripAnsi } from "../jobs";
 import { ActStep } from "../flows";
 import { Step } from "../operate";
 import { useOpenedBy } from "../opener";
@@ -19,11 +17,6 @@ import { SecretStatus } from "./Setup";
 
 // What the activity is, on Day 2's card and at the top of the form.
 export const RESET_PASSWORD_TEXT = "Gives a user who cannot sign in a new way in: a one-time link where they set a password of their own, or a temporary password you hand over.";
-
-// The link in the verb's output: the first https URL.
-export function linkOf(output: string): string | null {
-  return /https?:\/\/\S+/.exec(stripAnsi(output))?.[0] ?? null;
-}
 
 type Way = "link" | "password";
 
@@ -42,24 +35,17 @@ export function ResetPasswordWizard({ onClose, user: preset }: { onClose: () => 
 
   const link: Step = useMemo(
     () => ({
-      title: `identity-manager user reset-password ${chosen || "<user>"} --link`,
+      title: `identity-manager user reset-password ${chosen || "<user>"} --link --once`,
       button: "Make the link",
       bin: "identity-manager",
       verb: "user reset-password",
       words: ["user", "reset-password"],
-      fixed: chosen ? [chosen, "--link"] : [],
+      fixed: chosen ? [chosen, "--link", "--once"] : [],
       only: [],
       hide: ["@name"],
       blocked: chosen ? undefined : "pick the user first",
-      note: "Asks Authentik for a one-time link. Whoever opens it sets the password of this user, so hand it to them the way you would a key. It expires unused.",
-      after: (j: Job) => {
-        const l = linkOf(j.output);
-        return l ? (
-          <p className="small">
-            <b>The link</b> <span className="mono">{l}</span> <button className="btn" onClick={() => void navigator.clipboard?.writeText(l)}>Copy</button>
-          </p>
-        ) : null;
-      },
+      // The link is shown once, to whoever made it (the job's "Show it once"), and kept in no output or Activity.
+      note: "Asks Authentik for a one-time link. Whoever opens it sets the password of this user, so hand it to them the way you would a key. It expires unused, and is shown to you once.",
     }),
     [chosen],
   );
@@ -82,9 +68,9 @@ export function ResetPasswordWizard({ onClose, user: preset }: { onClose: () => 
   ];
   const current = !chosen ? "user" : !done ? "way" : "tell";
 
-  // No record marks a reset under way (the link is in its job's output, a
-  // temporary password nowhere): closing asks only once there is something to lose.
-  const left = done?.way === "link" ? "the one-time link is shown here and in its job in Activity only: copy it first." : busy ? "the temporary password is being set; whether it was is in Activity." : null;
+  // No record marks a reset under way (the link is shown once, a temporary
+  // password nowhere): closing asks only once there is something to lose.
+  const left = done?.way === "link" ? "the one-time link is shown here once and kept nowhere: copy it first." : busy ? "the temporary password is being set; whether it was is in Activity." : null;
 
   return (
     <Wizard title="Reset a user's password" onClose={onClose} progress={left}>
