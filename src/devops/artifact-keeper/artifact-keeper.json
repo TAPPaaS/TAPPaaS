@@ -33,6 +33,12 @@
   "appVersion": "1.12.4",
   "artifactKeeperAdmins": [],
   "artifactKeeperRepositories": [],
+  "stackCredential": {
+    "kind": "api-key",
+    "port": 80,
+    "contract": "artifact-keeper-admin/1",
+    "replaces": true
+  },
   "config": {
     "cluster:vm": {
       "cores": 4,

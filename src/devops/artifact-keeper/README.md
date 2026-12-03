@@ -94,6 +94,25 @@ module-manager module modify artifact-keeper --set 'artifactKeeperAdmins=["lars"
 The name is their Authentik username. They become an administrator at the next update after
 their first sign-in.
 
+### A Stack manager's credential
+
+A Stack manager that manages Artifact Keeper (devops-manager: repositories, service accounts, their
+grants and tokens) gets a credential of its own from `stack-credential.sh`, handed straight to the
+manager's `credentials/` on `env-control` and kept nowhere else: a **service account**
+`svc-stack-<manager>`, made an **administrator**, with one token `stack-<manager>` of scope `admin`,
+no repository limit, 90 days. Artifact Keeper lets only an administrator make service accounts,
+tokens and grants, and a token acts as one only when its account is one and it carries `admin`. A
+service account rather than the built-in admin's own token: the admin keeps its tokens, the store's
+audit names the manager, and revoking deletes the account with every token it holds.
+
+The hook signs in with the built-in admin (`/var/lib/artifact-keeper/secrets/admin`) **once per
+run**: Artifact Keeper locks an account after a burst of sign-ins. Issuing again keeps the account,
+makes a new token, checks that it acts as an administrator, and only then revokes the older ones
+(`stackCredential.replaces`, so `stack-credentials.sh reissue` does not revoke first); a token the
+store refuses is revoked again and the old one stays. Renew within the 90 days with
+`stack-credentials.sh reissue <env-control instance>`. Removing the manager, or Artifact Keeper,
+deletes the account. Tested offline by `test-stack-credential.sh`.
+
 ## What is not included
 
 - **A Nix binary cache.** Artifact Keeper has no Nix format; that is the `nix-cache` module.
