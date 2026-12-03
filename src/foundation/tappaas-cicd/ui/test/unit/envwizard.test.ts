@@ -109,6 +109,32 @@ cv[2].attributes.module = "gitea";
 cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
 check(!cs.steps[1].done && cs.next === "gate", "neither holds: it still waits, and holds the steps after it");
 
+console.log("== done when nothing matches, and typed values ==");
+const off = parseWizard("devops-manager", "devops", {
+  title: "Offboard", path: "offboard", answers: { person: { label: "Person" }, team: { label: "Team" } },
+  steps: [
+    { id: "out", title: "Out of the team", stack: "foundation", verb: "team member", values: { "@team": "{answers.team}", "@person": "{answers.person}", "--remove": "true" },
+      done: { class: "foundation.user", name: "{answers.person}", absent: true, related: [{ relation: "member-of", to: { class: "foundation.role", name: "{answers.team}" } }] } },
+    { id: "bar", title: "Barred", waits: "you", done: [{ class: "devops.account", attr: { login: "{answers.person}", active: "false" } }, { class: "devops.account", absent: true, attr: { login: "{answers.person}" } }] },
+  ],
+}) as EnvWizard;
+check(typeof off === "object" && off.steps[0].done![0].absent && !off.steps[1].done![0].absent, "absent is read on a done");
+check(typeof parseWizard("m", "s", { title: "T", path: "t", answers: { name: {} }, steps: [{ id: "a", title: "A", verb: "x", values: { "@name": "{answers.name}" }, done: { class: "a.b", absent: "yes" } }] }) === "string", "…and only as true or false");
+const ov: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "bo", attributes: {} }, { id: "t", class: "foundation.role", name: "home-web", attributes: {} }, { id: "a", class: "devops.account", name: "forgejo/bo", attributes: { login: "bo", active: true } }];
+const or: CmdbRelationView[] = [{ type: "member-of", from: "u", to: "t" }];
+const oa = { person: "bo", team: "home-web" };
+let os = wizardState(off, oa, "home", new CmdbView(ov, or));
+check(!os.steps[0].done && os.next === "out", "still in the team: not done");
+or.length = 0;
+os = wizardState(off, oa, "home", new CmdbView(ov, or));
+check(os.steps[0].done && os.next === "bar", "out of the team (the user still there): done");
+ov[2].attributes.active = false;
+os = wizardState(off, oa, "home", new CmdbView(ov, or));
+check(os.steps[1].done && os.finished, "a value written as text, \"false\", matches the CMDB's false");
+ov.splice(2, 1);
+os = wizardState(off, oa, "home", new CmdbView(ov, or));
+check(os.steps[1].done, "…or no account at all: the other match, absent, holds");
+
 console.log("== in the model ==");
 const d = mkdtempSync(join(tmpdir(), "wizards-"));
 try {

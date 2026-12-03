@@ -29,6 +29,7 @@ export interface EnvAnswer extends EnvField {
 
 export interface EnvWizardDone {
   class: string;
+  absent: boolean; // done when no object matches: a person gone, a membership ended
   name: string | null;
   attr: Record<string, string>;
   related: { relation: string; walk: "outbound" | "inbound"; to: { class: string | null; name: string | null; attr: Record<string, string> } }[];
@@ -208,7 +209,8 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
         }
         related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name), attr: toAttr } });
       }
-      (done ??= []).push({ class: String(d.class), name: d.name === undefined ? null : str(d.name), attr, related });
+      if (d.absent !== undefined && typeof d.absent !== "boolean") return `${at}: done.absent is true or false`;
+      (done ??= []).push({ class: String(d.class), absent: d.absent === true, name: d.name === undefined ? null : str(d.name), attr, related });
     }
     const makesT = s.makes === undefined ? null : str(s.makes);
     // Every template names known things: answers, the environment, {each} in a step that runs per value, an earlier step.
@@ -272,25 +274,30 @@ export function fill(t: string, c: FillContext): string | null {
 const applies = (when: Record<string, string> | null, answers: Answers): boolean =>
   !when || Object.entries(when).every(([k, want]) => (want === "*" ? valuesOf(answers[k]).length > 0 : valuesOf(answers[k]).includes(want)));
 
+// A value a wizard writes as text, matched as the CMDB may hold it: "false"
+// also matches false, "3" also 3.
+const lit = (v: string): string | (string | number | boolean)[] =>
+  v === "true" ? [v, true] : v === "false" ? [v, false] : /^-?[0-9]+(\.[0-9]+)?$/.test(v) ? [v, Number(v)] : v;
+
 /** A step's `done`, filled in, as ADR-055 D4's match over its class. */
 export function doneMatch(d: EnvWizardDone, c: FillContext): Match | null {
   const name = d.name === null ? null : fill(d.name, c);
   if (d.name !== null && name === null) return null;
-  const attr: Record<string, string> = {};
+  const attr: Record<string, string | (string | number | boolean)[]> = {};
   for (const [k, t] of Object.entries(d.attr)) {
     const v = fill(t, c);
     if (v === null) return null;
-    attr[k] = v;
+    attr[k] = lit(v);
   }
   const related = [];
   for (const r of d.related) {
     const to = r.to.name === null ? null : fill(r.to.name, c);
     if (r.to.name !== null && to === null) return null;
-    const toAttr: Record<string, string> = {};
+    const toAttr: Record<string, string | (string | number | boolean)[]> = {};
     for (const [k, t] of Object.entries(r.to.attr)) {
       const v = fill(t, c);
       if (v === null) return null;
-      toAttr[k] = v;
+      toAttr[k] = lit(v);
     }
     related.push({ relation: r.relation, walk: r.walk, to: { ...(r.to.class ? { class: r.to.class } : {}), ...(to !== null ? { name: to } : {}), ...(Object.keys(toAttr).length ? { attr: toAttr } : {}) } });
   }
@@ -367,7 +374,8 @@ export function wizardState(w: EnvWizard, answers: Answers, environment: string,
       }
       const done = s.done ? s.done.some((d) => {
         const m = doneMatch(d, c);
-        return m ? anyHolds(view, d.class, m) : false;
+        if (!m) return false;
+        return d.absent ? !anyHolds(view, d.class, m) : anyHolds(view, d.class, m);
       }) : null;
       return { each: e, values: lacking.length ? null : values, missing: [...new Set(lacking)], done, makes: s.makes ? fill(s.makes, c) : null, waits: s.waits ? fill(s.waits, c) : null };
     });
