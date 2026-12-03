@@ -48,9 +48,16 @@ Environment Console lists it in its menu under your Stack, after your lists, at
   `{steps.<id>.name}`), optional `each` (once per value of an answer), `when`,
   `optional`, `makes` (a sentence of what it will make) and `done`: what the
   Environment CMDB holds once the step is done (`class`, `name`, `attr`,
-  `related`), the same match language as the Stack rules.
+  `related`, whose `to` may also match by `attr`), the same match language as the
+  Stack rules. `done` may be a list of such matches: the step is done when any holds.
+- A step may be another Stack's: `"stack": "foundation"` runs its verb with that
+  Stack's installed manager (the console orders the steps; no manager calls another).
+  Without that manager installed the step says so, and its `done` still ticks it.
+- A step may wait for someone else (`waits`: whom, a sentence such as "the site's
+  administrator, to let the team sign in"). It needs a `done`, may have a verb that
+  helps meanwhile, and holds the steps after it until its `done` holds: put what does
+  not need the wait before it.
 - Nothing about a wizard's progress is stored: the answers are a draft in the
   browser, and a step is ticked when its `done` holds, so the wizard resumes after
   a reload. Each step runs as a job with its preview.
-- Not offered yet: steps of another Stack's manager, secret answers, `rows`,
-  reopening a wizard on what it made, Run all, the check at the end.
+- Not offered yet: secret answers, `rows`, asking the site for a module, reopening a wizard on what it made, Run all, the check at the end.

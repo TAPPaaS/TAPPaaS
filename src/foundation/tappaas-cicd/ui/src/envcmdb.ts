@@ -183,6 +183,7 @@ export interface EnvModel {
 // One manager's model file, as read.
 export interface ModelFile {
   manager: string;
+  stack?: string | null; // its descriptor's Stack: a wizard's step of that Stack is run by this manager
   own: { name: string; label: string | null; description: string | null; fields: EnvClassField[] }[];
   stubs: string[];
   declared: EnvDeclared[];
@@ -428,7 +429,7 @@ export function readModelFiles(stackDir: string | null): ModelFile[] {
       continue; // not a manager's directory, or its model unreadable: nothing declared
     }
     const manager = String(d.component ?? comp);
-    const f: ModelFile = { manager, own: [], stubs: [], declared: [], operations: [], lists: [], skipped: [] };
+    const f: ModelFile = { manager, stack: str(d.stack), own: [], stubs: [], declared: [], operations: [], lists: [], skipped: [] };
     const classes = m.classes && typeof m.classes === "object" ? (m.classes as Record<string, unknown>) : {};
     for (const [name, raw] of Object.entries(classes)) {
       if (!ENV_CLASS.test(name) || !raw || typeof raw !== "object") continue;
@@ -549,8 +550,13 @@ export function envModel(rows: (CmdbClassRow & { label?: string | null; descript
     }
   }
   // The wizards: a path one of the console's pages, a list or an earlier wizard took is left out.
+  // A step of another Stack is run by that Stack's installed manager (the first, as for
+  // lists); with none installed the step names the Stack and still ticks from its done.
+  const stackManager = new Map<string, string>();
+  for (const f of used) if (f.stack && !stackManager.has(f.stack)) stackManager.set(f.stack, f.manager);
   const wizards: EnvWizard[] = [];
-  for (const w of used.flatMap((f) => f.wizards ?? [])) {
+  for (const w0 of used.flatMap((f) => f.wizards ?? [])) {
+    const w: EnvWizard = { ...w0, steps: w0.steps.map((s) => (s.stack ? { ...s, manager: stackManager.get(s.stack) ?? null } : s)) };
     const say = (error: string): number => problems.push({ component: w.manager, error });
     if (BUILT_IN_PAGES.includes(w.path) || w.path === "wizards") say(`wizard "${w.title}" left out: its path ${w.path} is one of the console's own pages`);
     else if (taken.has(w.path) || wizards.some((x) => x.path === w.path)) say(`wizard "${w.title}" left out: its path ${w.path} is taken`);
@@ -668,8 +674,12 @@ export class EnvCmdbReads {
       objects.map((o) => ({ id: o.id, class: o.class, name: o.name, label: o.displayName ?? undefined, attributes: o.attributes ?? {} })),
       relations.map((r) => ({ type: r.type, from: r.from.id, to: r.to.id, attributes: r.attributes ?? {} })),
     );
-    const known = verbs(w.manager);
-    const problems = known ? w.steps.filter((s) => !known.includes(s.verb)).map((s) => `step ${s.id}: ${w.manager} has no verb ${s.verb}`) : [];
+    const problems: string[] = [];
+    for (const s of w.steps) {
+      if (!s.verb || !s.manager) continue;
+      const known = verbs(s.manager);
+      if (known && !known.includes(s.verb)) problems.push(`step ${s.id}: ${s.manager} has no verb ${s.verb}`);
+    }
     return { ...wizardState(w, answers, environment, view), manager: w.manager, problems };
   }
 

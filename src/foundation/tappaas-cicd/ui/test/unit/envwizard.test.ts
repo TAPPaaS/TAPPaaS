@@ -63,7 +63,11 @@ for (const [o, want] of [
   [{ path: "Bad" }, "path"],
   [{ answers: { name: { label: "N" }, x: { label: "X" } } }, "used by no step"],
   [{ steps: [{ id: "a", title: "A", verb: "x", values: { "@name": "{answers.nope}" } }] }, "{answers.nope}"],
-  [{ steps: [{ id: "a", title: "A", verb: "x", stack: "other", values: { "@name": "{answers.name}" } }] }, "another Stack"],
+  [{ steps: [{ id: "a", title: "A", verb: "x", stack: "Bad Stack", values: { "@name": "{answers.name}" } }] }, "stack is not"],
+  [{ steps: [{ id: "a", title: "A", waits: "someone", values: { "@name": "{answers.name}" } }] }, "values without a verb"],
+  [{ steps: [{ id: "a", title: "A", verb: "x", waits: "{answers.name}", values: { "@name": "{answers.name}" } }] }, "needs done"],
+  [{ steps: [{ id: "a", title: "A", verb: "x", stdin: "{answers.name}", values: { "@name": "{answers.name}" } }] }, "stdin"],
+  [{ steps: [{ id: "a", title: "A", verb: "x", values: { "@name": "{answers.name}" }, done: [] }] }, "up to four"],
   [{ answers: { name: { kind: "secret" } } }, "secret"],
   [{ steps: [{ id: "a", title: "A", verb: "x", each: "name", values: { "@name": "{each}" } }] }, "holds one value"],
   [{ bogus: 1 }, "bogus is not one of"],
@@ -71,6 +75,38 @@ for (const [o, want] of [
   const r = wiz(o);
   check(typeof r === "string" && r.includes(want), `left out, and why: ${want}`);
 }
+
+console.log("== another Stack's step, waits, and done by any of several ==");
+const cross = parseWizard("devops-manager", "devops", {
+  title: "Onboard", path: "onboard",
+  answers: { name: { label: "User name" }, team: { label: "Team" } },
+  steps: [
+    { id: "user", title: "The user", stack: "foundation", verb: "user add", values: { "@name": "{answers.name}", "--groups": "{environment}-users" }, done: { class: "foundation.user", name: "{answers.name}" } },
+    { id: "gate", title: "The team may sign in", waits: "the site's administrator, to let {answers.team} sign in",
+      done: [{ class: "foundation.module", attr: { module: "forgejo", access: "everyone" } },
+             { class: "foundation.role", name: "{answers.team}", related: [{ relation: "may-use", to: { class: "foundation.module", attr: { module: "forgejo" } } }] }] },
+    { id: "own", title: "Own", stack: "devops", verb: "reconcile", done: { class: "devops.account", attr: { person: "{answers.name}" } } },
+  ],
+}) as EnvWizard;
+check(typeof cross === "object", "a wizard with a step of another Stack, a step that waits and a done of two kinds is read");
+check(cross.steps[0].stack === "foundation" && cross.steps[0].manager === null && cross.steps[2].stack === null && cross.steps[2].manager === "devops-manager", "…the foreign step names its Stack, its manager found later; a step naming its own Stack is the wizard's manager's");
+check(cross.steps[1].verb === null && cross.steps[1].waits !== null && cross.steps[1].done?.length === 2, "…a step that waits may have no verb, and is done by either match");
+const cv: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "andreas", attributes: {} }, { id: "t", class: "foundation.role", name: "home-web", attributes: {} }, { id: "f", class: "foundation.module", name: "forgejo", attributes: { module: "forgejo", access: "groups" } }];
+const cr: CmdbRelationView[] = [];
+const ca = { name: "andreas", team: "home-web" };
+let cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
+check(cs.steps[0].done && cs.next === "gate" && cs.steps[1].waits === "the site's administrator, to let home-web sign in" && cs.steps[1].runs[0].values !== null, "the user there: the step that waits is next, saying for whom");
+check(cs.steps[0].runs.length === 1 && cs.steps[0].manager === null && cs.steps[0].verb === "user add", "…the foreign step's state carries its Stack and verb");
+cr.push({ type: "may-use", from: "t", to: "f" });
+cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
+check(cs.steps[1].done && cs.next === "own", "the team may use the forge (related to a module by its attribute): it ticks, the steps after it go on");
+cr.length = 0;
+cv[2].attributes.access = "everyone";
+cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
+check(cs.steps[1].done, "…or the forge lets everyone in: the other match holds");
+cv[2].attributes.module = "gitea";
+cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
+check(!cs.steps[1].done && cs.next === "gate", "neither holds: it still waits, and holds the steps after it");
 
 console.log("== in the model ==");
 const d = mkdtempSync(join(tmpdir(), "wizards-"));
@@ -84,6 +120,11 @@ try {
   const em = envModel([], {} as Parameters<typeof envModel>[1], [], readModelFiles(d));
   const said = em.problems.map((p) => p.error).join("\n");
   check(em.wizards.map((x) => x.path).join() === "template-items", "the model's wizards: the template's example");
+  put("foundation-manager", { classes: { "foundation.user": { label: "User" } } });
+  put("devops-manager", { classes: { "devops.account": { label: "Account" } }, wizards: [{ title: "Onboard", path: "onboard", answers: { name: {} }, steps: [{ id: "user", title: "U", stack: "foundation", verb: "user add", values: { "@name": "{answers.name}" } }, { id: "s", title: "S", stack: "security", verb: "x y", values: { "@name": "{answers.name}" } }] }] });
+  const em2 = envModel([], {} as Parameters<typeof envModel>[1], [], readModelFiles(d));
+  const ob = em2.wizards.find((x) => x.path === "onboard");
+  check(ob?.steps[0].manager === "foundation-manager" && ob.steps[1].manager === null, "a step of another Stack is run by that Stack's installed manager; with none installed it has none");
   check(/path items is taken/.test(said) && /path health is one of the console's own pages/.test(said) && /wizard 4 left out/.test(said), "…one whose path a list or a page of the console has, and a malformed one, left out and said");
 } finally {
   rmSync(d, { recursive: true, force: true });

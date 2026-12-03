@@ -1,13 +1,17 @@
 // envwizard.ts — a Stack manager's wizards (ADR-056 D1): read from its model
 // file (`wizards`), checked, and their state derived from the Environment CMDB.
-// A wizard is an ordered checklist over the manager's own verbs; each step is a
-// job with its preview and apply, run by the console's operate flow. Its answers
+// A wizard is an ordered checklist over Stack managers' verbs: its own manager's,
+// and another Stack's where a step names it (`stack`, W2: the console orders
+// the steps, no manager calls another). Each step is a job with its preview and
+// apply, run by the console's operate flow. A step that `waits` is someone
+// else's (the site's administrator, the person being set up): it says who, may
+// offer a verb that helps meanwhile, and ticks when its `done` holds. Its answers
 // are a draft in the browser until a step is applied; a step is done when its
 // `done` holds in the CMDB (ADR-055 D4's match), so a wizard resumes after a
 // reload with nothing stored here.
 //
-// Not yet (W2–W5): steps of another Stack's manager, `makes` and reopening on an
-// object, Run all, secrets, `rows`, `waits`, the check at the end.
+// Not yet: `makes` and reopening on an object, Run all, secrets, `rows`, asking
+// the site for a module, the check at the end.
 
 import { CmdbView, Match, anyHolds } from "../../lib/ts/src/stack-rules";
 import { EnvField, parseField } from "./envcmdb";
@@ -27,19 +31,22 @@ export interface EnvWizardDone {
   class: string;
   name: string | null;
   attr: Record<string, string>;
-  related: { relation: string; walk: "outbound" | "inbound"; to: { class: string | null; name: string | null } }[];
+  related: { relation: string; walk: "outbound" | "inbound"; to: { class: string | null; name: string | null; attr: Record<string, string> } }[];
 }
 
 export interface EnvWizardStep {
   id: string;
   title: string;
   about: string | null;
-  verb: string;
+  stack: string | null; // another Stack whose manager has the verb; null: the wizard's own manager
+  manager: string | null; // the manager that runs it: the wizard's, or the installed one of that Stack (null: none installed)
+  verb: string | null; // null only for a step that waits and offers nothing to do meanwhile
+  waits: string | null; // whom the step waits for, a sentence template; it ticks when done holds
   values: Record<string, string>; // by flag or "@positional", templates
   each: string | null; // an answer with several values: the step runs once per value
   when: Record<string, string> | null;
   optional: boolean;
-  done: EnvWizardDone | null;
+  done: EnvWizardDone[] | null; // done when any of these holds
   makes: string | null;
 }
 
@@ -58,6 +65,7 @@ export interface EnvWizard {
 const WIZ_PATH = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,30}$/;
 const ANSWER = /^[a-z][A-Za-z0-9-]{0,30}$/;
+const STACK = /^[a-z][a-z0-9-]{0,30}$/;
 const CLASS = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 const PLACEHOLDER = /\{([A-Za-z0-9_.-]+)\}/g;
 const isMap = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -149,10 +157,14 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     if (steps.some((x) => x.id === id)) return `${at}: id ${id} twice`;
     const st = str(s.title)?.trim();
     if (!st) return `${at}: title is not a text`;
-    if (s.stack !== undefined && s.stack !== stack) return `${at}: a step of another Stack's manager is not offered yet`;
-    if (s.waits !== undefined || s.stdin !== undefined) return `${at}: waits and stdin are not offered yet`;
-    const verb = str(s.verb)?.trim();
-    if (!verb) return `${at}: verb is not a verb`;
+    if (s.stack !== undefined && (typeof s.stack !== "string" || !STACK.test(s.stack))) return `${at}: stack is not a Stack's name`;
+    const stepStack = s.stack === undefined || s.stack === stack ? null : String(s.stack);
+    if (s.stdin !== undefined) return `${at}: stdin is not offered yet`;
+    const waits = s.waits === undefined ? null : str(s.waits)?.trim() || null;
+    if (s.waits !== undefined && (!waits || waits.length > 200)) return `${at}: waits is not one short sentence`;
+    const verb = s.verb === undefined && waits ? null : str(s.verb)?.trim() || null;
+    if (!verb && !waits) return `${at}: verb is not a verb`;
+    if (!verb && s.values !== undefined) return `${at}: values without a verb`;
     const values: Record<string, string> = {};
     if (s.values !== undefined) {
       if (!isMap(s.values)) return `${at}: values is not an object`;
@@ -168,9 +180,11 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     const w = whenOf(s.when, at);
     if (typeof w === "string") return w;
     for (const k of Object.keys(w ?? {})) if (!names.has(k)) return `${at}: when names no answer ${k}`;
-    let done: EnvWizardDone | null = null;
-    if (s.done !== undefined) {
-      const d = s.done;
+    let done: EnvWizardDone[] | null = null;
+    if (waits && s.done === undefined) return `${at}: a step that waits needs done, which ticks it`;
+    const doneList = s.done === undefined ? [] : Array.isArray(s.done) ? s.done : [s.done];
+    if (s.done !== undefined && (doneList.length === 0 || doneList.length > 4)) return `${at}: done is one match, or a list of up to four`;
+    for (const d of doneList) {
       if (!isMap(d) || !str(d.class) || !CLASS.test(String(d.class))) return `${at}: done is not a class and what to match`;
       const attr: Record<string, string> = {};
       if (d.attr !== undefined) {
@@ -184,13 +198,21 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
       for (const [j, r] of (Array.isArray(d.related) ? d.related : d.related === undefined ? [] : [null]).entries()) {
         if (!isMap(r) || !str(r.relation)) return `${at}: done.related ${j + 1} is not a relation`;
         const to = isMap(r.to) ? r.to : {};
-        related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name) } });
+        const toAttr: Record<string, string> = {};
+        if (to.attr !== undefined) {
+          if (!isMap(to.attr)) return `${at}: done.related ${j + 1}: to.attr is not an object`;
+          for (const [k, v] of Object.entries(to.attr)) {
+            if (typeof v !== "string") return `${at}: done.related ${j + 1}: to.attr.${k} is not a template`;
+            toAttr[k] = v;
+          }
+        }
+        related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name), attr: toAttr } });
       }
-      done = { class: String(d.class), name: d.name === undefined ? null : str(d.name), attr, related };
+      (done ??= []).push({ class: String(d.class), name: d.name === undefined ? null : str(d.name), attr, related });
     }
     const makesT = s.makes === undefined ? null : str(s.makes);
     // Every template names known things: answers, the environment, {each} in a step that runs per value, an earlier step.
-    const templates = [...Object.values(values), ...(done ? [done.name ?? "", ...Object.values(done.attr), ...done.related.flatMap((r) => [r.to.name ?? ""])] : []), makesT ?? ""];
+    const templates = [...Object.values(values), ...(done ?? []).flatMap((x) => [x.name ?? "", ...Object.values(x.attr), ...x.related.flatMap((r) => [r.to.name ?? "", ...Object.values(r.to.attr)])]), makesT ?? "", waits ?? ""];
     for (const t of templates) {
       for (const p of placeholdersOf(t)) {
         const [root, rest, tail] = p.split(".");
@@ -203,7 +225,7 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     }
     if (each) used.add(each);
     for (const k of Object.keys(w ?? {})) used.add(k);
-    steps.push({ id, title: st, about: str(s.about), verb, values, each, when: w, optional: s.optional === true, done, makes: makesT });
+    steps.push({ id, title: st, about: str(s.about), stack: stepStack, manager: stepStack ? null : manager, verb, waits, values, each, when: w, optional: s.optional === true, done, makes: makesT });
   }
   for (const a of answers) for (const k of Object.keys(a.when ?? {})) used.add(k);
   const unused = [...names].filter((n) => !used.has(n));
@@ -264,7 +286,13 @@ export function doneMatch(d: EnvWizardDone, c: FillContext): Match | null {
   for (const r of d.related) {
     const to = r.to.name === null ? null : fill(r.to.name, c);
     if (r.to.name !== null && to === null) return null;
-    related.push({ relation: r.relation, walk: r.walk, to: { ...(r.to.class ? { class: r.to.class } : {}), ...(to !== null ? { name: to } : {}) } });
+    const toAttr: Record<string, string> = {};
+    for (const [k, t] of Object.entries(r.to.attr)) {
+      const v = fill(t, c);
+      if (v === null) return null;
+      toAttr[k] = v;
+    }
+    related.push({ relation: r.relation, walk: r.walk, to: { ...(r.to.class ? { class: r.to.class } : {}), ...(to !== null ? { name: to } : {}), ...(Object.keys(toAttr).length ? { attr: toAttr } : {}) } });
   }
   return { object: { ...(name !== null ? { name } : {}), attr }, related };
 }
@@ -275,13 +303,17 @@ export interface StepRun {
   missing: string[]; // what it still needs
   done: boolean | null; // null: it has no done, the console tracks its job
   makes: string | null;
+  waits: string | null; // whom it waits for, filled
 }
 
 export interface StepState {
   id: string;
   title: string;
   about: string | null;
-  verb: string;
+  stack: string | null;
+  manager: string | null;
+  verb: string | null;
+  waits: string | null; // whom it waits for, filled (the first run's)
   applies: boolean;
   optional: boolean;
   runs: StepRun[];
@@ -321,16 +353,20 @@ export function wizardState(w: EnvWizard, answers: Answers, environment: string,
         if (v === null) lacking.push(...placeholdersOf(t).filter((p) => fill(`{${p}}`, c) === null));
         else values[k] = v;
       }
-      const m = s.done ? doneMatch(s.done, c) : null;
-      const done = s.done ? (m ? anyHolds(view, s.done.class, m) : false) : null;
-      return { each: e, values: lacking.length ? null : values, missing: [...new Set(lacking)], done, makes: s.makes ? fill(s.makes, c) : null };
+      const done = s.done ? s.done.some((d) => {
+        const m = doneMatch(d, c);
+        return m ? anyHolds(view, d.class, m) : false;
+      }) : null;
+      return { each: e, values: lacking.length ? null : values, missing: [...new Set(lacking)], done, makes: s.makes ? fill(s.makes, c) : null, waits: s.waits ? fill(s.waits, c) : null };
     });
     // The name an earlier step made, for {steps.<id>.name}: its @name value.
     const first = runs[0]?.values?.["@name"];
     if (first) made[s.id] = first;
     const done = ok && runs.length > 0 && runs.every((r) => r.done === true);
-    return { id: s.id, title: s.title, about: s.about, verb: s.verb, applies: ok, optional: s.optional, runs, done };
+    return { id: s.id, title: s.title, about: s.about, stack: s.stack, manager: s.manager, verb: s.verb, waits: runs[0]?.waits ?? null, applies: ok, optional: s.optional, runs, done };
   });
+  // A step that waits holds the steps after it: a wizard puts what does not
+  // need the wait before it.
   const next = steps.find((s) => s.applies && !s.done && !(s.optional && s.runs.every((r) => r.done !== false)))?.id ?? null;
   return {
     path: w.path, title: w.title, answered: missing.length === 0 && invalid.length === 0, missing, invalid, steps, next,

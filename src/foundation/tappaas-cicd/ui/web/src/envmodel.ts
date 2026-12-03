@@ -98,7 +98,7 @@ export interface EnvWizard {
   about: string | null;
   answers: EnvWizardAnswer[];
   pages: { title: string; answers: string[] }[];
-  steps: { id: string; title: string; about: string | null; verb: string; each: string | null; optional: boolean }[];
+  steps: { id: string; title: string; about: string | null; stack?: string | null; manager?: string | null; verb: string | null; waits?: string | null; each: string | null; optional: boolean }[];
 }
 
 export interface EnvModel {

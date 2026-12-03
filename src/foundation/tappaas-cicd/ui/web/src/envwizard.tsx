@@ -15,8 +15,9 @@ import { Dot, ReadState, Section } from "./ui";
 
 type Answers = Record<string, string | string[] | boolean>;
 
-interface StepRun { each: string | null; values: Record<string, string> | null; missing: string[]; done: boolean | null; makes: string | null }
-interface StepState { id: string; title: string; about: string | null; verb: string; applies: boolean; optional: boolean; runs: StepRun[]; done: boolean }
+interface StepRun { each: string | null; values: Record<string, string> | null; missing: string[]; done: boolean | null; makes: string | null; waits?: string | null }
+// stack, manager, waits: absent from a server older than steps of other Stacks.
+interface StepState { id: string; title: string; about: string | null; stack?: string | null; manager?: string | null; verb: string | null; waits?: string | null; applies: boolean; optional: boolean; runs: StepRun[]; done: boolean }
 interface WizardState { manager: string; answered: boolean; missing: string[]; invalid: { answer: string; why: string }[]; steps: StepState[]; next: string | null; finished: boolean; problems: string[] }
 
 const draftKey = (path: string): string => `tappaas-wizard:${path}`;
@@ -117,10 +118,15 @@ function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string |
   );
 }
 
-function RunButton({ w, s, r }: { w: EnvWizard; s: StepState; r: StepRun }) {
-  if (r.values === null) return <small className="muted">needs {r.missing.map((m) => m.replace(/^answers\./, "")).join(", ")} first</small>;
+// A step's button: its verb, run by its own Stack's manager (the wizard's, or
+// another Stack's), or why there is none.
+function RunButton({ w, s, r, label }: { w: EnvWizard; s: StepState; r: StepRun; label: (a: string) => string }) {
+  if (!s.verb) return null;
+  const bin = s.manager === undefined ? w.manager : s.manager;
+  if (!bin) return <small className="muted">The {stackLabel(s.stack ?? "")} Stack's manager is not installed in this environment: this step is done there, and ticks here once it is.</small>;
+  if (r.values === null) return <small className="muted">needs {r.missing.map((m) => label(m.replace(/^answers\./, ""))).join(", ")} first</small>;
   const title = r.each ? `${s.title}: ${r.each}` : s.title;
-  return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin: w.manager, verb: s.verb, fixed: [], initial: r.values }]} />;
+  return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin, verb: s.verb, fixed: [], initial: r.values }]} />;
 }
 
 export function EnvWizardPage({ path }: { path: string }) {
@@ -188,15 +194,16 @@ export function EnvWizardPage({ path }: { path: string }) {
                     <Dot level={!s.applies ? "skip" : s.done ? "pass" : s.id === state.next ? "warn" : "unknown"} title={s.done ? "done" : s.applies ? "not done yet" : "does not apply"} />
                     <b>{s.title}</b>
                   </span>
-                  <span className="muted">{!s.applies ? "does not apply to these answers" : s.done ? "done" : s.runs.length > 1 ? `${s.runs.filter((r) => r.done).length} of ${s.runs.length} done` : "not done yet"}{s.optional ? " · may be left out" : ""}</span>
+                  <span className="muted">{!s.applies ? "does not apply to these answers" : s.done ? "done" : s.waits && s.id === state.next ? "waiting" : s.runs.length > 1 ? `${s.runs.filter((r) => r.done).length} of ${s.runs.length} done` : "not done yet"}{s.optional ? " · may be left out" : ""}</span>
                 </div>
                 {s.about ? <p className="muted small">{s.about}</p> : null}
-                {s.applies && !s.done ? (
+                {s.applies && !s.done && s.waits ? <p className="small">Waiting for {s.waits}.</p> : null}
+                {s.applies && !s.done && s.verb ? (
                   <ul className="attention">
                     {s.runs.filter((r) => r.done !== true).map((r, i) => (
                       <li key={r.each ?? i}>
                         {r.makes ? <span>Will make: {r.makes}. </span> : null}
-                        {s.id === state.next && state.answered ? <RunButton w={w} s={s} r={r} /> : <small className="muted">{state.answered ? "after the steps before it" : "once the answers are complete"}</small>}
+                        {s.id === state.next && state.answered ? <RunButton w={w} s={s} r={r} label={(n) => byName.get(n)?.label ?? n} /> : <small className="muted">{state.answered ? "after the steps before it" : "once the answers are complete"}</small>}
                       </li>
                     ))}
                   </ul>
