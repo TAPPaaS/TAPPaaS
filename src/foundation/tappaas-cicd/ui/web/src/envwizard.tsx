@@ -168,7 +168,8 @@ export function EnvWizardPage({ path }: { path: string }) {
       </div>
       {w.about ? <p>{w.about}</p> : null}
       {w.pages.map((p) => (
-        <Section key={p.title} title={w.pages.length > 1 ? p.title : "What to set up"}>
+        // A page the wizard names is headed by its title ("Who leaves"); its answers on no page of their own: "What to set up".
+        <Section key={p.title} title={w.pages.length > 1 || p.title !== w.title ? p.title : "What to set up"}>
           <div className="form env-answers">
             {p.answers.map((n) => byName.get(n)).filter((a): a is EnvWizardAnswer => !!a && asked(a, answers)).map((a) => (
               <AnswerField key={a.name} a={a} value={answers[a.name]} set={set(a.name)} g={g} />
