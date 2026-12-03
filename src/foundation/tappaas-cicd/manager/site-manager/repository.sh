@@ -44,7 +44,8 @@ readonly CONFIG_DIR
 # configuration.json .tappaas.repositories is only consulted as a read fallback.
 readonly SITE_FILE="${CONFIG_DIR}/site.json"
 readonly CONFIG_FILE="${CONFIG_DIR}/configuration.json"
-readonly CLONE_DIR="/home/tappaas"
+# Where checkouts live; TAPPAAS_CLONE_DIR only for a test harness that cannot use /home/tappaas.
+readonly CLONE_DIR="${TAPPAAS_CLONE_DIR:-/home/tappaas}"
 
 # ── Logging ──────────────────────────────────────────────────────────
 
