@@ -35,7 +35,7 @@
 // "assistant" and the turn that proposed it, and so does its apply. The
 // assistant itself never reaches this file: only the operator's click does.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { randomBytes } from "crypto";
 import { join } from "path";
 import { Me, SetupState, mayWrite } from "./access";
@@ -224,6 +224,27 @@ export class Jobs {
     this.rotateAt = cfg.rotateAtBytes ?? ROTATE_AT;
     this.load();
     this.clearStaleLock();
+    this.ownerOnly();
+  }
+
+  // Activity and each job's output are the console's alone (0600, the log
+  // directory 0700): a job's output can say more than its page shows. Files
+  // an older console made wider are narrowed as it starts.
+  private ownerOnly(): void {
+    const narrow = (p: string, mode: number): void => {
+      try {
+        chmodSync(p, mode);
+      } catch {
+        /* not there yet */
+      }
+    };
+    narrow(this.file, 0o600);
+    narrow(this.logDir, 0o700);
+    try {
+      for (const f of readdirSync(this.logDir)) if (f.endsWith(".log")) narrow(join(this.logDir, f), 0o600);
+    } catch {
+      /* no log directory yet */
+    }
   }
 
   // ── the job lock the sweep waits for ────────────────────────────────
@@ -304,7 +325,7 @@ export class Jobs {
   private record(job: JobSummary): void {
     try {
       mkdirSync(this.cfg.stateDir, { recursive: true });
-      appendFileSync(this.file, JSON.stringify(summary(job)) + "\n");
+      appendFileSync(this.file, JSON.stringify(summary(job)) + "\n", { mode: 0o600 });
       this.rotate();
     } catch (e) {
       this.cfg.log?.(`could not record job ${job.id}: ${(e as Error).message}`);
@@ -323,7 +344,7 @@ export class Jobs {
     if (size <= this.rotateAt) return;
     const kept = this.jobs.slice(-this.keep);
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, kept.map((j) => JSON.stringify(j) + "\n").join(""));
+    writeFileSync(tmp, kept.map((j) => JSON.stringify(j) + "\n").join(""), { mode: 0o600 });
     renameSync(tmp, this.file);
     const ids = new Set(kept.map((j) => j.id));
     try {
@@ -344,8 +365,8 @@ export class Jobs {
 
   private appendOutput(id: string, chunk: string): void {
     try {
-      mkdirSync(this.logDir, { recursive: true });
-      appendFileSync(this.logFile(id), chunk);
+      mkdirSync(this.logDir, { recursive: true, mode: 0o700 });
+      appendFileSync(this.logFile(id), chunk, { mode: 0o600 });
     } catch (e) {
       this.cfg.log?.(`could not write the output of job ${id}: ${(e as Error).message}`);
     }

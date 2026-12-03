@@ -68,15 +68,15 @@ declare module "fs" {
   // No encoding => raw bytes. Used by reconcile.ts hasShebang() to read the
   // first two bytes of a script without decoding a possibly-binary file.
   export function readFileSync(path: string): NodeBuffer;
-  export function writeFileSync(path: string, data: string, encoding?: "utf8"): void;
-  export function appendFileSync(path: string, data: string, encoding?: "utf8"): void;
+  export function writeFileSync(path: string, data: string, encoding?: "utf8" | { mode?: number }): void;
+  export function appendFileSync(path: string, data: string, encoding?: "utf8" | { mode?: number }): void;
   // A file descriptor for a child's stdio (exec.ts streamToFile).
   export function openSync(path: string, flags: string): number;
   export function closeSync(fd: number): void;
   export function renameSync(oldPath: string, newPath: string): void;
   export function mkdtempSync(prefix: string): string;
   export function readdirSync(path: string): string[];
-  export function mkdirSync(path: string, options?: { recursive?: boolean }): void;
+  export function mkdirSync(path: string, options?: { recursive?: boolean; mode?: number }): void;
   export function unlinkSync(path: string): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function rmdirSync(path: string): void;

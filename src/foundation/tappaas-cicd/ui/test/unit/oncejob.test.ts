@@ -2,7 +2,7 @@
 // prints as "one-time value: …" is kept out of the job's output, its record,
 // the console's log and Activity, and given once to whoever ran the job.
 
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
@@ -75,6 +75,8 @@ async function main(): Promise<void> {
   const records = () => readFileSync(join(state, "jobs.jsonl"), "utf8") + readdirSync(join(state, "jobs")).map((f) => readFileSync(join(state, "jobs", f), "utf8")).join("");
   const nowhere = (what: string) => !records().includes(what) && !logs.join("\n").includes(what) && !tails.join("\n").includes(what);
   check(nowhere("s3cr3t") && nowhere("second"), "…in no job record, output file, log line or finished-job tail");
+  const mode = (f: string) => statSync(f).mode & 0o777;
+  check(mode(join(state, "jobs.jsonl")) === 0o600 && mode(join(state, "jobs")) === 0o700 && readdirSync(join(state, "jobs")).every((f) => mode(join(state, "jobs", f)) === 0o600), "Activity and the job logs are the console's alone: 0600, their directory 0700");
   r = await call(`/api/v1/jobs/${id}`, "lars", undefined, "GET");
   const list = await call("/api/v1/jobs", "lars", undefined, "GET");
   check(r.status === 200 && !r.body.includes("s3cr3t") && !list.body.includes("s3cr3t"), "…nor in what Activity reads: the job, and the list of jobs");
@@ -86,6 +88,11 @@ async function main(): Promise<void> {
   r = await call(`/api/v1/jobs/${id}/once`, "lars", {});
   check(r.status === 410 && jobs.get(id)!.once?.taken === true, "…once: a second time they are gone");
   check(nowhere("s3cr3t") && !logs.join("\n").includes(LINK), "…and taking it wrote it nowhere");
+
+  chmodSync(join(state, "jobs.jsonl"), 0o644);
+  chmodSync(join(state, "jobs", `${id}.log`), 0o644);
+  new Jobs({ stateDir: state, configDir: dir, manifests: () => ({ byBin: new Map(), errors: [], loadedAt: "" }), stream, run: noSweep });
+  check(mode(join(state, "jobs.jsonl")) === 0o600 && mode(join(state, "jobs", `${id}.log`)) === 0o600, "…files an older console left wider are narrowed as it starts");
 
   // The peer's way: the value taken for the answer, never shown again.
   chunks = [`${ONCE_PREFIX}${LINK}\n`];
