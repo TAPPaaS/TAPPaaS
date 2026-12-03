@@ -186,6 +186,16 @@ MFA_VALIDATE_STAGE_NAME = "tappaas-mfa-validate"
 MFA_TOTP_SETUP_STAGE_NAME = "tappaas-mfa-totp-setup"
 MFA_WEBAUTHN_SETUP_STAGE_NAME = "tappaas-mfa-webauthn-setup"
 MFA_DEVICE_CLASSES = ["totp", "webauthn"]
+# The gate's own sign-in: the site's login flow, copied, with the validate
+# stage above in place of its own (see mfa_signin_flow_ensure).
+MFA_SIGNIN_FLOW_SLUG = "tappaas-mfa-authentication"
+MFA_SIGNIN_FLOW_NAME = "TAPPaaS sign-in with a second factor"
+# How long a code given to tappaas-mfa-validate counts for the next run of the
+# same stage, in the same browser: Authentik keeps it in a cookie signed with
+# this stage's own key (not the device's last use), so the code given at the
+# gate's sign-in also authorizes the gate, and is not asked again (and refused
+# as reused) seconds later. A code given to another stage never counts.
+MFA_LAST_AUTH_THRESHOLD = "minutes=5"
 
 
 @dataclass
@@ -470,8 +480,13 @@ class AuthentikManager:
         """
         # Resolve the well-known authorization + invalidation flows; a gate
         # with a second factor is authorized by the TAPPaaS one instead.
+        # Its sign-in, for a browser with no Authentik session, is the TAPPaaS
+        # one too, so that one code covers both (mfa_signin_flow_ensure).
+        signin_flow_pk = None
         if app.mfa:
-            auth_flow_pk = self.mfa_flow_ensure()["flow_pk"]
+            mfa = self.mfa_flow_ensure()
+            auth_flow_pk = mfa["flow_pk"]
+            signin_flow_pk = self.mfa_signin_flow_ensure(mfa["validate_stage_pk"])["flow_pk"]
         else:
             auth_flow_pk = self._flow_pk(DEFAULT_AUTHORIZATION_FLOW_SLUG)
         invalidation_flow_pk = self._flow_pk(DEFAULT_INVALIDATION_FLOW_SLUG)
@@ -497,6 +512,13 @@ class AuthentikManager:
             # Off behind a second factor: an app password would pass without it.
             "intercept_header_auth": not app.mfa,
         }
+        if app.mfa:
+            provider_body["authentication_flow"] = signin_flow_pk
+        elif existing_provider and existing_provider.get("authentication_flow") and \
+                existing_provider["authentication_flow"] == self._flow_pk_or_none(MFA_SIGNIN_FLOW_SLUG):
+            # gateMfa turned off: back to the site's own sign-in. A flow an
+            # operator set by hand is left alone.
+            provider_body["authentication_flow"] = None
         if existing_provider:
             provider_pk = existing_provider["pk"]
             self._patch_json(f"/providers/proxy/{provider_pk}/", provider_body)
@@ -1193,10 +1215,13 @@ class AuthentikManager:
 
     # ── Second factor on a route ───────────────────────────────────────
     #
-    # An authorization flow, not an authentication one: a provider's
+    # The factor is asked in an authorization flow: a provider's
     # authentication flow runs only for a user with no Authentik session, so
     # someone signed in to another app with a password alone would pass. The
     # authorization flow runs each time the gate's own session starts.
+    # The gate's authentication flow is ours too (mfa_signin_flow_ensure): the
+    # site's login asks for a code at its own stage, and the authorization flow
+    # would ask again seconds later and refuse the same code as reused.
 
     def _named_stage_ensure(self, path: str, body: dict) -> str:
         """Create/update the stage at ``path`` named ``body['name']``. Its pk."""
@@ -1228,7 +1253,7 @@ class AuthentikManager:
             "device_classes": MFA_DEVICE_CLASSES,
             "not_configured_action": "configure",
             "configuration_stages": [totp_pk, webauthn_pk],
-            "last_auth_threshold": "seconds=0",
+            "last_auth_threshold": MFA_LAST_AUTH_THRESHOLD,
         })
 
         rows = self._get_json("/flows/instances/", page_size=1000).get("results", [])
@@ -1255,6 +1280,121 @@ class AuthentikManager:
         bound = self._flow_binding_ensure(flow_pk, validate_pk, 10)[0]
         return {"slug": slug, "flow_pk": flow_pk, "created": created,
                 "binding_created": bound, "validate_stage_pk": validate_pk}
+
+    def _flow_pk_or_none(self, slug: str) -> str | None:
+        rows = self._get_json("/flows/instances/", page_size=1000).get("results", [])
+        return (self._find_by_field(rows, "slug", slug) or {}).get("pk")
+
+    # What a copied binding keeps from the site's login flow's.
+    _BINDING_COPY = ("evaluate_on_plan", "re_evaluate_policies", "policy_engine_mode",
+                     "invalid_response_action")
+    _POLICY_BINDING_COPY = ("policy", "group", "user", "negate", "enabled", "order",
+                            "timeout", "failure_result")
+
+    def _binding_copy_ensure(self, flow_pk: str, src: dict, stage_pk: str, order: int) -> str:
+        """Bind ``stage_pk`` into ``flow_pk`` at ``order`` with the settings and
+        the policies of the site login's binding ``src``. Its pk."""
+        body = {"target": flow_pk, "stage": stage_pk, "order": order}
+        body.update({k: src[k] for k in self._BINDING_COPY if k in src})
+        rows = self._get_json("/flows/bindings/", page_size=1000).get("results", [])
+        mine = next((b for b in rows if b.get("target") == flow_pk and b.get("stage") == stage_pk), None)
+        if mine:
+            self._patch_json(f"/flows/bindings/{mine['pk']}/", body)
+            pk = mine["pk"]
+        else:
+            pk = self._post_json("/flows/bindings/", body)["pk"]
+        # The login's binding policies come along: the stock flow skips its
+        # password stage by one when the identification stage took the password.
+        pols = self._get_json("/policies/bindings/", page_size=1000).get("results", [])
+        want = [b for b in pols if b.get("target") == src.get("pk")]
+        have = [b for b in pols if b.get("target") == pk]
+        key = lambda b: (b.get("policy"), b.get("group"), b.get("user"))  # noqa: E731
+        for b in want:
+            copy = {k: b[k] for k in self._POLICY_BINDING_COPY if k in b}
+            copy["target"] = pk
+            same = next((h for h in have if key(h) == key(b)), None)
+            if same:
+                self._patch_json(f"/policies/bindings/{same['pk']}/", copy)
+            else:
+                self._post_json("/policies/bindings/", copy)
+        for h in have:
+            if key(h) not in {key(b) for b in want}:
+                self._delete(f"/policies/bindings/{h['pk']}/")
+        return pk
+
+    def mfa_signin_flow_ensure(self, validate_pk: str, *, slug: str = MFA_SIGNIN_FLOW_SLUG) -> dict:
+        """The gate's sign-in, for a browser with no Authentik session: the
+        site's login flow (the default brand's), copied, with ``validate_pk`` in
+        place of its authenticator validation, or before its login stage when
+        it has none. Idempotent; it follows the site's flow on every run.
+
+        Without it the site's login asks for the code at its own validation,
+        and the gate's authorization flow asks again seconds later: the same
+        code is then refused as reused. With it, the code given here counts for
+        the authorization flow (the same stage, MFA_LAST_AUTH_THRESHOLD). The
+        session it makes has had the second factor, so it opens nothing the
+        site's login would not.
+        """
+        src_pk = self.brand_default().get("flow_authentication")
+        flows = self._get_json("/flows/instances/", page_size=1000).get("results", [])
+        src = self._find_by_field(flows, "pk", src_pk) if src_pk else None
+        if not src:
+            raise RuntimeError("the default brand names no authentication flow to build the gate's sign-in from")
+        validate_pks = {st["pk"] for st in self._get_json(
+            "/stages/authenticator/validate/", page_size=1000).get("results", [])}
+        login_pks = {st["pk"] for st in self._get_json(
+            "/stages/user_login/", page_size=1000).get("results", [])}
+        src_bindings = sorted(
+            (b for b in self._get_json("/flows/bindings/", page_size=1000).get("results", [])
+             if b.get("target") == src["pk"]),
+            key=lambda b: b.get("order", 0))
+
+        # In the site login's order, renumbered 10, 20, … in our own flow.
+        seq: list[tuple[dict, str]] = []   # (source binding, stage)
+        placed = False
+        for b in src_bindings:
+            if b.get("stage") in validate_pks:
+                if not placed:
+                    seq.append((b, validate_pk))
+                    placed = True
+                continue
+            if b.get("stage") in login_pks and not placed:
+                seq.append(({}, validate_pk))
+                placed = True
+            seq.append((b, b["stage"]))
+        desired = [(b, stage_pk, 10 * (i + 1)) for i, (b, stage_pk) in enumerate(seq)]
+        if not placed:
+            raise RuntimeError(f"the site's login flow {src.get('slug')!r} has no login stage to put the second factor before")
+
+        existing = self._find_by_field(flows, "slug", slug)
+        body = {
+            "name": MFA_SIGNIN_FLOW_NAME,
+            "slug": slug,
+            "title": src.get("title") or "Sign in",
+            "designation": "authentication",
+            "authentication": src.get("authentication") or "none",
+            "denied_action": src.get("denied_action") or "message_continue",
+            "layout": src.get("layout") or "stacked",
+            "policy_engine_mode": src.get("policy_engine_mode") or "any",
+            "compatibility_mode": bool(src.get("compatibility_mode", False)),
+        }
+        if existing:
+            flow_pk = existing["pk"]
+            self._patch_json(f"/flows/instances/{slug}/", body)
+            created = False
+        else:
+            flow_pk = self._post_json("/flows/instances/", body)["pk"]
+            created = True
+        self._flow_cache[slug] = flow_pk
+
+        for b, stage_pk, order in desired:
+            self._binding_copy_ensure(flow_pk, b, stage_pk, order)
+        wanted = {stage_pk for _, stage_pk, _ in desired}
+        for b in self._get_json("/flows/bindings/", page_size=1000).get("results", []):
+            if b.get("target") == flow_pk and b.get("stage") not in wanted:
+                self._delete(f"/flows/bindings/{b['pk']}/")
+        return {"slug": slug, "flow_pk": flow_pk, "created": created, "copied_from": src.get("slug"),
+                "stages": [stage_pk for _, stage_pk, _ in desired]}
 
     def app_mfa_problems(self, slug: str) -> list[str]:
         """What keeps the gate ``slug`` from asking for a second factor; [] if
@@ -1283,6 +1423,12 @@ class AuthentikManager:
               and st.get("not_configured_action") in ("configure", "deny")]
         if not ok:
             problems.append(f"the flow {MFA_FLOW_SLUG} has no stage that asks for an authenticator app or security key")
+        signin = self._find_by_field(flows, "pk", provider.get("authentication_flow"))
+        if not signin or signin.get("slug") != MFA_SIGNIN_FLOW_SLUG:
+            problems.append(f"its sign-in is '{(signin or {}).get('slug', 'the site login')}', not {MFA_SIGNIN_FLOW_SLUG}:"
+                            " a sign-in from a fresh browser asks for the code twice")
+        elif not ({b.get("stage") for b in bindings if b.get("target") == signin["pk"]} & {st["pk"] for st in ok}):
+            problems.append(f"the flow {MFA_SIGNIN_FLOW_SLUG} does not ask for the second factor")
         return problems
 
     # ── Access bindings: group → Application (ADR-006 §5) ────────────────
