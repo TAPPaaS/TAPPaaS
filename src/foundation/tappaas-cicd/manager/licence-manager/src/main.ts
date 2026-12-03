@@ -403,9 +403,25 @@ function applyRepositories(store: Store, cfg: string, l: Licence, register: bool
       }
     }
   }
+  // A repository the licence no longer names, that site.json still lists (its
+  // operator added it): its credential is gone, so its nightly pull fails. Said
+  // every night until the operator removes it; removing it is theirs to do.
+  const bare = (u: string): string => u.replace(/^https?:\/\//, "").replace(/\.git$/, "").replace(/\/+$/, "");
+  const dropped = new Set([...(st.helpers ?? []), ...(st.dropped ?? [])].filter((u) => !want.includes(u)));
+  const listed = siteRepos(cfg);
+  for (const u of [...dropped]) {
+    const e = listed.find((r) => bare(r.url ?? "") === bare(u));
+    if (!e || added.has(u)) {
+      dropped.delete(u);
+      continue;
+    }
+    const name = e.name ?? basename(bare(u));
+    warn(`  ${name}: no longer licensed; its credential is removed, so its pull fails until it is removed: site-manager repository delete ${name}`);
+  }
   store.updateState((s) => {
     s.helpers = want;
     s.repositoriesAdded = [...added];
+    s.dropped = [...dropped];
   });
   return notes;
 }

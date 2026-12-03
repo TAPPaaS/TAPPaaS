@@ -315,6 +315,24 @@ MV hr register --name hr-site >/dev/null 2>&1; MV hr sync --nightly >/dev/null 2
 [[ ! -e "${FIX}/hr/cfg/platform-move.json" ]] && ! grep -q 'modify' "${FIX}/hr/site-manager.log" 2>/dev/null && [[ -z "$(HOME="${FIX}/hr/user" git config --global --get-all "credential.http://127.0.0.1:${PORT}/tappaas/TAPPaaS.helper")" ]] \
     && ok "move: a site already on the forge: no move, no file, the platform's credential left to the subscription" || bad "forge site touched"
 
+# a repository the licence stops naming, added to site.json by hand: helper gone, said every night until removed
+msite dr dr-site "forgejo.tappaas.org/tappaas/TAPPaaS" main
+OLD="http://127.0.0.1:${PORT}/TAPPaaSBiz/old-mgr"
+jq --arg u "${OLD#http://}" '.repositories += [{name: "old-mgr", url: $u, branch: "stable", path: "/x/old-mgr"}]' "${FIX}/dr/cfg/site.json" > "${FIX}/dr/s.tmp" && mv "${FIX}/dr/s.tmp" "${FIX}/dr/cfg/site.json"
+drhelper() { HOME="${FIX}/dr/user" git config --global --get-all "credential.${OLD}.helper"; }
+ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","extraRepo":"TAPPaaSBiz/old-mgr"}'
+MV dr register --name dr-site >/dev/null 2>&1; MV dr sync --nightly >/dev/null 2>&1
+[[ -n "$(drhelper)" ]] && ok "dropped: a licensed repository gets its helper" || bad "dropped: no helper for the licensed repository"
+ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good"}'
+out="$(MV dr sync --nightly 2>&1)"
+[[ -z "$(drhelper)" ]] && grep -q 'old-mgr: no longer licensed.*site-manager repository delete old-mgr' <<<"${out}" && ok "…once the licence drops it: helper removed, a warning names the fix" || bad "dropped: $(drhelper) / ${out}"
+grep -q 'repository delete' "${FIX}/dr/site-manager.log" 2>/dev/null && bad "dropped: a hand-added repository was deleted" || ok "…and the hand-added entry is left to its operator"
+out="$(MV dr sync --nightly 2>&1)"
+grep -q 'old-mgr: no longer licensed' <<<"${out}" && ok "…said again the next night" || bad "dropped: not repeated: ${out}"
+jq '.repositories |= map(select(.name != "old-mgr"))' "${FIX}/dr/cfg/site.json" > "${FIX}/dr/s.tmp" && mv "${FIX}/dr/s.tmp" "${FIX}/dr/cfg/site.json"
+out="$(MV dr sync --nightly 2>&1)"
+! grep -q 'no longer licensed' <<<"${out}" && [[ "$(MV dr show --json 2>/dev/null | jq -r '.state' )" == licensed ]] && ok "…and quiet once it is removed" || bad "dropped: still warned after removal: ${out}"
+
 # check never moves a repository
 msite ck check-dev "codeberg.org/TAPPaaS/TAPPaaS" main
 ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","platform":true,"ageDays":2}'

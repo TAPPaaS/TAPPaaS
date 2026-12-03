@@ -60,6 +60,7 @@ const server = http.createServer((req, res) => {
       accounts: { forge: "site-acme" },
     };
     // The platform's own repository on the forge, for a site on main (the move off Codeberg).
+    if (c.extraRepo) lic.repositories.push({ url: `http://127.0.0.1:${port}/${c.extraRepo}`, branch: "stable" });
     if (c.platform) lic.repositories.push({ url: `http://127.0.0.1:${port}/tappaas/TAPPaaS`, branch: c.platformBranch || "main" });
     const tokens = [];
     if (c.issue) {

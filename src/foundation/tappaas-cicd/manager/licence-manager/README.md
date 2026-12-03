@@ -71,6 +71,10 @@ helper), never for a whole host. From then on the entry is this manager's: `site
 subscription repo add` and `repo-token set` refuse such a repository. The platform's own line
 (TAPPaaSBiz/TAPPaaS) keeps the subscription's credential.
 
+A repository the licence stops naming loses its helper at the next sync. If sync registered
+it, sync unregisters it too. If its operator added it, it stays in `site.json`: its nightly pull
+then fails. Every sync warns, until it is removed, with `site-manager repository delete <name>`.
+
 ## Verbs
 
 ```

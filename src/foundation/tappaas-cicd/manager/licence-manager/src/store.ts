@@ -48,6 +48,7 @@ export interface State {
   revoked?: unknown; // the signed notice
   repositoriesAdded?: string[]; // what sync registered (and so may unregister)
   helpers?: string[]; // the repository URLs whose credential helper sync set
+  dropped?: string[]; // repositories the licence stopped naming that site.json still lists (added by hand)
   platformHelper?: string; // the platform's own repository on the forge, once the site moved to it
   akWritten?: boolean; // ~/secrets/artifact-keeper.json is ours
 }
