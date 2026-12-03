@@ -419,6 +419,12 @@ h3 { font-size: .85rem; margin: 1rem 0 .4rem; color: var(--muted); text-transfor
 /* Several of the offered values (stepform.tsx MultiPick): a checkbox each, then the typed ones. */
 .form-pick { display: grid; gap: var(--sp-4); min-width: 0; }
 .form-row .form-pick input[type=checkbox] { width: auto; }
+/* A wizard's rows answer (envwizard.tsx RowsField): an object per line, its column's values beside it. */
+.env-rows { display: grid; gap: var(--sp-4); min-width: 0; }
+.env-row { display: grid; grid-template-columns: minmax(0, 12em) 1fr; gap: var(--sp-4) 10px; align-items: center; padding: var(--sp-4) 0; border-bottom: 1px solid var(--line); }
+.env-row:last-child { border-bottom: 0; }
+.env-row-name { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.env-row .form-pick { grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); gap: var(--sp-4) var(--sp-8); }
 .disruptions { border: 1px solid var(--line-caution); background: var(--surface-caution); border-radius: var(--radius-control); padding: 6px 10px; }
 .disruptions legend { font-size: 12px; color: var(--warn-ink); padding: 0 var(--sp-4); }
 .options { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; margin: var(--sp-8) 0; display: grid; gap: var(--sp-8); }
@@ -439,7 +445,7 @@ h3 { font-size: .85rem; margin: 1rem 0 .4rem; color: var(--muted); text-transfor
 .ff-note { font-size: 11px; color: var(--muted); font-style: italic; margin-right: 6px; }
 .toolbar { display: flex; gap: var(--sp-8); flex-wrap: wrap; align-items: center; margin: var(--sp-8) 0; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-@media (max-width: var(--bp-sm)) { .form-row, .operate .op { grid-template-columns: 1fr; } .form-row > small { grid-column: 1; } }
+@media (max-width: var(--bp-sm)) { .form-row, .operate .op, .env-row { grid-template-columns: 1fr; } .form-row > small { grid-column: 1; } }
 td.toolbar { display: table-cell; white-space: normal; }
 td.toolbar > * { margin: 2px 6px 2px 0; }
 

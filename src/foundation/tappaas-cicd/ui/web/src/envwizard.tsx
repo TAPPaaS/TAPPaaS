@@ -13,7 +13,11 @@ import { EnvModel, EnvWizard, EnvWizardAnswer, fillTemplate, stackLabel } from "
 import { OperateButton } from "./operate";
 import { Dot, ReadState, Section } from "./ui";
 
-type Answers = Record<string, string | string[] | boolean>;
+interface Row { value: string; with: string[] }
+type Answer = string | string[] | boolean | Row[];
+type Answers = Record<string, Answer>;
+
+const rowsIn = (v: Answer | undefined): Row[] => (Array.isArray(v) ? v.filter((r): r is Row => typeof r === "object" && r !== null && "value" in r) : []);
 
 interface StepRun { each: string | null; values: Record<string, string> | null; missing: string[]; done: boolean | null; makes: string | null; waits?: string | null }
 // stack, manager, waits: absent from a server older than steps of other Stacks.
@@ -48,14 +52,77 @@ function choicesOf(a: EnvWizardAnswer, g: EnvGraph | null): { value: string; lab
 const asked = (a: EnvWizardAnswer, answers: Answers): boolean =>
   !a.when || Object.entries(a.when).every(([k, want]) => {
     const v = answers[k];
-    const vs = v === true ? ["yes"] : Array.isArray(v) ? v : v ? String(v).split(",") : [];
+    const vs = v === true ? ["yes"] : Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : x.value)) : v ? String(v).split(",") : [];
     return want === "*" ? vs.length > 0 : vs.includes(want);
   });
 
-function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string | string[] | boolean | undefined; set: (v: string | string[] | boolean) => void; g: EnvGraph | null }) {
+// A rows answer (ADR-056 D2): one line per object it may pick, and for each the
+// column's values; an object with none is not in the answer.
+function RowsField({ a, value, set, g }: { a: EnvWizardAnswer; value: Answer | undefined; set: (v: Answer) => void; g: EnvGraph | null }) {
+  const col = a.rows!;
+  const label = a.label ?? a.name;
+  const rows = rowsIn(value);
+  const choices = choicesOf(a, g);
+  const has = (obj: string, v: string): boolean => rows.find((r) => r.value === obj)?.with.includes(v) ?? false;
+  const put = (obj: string, vs: string[]): void => {
+    const rest = rows.filter((r) => r.value !== obj);
+    const at = rows.findIndex((r) => r.value === obj);
+    if (!vs.length) return set(rest);
+    const next = [...rest];
+    next.splice(at < 0 ? next.length : at, 0, { value: obj, with: vs });
+    set(next);
+  };
+  const toggle = (obj: string, v: string, on: boolean): void => {
+    const cur = rows.find((r) => r.value === obj)?.with ?? [];
+    const next = on ? [...cur, v] : cur.filter((x) => x !== v);
+    put(obj, Object.keys(col.also).filter((x) => next.includes(x))); // in the column's order
+  };
+  // A value in words for its checkbox: release-manager → Release manager.
+  const said = (v: string): string => (v.charAt(0).toUpperCase() + v.slice(1)).replace(/-/g, " ");
+  return (
+    <div className="form-row" role="group" aria-label={label}>
+      <span>{label}</span>
+      {choices.length ? (
+        <div className="env-rows">
+          {choices.map((c) => (
+            <div key={c.value} className="env-row" role="group" aria-label={`${c.label}: ${col.label ?? col.name}`}>
+              <b className="env-row-name">{c.label}</b>
+              {col.multiple ? (
+                <div className="form-pick">
+                  {Object.entries(col.also).map(([v, words]) => (
+                    <label key={v} className="form-check" title={words}>
+                      <input type="checkbox" checked={has(c.value, v)} onChange={(e: ChangeEvent<HTMLInputElement>) => toggle(c.value, v, e.target.checked)} />
+                      <span>{said(v)}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <select aria-label={`${c.label}: ${col.label ?? col.name}`} value={rows.find((r) => r.value === c.value)?.with[0] ?? ""} onChange={(e: ChangeEvent<HTMLSelectElement>) => put(c.value, e.target.value ? [e.target.value] : [])}>
+                  <option value="">not in it</option>
+                  {Object.entries(col.also).map(([v, words]) => (
+                    <option key={v} value={v}>
+                      {words}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <small className="muted">Nothing to pick from yet.</small>
+      )}
+      {a.hint ? <small className="muted">{a.hint}</small> : null}
+      {col.multiple ? <small className="muted">{Object.entries(col.also).map(([v, words]) => `${said(v)}: ${words.charAt(0).toLowerCase()}${words.slice(1)}`).join(" · ")}</small> : null}
+    </div>
+  );
+}
+
+function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: Answer | undefined; set: (v: Answer) => void; g: EnvGraph | null }) {
   const label = a.label ?? a.name;
   const id = `wz-${a.name}`;
   const choices = choicesOf(a, g);
+  if (a.rows) return <RowsField a={a} value={value} set={set} g={g} />;
   if (a.kind === "switch") {
     return (
       <label className="form-check">
@@ -66,7 +133,7 @@ function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string |
     );
   }
   if (a.multiple && choices.length && !a.free) {
-    const picked = new Set(Array.isArray(value) ? value : []);
+    const picked = new Set(Array.isArray(value) ? (value as unknown[]).filter((x): x is string => typeof x === "string") : []);
     return (
       <div className="form-row" role="group" aria-label={label}>
         <span>{label}</span>
@@ -98,7 +165,7 @@ function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: string |
       </label>
     );
   }
-  const text = Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
+  const text = Array.isArray(value) ? value.map((x) => (typeof x === "string" ? x : x.value)).join(", ") : typeof value === "string" ? value : "";
   return (
     <label className="form-row" htmlFor={id}>
       <span>{label}</span>
@@ -137,7 +204,7 @@ export function EnvWizardPage({ path }: { path: string }) {
   // Defaults, once, where nothing was typed.
   useEffect(() => {
     if (!w) return;
-    const missing = w.answers.filter((a) => a.default !== null && answers[a.name] === undefined);
+    const missing = w.answers.filter((a) => a.default !== null && !a.rows && answers[a.name] === undefined);
     if (missing.length) setAnswers((cur) => ({ ...cur, ...Object.fromEntries(missing.map((a) => [a.name, a.multiple ? a.default!.split(",") : a.default!])) }));
   }, [w]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -158,7 +225,7 @@ export function EnvWizardPage({ path }: { path: string }) {
       </div>
     );
   }
-  const set = (name: string) => (v: string | string[] | boolean) => setAnswers((cur) => ({ ...cur, [name]: v }));
+  const set = (name: string) => (v: Answer) => setAnswers((cur) => ({ ...cur, [name]: v }));
   const byName = new Map(w.answers.map((a) => [a.name, a]));
   return (
     <div className="page">

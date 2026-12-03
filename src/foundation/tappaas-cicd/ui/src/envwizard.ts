@@ -10,7 +10,12 @@
 // `done` holds in the CMDB (ADR-055 D4's match), so a wizard resumes after a
 // reload with nothing stored here.
 //
-// Not yet: `makes` and reopening on an object, Run all, secrets, `rows`, asking
+// `rows` (D2): a small table, each row an object picked (`choose`) and, for it,
+// one or several of a few values (`with`); "these people, each with roles". A
+// step's `each` may name it: the step runs once per row, `{each}` the object
+// and `{each.<column>}` its values, comma-separated.
+//
+// Not yet: `makes` and reopening on an object, Run all, secrets, asking
 // the site for a module, the check at the end.
 
 import { CmdbView, Match, anyHolds } from "../../lib/ts/src/stack-rules";
@@ -25,6 +30,15 @@ export interface EnvAnswer extends EnvField {
   required: boolean;
   kind: "text" | "choice" | "switch";
   when: Record<string, string> | null; // asked only when these answers have these values ("*": any value)
+  rows: EnvRowsColumn | null; // a table: one row per object picked, with this column's values
+}
+
+/** The column of a `rows` answer: its name in `{each.<name>}`, and its values. */
+export interface EnvRowsColumn {
+  name: string;
+  label: string | null;
+  also: Record<string, string>; // value → its words
+  multiple: boolean; // several values per row
 }
 
 export interface EnvWizardDone {
@@ -86,6 +100,26 @@ function whenOf(raw: unknown, at: string): Record<string, string> | null | strin
   return out;
 }
 
+function rowsOf(raw: unknown, at: string): EnvRowsColumn | null | string {
+  if (raw === undefined) return null;
+  const c = isMap(raw) ? raw.with : undefined;
+  if (!isMap(raw) || !isMap(c) || Object.keys(raw).some((k) => k !== "with")) return `${at}: rows is not {with: a column}`;
+  const odd = Object.keys(c).find((k) => !["name", "label", "also", "multiple"].includes(k));
+  if (odd) return `${at}: rows.with.${odd} is not one of name, label, also, multiple`;
+  const name = str(c.name);
+  if (!name || !ANSWER.test(name)) return `${at}: rows.with.name is not a name`;
+  const label = c.label === undefined ? null : str(c.label)?.trim() || null;
+  if (c.label !== undefined && (!label || label.length > 60)) return `${at}: rows.with.label is not a short text`;
+  if (!isMap(c.also) || !Object.keys(c.also).length) return `${at}: rows.with.also is not the values a row may hold`;
+  const also: Record<string, string> = {};
+  for (const [k, v] of Object.entries(c.also)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(k) || typeof v !== "string" || !v.trim()) return `${at}: rows.with.also.${k} is not a value with its words`;
+    also[k] = v.trim();
+  }
+  if (c.multiple !== undefined && typeof c.multiple !== "boolean") return `${at}: rows.with.multiple is not true or false`;
+  return { name, label, also, multiple: c.multiple === true };
+}
+
 /** One wizard of a manager's model (D1), checked; or why it is left out. */
 export function parseWizard(manager: string, stack: string | null, raw: unknown): EnvWizard | string {
   if (!isMap(raw)) return "not an object";
@@ -108,10 +142,9 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     if (!ANSWER.test(name)) return `${at}: not a name`;
     if (!isMap(a)) return `${at}: not an object`;
     if (a.kind === "secret") return `${at}: a secret answer is not offered yet`;
-    if (a.rows !== undefined) return `${at}: rows are not offered yet`;
     const kind = a.kind === undefined ? "text" : a.kind;
     if (kind !== "text" && kind !== "choice" && kind !== "switch") return `${at}: kind is text, choice or switch`;
-    const { default: d, pattern, required, kind: _k, when, ...fieldRaw } = a;
+    const { default: d, pattern, required, kind: _k, when, rows: rowsRaw, ...fieldRaw } = a;
     void _k;
     const f = parseField(fieldRaw, true);
     if (typeof f === "string") return `${at}: ${f}`;
@@ -128,7 +161,12 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     const w = whenOf(when, at);
     if (typeof w === "string") return w;
     if (kind === "choice" && !Object.keys(f.also).length && !f.choose.length) return `${at}: a choice offers values (also) or objects (choose)`;
-    answers.push({ ...f, name, default: typeof d === "string" ? d : null, pattern: typeof pattern === "string" ? pattern : null, required: required !== false, kind, when: w });
+    const rows = rowsOf(rowsRaw, at);
+    if (typeof rows === "string") return rows;
+    if (rows && kind !== "text") return `${at}: rows is a table of its own, not a ${kind}`;
+    if (rows && !f.choose.length) return `${at}: rows pick objects (choose)`;
+    if (rows && (f.multiple || d !== undefined)) return `${at}: rows hold a row per object; multiple and default do not apply`;
+    answers.push({ ...f, name, default: typeof d === "string" ? d : null, pattern: typeof pattern === "string" ? pattern : null, required: required !== false, kind, when: w, rows });
   }
   const names = new Set(answers.map((a) => a.name));
   for (const a of answers) for (const k of Object.keys(a.when ?? {})) if (!names.has(k)) return `"${title}": answer ${a.name}: when names no answer ${k}`;
@@ -177,7 +215,8 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     }
     const each = s.each === undefined ? null : str(s.each);
     if (s.each !== undefined && (!each || !names.has(each))) return `${at}: each names no answer`;
-    if (each && !answers.find((a) => a.name === each)!.multiple) return `${at}: each names ${each}, which holds one value`;
+    const eachAnswer = each ? answers.find((a) => a.name === each)! : null;
+    if (eachAnswer && !eachAnswer.multiple && !eachAnswer.rows) return `${at}: each names ${each}, which holds one value`;
     const w = whenOf(s.when, at);
     if (typeof w === "string") return w;
     for (const k of Object.keys(w ?? {})) if (!names.has(k)) return `${at}: when names no answer ${k}`;
@@ -221,8 +260,9 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
         if (root === "answers" && rest && names.has(rest) && tail === undefined) used.add(rest);
         else if (root === "environment" && rest === undefined) continue;
         else if (root === "each" && rest === undefined && each) continue;
+        else if (root === "each" && rest === eachAnswer?.rows?.name && tail === undefined) continue;
         else if (root === "steps" && steps.some((x) => x.id === rest) && tail === "name") continue;
-        else return `${at}: {${p}} is not an answer, {environment}, {each} or an earlier step`;
+        else return `${at}: {${p}} is not an answer, {environment}, {each}${eachAnswer?.rows ? `, {each.${eachAnswer.rows.name}}` : ""} or an earlier step`;
       }
     }
     if (each) used.add(each);
@@ -237,19 +277,36 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
 
 // ── its state, from the CMDB ────────────────────────────────────────────
 
-export type Answers = Record<string, string | string[] | boolean>;
+/** One row of a `rows` answer: the object picked, and the column's values for it. */
+export interface Row {
+  value: string;
+  with: string[];
+}
+export type Answer = string | string[] | boolean | Row[];
+export type Answers = Record<string, Answer>;
 
-/** The values an answer holds, as a list. */
-export function valuesOf(v: string | string[] | boolean | undefined): string[] {
+/** The rows an answer holds (from the browser: anything that is not a row is dropped). */
+export function rowsIn(v: unknown): Row[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((r): r is Row => isMap(r) && typeof r.value === "string" && r.value !== "" && Array.isArray(r.with))
+    .map((r) => ({ value: r.value, with: r.with.filter((x): x is string => typeof x === "string" && x !== "") }));
+}
+
+const isRows = (v: unknown): boolean => Array.isArray(v) && v.some((x) => isMap(x));
+
+/** The values an answer holds, as a list; for rows, the objects picked. */
+export function valuesOf(v: Answer | undefined): string[] {
   if (v === undefined || v === false || v === "") return [];
   if (v === true) return ["yes"];
-  return Array.isArray(v) ? v.filter((x) => x !== "") : String(v).split(",").map((s) => s.trim()).filter(Boolean);
+  if (isRows(v)) return rowsIn(v).map((r) => r.value);
+  return Array.isArray(v) ? (v as string[]).filter((x) => typeof x === "string" && x !== "") : String(v).split(",").map((s) => s.trim()).filter(Boolean);
 }
 
 export interface FillContext {
   answers: Answers;
   environment: string;
   each?: string;
+  row?: Record<string, string>; // {each.<column>}: the row's values, comma-separated
   steps?: Record<string, string>; // the name each earlier step made
 }
 
@@ -261,8 +318,9 @@ export function fill(t: string, c: FillContext): string | null {
     let v: string | undefined;
     if (root === "answers") {
       const a = c.answers[rest];
-      v = a === undefined ? undefined : typeof a === "boolean" ? (a ? "yes" : "no") : Array.isArray(a) ? a.join(",") : a;
+      v = a === undefined ? undefined : typeof a === "boolean" ? (a ? "yes" : "no") : Array.isArray(a) ? valuesOf(a).join(",") : a;
     } else if (root === "environment") v = c.environment;
+    else if (root === "each" && rest !== undefined) v = c.row?.[rest];
     else if (root === "each") v = c.each;
     else if (root === "steps") v = c.steps?.[rest];
     if (v === undefined || v === "") missing = true;
@@ -358,15 +416,27 @@ export function wizardState(w: EnvWizard, answers: Answers, environment: string,
   const missing = asked.filter((a) => a.required && a.kind !== "switch" && valuesOf(answers[a.name]).length === 0).map((a) => a.name);
   const invalid: WizardState["invalid"] = [];
   for (const a of asked) {
+    if (!a.rows) continue;
+    for (const r of rowsIn(answers[a.name])) {
+      const bad = r.with.filter((x) => !(x in a.rows!.also));
+      if (!r.with.length) invalid.push({ answer: a.name, why: `${r.value} has no ${(a.rows.label ?? a.rows.name).toLowerCase()}.` });
+      else if (bad.length) invalid.push({ answer: a.name, why: `${r.value}: ${bad.join(", ")} is not one of ${Object.keys(a.rows.also).join(", ")}.` });
+      else if (!a.rows.multiple && r.with.length > 1) invalid.push({ answer: a.name, why: `${r.value} holds one ${(a.rows.label ?? a.rows.name).toLowerCase()}, not ${r.with.length}.` });
+    }
+  }
+  for (const a of asked) {
     if (!a.pattern) continue;
     for (const v of valuesOf(answers[a.name])) if (!new RegExp(`^(?:${a.pattern})$`).test(v)) invalid.push({ answer: a.name, why: `${v} does not look like ${a.hint ?? a.pattern}` });
   }
   const made: Record<string, string> = {};
   const steps: StepState[] = w.steps.map((s) => {
     const ok = applies(s.when, answers);
+    const column = s.each ? w.answers.find((a) => a.name === s.each)?.rows ?? null : null;
+    const rowsHere = column ? rowsIn(answers[s.each!]) : [];
     const eachValues = s.each ? valuesOf(answers[s.each]) : [null];
-    const runs: StepRun[] = eachValues.map((e) => {
-      const c: FillContext = { answers, environment, ...(e !== null ? { each: e } : {}), steps: made };
+    const runs: StepRun[] = eachValues.map((e, i) => {
+      const row = column && rowsHere[i] ? { [column.name]: rowsHere[i].with.join(",") } : undefined;
+      const c: FillContext = { answers, environment, ...(e !== null ? { each: e } : {}), ...(row ? { row } : {}), steps: made };
       const values: Record<string, string> = {};
       const lacking: string[] = [];
       for (const [k, t] of Object.entries(s.values)) {

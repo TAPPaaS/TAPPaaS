@@ -136,6 +136,42 @@ ov.splice(2, 1);
 os = wizardState(off, oa, "home", new CmdbView(ov, or));
 check(os.steps[1].done, "…or no account at all: the other match, absent, holds");
 
+console.log("== rows: a table, each row an object with its values ==");
+const people = parseWizard("m", "s", {
+  title: "T", path: "t",
+  answers: {
+    team: { label: "Team" },
+    members: { label: "People and their roles", choose: [{ class: "foundation.user" }], rows: { with: { name: "roles", label: "Roles", multiple: true, also: { developer: "Writes", reviewer: "Approves" } } } },
+  },
+  steps: [
+    { id: "team", title: "Team", verb: "team add", values: { "@name": "{answers.team}" } },
+    { id: "members", title: "Its people", verb: "team member", each: "members", values: { "@team": "{answers.team}", "@user": "{each}", "--roles": "{each.roles}" },
+      makes: "{each} as {each.roles}", done: { class: "foundation.user", name: "{each}", attr: { roles: "{each.roles}" } } },
+  ],
+}) as EnvWizard;
+check(typeof people === "object" && people.answers[1].rows?.name === "roles" && people.answers[1].rows.multiple, "rows read: the column, its values, several per row");
+const rowsAnswers = { team: "web", members: [{ value: "ann", with: ["developer", "reviewer"] }, { value: "bo", with: ["developer"] }] };
+const userObjs: CmdbObjectView[] = [{ id: "u1", class: "foundation.user", name: "ann", attributes: { roles: "developer,reviewer" } }];
+let rs = wizardState(people, rowsAnswers, "e", new CmdbView(userObjs, []));
+check(rs.answered && rs.steps[1].runs.length === 2 && rs.steps[1].runs[0].values?.["--roles"] === "developer,reviewer" && rs.steps[1].runs[1].values?.["@user"] === "bo", "each over rows: once per row, {each} the object, {each.roles} its values");
+check(rs.steps[1].runs[0].done === true && rs.steps[1].runs[1].done === false && rs.steps[1].runs[1].makes === "bo as developer", "…each row ticks on its own done, and says what it will make");
+rs = wizardState(people, { team: "web", members: [{ value: "ann", with: [] }, { value: "bo", with: ["boss"] }] }, "e", new CmdbView([], []));
+check(!rs.answered && rs.invalid.length === 2 && /ann has no roles/.test(rs.invalid[0].why) && /boss is not one of/.test(rs.invalid[1].why), "a row with no value, and one with a value not offered, said");
+rs = wizardState(people, { team: "web" }, "e", new CmdbView([], []));
+check(rs.missing.join() === "members", "a required rows answer with no row is missing");
+check(fill("{answers.members}", { answers: rowsAnswers, environment: "e" }) === "ann,bo", "{answers.<rows>} is the objects picked");
+const one = parseWizard("m", "s", { title: "T", path: "t", answers: { m: { choose: [{ class: "foundation.user" }], rows: { with: { name: "role", also: { a: "A", b: "B" } } } } }, steps: [{ id: "x", title: "X", verb: "x", each: "m", values: { "@n": "{each}", "--r": "{each.role}" } }] }) as EnvWizard;
+check(/holds one role, not 2/.test(wizardState(one, { m: [{ value: "ann", with: ["a", "b"] }] }, "e", new CmdbView([], [])).invalid[0]?.why ?? ""), "one value per row unless the column is multiple");
+for (const [o, want] of [
+  [{ answers: { name: { label: "N", rows: { with: { name: "r", also: { a: "A" } } } } } }, "rows pick objects"],
+  [{ answers: { name: { choose: [{ class: "foundation.user" }], rows: { with: { name: "r" } } } } }, "rows.with.also"],
+  [{ answers: { name: { choose: [{ class: "foundation.user" }], rows: { with: { name: "r", also: { a: "A" } } }, default: "x" } } }, "multiple and default do not apply"],
+  [{ answers: { name: { choose: [{ class: "foundation.user" }], rows: { with: { name: "r", also: { a: "A" } } } } }, steps: [{ id: "a", title: "A", verb: "x", each: "name", values: { "@name": "{each.other}" } }] }, "{each.r}"],
+] as [Record<string, unknown>, string][]) {
+  const r = wiz(o);
+  check(typeof r === "string" && r.includes(want), `rows left out, and why: ${want}`);
+}
+
 console.log("== in the model ==");
 const d = mkdtempSync(join(tmpdir(), "wizards-"));
 try {

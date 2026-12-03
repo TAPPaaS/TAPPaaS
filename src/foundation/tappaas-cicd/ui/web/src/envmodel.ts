@@ -89,6 +89,7 @@ export interface EnvWizardAnswer {
   required: boolean;
   kind: "text" | "choice" | "switch";
   when: Record<string, string> | null;
+  rows?: { name: string; label: string | null; also: Record<string, string>; multiple: boolean } | null; // a table: a row per object, with this column
 }
 export interface EnvWizard {
   manager: string;
