@@ -37,6 +37,10 @@
 //   DELETE /api/v1/teams/<name>           one of its teams nobody is in
 //   POST /api/v1/teams/<team>/members     {user, roles: [] | "none", for?} puts the user in the team with exactly
 //                                         those roles; {user, remove: true} takes them out, and their roles there
+//   GET  /api/v1/requests                 what it asked the site for, and where each stands (itsm-manager's records)
+//   POST /api/v1/requests                 {module, name, set?, why}: ask the site for a module its definition lets an
+//                                         Environment ask for (environmentMayRequest); recorded by itsm-manager, it waits
+//                                         for a site administrator. What can never be granted is refused at once.
 //
 // An Environment's role is a site Role record named <environment>-<role>, with
 // its environment; the Environment sees and names it by <role> alone, so two
@@ -58,6 +62,7 @@ import { moduleSummaries, withConditions } from "./badges";
 import { ModuleHealth } from "./health";
 import { ModuleRow } from "./model";
 import { readJsonBody, sendJson } from "./httputil";
+import { forEnvironment, readRequests, refusal } from "../../lib/ts/src/requests";
 import { Entry } from "./cache";
 import { PerfCi, PerfLevelRow, PerfLevels, RANGES, PerfRange } from "../web/src/perftypes";
 
@@ -526,6 +531,29 @@ export function addTeam(rec: IdentityRecords, env: string, ownerOrg: string, bod
   return c.ok ? { ok: true, argv: [...c.argv, "--type", "team"] } : c;
 }
 
+/** A module asked of the site (itsm-manager's queue): refused at once when it
+ *  can never be granted, by the same checks itsm-manager makes; otherwise
+ *  recorded as waiting for a site administrator. The Environment is the
+ *  peer's, never the body's. */
+export function requestModule(configDir: string, env: string, actor: string | null, body: Rec): Change {
+  const module = typeof body.module === "string" ? body.module : "";
+  const name = typeof body.name === "string" ? body.name : "";
+  const why = typeof body.why === "string" ? body.why : "";
+  if (!/^[a-z][a-z0-9-]{0,40}$/.test(module)) return refuse(400, "module: a module's catalogue name");
+  const set: Record<string, string> = {};
+  if (body.set !== undefined) {
+    if (!isRec(body.set)) return refuse(400, "set: an object of fields and values");
+    for (const [k, v] of Object.entries(body.set)) {
+      if (typeof v !== "string") return refuse(400, `set.${k}: a value`);
+      set[k] = v;
+    }
+  }
+  const no = refusal(configDir, { environment: env, module, instance: name, set, why });
+  if (no) return refuse(/already|asked for/.test(no) ? 409 : /no such module/.test(no) ? 404 : /not a module|not a field|the most/.test(no) ? 403 : 400, no);
+  const argv = ["itsm-manager", "request", "add", module, "--environment", env, "--name", name, ...Object.entries(set).flatMap(([k, v]) => ["--set", `${k}=${v}`]), "--why", why];
+  return { ok: true, argv: actor ? [...argv, "--by", actor] : argv };
+}
+
 /** One of its teams, once nobody is in it; never the Environment's own two. */
 export function removeTeam(rec: IdentityRecords, env: string, name: string): Change {
   const g = envGroups(rec, env).find((x) => x.name === name);
@@ -745,9 +773,16 @@ export class FoundationPeer {
           return sendJson(res, 200, { data: envModules(m.rows, env, m.health, m.backup, records, envGroups(rec, env).map((g) => g.name), m.conditions) });
         }
         if (what === "modules" && name) return await this.module(res, env, name, sub, parts[5], parts.length, url);
-        return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles | duties` });
+        if (what === "requests" && !name) return sendJson(res, 200, { data: readRequests(this.cfg.configDir).filter((r) => r.environment === env).map(forEnvironment) });
+        return sendJson(res, 404, { error: `GET /api/v1/${what ?? ""}: environment | modules | users | roles | duties | requests` });
       }
-      if (!["users", "groups", "teams", "duties"].includes(what ?? "")) return sendJson(res, 404, { error: "a change is to /api/v1/users, groups, teams or duties" });
+      if (what === "requests") {
+        if (method !== "POST" || name) return sendJson(res, 405, { error: `${method} ${url.pathname}` });
+        const change = requestModule(this.cfg.configDir, env, actor, await readJsonBody(req));
+        if (!change.ok) return sendJson(res, change.status, { error: change.error });
+        return await this.run(res, env, actor, change);
+      }
+      if (!["users", "groups", "teams", "duties"].includes(what ?? "")) return sendJson(res, 404, { error: "a change is to /api/v1/users, groups, teams, duties or requests" });
       const rec = await this.reads.identity();
       let change: Change;
       if (what === "teams" || what === "duties") {

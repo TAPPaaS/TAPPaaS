@@ -94,6 +94,14 @@
       "manifest": "help-json"
     },
     {
+      "name": "itsm-manager",
+      "kind": "manager",
+      "path": "manager/itsm-manager",
+      "language": "typescript",
+      "package": "itsm-manager",
+      "manifest": "help-json"
+    },
+    {
       "name": "asset-manager",
       "kind": "manager",
       "path": "manager/asset-manager",

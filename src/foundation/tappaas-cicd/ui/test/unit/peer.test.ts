@@ -4,7 +4,7 @@
 // with other groups marked), and what it may change, each change a site
 // job. The TLS itself is exercised by ui/test.sh with real certificates.
 
-import { mkdtempSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
@@ -224,6 +224,37 @@ async function main(): Promise<void> {
   check(!/ci-jf|node-1|rule-x|"lars"|hits/.test(leaked), "…without the site's object ids, root causes, health rules or who held it");
   check(withC[0].health === "fail", "…its health from its conditions, as the site's Modules page has it");
   check(envModules(rows, "home", null, null)[0].condition === null, "…a module the site has no conditions for: none (its checks' findings are all there is)");
+
+  // ── asking the site for a module (itsm-manager's queue) ─────────────
+  const repo = join(cfg, "repo");
+  mkdirSync(join(repo, "src", "t"), { recursive: true });
+  writeFileSync(join(cfg, "site.json"), JSON.stringify({ name: "acme", repositories: [{ name: "TAPPaaS", path: repo }] }));
+  writeFileSync(join(repo, "src", "module-catalog.json"), JSON.stringify({ modules: [{ moduleName: "static-target", moduleJson: "src/t/static-target.json" }, { moduleName: "jellyfin", moduleJson: "src/t/jellyfin.json" }] }));
+  writeFileSync(join(repo, "src", "t", "static-target.json"), JSON.stringify({ environmentMayRequest: { fields: ["staticTargetSite"], most: 3 } }));
+  writeFileSync(join(repo, "src", "t", "jellyfin.json"), JSON.stringify({}));
+  created.length = 0;
+  r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "home-app-staging", set: { staticTargetSite: "app" }, why: "to try the app" }, { "x-tappaas-actor": "carla" });
+  check(r.status === 200 && JSON.stringify(created[0]?.argv) === JSON.stringify(["itsm-manager", "request", "add", "static-target", "--environment", "home", "--name", "home-app-staging", "--set", "staticTargetSite=app", "--why", "to try the app", "--by", "carla"]) && created[0].who === "env:home", "POST /requests: recorded by itsm-manager as a site job, in the peer's Environment, with who asked");
+  created.length = 0;
+  r = await call("POST", "/api/v1/requests", "home", { module: "jellyfin", name: "home-jf2", why: "more films" });
+  check(r.status === 403 && /not a module an Environment may ask for/.test(r.json().error ?? "") && created.length === 0, "…a module without environmentMayRequest: 403 at once, no job");
+  r = await call("POST", "/api/v1/requests", "home", { module: "made-up", name: "home-x", why: "x" });
+  check(r.status === 404 && created.length === 0, "…a made-up module: 404, no job");
+  r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "lab-app", why: "x" });
+  check(r.status === 400 && /home-<name>/.test(r.json().error ?? "") && created.length === 0, "…an instance outside its own prefix: refused, no job");
+  r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "home-app", set: { vmid: "1" }, why: "x" });
+  check(r.status === 403 && created.length === 0, "…a field the module does not let an Environment set: 403");
+  mkdirSync(join(cfg, "requests"), { recursive: true });
+  const rq = (id: string, environment: string, state: string) => writeFileSync(join(cfg, "requests", `${id}.json`), JSON.stringify({ id, kind: "module", environment, module: "static-target", instance: id.slice(16), set: {}, why: "w", by: "carla", at: "2026-12-03T10:00:00Z", state, decidedBy: "siteadmin", decidedAt: null, reason: null }));
+  rq("20261203-100000-home-app-staging", "home", "waiting");
+  rq("20261203-100001-lab-web", "lab", "waiting");
+  r = await call("GET", "/api/v1/requests", "home");
+  const mine = r.json().data as { instance: string; state: string; decidedBy?: unknown }[];
+  check(r.status === 200 && mine.length === 1 && mine[0].instance === "home-app-staging" && mine[0].state === "waiting" && mine[0].decidedBy === undefined, "GET /requests: its own requests and their state, never another Environment's, without who at the site decided");
+  r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "home-app-staging", why: "again" });
+  check(r.status === 409, "…the same instance asked again while it waits: 409");
+  created.length = 0;
+  refreshed = 0;
   check(conditionForEnvironment(undefined) === null && conditionForEnvironment({ issues: [{}] })!.issues[0].status === "unknown", "…a malformed condition: none, or its issues with what they say");
   const peerC = new FoundationPeer({ configDir: cfg, key: "", cert: "", ca: "", log: () => undefined }, { identity: async () => rec, refreshIdentity: async () => undefined, modules: async () => ({ rows, health: null, backup: null, conditions: conds }) }, null);
   {

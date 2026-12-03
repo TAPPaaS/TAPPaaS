@@ -43,6 +43,7 @@
       storage-manager     = component ./manager/storage-manager;
       ca-manager          = component ./manager/ca-manager;
       licence-manager     = component ./manager/licence-manager;
+      itsm-manager        = component ./manager/itsm-manager;
       asset-manager       = component ./manager/asset-manager;
       authentik-controller = component ./controller/authentik-controller;
       node-provisioner    = component ./controller/node-provisioner;

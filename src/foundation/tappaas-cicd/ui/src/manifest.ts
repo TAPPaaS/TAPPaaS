@@ -27,6 +27,7 @@ export const TS_MANAGERS = [
   "asset-manager",
   "ca-manager",
   "licence-manager",
+  "itsm-manager",
 ];
 
 // The managers whose `--help --json` the console loads: those the control

@@ -1,0 +1,13 @@
+{
+  "name": "itsm-manager",
+  "version": "0.1.0",
+  "description": "TAPPaaS itsm manager — the site's request queue: what an Environment asks the site for, approved or refused by a site administrator — TypeScript",
+  "license": "MIT",
+  "private": true,
+  "bin": {
+    "itsm-manager": "dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

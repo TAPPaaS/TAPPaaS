@@ -783,6 +783,23 @@
       },
       "note": "No hook, no credential: a module without stackCredential is never managed. The mothership runs the hook and passes the credential straight to env-control; it keeps no copy."
     },
+    "environmentMayRequest": {
+      "description": "Declared by a module an Environment may ask the site for (itsm-manager's request queue): true, or an object with `fields`, the module's fields an Environment may set when it asks, and `most`, how many instances one Environment may hold. The instance is put in the Environment and named <environment>-<name>; a site administrator approves the request, which installs it.",
+      "type": ["boolean", "object"],
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "properties": {
+        "fields": { "type": "array", "items": { "type": "string" } },
+        "most": { "type": "integer" }
+      },
+      "example": {
+        "fields": ["staticTargetRepository", "staticTargetLine"],
+        "most": 4
+      },
+      "note": "Without it, an Environment's request for the module is refused at once. Read by the foundation peer and itsm-manager; changing it rebuilds nothing."
+    },
     "roles": {
       "description": "What a machine is for (a facet, not what it is) — for a satellite, the roles it carries: `reverse-proxy`, `admin-vpn`, `mail-relay`, and `backup` once it is locked down as a pull vault. Given at `module add` as a JSON array, e.g. --roles '[\"reverse-proxy\"]'.",
       "type": "array",
