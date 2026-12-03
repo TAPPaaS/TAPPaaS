@@ -255,7 +255,7 @@ MV erik sync --nightly >/dev/null 2>&1
 # approved with the platform line, --no-switch (the migration's run)
 ctl '{"products":[],"issue":"good","platformOnly":true,"platform":true}'
 out="$(MV erik sync --nightly --no-switch 2>&1)"
-[[ -z "$(cat "${FIX}/erik/site-manager.log" 2>/dev/null)" && "$(siteurl erik)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && grep -q 'next nightly update' <<<"${out}" && ok "move: --no-switch syncs the licence and leaves the repository for the next night" || bad "no-switch: ${out}"
+[[ -z "$(cat "${FIX}/erik/site-manager.log" 2>/dev/null)" && "$(siteurl erik)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && grep -q 'next nightly update' <<<"${out}" && [[ "$(mstate erik .state)" == "approved" ]] && ok "move: --no-switch syncs the licence, says approved, and leaves the repository for the next night" || bad "no-switch: ${out}"
 
 # switch
 out="$(MV erik sync --nightly 2>&1)"; rc=$?

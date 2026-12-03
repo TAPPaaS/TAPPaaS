@@ -27,6 +27,7 @@ export type MoveState =
   | "refused" // TAPPaaS revoked the registration, or let it expire
   | "unreachable" // home did not answer the registration
   | "waiting-platform" // approved; the licence does not name the platform's repository yet
+  | "approved" // approved, with the platform's repository: the next nightly sync moves the site
   | "switch-failed" // approved; pointing the repository at the forge failed
   | "moved"; // the site follows the forge
 
@@ -126,6 +127,7 @@ export const WORDS = {
   badName: (n: string) => `This site follows TAPPaaS main on Codeberg, which no longer changes. Its name "${n}" cannot be a TAPPaaS site name (lower-case letters, digits and dashes, up to 32): register it with licence-manager register --name <name>.`,
   refused: (n: string, why: string) => `TAPPaaS did not approve site ${n} (${why}). It stays on Codeberg main, which no longer changes: ask TAPPaaS.`,
   unreachable: (why: string) => `This site follows TAPPaaS main on Codeberg, which no longer changes, and could not register with TAPPaaS (${why}). The next nightly update tries again.`,
+  approved: (n: string, to: string) => `Site ${n} is approved: the next nightly update moves TAPPaaS to ${to}.`,
   waitingPlatform: (n: string) => `Site ${n} is approved; TAPPaaS has not yet given it the platform's repository on the forge. The nightly update moves the site once it has.`,
   switchFailed: (to: string, why: string) => `The site is approved, but pointing TAPPaaS at ${to} failed (${why}). It stays on Codeberg main; the next nightly update tries again.`,
   moved: (to: string) => `TAPPaaS follows ${to}.`,

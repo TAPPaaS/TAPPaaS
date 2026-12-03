@@ -28,6 +28,10 @@ function dir(doc: object | string): string {
   const r = checkPlatformMove(dir({ v: 1, state: "moved", to: "https://forgejo.tappaas.org/tappaas/TAPPaaS", since: "2026-12-04T02:00:00Z" }));
   check(r.status === "pass" && /forgejo\.tappaas\.org/.test(r.detail) && (r.judged ?? []).length === 1, "moved — pass, judged on the site");
 }
+{
+  const r = checkPlatformMove(dir({ v: 1, state: "approved", message: "Site erik-dev is approved: the next nightly update moves TAPPaaS to x." }));
+  check(r.status === "pass" && /next nightly/.test(r.detail), "approved — pass, saying the next night moves it");
+}
 for (const [state, msg] of [
   ["pending", "It is registered with TAPPaaS as erik-dev and waits for approval"],
   ["name-taken", "Its name taken is taken at TAPPaaS: register it under another name with licence-manager register --name <name>"],

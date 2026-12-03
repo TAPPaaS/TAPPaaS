@@ -7,7 +7,7 @@
 // runs, and the update goes on.
 //
 //   no file                       skip (the site never followed Codeberg main)
-//   moved                         pass
+//   moved; approved (the next night moves it)   pass
 //   any other state               warn, one row on the site, in the file's words
 
 import { existsSync, readFileSync } from "fs";
@@ -37,6 +37,7 @@ export function checkPlatformMove(configDir: string): CheckResult {
     return { name: NAME, status: "warn", detail: `${f} is not readable JSON`, rows: [{ status: "warn", text: `${f} is not readable JSON`, subject: SUBJECT }], judged: [SUBJECT] };
   }
   const state = typeof d.state === "string" ? d.state : "";
+  if (state === "approved") return { name: NAME, status: "pass", detail: typeof d.message === "string" ? d.message : "approved: the next nightly update moves the site", judged: [SUBJECT] };
   if (state === "moved") return { name: NAME, status: "pass", detail: `moved off Codeberg main${typeof d.to === "string" ? `: TAPPaaS follows ${d.to}` : ""}`, judged: [SUBJECT] };
   const short = STATES[state] ?? `state ${state || "unknown"}`;
   const since = typeof d.since === "string" ? ` (since ${d.since.slice(0, 10)})` : "";

@@ -475,7 +475,10 @@ function movePlatform(store: Store, cfg: string, l: Licence, switchNow: boolean)
     M.writeMove(cfg, "waiting-platform", M.WORDS.waitingPlatform(name), name, repo.url);
     return ["approved; no forge token yet: the site stays on Codeberg main"];
   }
-  if (!switchNow) return [`approved; TAPPaaS moves to ${repo.url} (${repo.branch}) in the next nightly update`];
+  if (!switchNow) {
+    M.writeMove(cfg, "approved", M.WORDS.approved(name, repo.url), name, repo.url);
+    return [`approved; TAPPaaS moves to ${repo.url} (${repo.branch}) in the next nightly update`];
+  }
   G.setHelper(repo.url);
   store.updateState((s) => {
     s.platformHelper = repo.url;
