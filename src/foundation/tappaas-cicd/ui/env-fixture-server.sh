@@ -6,7 +6,13 @@
 # stack directory of their own, their verbs run directly (no sudo), the
 # sign-in X-Console-Actor (default: admin). Development only.
 #
-#   env-fixture-server.sh [--port 9098] [--site-unreachable]
+#   env-fixture-server.sh [--port 9098] [--site-unreachable] [--with <dir>]…
+#
+# --with <dir>: a manager kept elsewhere joins the fixtures: <dir>/stack/<manager>
+# (its descriptor, manifest, model and bin/<manager> starting fixture-manager.js)
+# is put in the stack directory, and <dir>/cmdb.json (classes, objects,
+# relations, health) is added to the CMDB's. A manager whose source is not in
+# this repository brings its own this way.
 #
 # --site-unreachable: the foundation-manager's reads fail as when the site
 # cannot be reached (touch or remove <state>/stack/foundation-manager/site-unreachable
@@ -15,11 +21,13 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT=9098
 SITE_DOWN=0
+WITH=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --port) PORT="$2"; shift 2 ;;
         --site-unreachable) SITE_DOWN=1; shift ;;
-        *) echo "usage: env-fixture-server.sh [--port 9098] [--site-unreachable]" >&2; exit 2 ;;
+        --with) [[ -d "${2:-}" ]] || { echo "--with: no directory ${2:-}" >&2; exit 2; }; WITH+=("$(cd "$2" && pwd)"); shift 2 ;;
+        *) echo "usage: env-fixture-server.sh [--port 9098] [--site-unreachable] [--with <dir>]" >&2; exit 2 ;;
     esac
 done
 [[ -x /opt/homebrew/bin/node ]] && PATH="${PATH}:/opt/homebrew/bin"
@@ -32,6 +40,11 @@ STATE="/tmp/tappaas-env-console-fixtures-${PORT}"
 rm -rf -- "${STATE}"
 mkdir -p "${STATE}/stack"
 cp -R "${HERE}/test/env-fixtures/stack/." "${STATE}/stack/"
+CMDB_EXTRA=""
+for _w in "${WITH[@]}"; do
+    [[ -d "${_w}/stack" ]] && cp -R "${_w}/stack/." "${STATE}/stack/"
+    [[ -f "${_w}/cmdb.json" ]] && CMDB_EXTRA="${CMDB_EXTRA:+${CMDB_EXTRA}:}${_w}/cmdb.json"
+done
 for _bin in "${STATE}"/stack/*/bin; do cp "${HERE}/test/env-fixtures/fixture-manager.js" "${_bin}/"; done
 chmod +x "${STATE}"/stack/*/bin/*
 if [[ "${SITE_DOWN}" -eq 1 ]]; then touch "${STATE}/stack/foundation-manager/site-unreachable"; fi
@@ -39,7 +52,7 @@ if [[ "${SITE_DOWN}" -eq 1 ]]; then touch "${STATE}/stack/foundation-manager/sit
 cp -R "${HERE}/test/env-fixtures/sweep" "${STATE}/sweep"
 CPORT=$(( PORT + 1000 ))
 echo fixture-reader-token >"${STATE}/cmdb-token"
-node "${HERE}/test/env-fixtures/cmdb-fixture.js" "${CPORT}" &
+CMDB_FIXTURE_EXTRA="${CMDB_EXTRA}" node "${HERE}/test/env-fixtures/cmdb-fixture.js" "${CPORT}" &
 CMDB_PID=$!
 trap 'kill "${CMDB_PID}" 2>/dev/null' EXIT
 export CONSOLE_RUNNER=fixtures CONSOLE_STATE_DIR="${STATE}" CONSOLE_CMDB_URL="http://127.0.0.1:${CPORT}" CONSOLE_CMDB_TOKEN_FILE="${STATE}/cmdb-token"

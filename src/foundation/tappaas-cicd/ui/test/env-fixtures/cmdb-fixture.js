@@ -2,11 +2,18 @@
 // env-fixture-server.sh (development only): /v1/health, /v1/classes,
 // /v1/query, /v1/relations, /v1/objects/<id>[/history]; an object's drift from
 // cmdb.json's drift. Any bearer token is taken.
+// CMDB_FIXTURE_EXTRA: more cmdb.json files (colon-separated) added to it, as
+// env-fixture-server.sh --with gives them: lists are joined, maps merged.
 //   node cmdb-fixture.js <port>
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const d = JSON.parse(fs.readFileSync(path.join(__dirname, "cmdb.json"), "utf8"));
+const join = (a, b) =>
+  Array.isArray(a) && Array.isArray(b) ? [...a, ...b]
+  : a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, k in b ? (k in a ? join(a[k], b[k]) : b[k]) : a[k]]))
+  : b;
+const d = (process.env.CMDB_FIXTURE_EXTRA || "").split(":").filter(Boolean)
+  .reduce((acc, f) => join(acc, JSON.parse(fs.readFileSync(f, "utf8"))), JSON.parse(fs.readFileSync(path.join(__dirname, "cmdb.json"), "utf8")));
 const ok = (res, data) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ ok: true, data })); };
 const no = (res, code, error) => { res.statusCode = code; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ ok: false, error })); };
 http.createServer((req, res) => {
