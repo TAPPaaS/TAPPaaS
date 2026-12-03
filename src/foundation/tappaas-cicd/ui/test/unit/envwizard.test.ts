@@ -160,6 +160,20 @@ check(!rs.answered && rs.invalid.length === 2 && /ann has no roles/.test(rs.inva
 rs = wizardState(people, { team: "web" }, "e", new CmdbView([], []));
 check(rs.missing.join() === "members", "a required rows answer with no row is missing");
 check(fill("{answers.members}", { answers: rowsAnswers, environment: "e" }) === "ann,bo", "{answers.<rows>} is the objects picked");
+// A membership ticks only when the relation carries exactly the row's roles.
+const viaEdge = parseWizard("m", "s", {
+  title: "T", path: "t",
+  answers: { members: { choose: [{ class: "foundation.user" }], rows: { with: { name: "roles", multiple: true, also: { developer: "W", reviewer: "A", reader: "R" } } } } },
+  steps: [{ id: "m", title: "M", verb: "team member", each: "members", values: { "@user": "{each}", "--roles": "{each.roles}" },
+    done: { class: "foundation.user", name: "{each}", related: [{ relation: "member-of", to: { class: "foundation.role", name: "web" }, edge: { holds: { roles: "{each.roles}" } } }] } }],
+}) as EnvWizard;
+check(typeof viaEdge === "object", "done.related.edge.holds read");
+const edgeObjs: CmdbObjectView[] = [{ id: "u1", class: "foundation.user", name: "ann", attributes: {} }, { id: "t1", class: "foundation.role", name: "web", attributes: {} }];
+const edgeTicks = (roles: string[]): boolean => wizardState(viaEdge, { members: [{ value: "ann", with: ["developer", "reviewer"] }] }, "e", new CmdbView(edgeObjs, [{ type: "member-of", from: "u1", to: "t1", attributes: { roles } }])).steps[0].runs[0].done === true;
+check(edgeTicks(["reviewer", "developer"]), "edge: the relation holds exactly the row's roles: ticked");
+check(!edgeTicks(["developer"]), "edge: a role missing from the relation: not ticked");
+check(!edgeTicks(["developer", "reviewer", "reader"]), "edge: a role the row does not give, still on the relation: not ticked");
+check(/edge is/.test(String(wiz({ answers: { name: { label: "N" } }, steps: [{ id: "a", title: "A", verb: "x", values: { "@n": "{answers.name}" }, done: { class: "x.y", related: [{ relation: "r", edge: { attr: {} } }] } }] }))), "edge: only holds");
 const one = parseWizard("m", "s", { title: "T", path: "t", answers: { m: { choose: [{ class: "foundation.user" }], rows: { with: { name: "role", also: { a: "A", b: "B" } } } } }, steps: [{ id: "x", title: "X", verb: "x", each: "m", values: { "@n": "{each}", "--r": "{each.role}" } }] }) as EnvWizard;
 check(/holds one role, not 2/.test(wizardState(one, { m: [{ value: "ann", with: ["a", "b"] }] }, "e", new CmdbView([], [])).invalid[0]?.why ?? ""), "one value per row unless the column is multiple");
 for (const [o, want] of [

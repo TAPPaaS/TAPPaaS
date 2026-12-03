@@ -46,7 +46,15 @@ export interface EnvWizardDone {
   absent: boolean; // done when no object matches: a person gone, a membership ended
   name: string | null;
   attr: Record<string, string>;
-  related: { relation: string; walk: "outbound" | "inbound"; to: { class: string | null; name: string | null; attr: Record<string, string> } }[];
+  related: { relation: string; walk: "outbound" | "inbound"; to: { class: string | null; name: string | null; attr: Record<string, string> }; edge: EnvWizardEdge }[];
+}
+
+/** What the relation itself must carry: a list attribute holding the values a
+ *  template fills (comma-separated). When the template is a rows column,
+ *  `{each.<column>}`, the list holds exactly those of the column's values. */
+export interface EnvWizardEdge {
+  holds: Record<string, string>; // attribute → template
+  only: Record<string, string[]>; // attribute → the column's values, none of the others may be there
 }
 
 export interface EnvWizardStep {
@@ -246,14 +254,24 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
             toAttr[k] = v;
           }
         }
-        related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name), attr: toAttr } });
+        const edge: EnvWizardEdge = { holds: {}, only: {} };
+        if (r.edge !== undefined) {
+          if (!isMap(r.edge) || !isMap(r.edge.holds) || Object.keys(r.edge).some((k) => k !== "holds")) return `${at}: done.related ${j + 1}: edge is {holds: {attribute: template}}`;
+          for (const [k, v] of Object.entries(r.edge.holds)) {
+            if (typeof v !== "string") return `${at}: done.related ${j + 1}: edge.holds.${k} is not a template`;
+            edge.holds[k] = v;
+            const col = eachAnswer?.rows;
+            if (col && v === `{each.${col.name}}`) edge.only[k] = Object.keys(col.also);
+          }
+        }
+        related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name), attr: toAttr }, edge });
       }
       if (d.absent !== undefined && typeof d.absent !== "boolean") return `${at}: done.absent is true or false`;
       (done ??= []).push({ class: String(d.class), absent: d.absent === true, name: d.name === undefined ? null : str(d.name), attr, related });
     }
     const makesT = s.makes === undefined ? null : str(s.makes);
     // Every template names known things: answers, the environment, {each} in a step that runs per value, an earlier step.
-    const templates = [...Object.values(values), ...(done ?? []).flatMap((x) => [x.name ?? "", ...Object.values(x.attr), ...x.related.flatMap((r) => [r.to.name ?? "", ...Object.values(r.to.attr)])]), makesT ?? "", waits ?? ""];
+    const templates = [...Object.values(values), ...(done ?? []).flatMap((x) => [x.name ?? "", ...Object.values(x.attr), ...x.related.flatMap((r) => [r.to.name ?? "", ...Object.values(r.to.attr), ...Object.values(r.edge.holds)])]), makesT ?? "", waits ?? ""];
     for (const t of templates) {
       for (const p of placeholdersOf(t)) {
         const [root, rest, tail] = p.split(".");
@@ -357,7 +375,17 @@ export function doneMatch(d: EnvWizardDone, c: FillContext): Match | null {
       if (v === null) return null;
       toAttr[k] = lit(v);
     }
-    related.push({ relation: r.relation, walk: r.walk, to: { ...(r.to.class ? { class: r.to.class } : {}), ...(to !== null ? { name: to } : {}), ...(Object.keys(toAttr).length ? { attr: toAttr } : {}) } });
+    const clause = { relation: r.relation, walk: r.walk, to: { ...(r.to.class ? { class: r.to.class } : {}), ...(to !== null ? { name: to } : {}), ...(Object.keys(toAttr).length ? { attr: toAttr } : {}) } };
+    related.push(clause);
+    // The relation's list holds each value; with a rows column, and none of the column's others.
+    for (const [k, t] of Object.entries(r.edge.holds)) {
+      const v = fill(t, c);
+      if (v === null) return null;
+      const want = v.split(",").filter(Boolean);
+      for (const x of want) related.push({ ...clause, edge: { attr: { [k]: { contains: x } } } });
+      const others = (r.edge.only[k] ?? []).filter((x) => !want.includes(x));
+      if (others.length) related.push({ ...clause, edge: { attr: { [k]: { contains: others } } }, count: { eq: 0 } });
+    }
   }
   return { object: { ...(name !== null ? { name } : {}), attr }, related };
 }
