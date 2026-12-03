@@ -135,6 +135,7 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
   const r = useRead<EnvGraph>("cmdb/graph", 60_000);
   const m = useRead<EnvModel>("cmdb/model", 120_000);
   const raw = r.env?.data ?? null;
+  // With the roles each person has, and in which team: the CMDB keeps that on the membership.
   const g = useMemo(() => (raw ? withRoleLinks(raw) : null), [raw]);
   const model = m.env?.data ?? null;
   const [panel, setPanel] = useState<string | null>(null);
@@ -165,8 +166,6 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
       </div>
     );
   }
-  // A role's board needs the people who hold it: the CMDB keeps that on the membership.
-  const drawn = shown?.class === DUTY ? g : raw;
   return (
     <div className="page page-wide">
       <div className="page-head">
@@ -184,7 +183,7 @@ export function EnvObjects({ page, id }: { page: EnvPage; id: string | null }) {
       <div className="health-view env-split env-tall">
         <div className="health-side env-side">{shown ? <ObjectView o={shown} g={g} model={model} record={() => setPanel(shown.id)} /> : <ObjectList list={list} g={g} model={model} text={text} setText={setText} />}</div>
         <div className="health-centre env-board" id="joined">
-          {drawn ? shown ? <ObjectBoard key={shown.id} g={drawn} centre={shown.id} page={page} pages={pages} model={model} /> : <ListBoard g={drawn} list={list} pages={pages} model={model} text={text} /> : null}
+          {g ? shown ? <ObjectBoard key={shown.id} g={g} centre={shown.id} page={page} pages={pages} model={model} /> : <ListBoard g={g} list={list} pages={pages} model={model} text={text} /> : null}
         </div>
         {shown && panel === shown.id ? <CiPanel key={shown.id} start={{ id: shown.id }} close={() => setPanel(null)} only={["events", "attributes", "drift", "relations", "history"]} /> : null}
       </div>

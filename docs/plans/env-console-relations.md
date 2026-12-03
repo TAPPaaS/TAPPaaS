@@ -627,6 +627,8 @@ models' cardinality, nothing of one Stack in the console:
   up on the middle card, and on a phone it was a window onto a shrunk drawing). A card of a map
   reads on its own: a user's card names its groups with the roles held, a group's its people. On
   the board of one of a group's members the group's card counts the others ("6 other users")
-  until asked. A role's board shows who holds it and in which team. At tablet width and below
+  until asked. A user has a role (the foundation's `has` relation): a user's board shows the
+  roles they have and a role's board who has it, each with the team it is held in, which the
+  console reads from the membership. At tablet width and below
   the board stands under the object's view, with a link to it at the top; the plain list of names
   is left out there, as the map names them all and follows the search box.

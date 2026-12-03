@@ -62,6 +62,11 @@
       "cardinality": "n:m",
       "ends": [["foundation.user", "foundation.role"]]
     },
+    "has": {
+      "description": "A user has one of the Environment's roles: they hold it in at least one of its teams. Which team, and for which part of its work, is on the membership (member-of, its roles).",
+      "cardinality": "n:m",
+      "ends": [["foundation.user", "foundation.duty"]]
+    },
     "may-use": {
       "description": "The Environment's group whose members the module's sign-in admits (its gateGroups). Only the Environment's own groups: a module open to every user says so in its access.",
       "cardinality": "n:m",

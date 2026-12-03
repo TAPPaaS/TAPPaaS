@@ -775,6 +775,7 @@ async function main(): Promise<void> {
     const fmModel = readModelFiles(fm)[0];
     check(fmModel.skipped.length === 0, `the foundation-manager's model reads whole (${fmModel.skipped.join("; ")})`);
     check(fmModel.lists.map((x) => `${x.title}:${x.path}:${JSON.stringify(x.where)}`).join() === 'Teams:teams:{"kind":"team"}', "…it declares the Teams list");
+    check(fmModel.declared.some((r) => r.type === M.HAS && r.from === M.USER && r.to === M.DUTY && r.cardinality === "n:m"), "…and that a user has a role");
     const adds = fmModel.operations.filter((o) => o.new && o.fields["--display-name"]);
     check(adds.map((o) => o.verb).sort().join() === "group add,role add,team add,user add" && adds.every((o) => o.fields["--display-name"].label === "Display name" && o.fields["--display-name"].from === "@name"), "…every add form's Display name is proposed from the name");
     const put = fmModel.operations.find((o) => o.on === M.USER && o.verb === "team member");
@@ -784,7 +785,7 @@ async function main(): Promise<void> {
 
   // ── roles in the graph ───────────────────────────────────────────────
   {
-    check(edgeLabel({ type: "member-of", attributes: { roles: ["developer", { role: "release-manager", for: "billing" }] } }) === "member-of, as developer, release-manager for billing" && edgeLabel({ type: "member-of" }) === "member-of" && edgeLabel({ type: "held-by", attributes: { in: "Community" } }) === "held-by, in Community", "a membership's line says the roles held; a role's line the team");
+    check(edgeLabel({ type: "member-of", attributes: { roles: ["developer", { role: "release-manager", for: "billing" }] } }) === "member-of, as developer, release-manager for billing" && edgeLabel({ type: "member-of" }) === "member-of" && edgeLabel({ type: "has", attributes: { in: "Community" } }) === "has, in Community", "a membership's line says the roles held; a role's line the team");
     const rg = { objects: [
       { id: "d1", class: M.DUTY, name: "developer", displayName: "Developer", placeholder: false, attributes: {} },
       { id: "t1", class: M.GROUP, name: "tappaas-community", displayName: "Community", placeholder: false, attributes: { kind: "team" } },
@@ -792,7 +793,10 @@ async function main(): Promise<void> {
     ], relations: [{ id: "r1", type: "member-of", from: "u1", to: "t1", attributes: { roles: ["developer"] } }], declared: [] };
     check(M.heldBy(rg, "developer").map((h) => `${h.person.name} in ${h.team.name}`).join() === "andreas in tappaas-community", "a role is held by andreas in tappaas-community");
     const linked = M.withRoleLinks(rg);
-    check(linked.relations.some((r) => r.type === "held-by" && r.from === "d1" && r.to === "u1" && r.attributes?.in === "Community"), "…and in the graph the role is linked to him, in his team");
+    check(linked.relations.some((r) => r.type === "has" && r.from === "u1" && r.to === "d1" && r.attributes?.in === "Community"), "…and in the graph he has the role, in his team");
+    const told = M.withRoleLinks({ ...rg, relations: [...rg.relations, { id: "r2", type: "has", from: "u1", to: "d1" }] });
+    check(told.relations.filter((r) => r.type === "has").length === 1 && told.relations.find((r) => r.type === "has")!.attributes?.in === "Community", "…a foundation that reports who has which role: its relation gives way to the one that says where");
+    check(M.withRoleLinks({ ...rg, relations: [] }).relations.length === 0, "…nobody in a team: nothing added");
   }
   // ── a manager's list as boards (envboardmodel.ts) ────────────────────
   {

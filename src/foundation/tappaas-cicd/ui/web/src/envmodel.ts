@@ -156,6 +156,7 @@ export interface EnvSweep {
 export const USER = "foundation.user";
 export const GROUP = "foundation.role";
 export const DUTY = "foundation.duty"; // a role of the Environment, held on a team membership (ADR-057)
+export const HAS = "has"; // a user has a role: the foundation's relation between the two
 export const MODULE = "foundation.module";
 
 // ── words ─────────────────────────────────────────────────────────────
@@ -1166,12 +1167,16 @@ export function heldBy(g: Pick<EnvGraph, "objects" | "relations">, role: string)
   return out.sort((a, b) => objectLabel(a.person).localeCompare(objectLabel(b.person)) || objectLabel(a.team).localeCompare(objectLabel(b.team)));
 }
 
-/** The graph with each role linked to the people who hold it ("held-by", in
- *  their team), drawn from the memberships: the CMDB keeps the assignment on
- *  the membership, and a role would otherwise stand alone. */
+/** The graph with each person joined to the roles they hold ("has"), each
+ *  line saying in which team: the CMDB keeps where a role is held on the team
+ *  membership. A foundation that reports "has" says only who holds which role,
+ *  so its relation gives way to the ones that say where; an older one reports
+ *  none, and they are drawn from the memberships alone. */
 export function withRoleLinks(g: EnvGraph): EnvGraph {
   const extra = g.objects
     .filter((o) => o.class === DUTY)
-    .flatMap((d) => heldBy(g, d.name).map((h) => ({ id: `held:${d.id}:${h.person.id}:${h.team.id}:${h.part ?? ""}`, type: "held-by", from: d.id, to: h.person.id, attributes: { in: h.part ? `${objectLabel(h.team)} for ${h.part}` : objectLabel(h.team) } })));
-  return extra.length ? { ...g, relations: [...g.relations, ...extra] } : g;
+    .flatMap((d) => heldBy(g, d.name).map((h) => ({ id: `has:${h.person.id}:${d.id}:${h.team.id}:${h.part ?? ""}`, type: HAS, from: h.person.id, to: d.id, attributes: { in: h.part ? `${objectLabel(h.team)} for ${h.part}` : objectLabel(h.team) } })));
+  if (extra.length === 0) return g;
+  const said = new Set(extra.map((r) => `${r.from}|${r.to}`));
+  return { ...g, relations: [...g.relations.filter((r) => !(r.type === HAS && said.has(`${r.from}|${r.to}`))), ...extra] };
 }
