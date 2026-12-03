@@ -13,6 +13,10 @@ reverse-proxy route, so a request has to log in before it reaches the app (#45).
   module is switched to forward-auth, so an unauthenticated request is redirected
   through Authentik. The global Authentik endpoint and the headers Caddy passes on are
   set up once, by the identity module's own install.
+- **A sign-in that lasts 12 hours**: the gate sends the user through Authentik again after
+  that (the provider's token validity; its cookie survives a browser restart). Set on every
+  install and update, so an older gate is brought to it. One value in authentik-controller
+  (`GATE_SESSION_VALIDITY`), which `proxy-app-ensure --session-validity` overrides for one gate.
 - **Delete** removes the Application and the Provider. The Caddy handler is left to
   `network:proxy`, whose delete removes the whole route.
 

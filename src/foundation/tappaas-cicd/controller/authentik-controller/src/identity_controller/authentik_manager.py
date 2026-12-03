@@ -119,6 +119,12 @@ FLOW_WAIT_SECONDS = float(os.environ.get("AUTHENTIK_FLOW_WAIT_SECONDS", "600"))
 FLOW_WAIT_STEP = 5.0
 DEFAULT_INVALIDATION_FLOW_SLUG = "default-provider-invalidation-flow"
 EMBEDDED_OUTPOST_NAME = "authentik Embedded Outpost"
+# How long a sign-in to a forward-auth gate lasts before the gate sends the user
+# through Authentik again (the proxy provider's access_token_validity; the
+# outpost's cookie lasts as long, and survives a browser restart). Authentik's
+# own default is hours=1. One value for every gate; ProxyApp.session_validity
+# overrides it for one.
+GATE_SESSION_VALIDITY = "hours=12"
 
 # TAPPaaS password-recovery flow (see recovery_flow_ensure). Authentik ships NO
 # recovery flow, so these objects are ours: name-keyed, reconciled in place.
@@ -148,15 +154,15 @@ _DURATION_KEYS = ("weeks", "days", "hours", "minutes", "seconds")
 _DURATION_SHORT = {"w": "weeks", "d": "days", "h": "hours", "m": "minutes", "s": "seconds"}
 
 
-def recovery_duration(value: str | None) -> tuple[str, timedelta]:
-    """Parse a link validity: '3d', '12h', '90m', '1w' or Authentik's own
-    'days=3;hours=2'. Returns (Authentik's timedelta string, timedelta).
+def _duration(value: str, what: str, examples: str, low: timedelta, high: timedelta,
+              bounds: str) -> tuple[str, timedelta]:
+    """Parse '3d', '12h', '90m', '1w' or Authentik's own 'days=3;hours=2' into
+    (Authentik's timedelta string, timedelta), between ``low`` and ``high``.
 
     Authentik silently drops an unknown key (and a key with a space before
     it), so the string sent is rebuilt here from parts that are known good.
-    Between 1 minute and 30 days; anything else is refused.
     """
-    raw = (RECOVERY_LINK_VALID_FOR if value is None else value).strip().lower()
+    raw = value.strip().lower()
     parts: dict[str, float] = {}
     m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([wdhms])", raw)
     if m:
@@ -167,13 +173,29 @@ def recovery_duration(value: str | None) -> tuple[str, timedelta]:
             key = key.strip()
             if not sep or key not in _DURATION_KEYS or key in parts \
                     or not re.fullmatch(r"\d+(?:\.\d+)?", num.strip()):
-                raise ValueError(f"link validity {value!r}: give e.g. 3d, 12h, 90m or days=3;hours=2")
+                raise ValueError(f"{what} {value!r}: give e.g. {examples}")
             parts[key] = float(num.strip())
     delta = timedelta(**parts)
-    if delta < timedelta(minutes=1) or delta > RECOVERY_LINK_MAX:
-        raise ValueError(f"link validity {value!r}: between 1 minute and 30 days")
+    if delta < low or delta > high:
+        raise ValueError(f"{what} {value!r}: {bounds}")
     text = ";".join(f"{k}={parts[k]:g}" for k in _DURATION_KEYS if k in parts)
     return text, delta
+
+
+def recovery_duration(value: str | None) -> tuple[str, timedelta]:
+    """A recovery link's validity: '3d', '12h', '90m', '1w' or 'days=3;hours=2'.
+    Between 1 minute and 30 days; anything else is refused."""
+    return _duration(RECOVERY_LINK_VALID_FOR if value is None else value, "link validity",
+                     "3d, 12h, 90m or days=3;hours=2", timedelta(minutes=1), RECOVERY_LINK_MAX,
+                     "between 1 minute and 30 days")
+
+
+def gate_session_duration(value: str | None) -> str:
+    """How long a sign-in to a gate lasts, as Authentik's timedelta string:
+    '12h', '1d' or 'hours=12'. Between 1 minute and 30 days."""
+    return _duration(GATE_SESSION_VALIDITY if value is None else value, "gate session",
+                     "12h, 1d or hours=12", timedelta(minutes=1), timedelta(days=30),
+                     "between 1 minute and 30 days")[0]
 
 # TAPPaaS second-factor authorization flow (see mfa_flow_ensure). A route whose
 # provider runs it asks every user for a second factor (TOTP or WebAuthn) each
@@ -224,6 +246,9 @@ class ProxyApp:
     # "blank://blank" hides the app from the list -- for a gate whose module
     # shows its own tile through an OIDC app (#806).
     launch_url: str = ""
+    # How long a sign-in to the gate lasts (Authentik's duration format,
+    # "hours=12;minutes=30"). Every gate gets GATE_SESSION_VALIDITY.
+    session_validity: str = GATE_SESSION_VALIDITY
     # True: the gate asks for a second factor (the TAPPaaS second-factor flow
     # authorizes it) and takes no credential in the Authorization header, as an
     # app password is a single factor. False: the default flow and header auth.
@@ -505,6 +530,8 @@ class AuthentikManager:
             "invalidation_flow": invalidation_flow_pk,
             "external_host": app.external_host,
             "mode": "forward_single",
+            # Set on every run, so a gate made before keeps step with it.
+            "access_token_validity": gate_session_duration(app.session_validity),
             # A machine caller sends an Authentik credential in Authorization
             # (an app password as Basic, a client-credentials JWT as Bearer),
             # and the gate checks it instead of redirecting (ADR-032 D1). On by

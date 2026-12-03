@@ -70,7 +70,9 @@ from .authentik_manager import (
     AuthentikConfig,
     AuthentikManager,
     OidcApp,
+    GATE_SESSION_VALIDITY,
     ProxyApp,
+    gate_session_duration,
     RECOVERY_FLOW_SLUG,
     RECOVERY_FLOW_TITLE,
 )
@@ -130,6 +132,14 @@ def _icon_arg(value: str):
     return read_logo(value)
 
 
+def _session_validity_arg(value: str) -> str:
+    """--session-validity: refused here, before anything is changed."""
+    try:
+        return gate_session_duration(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 def cmd_proxy_app_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int:
     res = mgr.proxy_app_ensure(ProxyApp(
         name=args.name or args.slug,
@@ -140,6 +150,7 @@ def cmd_proxy_app_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int
         icon=_icon_arg(args.icon),
         group=args.group,
         mfa=args.mfa,
+        session_validity=args.session_validity,
     ))
     print(f"==> proxy app '{res.slug}': provider_pk={res.provider_pk} application_pk={res.application_pk}"
           + (" (second factor)" if args.mfa else ""))
@@ -581,6 +592,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="the heading the tile is listed under on the start page (the environment); default: unchanged")
     pa.add_argument("--attach-outpost", action="store_true",
                     help="also attach the new provider to the embedded outpost")
+    pa.add_argument("--session-validity", default=GATE_SESSION_VALIDITY, metavar="DURATION",
+                    type=_session_validity_arg,
+                    help=f"how long a sign-in to the gate lasts, e.g. hours=12 (default: {GATE_SESSION_VALIDITY})")
     pa.add_argument("--mfa", action="store_true",
                     help="the gate asks for a second factor (authenticator app or security key) and refuses header auth;"
                          " without it the gate is set back to the default flow")
