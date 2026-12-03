@@ -83,6 +83,8 @@ const again = forceLayout(nodeIds, g.links, "tappaas1");
 check(nodeIds.every((i) => again.get(i)!.x === L.get(i)!.x && again.get(i)!.y === L.get(i)!.y), "the same graph gives the same picture");
 const moved = forceLayout(nodeIds, g.links, "crs-a", L);
 check(moved.get("crs-a")!.x === 0 && moved.get("crs-a")!.y === 0 && Math.hypot(moved.get("tappaas1")!.x, moved.get("tappaas1")!.y) < mean(ring(2)), "a new selection moves to the middle from where it was, its neighbours with it");
+const wide = forceLayout(nodeIds, g.links, "tappaas1", undefined, 420);
+check(Math.hypot(wide.get("crs-a")!.x, wide.get("crs-a")!.y) > 1.5 * r("crs-a"), "rings further apart when asked (the Functional CMDB asks for its own)");
 const none = forceLayout(nodeIds, g.links, null);
 check(none.size === nodeIds.length && [...none.values()].every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)), "without a selection every device is placed");
 

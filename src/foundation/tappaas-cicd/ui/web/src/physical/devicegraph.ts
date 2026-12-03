@@ -241,13 +241,14 @@ export function selectedDevice(g: { nodes: DevNode[] }, s: Sel | null): string |
 // apart. Without a selection the best-connected device is the centre, but
 // not held there. Deterministic: the same graph and start give the same
 // picture. `from` is where the devices are now, so a new selection moves
-// them from there.
+// them from there. `ring` is how far apart the rings are: the Devices view's
+// own, wider for a picture with more cards to a ring (the Functional CMDB).
 export interface Pt {
   x: number;
   y: number;
 }
 
-const RING = 210;
+export const RING = 210;
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -272,7 +273,7 @@ export function depths(ids: string[], links: { a: string; b: string }[], center:
   return d;
 }
 
-export function forceLayout(ids: string[], links: { a: string; b: string }[], center: string | null, from?: Map<string, Pt>): Map<string, Pt> {
+export function forceLayout(ids: string[], links: { a: string; b: string }[], center: string | null, from?: Map<string, Pt>, ring = RING): Map<string, Pt> {
   const deg = new Map(ids.map((i) => [i, links.filter((l) => l.a === i || l.b === i).length]));
   const hub = center ?? [...ids].sort((a, b) => deg.get(b)! - deg.get(a)! || a.localeCompare(b))[0];
   if (!hub) return new Map();
@@ -281,7 +282,7 @@ export function forceLayout(ids: string[], links: { a: string; b: string }[], ce
   for (const i of ids) {
     const p = from?.get(i);
     const a = hash(i) * 2 * Math.PI;
-    const r = depth.get(i)! * RING;
+    const r = depth.get(i)! * ring;
     pos.set(i, p ? { ...p } : { x: r * Math.cos(a), y: r * Math.sin(a) });
   }
   // The new centre's neighbours start on its side of the old picture.
@@ -314,7 +315,7 @@ export function forceLayout(ids: string[], links: { a: string; b: string }[], ce
       const dx = q.x - p.x;
       const dy = q.y - p.y;
       const d = Math.max(1, Math.hypot(dx, dy));
-      const k = (d - RING * 0.9) * 0.06;
+      const k = (d - ring * 0.9) * 0.06;
       f.get(l.a)!.x += (dx / d) * k;
       f.get(l.a)!.y += (dy / d) * k;
       f.get(l.b)!.x -= (dx / d) * k;
@@ -323,7 +324,7 @@ export function forceLayout(ids: string[], links: { a: string; b: string }[], ce
     for (const i of ids) {
       const p = pos.get(i)!;
       const r = Math.hypot(p.x, p.y);
-      const want = depth.get(i)! * RING;
+      const want = depth.get(i)! * ring;
       // The rings: each device pulled to its distance from the centre.
       const k = center ? (want - r) * 0.12 : -r * 0.01;
       if (r > 0.5) (f.get(i)!.x += (p.x / r) * k), (f.get(i)!.y += (p.y / r) * k);
@@ -351,12 +352,12 @@ export const cardWidth = (d: DevNode, disks = 0): number => 58 + d.name.length *
 // node handed over without `measured` loses its handles' bounds, and when that
 // lands before the node has rendered them it is not measured again and its
 // lines are never drawn.
-export function cardBox(at: Pt, w: number): { position: Pt; width: number; height: number; measured: { width: number; height: number } } {
-  return { position: { x: at.x - w / 2, y: at.y - CARD_H / 2 }, width: w, height: CARD_H, measured: { width: w, height: CARD_H } };
+export function cardBox(at: Pt, w: number, h = CARD_H): { position: Pt; width: number; height: number; measured: { width: number; height: number } } {
+  return { position: { x: at.x - w / 2, y: at.y - h / 2 }, width: w, height: h, measured: { width: w, height: h } };
 }
 
 // The zoom that keeps the farthest card in a pane centred on the origin.
-export function centreZoom(cards: { at: Pt; w: number }[], paneW: number, paneH: number): number {
-  const far = Math.max(...cards.map((c) => Math.max(Math.abs(c.at.x) + c.w / 2, Math.abs(c.at.y) + CARD_H / 2)));
+export function centreZoom(cards: { at: Pt; w: number; h?: number }[], paneW: number, paneH: number): number {
+  const far = Math.max(...cards.map((c) => Math.max(Math.abs(c.at.x) + c.w / 2, Math.abs(c.at.y) + (c.h ?? CARD_H) / 2)));
   return Math.max(0.25, Math.min(1.3, (Math.min(paneW, paneH) / 2 - 20) / far));
 }
