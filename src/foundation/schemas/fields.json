@@ -330,6 +330,11 @@
       "apply": "none",
       "changeNote": "Read by forgejo.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration and restarts Forgejo with the new app.ini. Authentik sign-in and tokens work as before; a password sign-in turned off is refused from then on."
     },
+    "stackWriteManagers": {
+      "class": "manual",
+      "apply": "none",
+      "changeNote": "Read only by woodpecker's stack-credential.sh when it issues a Stack manager's credential, never by woodpecker.nix: writing it changes nothing in CI. It takes effect when the credentials are handed over again, `stack-credentials.sh reissue <env-control instance>`, which makes (or deletes) the manager's write user stack-<manager>-write."
+    },
     "stackWriteOrganisations": {
       "class": "manual",
       "apply": "none",

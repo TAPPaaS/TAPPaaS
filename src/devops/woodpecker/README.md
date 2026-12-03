@@ -62,6 +62,16 @@ and the crons. Woodpecker has no read-only administrator, so the manager only re
 the token could do what an administrator can. A Woodpecker whose token format changes refuses the
 token, and the issue fails saying so. Tested offline by `test-stack-credential.sh`.
 
+**Writing, where the site says so.** The field `stackWriteManagers` names the managers that may
+write in CI (`module-manager modify <woodpecker> --set 'stackWriteManagers=["devops-manager"]'`, then
+`stack-credentials.sh reissue <env-control instance>`). For a manager named there the credential
+gains a `write` part: a second user `stack-<manager>-write`, made the same way, with a token of its
+own. module-manager hands it over as its own file `credentials/<instance>-write.json`
+(`purpose: "write"`, contract `woodpecker-writer/1`); the manager writes repositories' secrets and
+crons only with that one. It is an administrator too (Woodpecker has nothing narrower), but a
+separate user, so its token is revoked and replaced on its own and shows apart in the server's log.
+A manager no longer named loses its write user at the next issue; revoking removes both users.
+
 ## What is not included
 
 - **Privileged plugins** (Docker-in-Docker image builds, `plugins/docker`). Allow one by name

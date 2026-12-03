@@ -25,6 +25,15 @@
       ],
       "default": false,
       "example": true
+    },
+    "stackWriteManagers": {
+      "description": "The Stack managers that may write in CI, by name: [\"devops-manager\"]. For a manager named here, the credential Woodpecker issues it gains a write part: a second user stack-<manager>-write, a Woodpecker administrator with a token of its own, handed to the manager as credentials/<instance>-write.json (contract woodpecker-writer/1). The manager writes repositories' secrets and crons only with that one. A manager not named gets the reader only.",
+      "type": "array",
+      "requiredBy": [],
+      "usedBy": [],
+      "default": [],
+      "example": ["devops-manager"],
+      "note": "Read by stack-credential.sh issue, not by woodpecker.nix: changing it rebuilds nothing. Hand the new credential over with stack-credentials.sh reissue <env-control instance>; a manager no longer named loses its write user then. Woodpecker has no narrower role: the write user can do what an administrator can."
     }
   }
 }
