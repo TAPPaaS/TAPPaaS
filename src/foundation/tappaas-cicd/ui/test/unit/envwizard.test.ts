@@ -10,7 +10,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { CmdbView, CmdbObjectView, CmdbRelationView } from "../../../lib/ts/src/stack-rules";
 import { envModel, readModelFiles } from "../../src/envcmdb";
-import { EnvWizard, fill, parseWizard, wizardState } from "../../src/envwizard";
+import { EnvAnswer, EnvWizard, fill, parseWizard, valueLabel, wizardState } from "../../src/envwizard";
 
 let passed = 0;
 let failed = 0;
@@ -97,6 +97,7 @@ const ca = { name: "andreas", team: "home-web" };
 let cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
 check(cs.steps[0].done && cs.next === "gate" && cs.steps[1].waits === "the site's administrator, to let home-web sign in" && cs.steps[1].runs[0].values !== null, "the user there: the step that waits is next, saying for whom");
 check(cs.steps[0].labels["@name"] === "User name" && cs.steps[0].labels["--groups"] === "Groups", "a step's values carry words for the form: the answer's label, else the flag spelled out, never the flag");
+check(valueLabel("--status-account", "{environment}-{answers.name}-status", [{ name: "name", label: "Name of the system" } as EnvAnswer]) === "Status account", "…a value built of more than the one answer is named by its key, not the answer's label");
 check(cs.steps[0].runs.length === 1 && cs.steps[0].manager === null && cs.steps[0].verb === "user add", "…the foreign step's state carries its Stack and verb");
 cr.push({ type: "may-use", from: "t", to: "f" });
 cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));

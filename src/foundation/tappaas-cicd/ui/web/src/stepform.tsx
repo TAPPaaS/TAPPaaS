@@ -95,9 +95,11 @@ function MultiPick({ offered, notes, free, value, set }: { offered: string[]; no
 // disruptions.
 function VerbForm({ step, verb, values, set: setRaw, part = "all" }: { step: Step; verb: ManifestVerb; values: Values; set: (v: Values) => void; part?: "all" | "bottom" }) {
   const set = (v: Values): void => setRaw(step.derive ? applyDerived(values, v, step.derive) : v);
-  const label = (k: string, fallback: string) => step.labels?.[k] ?? fallback;
-  // A flag stands in the command font; the name a plain step gives it is the page's own words.
-  const named = (k: string): string | undefined => (step.plain && step.labels?.[k] ? undefined : "mono");
+  // A plain step names every value in words, an option it leaves unset too ("--valid-for": "Valid for").
+  const words = (k: string) => { const w = k.replace(/^(--|@)/, "").replace(/-/g, " "); return w.charAt(0).toUpperCase() + w.slice(1); };
+  const label = (k: string, fallback: string) => step.labels?.[k] ?? (step.plain ? words(k) : fallback);
+  // A flag stands in the command font; a plain step's names are the page's own words.
+  const named = (_k: string): string | undefined => (step.plain ? undefined : "mono");
   const { names: pos, options: opts, disruptions } = formParts(step, verb);
   const field = (key: string, arg0: string | null, choices: string[] | null, repeatable: boolean) => {
     const offered = step.choices?.[key] ?? choices;

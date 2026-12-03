@@ -343,8 +343,10 @@ export interface WizardState {
  *  template names, else the flag or positional spelled out ("--valid-for":
  *  "Valid for"). A wizard shows no flag. */
 export function valueLabel(key: string, template: string, answers: EnvAnswer[]): string {
-  const names = placeholdersOf(template).filter((p) => p.startsWith("answers.")).map((p) => p.slice(8));
-  const a = names.length === 1 ? answers.find((x) => x.name === names[0]) : undefined;
+  // An answer's label only for a value that is that answer alone: "{environment}-{answers.name}-status"
+  // is named by its key.
+  const m = /^\{answers\.([A-Za-z0-9_]+)\}$/.exec(template.trim());
+  const a = m ? answers.find((x) => x.name === m[1]) : undefined;
   if (a) return a.label ?? a.name;
   const words = key.replace(/^(--|@)/, "").replace(/-/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
