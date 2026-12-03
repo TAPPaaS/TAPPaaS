@@ -42,17 +42,6 @@
       "stack": "foundation"
     },
     {
-      "moduleName": "env-control",
-      "moduleJson": "src/foundation/env-control/env-control.json",
-      "vmid": 160,
-      "stack": "foundation"
-    },
-    {
-      "moduleName": "foundation-manager",
-      "moduleJson": "src/foundation/foundation-manager/foundation-manager.json",
-      "stack": "foundation"
-    },
-    {
       "moduleName": "backup",
       "moduleJson": "src/foundation/backup/backup.json",
       "stack": "foundation"

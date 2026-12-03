@@ -898,7 +898,7 @@ The server (`src/envserver.ts`) serves only what is on its own VM: the managers 
 the jobs, and what the foundation-manager's reads answer. Each verb runs as the manager's own
 user (`sudo -n -u <component> -- <bin> …`); the console itself runs as `env-console`. It holds
 nothing of the site. It is deployed by
-env-control's update ([`../../env-control/`](../../env-control/)).
+env-control's update (`platform/env-control/` of TAPPaaSBiz/TAPPaaSBiz, ADR-002 D9).
 
 On this machine, without an env-control:
 

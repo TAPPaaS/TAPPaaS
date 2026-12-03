@@ -330,7 +330,7 @@ class TestValidation(unittest.TestCase):
         self._with_peer(mgr, "firewall", "mgmt")
         def ec(**kw):
             base = dict(vmname="env-control-home", zone0="home", ports=[], stack="foundation", source="official",
-                        location="/home/tappaas/TAPPaaS/src/foundation/env-control",
+                        location="/home/tappaas/TAPPaaSBiz/platform/env-control",
                         egress=[{"to": "tappaas-cicd", "ports": [9443], "description": "peer"}])
             base.update(kw)
             return self._module(**base)

@@ -12,7 +12,8 @@ foundation's. A Stack manager works with modules that are already running.
 **Start from the template:** [`../00-Template-stack-manager/`](../00-Template-stack-manager/) is a
 working one. Copy it, rename `template-manager` to your component's name everywhere, and replace the
 functions marked APP in `src/main.ts`. This page explains what each part is for. How `env-control`
-itself is built is in [`../../foundation/env-control/DESIGN.md`](../../foundation/env-control/DESIGN.md).
+itself is built is in `platform/env-control/DESIGN.md` of TAPPaaSBiz/TAPPaaSBiz (the platform
+subscription, ADR-002 D9).
 
 ## 1. The module
 
@@ -157,4 +158,4 @@ The model is versioned with the manager. A new version may add or loosen fields,
 
 _Built today: the module, the delivery, the credentials, the verbs, the Environment Console, the
 Environment CMDB with its viewer, the sweep, and the foundation-manager with its peer
-([`../../foundation/foundation-manager/`](../../foundation/foundation-manager/README.md))._
+(`managers/foundation-manager/` of TAPPaaSBiz/TAPPaaSBiz)._

@@ -3,7 +3,7 @@
 Two sets, for two readers.
 
 - **This directory** is what `capture.sh` recorded from hrossen (see `CAPTURED`: when, where, which commit). Fixture mode (`ui/fixture-server.sh`, `src/fixtures.ts`) serves it. A refresh replaces it.
-- **`2026-10-17/`** is frozen: the unit tests assert on what the site held then (`PIN` in `test/unit/fake-site.ts`), so a refresh never breaks a test. The files that sit here and nowhere else are hand-kept for the tests too: `health-site.json` (built by hand, the Health view's cases), `litellm-exchange.json`, `setup/`, `wizards/`, `zones.json`, `topology-positions.json`, `update-tappaas.failures`.
+- **`2026-10-17/`** is frozen: the unit tests assert on what the site held then (`PIN` in `test/unit/fake-site.ts`), so a refresh never breaks a test. The files that sit here and nowhere else are hand-kept for the tests too: `health-site.json` (built by hand, the Health view's cases), `litellm-exchange.json`, `setup/`, `wizards/`, `zones.json`, `topology-positions.json`, `update-tappaas.failures`, and `foundation-manager-cmdb-model.json` (a copy of the foundation-manager's model, which lives in TAPPaaSBiz/TAPPaaSBiz since ADR-002 P3).
 
 ## Refreshing
 

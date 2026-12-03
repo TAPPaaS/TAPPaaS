@@ -741,11 +741,12 @@ async function main(): Promise<void> {
     check(M.listOf(teamG, M.GROUP, "", { kind: "team" }).map((o) => o.name).join() === "tappaas-community" && M.listHolds({ classes: [M.GROUP], where: { kind: "team" } }, teamG.objects[0]) && !M.listHolds({ classes: [M.GROUP], where: { kind: "team" } }, teamG.objects[1]), "Teams: the groups of kind team, not the environment's own two");
     check(M.isTeam(teamG.objects[0]) && !M.isTeam(teamG.objects[1]), "…a team is a group of kind team");
     check(M.teamPeople(teamG, "t1").map((p) => `${p.person.name}: ${M.heldWords(p.roles)}`).join(" | ") === "andreas: developer | carla: reviewer, release-manager for billing" && M.heldWords([]) === "no role", "a team's page: its people with the roles they hold there");
-    // The foundation-manager's own model.
+    // The foundation-manager's own model: a copy of TAPPaaSBiz/TAPPaaSBiz
+    // managers/foundation-manager/cmdb-model.json (ADR-002 P3), kept in step by hand.
     const fm = mkdtempSync(join(tmpdir(), "fm-model-"));
     mkdirSync(join(fm, "foundation-manager"));
     writeFileSync(join(fm, "foundation-manager", "descriptor.json"), JSON.stringify({ component: "foundation-manager", stack: "foundation", cmdbModel: "cmdb-model.json" }));
-    writeFileSync(join(fm, "foundation-manager", "cmdb-model.json"), readFileSync(join(process.env.CONSOLE_FIXTURES ?? "test/fixtures", "..", "..", "..", "..", "foundation-manager", "cmdb-model.json"), "utf8"));
+    writeFileSync(join(fm, "foundation-manager", "cmdb-model.json"), readFileSync(join(process.env.CONSOLE_FIXTURES ?? "test/fixtures", "2026-10-17", "foundation-manager-cmdb-model.json"), "utf8"));
     const fmModel = readModelFiles(fm)[0];
     check(fmModel.skipped.length === 0, `the foundation-manager's model reads whole (${fmModel.skipped.join("; ")})`);
     check(fmModel.lists.map((x) => `${x.title}:${x.path}:${JSON.stringify(x.where)}`).join() === 'Teams:teams:{"kind":"team"}', "…it declares the Teams list");
