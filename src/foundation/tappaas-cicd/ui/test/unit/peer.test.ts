@@ -4,7 +4,7 @@
 // with other groups marked), and what it may change, each change a site
 // job. The TLS itself is exercised by ui/test.sh with real certificates.
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { IncomingMessage, ServerResponse } from "http";
@@ -244,6 +244,16 @@ async function main(): Promise<void> {
   check(r.status === 400 && /home-<name>/.test(r.json().error ?? "") && created.length === 0, "…an instance outside its own prefix: refused, no job");
   r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "home-app", set: { vmid: "1" }, why: "x" });
   check(r.status === 403 && created.length === 0, "…a field the module does not let an Environment set: 403");
+  r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "home-app", set: { staticTargetSite: "--vmid=1" }, why: "x" });
+  check(r.status === 400 && /does not start with '-'/.test(r.json().error ?? "") && created.length === 0, "…a value that would read as an option: 400, no job");
+  const envDir = join(cfg, "environments");
+  const hadEnvDir = existsSync(envDir);
+  mkdirSync(envDir, { recursive: true });
+  writeFileSync(join(envDir, "home-a.json"), "{}");
+  r = await call("POST", "/api/v1/requests", "home", { module: "static-target", name: "home-a-web", why: "x" });
+  check(r.status === 409 && /Environment home-a/.test(r.json().error ?? "") && created.length === 0, "…a name of the Environment home-a, asked by home: 409, no job");
+  rmSync(join(envDir, "home-a.json"));
+  if (!hadEnvDir) rmSync(envDir, { recursive: true });
   mkdirSync(join(cfg, "requests"), { recursive: true });
   const rq = (id: string, environment: string, state: string) => writeFileSync(join(cfg, "requests", `${id}.json`), JSON.stringify({ id, kind: "module", environment, module: "static-target", instance: id.slice(16), set: {}, why: "w", by: "carla", at: "2026-12-03T10:00:00Z", state, decidedBy: "siteadmin", decidedAt: null, reason: null }));
   rq("20261203-100000-home-app-staging", "home", "waiting");

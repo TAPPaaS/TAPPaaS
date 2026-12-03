@@ -83,5 +83,38 @@ IM request approve "${id4}" --apply >/dev/null 2>&1; rc=$?
 [[ ${rc} -ne 0 && "$(state "${id4}")" == "failed" ]] && ok "a failed install marks the request failed" || bad "failed install: rc=${rc} $(state "${id4}")"
 IM request list --environment other --json 2>/dev/null | grep -q '"requests": \[\]' && ok "list --environment shows one Environment's only" || bad "list filter"
 
+# A crash during approve: the request stays approved; once its process is gone it may be decided again.
+rm -f "${FIX}/mm.fail"
+ACTOR=lars IM request add static-target --environment other --name other-web --why "\"to try\"" --apply >/dev/null 2>&1
+id5="$(IM request list --environment other --json 2>/dev/null | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(d.requests[0]?.id??"")')"
+f5="${FIX}/cfg/requests/${id5}.json"
+node -e "const f='${f5}',r=JSON.parse(require('fs').readFileSync(f));r.state='approved';r.installer=$$;require('fs').writeFileSync(f,JSON.stringify(r))"
+out="$(IM request approve "${id5}" --apply 2>&1)"
+[[ "${out}" == *"being installed now"* ]] && ok "a request whose install is running is not approved twice" || bad "running install: ${out}"
+node -e "const f='${f5}',r=JSON.parse(require('fs').readFileSync(f));r.installer=4206969;require('fs').writeFileSync(f,JSON.stringify(r))"
+IM request approve "${id5}" --apply >/dev/null 2>&1 && [[ "$(state "${id5}")" == "installed" ]] && ok "a request stuck approved after a crash is approved again" || bad "stuck approve: $(state "${id5}")"
+grep -q '"installer": null' "${f5}" && ok "the installed record keeps no process" || bad "installer left: $(cat "${f5}")"
+
+out="$(IM request add static-target --environment other --name other-x --set staticTargetSite=--vmid=1 --why x --apply 2>&1)"
+[[ "${out}" == *"does not start with '-'"* ]] && ok "a value that would read as an option is refused" || bad "leading dash: ${out}"
+mkdir -p "${FIX}/cfg/environments"; echo '{}' > "${FIX}/cfg/environments/dev.json"; echo '{}' > "${FIX}/cfg/environments/dev-a.json"
+out="$(IM request add static-target --environment dev --name dev-a-web --why x --apply 2>&1)"
+[[ "${out}" == *"a name of the Environment dev-a"* ]] && ok "dev may not take a name of the Environment dev-a" || bad "owner: ${out}"
+
+# dev holds dev-app-staging (installed); removing that instance frees its place.
+IM request add static-target --environment dev --name dev-five --why "\"a fifth\"" --apply >/dev/null 2>&1
+out="$(IM request add static-target --environment dev --name dev-six --why "\"a sixth\"" --apply 2>&1)"
+[[ "${out}" == *"the most the site allows"* ]] && ok "an installed instance counts toward the limit" || bad "most with installed: ${out}"
+rm -f "${FIX}/cfg/dev-app-staging.json"
+IM request add static-target --environment dev --name dev-six --why "\"a sixth\"" --apply >/dev/null 2>&1 \
+    && ok "an installed instance removed since frees its place" || bad "removed instance still counts"
+
+: > "${FIX}/cfg/requests/.lock"
+out="$(IM request add static-target --environment other --name other-y --why x --apply 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"busy"* ]] && ok "a change waits for the queue lock, then says busy" || bad "lock: rc=${rc} ${out}"
+touch -t 202601010000 "${FIX}/cfg/requests/.lock"
+IM request add static-target --environment other --name other-y --why "\"a y\"" --apply >/dev/null 2>&1 && [[ ! -e "${FIX}/cfg/requests/.lock" ]] \
+    && ok "a lock left long ago is taken over and released" || bad "stale lock"
+
 echo "itsm-manager test: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

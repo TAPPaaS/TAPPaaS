@@ -9,7 +9,7 @@
 // whole of what can never be granted: the peer refuses with them at once, and
 // itsm-manager checks again when it records and when it approves.
 
-import { existsSync, readFileSync, readdirSync } from "fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync } from "fs";
 import { join } from "path";
 
 export type RequestState = "waiting" | "approved" | "refused" | "installed" | "failed";
@@ -28,6 +28,18 @@ export interface SiteRequest {
   decidedBy: string | null;
   decidedAt: string | null;
   reason: string | null; // why it was refused, or how the install failed
+  installer?: number | null; // the process installing an approved request
+}
+
+/** An approved request whose install is still running; one whose process is gone stopped half-way and may be decided again. */
+export function installing(r: SiteRequest): boolean {
+  if (r.state !== "approved" || typeof r.installer !== "number") return false;
+  try {
+    process.kill(r.installer, 0);
+    return true;
+  } catch (e) {
+    return (e as { code?: string }).code === "EPERM";
+  }
 }
 
 /** What a module's definition says an Environment may ask for. */
@@ -133,6 +145,9 @@ export function refusal(configDir: string, a: Ask, held: SiteRequest[] = readReq
   if (!/^[a-z][a-z0-9-]{0,30}$/.test(a.environment)) return `${a.environment}: not an Environment's name`;
   if (!INSTANCE.test(a.instance)) return `${a.instance}: an instance name is lower case letters, digits and hyphens, at most 40`;
   if (!a.instance.startsWith(`${a.environment}-`)) return `${a.instance}: an instance an Environment asks for is named ${a.environment}-<name>`;
+  // dev may not take dev-a-web from the Environment dev-a: the longest Environment the name starts with asks.
+  const owner = environments(configDir).filter((e) => a.instance.startsWith(`${e}-`)).sort((x, y) => y.length - x.length)[0];
+  if (owner && owner !== a.environment) return `${a.instance}: a name of the Environment ${owner}, not of ${a.environment}`;
   if (!a.why.trim() || a.why.length > 200 || /[\n\r]/.test(a.why)) return "why: one sentence, at most 200 characters";
   const m = findModule(configDir, a.module);
   if (!m) return `${a.module}: no such module in the site's catalogues`;
@@ -141,15 +156,58 @@ export function refusal(configDir: string, a: Ask, held: SiteRequest[] = readReq
   for (const [k, v] of Object.entries(a.set)) {
     if (!may.fields.includes(k)) return `${k}: not a field an Environment may set on ${a.module}${may.fields.length ? ` (${may.fields.join(", ")})` : ""}`;
     if (/[\n\r]/.test(v) || v.length > 200) return `${k}: one line, at most 200 characters`;
+    if (v.startsWith("-")) return `${k}: a value does not start with '-'`;
   }
   if (existsSync(join(configDir, `${a.instance}.json`))) return `${a.instance}: the site already has a module of that name`;
   const open = held.filter((r) => r.instance === a.instance && (r.state === "waiting" || r.state === "approved"));
   if (open.length) return `${a.instance}: asked for already (${open[0].id}, ${open[0].state})`;
   if (may.most !== null) {
-    const holds = held.filter((r) => r.environment === a.environment && r.module === a.module && ["waiting", "approved", "installed"].includes(r.state)).length;
+    // An installed request counts while its instance is there; one removed since frees its place.
+    const holds = held.filter((r) => r.environment === a.environment && r.module === a.module && (r.state === "waiting" || r.state === "approved" || (r.state === "installed" && existsSync(join(configDir, `${r.instance}.json`))))).length;
     if (holds >= may.most) return `${a.environment} holds or has asked for ${holds} of ${a.module}, the most the site allows`;
   }
   return null;
+}
+
+/** The site's Environments, by name (config/environments/<name>.json). */
+export function environments(configDir: string): string[] {
+  const dir = join(configDir, "environments");
+  return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)) : [];
+}
+
+/** Runs fn holding the queue's lock, so two changes (a peer's job and a CLI
+ *  run) never read and write the same records at once. A lock older than ten
+ *  minutes is a crashed run's, and is taken over. */
+export function withRequestLock<T>(configDir: string, fn: () => T, waitMs = 10_000): T {
+  const dir = requestsDir(configDir);
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, ".lock");
+  const until = Date.now() + waitMs;
+  let fd: number | null = null;
+  while (fd === null) {
+    try {
+      fd = openSync(lock, "wx");
+    } catch (e) {
+      if ((e as { code?: string }).code !== "EEXIST") throw e;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 600_000) unlinkSync(lock);
+      } catch {
+        /* gone meanwhile */
+      }
+      if (Date.now() > until) throw new Error("the request queue is busy with another change; try again");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    closeSync(fd);
+    try {
+      unlinkSync(lock);
+    } catch {
+      /* already gone */
+    }
+  }
 }
 
 /** A new request's id: when it was asked, and for what. */

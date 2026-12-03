@@ -30,8 +30,14 @@ wizard's step ticks when the module is among the Environment's, running.
 | `request add <module> --environment E --name N [--set f=v]… --why W [--by B] [--apply]` | records a request; the peer's call |
 
 Every change previews without `--apply` (exit 2). The records are `config/requests/<id>.json`; these
-verbs are the only way they change. Who asked and who approved are both on the record, and the job
-in Activity.
+verbs are the only way they change, one change at a time (a lock in that folder; the install itself
+runs outside it). Who asked and who approved are both on the record, and the job in Activity.
+
+What is never granted is refused when asked and again at approval: a field the module does not
+list, a value starting with `-`, a name that belongs to another Environment (the longest
+Environment name it starts with is the one that may ask), and more than the module's `most`. An
+installed request counts toward `most` while its instance is there. A request left approved
+because its install stopped half-way may be approved or refused again once that job is gone.
 
 ## Not yet
 

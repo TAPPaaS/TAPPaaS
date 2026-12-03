@@ -16,7 +16,7 @@ import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
 import { defaultConfigDir, mkdirGuarded, writeJsonAtomic } from "../../../lib/ts/src/config-io";
 import { spawnGuarded } from "../../../lib/ts/src/exec";
 import { currentJob } from "../../../lib/ts/src/job";
-import { Ask, SiteRequest, readRequests, refusal, requestId, requestsDir } from "../../../lib/ts/src/requests";
+import { Ask, SiteRequest, installing, readRequests, refusal, requestId, requestsDir, withRequestLock } from "../../../lib/ts/src/requests";
 
 export const VERSION = "0.1.0";
 
@@ -46,12 +46,12 @@ const HELP: HelpSpec = {
     },
     {
       usage: "request approve <id> [--apply]",
-      note: "Approve a waiting request: install the module in the Environment that asked, with the fields it set.",
+      note: "Approve a waiting request: install the module in the Environment that asked, with the fields it set. A request left approved by an install that stopped half-way is approved again the same way.",
       options: [["--apply", "Approve and install it (default: show what would be installed)."]],
     },
     {
       usage: "request refuse <id> --why <sentence> [--apply]",
-      note: "Refuse a waiting request, saying why; the Environment sees the reason.",
+      note: "Refuse a waiting request (or one left approved by an install that stopped), saying why; the Environment sees the reason.",
       options: [["--why W", "One sentence the Environment will read."], ["--apply", "Refuse it (default: show what would be recorded)."]],
     },
   ],
@@ -125,34 +125,52 @@ function add(cfg: string, args: string[]): number {
   return 0;
 }
 
+/** A change holds the queue's lock (the peer and a direct run may both write); a preview writes nothing and takes none. */
+function locked<T>(cfg: string, args: string[], fn: () => T): T {
+  return args.includes("--apply") ? withRequestLock(cfg, fn) : fn();
+}
+
+function decidable(r: SiteRequest): void {
+  // An approved request reads as approved only while its instance is not there; once its install's process is gone it stopped half-way.
+  if (installing(r)) die(`${r.id} is being installed now`);
+  if (r.state !== "waiting" && r.state !== "approved") die(`${r.id} is ${r.state}, not waiting`);
+}
+
 function approve(cfg: string, args: string[]): number {
-  const r = find(cfg, args[2]);
-  if (r.state !== "waiting") die(`${r.id} is ${r.state}, not waiting`);
-  // What could never be granted is checked again: the module, its fields, the name.
-  const no = refusal(cfg, r, readRequests(cfg).filter((x) => x.id !== r.id));
-  if (no) die(no);
-  const argv = ["add", r.module, "--environment", r.environment, "--instance", r.instance, ...Object.entries(r.set).flatMap(([k, v]) => [`--${k}`, v])];
-  if (!args.includes("--apply")) {
+  // The queue is locked while the request is checked and marked, and again for the outcome; not during the install.
+  const start = locked(cfg, args, () => {
+    const r = find(cfg, args[2]);
+    decidable(r);
+    // What could never be granted is checked again: the module, its fields, the name.
+    const no = refusal(cfg, r, readRequests(cfg).filter((x) => x.id !== r.id));
+    if (no) die(no);
+    const argv = ["add", r.module, "--environment", r.environment, "--instance", r.instance, ...Object.entries(r.set).flatMap(([k, v]) => [`--${k}`, v])];
+    if (!args.includes("--apply")) return { r, argv, decided: null };
+    const decided = { decidedBy: currentJob().actor, decidedAt: now().toISOString() };
+    save(cfg, { ...r, state: "approved", ...decided, installer: process.pid });
+    return { r, argv, decided };
+  });
+  const { r, argv, decided } = start;
+  if (!decided) {
     info(`Would install ${r.module} as ${r.instance} in ${r.environment}: module-manager ${argv.join(" ")}`);
     return 2;
   }
-  const by = currentJob().actor;
-  const decided = { decidedBy: by, decidedAt: now().toISOString() };
-  save(cfg, { ...r, state: "approved", ...decided });
   info(`Approved ${r.id}; installing ${r.instance}.`);
   const p = spawnGuarded(moduleManager(), argv, { stdio: "inherit" });
-  if (p.status !== 0 || !existsSync(join(cfg, `${r.instance}.json`))) {
-    save(cfg, { ...r, state: "failed", ...decided, reason: `module-manager add exited ${p.status ?? "?"}; see this job's output` });
-    die(`installing ${r.instance} failed; the request is marked failed`);
-  }
-  save(cfg, { ...r, state: "installed", ...decided });
+  const ok = p.status === 0 && existsSync(join(cfg, `${r.instance}.json`));
+  withRequestLock(cfg, () =>
+    save(cfg, ok
+      ? { ...r, state: "installed", ...decided, installer: null }
+      : { ...r, state: "failed", ...decided, installer: null, reason: `module-manager add exited ${p.status ?? "?"}; see this job's output` }),
+  );
+  if (!ok) die(`installing ${r.instance} failed; the request is marked failed`);
   info(`Installed ${r.instance} in ${r.environment}.`);
   return 0;
 }
 
 function refuse(cfg: string, args: string[]): number {
   const r = find(cfg, args[2]);
-  if (r.state !== "waiting") die(`${r.id} is ${r.state}, not waiting`);
+  decidable(r);
   const why = opt(args, "--why");
   if (!why || !why.trim() || why.length > 200 || /[\n\r]/.test(why)) die("--why: one sentence, at most 200 characters");
   if (!args.includes("--apply")) {
@@ -186,11 +204,11 @@ export function run(args: string[]): number {
       return 0;
     }
     case "add":
-      return add(cfg, args);
+      return locked(cfg, args, () => add(cfg, args));
     case "approve":
       return approve(cfg, args);
     case "refuse":
-      return refuse(cfg, args);
+      return locked(cfg, args, () => refuse(cfg, args));
   }
   die(`unknown verb 'request ${args[1] ?? ""}' — see 'itsm-manager --help'`);
 }

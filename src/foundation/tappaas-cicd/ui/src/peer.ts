@@ -549,7 +549,7 @@ export function requestModule(configDir: string, env: string, actor: string | nu
     }
   }
   const no = refusal(configDir, { environment: env, module, instance: name, set, why });
-  if (no) return refuse(/already|asked for/.test(no) ? 409 : /no such module/.test(no) ? 404 : /not a module|not a field|the most/.test(no) ? 403 : 400, no);
+  if (no) return refuse(/already|asked for|a name of the Environment/.test(no) ? 409 : /no such module/.test(no) ? 404 : /not a module|not a field|the most/.test(no) ? 403 : 400, no);
   const argv = ["itsm-manager", "request", "add", module, "--environment", env, "--name", name, ...Object.entries(set).flatMap(([k, v]) => ["--set", `${k}=${v}`]), "--why", why];
   return { ok: true, argv: actor ? [...argv, "--by", actor] : argv };
 }
