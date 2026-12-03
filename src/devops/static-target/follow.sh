@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # follow.sh — static-target's one pass: take the newest build of the line it
-# follows from the project's builds repository, install it, test it, and say
-# so on the commit. Run by static-target-follow.service (a timer, and at once
-# after the Stack manager configures it), as root; the build's own test runs
-# as static-target-test, which cannot read the tokens.
+# follows from the project's builds repository, check it, install it, test it,
+# and say so on the commit. Run by static-target-follow.service (a timer, and at
+# once after the Stack manager configures it), as root; the build's own test runs
+# as static-target-test, which cannot read the tokens: they are in root's 0600
+# files only, and reach curl as header files (-H @file), never on a command line
+# that /proc shows to every user.
 #
-# The builds repository (Artifact Keeper, generic) holds, per line:
+# The builds repository (Artifact Keeper, generic, over https) holds, per line:
 #   <line>/latest            the newest build's commit (hex), one line
 #   <line>/<commit>.tar.gz   that build: the site's files; test/staging, if the
 #                            build has one, is run against the installed site
+#   <line>/<commit>.sha256   the build's SHA-256 (hex, as sha256sum prints it),
+#                            published by the pipeline with it; a build without
+#                            one, or that does not match it, is not installed
 #
 # settings.json (written by configure.sh, 0600): repository, line, store,
 # artifactUrl, artifactToken, forgeUrl, forgeToken, hold, siteUrl.
@@ -23,8 +28,19 @@ get() { jq -r "$1 // empty" "${S}"; }
 repo="$(get .repository)" line="$(get .line)" store="$(get .store)" ak="$(get .artifactUrl)" akt="$(get .artifactToken)"
 forge="$(get .forgeUrl)" ft="$(get .forgeToken)" hold="$(get .hold)" site="$(get .siteUrl)"
 site="${site:-http://127.0.0.1:8080}"
+[[ "${ak}" =~ ^https:// ]] || { log "the builds repository's address is not https: nothing is fetched"; exit 1; }
 current="$(cat "${STATE}/current-commit" 2>/dev/null || true)"
 previous="$(cat "${STATE}/previous-commit" 2>/dev/null || true)"
+
+# The tokens as curl header files, root's alone, for this pass only.
+umask 077
+rm -rf "${STATE}"/hdr.* "${STATE}"/tmp.*   # what a pass that was killed left (one pass runs at a time)
+hdr="$(mktemp -d "${STATE}/hdr.XXXXXX")"; chmod 0700 "${hdr}"
+tmp=""
+trap 'rm -rf "${hdr}" ${tmp:+"${tmp}"}' EXIT
+printf 'Authorization: Bearer %s\n' "${akt}" > "${hdr}/ak"
+printf 'Authorization: token %s\n' "${ft}" > "${hdr}/forge"
+unset akt ft
 
 state() { # state <newest> <waiting> <result> <note>
   jq -n --arg l "${line}" --arg r "$(cat "${STATE}/current-commit" 2>/dev/null || true)" --arg p "$(cat "${STATE}/previous-commit" 2>/dev/null || true)" \
@@ -33,15 +49,15 @@ state() { # state <newest> <waiting> <result> <note>
     > "${STATE}/state.json.new" && mv "${STATE}/state.json.new" "${STATE}/state.json"
 }
 status() { # status <commit> <pending|success|failure|error> <description>
-  [[ -n "${forge}" && -n "${ft}" && -n "${repo}" ]] || return 0
+  [[ -n "${forge}" && -n "$(get .forgeToken)" && -n "${repo}" ]] || return 0
   local code
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H "Authorization: token ${ft}" -H 'Content-Type: application/json' \
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H @"${hdr}/forge" -H 'Content-Type: application/json' \
     --data "$(jq -cn --arg s "$2" --arg d "$3" --arg t "${site}" '{state: $s, context: "staging", description: $d, target_url: $t}')" \
     "${forge%/}/api/v1/repos/${repo}/statuses/$1")" || code=000
   [[ "${code}" == 2* ]] || log "the forge did not take the status of $1 (HTTP ${code})"
 }
 
-newest="$(curl -fsS --max-time 30 -H "Authorization: Bearer ${akt}" "${ak%/}/general/${store}/${line}/latest" 2>/dev/null | tr -d '[:space:]')" || newest=""
+newest="$(curl -fsS --max-time 30 -H @"${hdr}/ak" "${ak%/}/general/${store}/${line}/latest" 2>/dev/null | tr -d '[:space:]')" || newest=""
 if [[ ! "${newest}" =~ ^[0-9a-f]{7,64}$ ]]; then
   log "no build of ${line} in ${store} yet"
   state "" false "" "no build of ${line} in ${store} yet"
@@ -56,10 +72,24 @@ fi
 
 # Install: unpack beside the others, then switch the link in one rename.
 tmp="$(mktemp -d "${STATE}/tmp.XXXXXX")"
-trap 'rm -rf "${tmp}"' EXIT
-if ! curl -fsS --max-time 600 -H "Authorization: Bearer ${akt}" -o "${tmp}/build.tar.gz" "${ak%/}/general/${store}/${line}/${newest}.tar.gz"; then
+if ! curl -fsS --max-time 600 -H @"${hdr}/ak" -o "${tmp}/build.tar.gz" "${ak%/}/general/${store}/${line}/${newest}.tar.gz"; then
   log "could not download ${newest}"
   state "${newest}" false "error" "could not download ${newest}"
+  exit 1
+fi
+# Check it against the checksum the pipeline published beside it.
+want="$(curl -fsS --max-time 30 -H @"${hdr}/ak" "${ak%/}/general/${store}/${line}/${newest}.sha256" 2>/dev/null | awk '{print tolower($1); exit}')" || want=""
+if [[ ! "${want}" =~ ^[0-9a-f]{64}$ ]]; then
+  log "${newest} has no checksum beside it: not installed"
+  status "${newest}" error "not installed: the build has no checksum"
+  state "${newest}" false "error" "not installed: the build has no checksum"
+  exit 1
+fi
+got="$(sha256sum "${tmp}/build.tar.gz" | awk '{print $1}')"
+if [[ "${got}" != "${want}" ]]; then
+  log "${newest} does not match its checksum: not installed"
+  status "${newest}" error "not installed: the build does not match its checksum"
+  state "${newest}" false "error" "not installed: the build does not match its checksum"
   exit 1
 fi
 rel="${STATE}/releases/${newest}"

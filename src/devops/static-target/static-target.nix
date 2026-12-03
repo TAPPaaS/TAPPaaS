@@ -50,7 +50,9 @@ in
       listen = [ { addr = "0.0.0.0"; port = 8080; } { addr = "[::]"; port = 8080; } ];
       root = "${state}/current";
       locations."/".tryFiles = "$uri $uri/ $uri.html =404";
-      extraConfig = "disable_symlinks off;";
+      # A link inside a build is never followed: only the path up to the
+      # installed release (the `current` link the follow pass swaps) is.
+      extraConfig = "disable_symlinks on from=$document_root;";
     };
   };
   # nginx reads the installed builds; nothing else of the state.

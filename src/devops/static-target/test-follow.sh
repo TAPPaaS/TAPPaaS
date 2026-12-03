@@ -5,19 +5,28 @@
 # nothing to install, a build installed and tested with its status on the
 # commit, a failing test reported as failure, a held build waiting for an
 # operator and installed after its word, the previous build kept, an older one
-# removed. Usage: ./test-follow.sh   (exit 0 = all passed)
+# removed; a build without its checksum, or not matching it, refused; no token
+# ever on curl's command line; plain http refused. Usage: ./test-follow.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PASSED=0; FAILED=0
 ok() { echo "  ok: $1"; PASSED=$((PASSED + 1)); }
 bad() { echo "  FAIL: $1"; FAILED=$((FAILED + 1)); }
-for t in jq node curl tar; do command -v "$t" >/dev/null || { echo "skip: $t missing"; exit 0; }; done
+for t in jq node curl tar openssl sha256sum; do command -v "$t" >/dev/null || { echo "skip: $t missing"; exit 0; }; done
 T="$(mktemp -d)"; trap 'kill "${PID:-}" 2>/dev/null; rm -rf -- "${T}"' EXIT
-mkdir -p "${T}/state/releases" "${T}/ak"
+mkdir -p "${T}/state/releases" "${T}/ak" "${T}/bin"
+# The stub answers over https with a certificate made here; curl trusts it through CURL_CA_BUNDLE.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 \
+  -keyout "${T}/key.pem" -out "${T}/cert.pem" >/dev/null 2>&1 || { echo "skip: openssl cannot make a certificate"; exit 0; }
+export CURL_CA_BUNDLE="${T}/cert.pem"
+# curl as follow.sh calls it, its arguments written down: no token may be among them.
+REAL_CURL="$(command -v curl)"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/curl.args"\nexec "%s" "$@"\n' "${T}" "${REAL_CURL}" > "${T}/bin/curl"; chmod +x "${T}/bin/curl"
+export PATH="${T}/bin:${PATH}"
 cat > "${T}/stub.js" <<'JS'
-const http = require("http"), fs = require("fs"), path = require("path");
+const https = require("https"), fs = require("fs"), path = require("path");
 const [dir, portFile] = process.argv.slice(2);
-http.createServer((req, res) => {
+https.createServer({ key: fs.readFileSync(path.join(dir, "key.pem")), cert: fs.readFileSync(path.join(dir, "cert.pem")) }, (req, res) => {
   let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
     fs.appendFileSync(path.join(dir, "calls.log"), `${req.method} ${req.url} ${req.headers.authorization || "-"} ${body}\n`);
     const g = req.url.match(/^\/general\/([^/]+)\/(.+)$/);
@@ -36,7 +45,7 @@ http.createServer((req, res) => {
 JS
 node "${T}/stub.js" "${T}" "${T}/port" & PID=$!
 for _ in $(seq 1 50); do [[ -s "${T}/port" ]] && break; sleep 0.1; done
-URL="http://127.0.0.1:$(cat "${T}/port")"
+URL="https://127.0.0.1:$(cat "${T}/port")"
 export STATIC_TARGET_STATE="${T}/state" STATIC_TARGET_NO_SYSTEMCTL=1 STATIC_TARGET_TEST_USER=-
 CONF() { bash "${HERE}/configure.sh"; }
 FOLLOW() { bash "${HERE}/follow.sh" > "${T}/follow.out" 2>&1; }
@@ -45,6 +54,7 @@ build() { # build <commit> <test: pass|fail|none>
   local d="${T}/b/$1"; mkdir -p "${d}/test"; echo "<h1>$1</h1>" > "${d}/index.html"
   case "$2" in pass) printf '#!/bin/sh\ntest -n "$SITE_URL"\n' > "${d}/test/staging" ;; fail) printf '#!/bin/sh\necho broken; exit 1\n' > "${d}/test/staging" ;; none) rmdir "${d}/test" ;; esac
   mkdir -p "${T}/ak/app-builds/staging"; tar -czf "${T}/ak/app-builds/staging/$1.tar.gz" -C "${d}" .
+  (cd "${T}/ak/app-builds/staging" && sha256sum "$1.tar.gz" > "$1.sha256")
   echo "$1" > "${T}/ak/app-builds/staging/latest"
 }
 
@@ -54,6 +64,10 @@ set_doc() { jq -cn --arg u "${URL}" --argjson h "$1" '{action: "set", repository
 out="$(jq -c '.repository = "no slash"' <<<"$(set_doc false)" | CONF 2>&1)"; rc=$?
 [[ ${rc} -eq 2 && ! -f "${T}/state/settings.json" ]] && ok "configure refuses a malformed set" || bad "malformed set: ${rc} ${out}"
 echo 'not json' | CONF >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "configure refuses what is not JSON" || bad "not json accepted"
+for bad_doc in '.artifactUrl = "http://127.0.0.1:1"' '.repository = "acme/.."' '.repository = "acme/a..b"' '.siteUrl = "javascript:alert(1)"' '.siteUrl = "http://x y"'; do
+  out="$(jq -c "${bad_doc}" <<<"$(set_doc false)" | CONF 2>&1)"; rc=$?
+  [[ ${rc} -eq 2 && ! -f "${T}/state/settings.json" ]] && ok "configure refuses ${bad_doc}" || bad "accepted ${bad_doc}: ${rc} ${out}"
+done
 out="$(set_doc false | CONF 2>&1)"
 [[ "${out}" == "following acme/app staging" && "$(stat -c '%a' "${T}/state/settings.json" 2>/dev/null || stat -f '%Lp' "${T}/state/settings.json")" == 600 ]] && ok "configure set writes the settings 0600" || bad "set: ${out}"
 show="$(echo '{"action":"show"}' | CONF)"
@@ -85,6 +99,21 @@ FOLLOW
 [[ "$(readlink "${T}/state/current")" == releases/ccccccc3 && "$(statuses ccccccc3 success)" == 1 ]] && ok "after the operator's word it is installed; no test/staging is said, not failed" || bad "after install: $(cat "${T}/follow.out")"
 [[ ! -d "${T}/state/releases/aaaaaaa1" && -d "${T}/state/releases/bbbbbbb2" ]] && ok "older builds than the one before are removed" || bad "pruning: $(ls "${T}/state/releases")"
 grep -q 'forge-status-token-1\|ak-read-token-1' "${T}/follow.out" && bad "a token in the log" || ok "no token in the pass's log"
+[[ -s "${T}/curl.args" ]] && ! grep -q 'token-1' "${T}/curl.args" && grep -q -- '-H @' "${T}/curl.args" && ok "no token on curl's command line: the headers come from files" || bad "curl argv: $(grep token-1 "${T}/curl.args" | head -2)"
+[[ -z "$(ls -d "${T}"/state/hdr.* "${T}"/state/tmp.* 2>/dev/null)" ]] && ok "the header files are gone after the pass" || bad "left: $(ls "${T}/state")"
+
+# ── checksum ──
+set_doc false | CONF >/dev/null
+build ddddddd4 none; rm "${T}/ak/app-builds/staging/ddddddd4.sha256"
+FOLLOW; rc=$?
+[[ ${rc} -ne 0 && "$(readlink "${T}/state/current")" == releases/ccccccc3 && "$(statuses ddddddd4 error)" == 1 && ! -d "${T}/state/releases/ddddddd4" ]] && ok "a build without its checksum is not installed, and the commit says so" || bad "no checksum: rc=${rc} $(cat "${T}/follow.out")"
+build eeeeeee5 none; echo "0000000000000000000000000000000000000000000000000000000000000000  eeeeeee5.tar.gz" > "${T}/ak/app-builds/staging/eeeeeee5.sha256"
+FOLLOW; rc=$?
+[[ ${rc} -ne 0 && "$(readlink "${T}/state/current")" == releases/ccccccc3 && "$(jq -r .note "${T}/state/state.json")" == *"does not match its checksum"* ]] && ok "a build that does not match its checksum is not installed" || bad "bad checksum: rc=${rc} $(cat "${T}/follow.out")"
+# A settings file written before https was asked (by hand, say): nothing is fetched.
+jq '.artifactUrl = "http://127.0.0.1:1"' "${T}/state/settings.json" > "${T}/x" && cat "${T}/x" > "${T}/state/settings.json"
+n="$(wc -l < "${T}/curl.args")"; FOLLOW; rc=$?
+[[ ${rc} -ne 0 && "$(cat "${T}/follow.out")" == *"not https"* && "$(wc -l < "${T}/curl.args")" == "${n}" ]] && ok "plain http to the builds repository: nothing fetched" || bad "http: rc=${rc} $(cat "${T}/follow.out")"
 
 echo "static-target follow: ${PASSED} passed, ${FAILED} failed"
 [[ ${FAILED} -eq 0 ]]

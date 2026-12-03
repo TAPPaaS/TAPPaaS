@@ -4,7 +4,8 @@
 # `sudo -n /var/lib/static-target/bin/configure`). It reads one JSON object on
 # standard input, so no token is ever on a command line:
 #   {"action":"set", "repository":"<owner>/<repo>", "line":"staging|stable", "store":"<key>",
-#    "artifactUrl":"…", "artifactToken":"…", "forgeUrl":"…", "forgeToken":"…", "hold":true|false}
+#    "artifactUrl":"https://…", "artifactToken":"…", "forgeUrl":"…", "forgeToken":"…", "hold":true|false,
+#    "siteUrl":"http(s)://…"}
 #       what to follow, and the two tokens; then a pass at once
 #   {"action":"install", "commit":"<hex>"}   an operator's word: install this build (with hold)
 #   {"action":"show"}                        what it follows and where it stands; never a token
@@ -18,15 +19,16 @@ start() { [[ -n "${STATIC_TARGET_NO_SYSTEMCTL:-}" ]] || systemctl start --no-blo
 case "${action}" in
   set)
     jq -e '
-      (.repository | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}/[A-Za-z0-9._-]{1,100}$")) and
+      (.repository | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$") and (contains("..") | not)) and
       (.line | type == "string" and test("^[a-z][a-z0-9._-]{0,40}$")) and
       (.store | type == "string" and test("^[a-z0-9][a-z0-9._-]{0,63}$")) and
-      (.artifactUrl | type == "string" and test("^https?://[^ ]+$")) and
-      (.forgeUrl | type == "string" and test("^https?://[^ ]+$")) and
+      (.artifactUrl | type == "string" and test("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\\s]*)?$")) and
+      (.forgeUrl | type == "string" and test("^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\\s]*)?$")) and
+      ((.siteUrl // null) == null or (.siteUrl | type == "string" and test("^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\\s]*)?$"))) and
       (.artifactToken | type == "string" and length > 8 and (test("[\\s]") | not)) and
       (.forgeToken | type == "string" and length > 8 and (test("[\\s]") | not)) and
       ((.hold // false) | type == "boolean")' >/dev/null <<<"${in}" \
-      || { say "configure: set needs repository <owner>/<repo>, line, store, artifactUrl, artifactToken, forgeUrl, forgeToken, and hold true or false"; exit 2; }
+      || { say "configure: set needs repository <owner>/<repo>, line, store, artifactUrl (https), artifactToken, forgeUrl, forgeToken, hold true or false, and siteUrl, if given, a web address"; exit 2; }
     umask 077
     jq '{repository, line, store, artifactUrl, artifactToken, forgeUrl, forgeToken, hold: (.hold // false), siteUrl}' <<<"${in}" > "${STATE}/settings.json.new"
     mv "${STATE}/settings.json.new" "${STATE}/settings.json"

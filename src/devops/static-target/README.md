@@ -12,18 +12,24 @@ follow (`devops-manager target add`).
 
 ## What it follows
 
-The project's builds repository in Artifact Keeper (generic files), per line:
+The project's builds repository in Artifact Keeper (generic files, reached over https only), per
+line:
 
 | File | What it is |
 |---|---|
 | `<line>/latest` | the newest build's commit, one line of hex |
 | `<line>/<commit>.tar.gz` | that build: the site's files at the top; `test/staging`, if there is one |
+| `<line>/<commit>.sha256` | the build's SHA-256, as `sha256sum` prints it; the pipeline publishes it with the build |
+
+A build without its `.sha256`, or that does not match it, is not installed: the commit's status
+says so (error). The pipeline that publishes builds writes all three files.
 
 Every two minutes, and at once when it is told what to follow, it reads `<line>/latest`. A newer
 build is unpacked beside the one that runs and the site switched to it in one step; the one before
 is kept, to go back to, and older ones are removed. Then `test/staging` runs from the build, with
 `SITE_URL` set to the site, as a user that cannot read the target's tokens. Its exit decides the
 commit's status: success, or failure. A build without `test/staging` is installed and says so.
+The web server never follows a link inside a build.
 
 **Waiting for an operator.** A target told to hold installs a newer build only once an operator
 names it; until then the Stack manager shows it as waiting.
@@ -42,7 +48,9 @@ ever on a command line:
 | `show` | what it follows and where it stands; never a token |
 
 The two tokens are a read token for the builds repository and a token that may set a commit's
-status. The Stack manager makes both and hands them over; nobody sees them.
+status. The Stack manager makes both and hands them over; nobody sees them. On the target they are
+in root's files alone, and each pass hands them to curl as header files, never on a command line,
+which every user, a build's own test among them, could read.
 
 ## Files
 
