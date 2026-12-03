@@ -207,7 +207,7 @@ msite() { # <dir> <name> <url> <branch>
     cat > "${FIX}/$1/site-manager" <<SM
 #!/usr/bin/env bash
 echo "\$*" >> "${FIX}/$1/site-manager.log"
-[[ -f "${FIX}/$1/modify-fails" ]] && exit 1
+[[ -f "${FIX}/$1/modify-fails" ]] && { printf '\\033[01;31m[ERROR]\\033[m   Module %s not found in new repository\\n' "'env-control'" >&2; exit 1; }
 if [[ "\$1 \$2 \$3" == "repository modify TAPPaaS" ]]; then
     jq --arg u "\$5" --arg b "\$7" '.repositories |= map(if .name == "TAPPaaS" then .url = \$u | .branch = \$b else . end)' "${FIX}/$1/cfg/site.json" > "${FIX}/$1/s.tmp" && mv "${FIX}/$1/s.tmp" "${FIX}/$1/cfg/site.json"
 fi
@@ -303,7 +303,8 @@ msite af auto-dev "codeberg.org/TAPPaaS/TAPPaaS" main
 touch "${FIX}/af/modify-fails"
 ctl '{"attachOnRegister":true,"products":[],"issue":"good","platformOnly":true,"platform":true}'
 MV af sync --nightly >/dev/null 2>&1; rc=$?
-[[ ${rc} -eq 0 && "$(mstate af .state)" == "switch-failed" && "$(siteurl af)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ok "move: registered and approved in one night; a failed switch: exit 0, a notice, stays" || bad "switch-failed (rc ${rc}): $(mstate af .state)"
+[[ ${rc} -eq 0 && "$(mstate af .state)" == "switch-failed" && "$(siteurl af)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ok "move: registered and approved in one night; a failed switch: exit 0, a notice, stays"
+[[ "$(mstate af .message)" == *"(Module 'env-control' not found in new repository)"* ]] && ok "…the notice gives site-manager's reason" || bad "switch-failed reason: $(mstate af .message)" || bad "switch-failed (rc ${rc}): $(mstate af .state)"
 rm -f "${FIX}/af/modify-fails"
 MV af sync --nightly >/dev/null 2>&1 && [[ "$(mstate af .state)" == "moved" && "$(siteurl af)" == "127.0.0.1:${PORT}/tappaas/TAPPaaS main" ]] && ok "…the next night moves it" || bad "retry switch: $(mstate af .state)"
 

@@ -485,12 +485,14 @@ function movePlatform(store: Store, cfg: string, l: Licence, switchNow: boolean)
     s.helpers = [...new Set([...(s.helpers ?? []), repo.url])];
   });
   info(`moving TAPPaaS from Codeberg main to ${repo.url} (${repo.branch})`);
-  const res = spawnGuarded(process.env.SITE_MANAGER_BIN || "site-manager", ["repository", "modify", "TAPPaaS", "--url", M.bareUrl(repo.url), "--branch", repo.branch], { encoding: "utf8", stdio: "inherit" });
+  const res = spawnGuarded(process.env.SITE_MANAGER_BIN || "site-manager", ["repository", "modify", "TAPPaaS", "--url", M.bareUrl(repo.url), "--branch", repo.branch], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  if (res.stdout) process.stdout.write(res.stdout);
+  if (res.stderr) process.stderr.write(res.stderr);
   if (res.status === 0 && !M.followsCodebergMain(cfg)) {
     M.writeMove(cfg, "moved", M.WORDS.moved(repo.url), name, repo.url);
     return [`TAPPaaS now follows ${repo.url} (${repo.branch}); the next update comes from there`];
   }
-  const why = res.status === 0 ? "site.json still names Codeberg" : `site-manager repository modify exit ${res.status ?? "signal"}`;
+  const why = res.status === 0 ? "site.json still names Codeberg" : M.modifyError(`${res.stdout ?? ""}\n${res.stderr ?? ""}`) || `site-manager repository modify exit ${res.status ?? "signal"}`;
   M.writeMove(cfg, "switch-failed", M.WORDS.switchFailed(repo.url, why), name, repo.url);
   return [`moving TAPPaaS to ${repo.url} failed (${why}); the site stays on Codeberg main and the next nightly update tries again`];
 }

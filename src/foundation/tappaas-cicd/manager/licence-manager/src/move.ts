@@ -120,6 +120,17 @@ export function writeMove(cfg: string, state: MoveState, message: string, site: 
   return d;
 }
 
+// What repository modify said was wrong: its error lines, without colour codes.
+export function modifyError(out: string): string {
+  const lines = out
+    .replace(/\x1b\[[0-9;]*m/g, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("[ERROR]"))
+    .map((l) => l.replace(/^\[ERROR\]\s*/, ""));
+  return lines.slice(0, 2).join("; ").slice(0, 300);
+}
+
 // The plain words the Health page shows, one per state.
 export const WORDS = {
   pending: (n: string) => `This site follows TAPPaaS main on Codeberg, which no longer changes. It is registered with TAPPaaS as ${n} and waits for approval; once approved, the nightly update moves it to the TAPPaaS forge.`,
