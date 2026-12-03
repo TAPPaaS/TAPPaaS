@@ -90,7 +90,7 @@ const cross = parseWizard("devops-manager", "devops", {
 }) as EnvWizard;
 check(typeof cross === "object", "a wizard with a step of another Stack, a step that waits and a done of two kinds is read");
 check(cross.steps[0].stack === "foundation" && cross.steps[0].manager === null && cross.steps[2].stack === null && cross.steps[2].manager === "devops-manager", "…the foreign step names its Stack, its manager found later; a step naming its own Stack is the wizard's manager's");
-check(cross.steps[1].verb === null && cross.steps[1].waits !== null && cross.steps[1].done?.length === 2, "…a step that waits may have no verb, and is done by either match");
+check(cross.steps[1].verb === null && cross.steps[1].manager === null && cross.steps[1].waits !== null && cross.steps[1].done?.length === 2, "…a step that waits may have no verb, and is done by either match");
 const cv: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "andreas", attributes: {} }, { id: "t", class: "foundation.role", name: "home-web", attributes: {} }, { id: "f", class: "foundation.module", name: "forgejo", attributes: { module: "forgejo", access: "groups" } }];
 const cr: CmdbRelationView[] = [];
 const ca = { name: "andreas", team: "home-web" };

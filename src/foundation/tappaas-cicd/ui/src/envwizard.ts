@@ -39,7 +39,7 @@ export interface EnvWizardStep {
   title: string;
   about: string | null;
   stack: string | null; // another Stack whose manager has the verb; null: the wizard's own manager
-  manager: string | null; // the manager that runs it: the wizard's, or the installed one of that Stack (null: none installed)
+  manager: string | null; // the manager that runs it: the wizard's, or the installed one of that Stack (null: none installed, or no verb)
   verb: string | null; // null only for a step that waits and offers nothing to do meanwhile
   waits: string | null; // whom the step waits for, a sentence template; it ticks when done holds
   values: Record<string, string>; // by flag or "@positional", templates
@@ -225,7 +225,7 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
     }
     if (each) used.add(each);
     for (const k of Object.keys(w ?? {})) used.add(k);
-    steps.push({ id, title: st, about: str(s.about), stack: stepStack, manager: stepStack ? null : manager, verb, waits, values, each, when: w, optional: s.optional === true, done, makes: makesT });
+    steps.push({ id, title: st, about: str(s.about), stack: stepStack, manager: stepStack || !verb ? null : manager, verb, waits, values, each, when: w, optional: s.optional === true, done, makes: makesT });
   }
   for (const a of answers) for (const k of Object.keys(a.when ?? {})) used.add(k);
   const unused = [...names].filter((n) => !used.has(n));
