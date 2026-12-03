@@ -6,7 +6,11 @@
 # stack directory of their own, their verbs run directly (no sudo), the
 # sign-in X-Console-Actor (default: admin). Development only.
 #
-#   env-fixture-server.sh [--port 9098] [--site-unreachable] [--with <dir>]…
+#   env-fixture-server.sh [--port 9098] [--site-unreachable] [--large] [--with <dir>]…
+#
+# --large: a CMDB of hundreds of objects (test/env-fixtures/large-cmdb.js adds
+# people, each with an account, a storage, repositories and a key), to look at
+# how the Model page's Functional CMDB folds one.
 #
 # --with <dir>: a manager kept elsewhere joins the fixtures: <dir>/stack/<manager>
 # (its descriptor, manifest, model and bin/<manager> starting fixture-manager.js)
@@ -21,13 +25,15 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT=9098
 SITE_DOWN=0
+LARGE=0
 WITH=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --port) PORT="$2"; shift 2 ;;
         --site-unreachable) SITE_DOWN=1; shift ;;
+        --large) LARGE=1; shift ;;
         --with) [[ -d "${2:-}" ]] || { echo "--with: no directory ${2:-}" >&2; exit 2; }; WITH+=("$(cd "$2" && pwd)"); shift 2 ;;
-        *) echo "usage: env-fixture-server.sh [--port 9098] [--site-unreachable] [--with <dir>]" >&2; exit 2 ;;
+        *) echo "usage: env-fixture-server.sh [--port 9098] [--site-unreachable] [--large] [--with <dir>]" >&2; exit 2 ;;
     esac
 done
 [[ -x /opt/homebrew/bin/node ]] && PATH="${PATH}:/opt/homebrew/bin"
@@ -45,6 +51,11 @@ for _w in "${WITH[@]}"; do
     [[ -d "${_w}/stack" ]] && cp -R "${_w}/stack/." "${STATE}/stack/"
     [[ -f "${_w}/cmdb.json" ]] && CMDB_EXTRA="${CMDB_EXTRA:+${CMDB_EXTRA}:}${_w}/cmdb.json"
 done
+if [[ "${LARGE}" -eq 1 ]]; then
+    mkdir -p "${STATE}/large"
+    node "${HERE}/test/env-fixtures/large-cmdb.js" >"${STATE}/large/cmdb.json"
+    CMDB_EXTRA="${CMDB_EXTRA:+${CMDB_EXTRA}:}${STATE}/large/cmdb.json"
+fi
 for _bin in "${STATE}"/stack/*/bin; do cp "${HERE}/test/env-fixtures/fixture-manager.js" "${_bin}/"; done
 chmod +x "${STATE}"/stack/*/bin/*
 if [[ "${SITE_DOWN}" -eq 1 ]]; then touch "${STATE}/stack/foundation-manager/site-unreachable"; fi

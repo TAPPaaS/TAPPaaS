@@ -170,7 +170,13 @@ does, so the graph shows the change without waiting for the sweep.
 
 ## 4. The pages
 
-### Stacks (`/`)
+### Model (`/`, `/model/cmdb`)
+
+The menu entry is **Model** (it was Stacks), with two tabs. **Functional CMDB** (`/model/cmdb`,
+added 2026-12-03) draws the objects themselves, a bubble each, on the site console's Device view
+canvas: a large CMDB opens folded, a bubble's `+` and `−` show and hide what it is joined to, and
+a click opens the object's own view (`ui/README.md` has the rules). **Installed Stacks** (`/`) is
+the page described here.
 
 The model as a graph: one box per installed manager holding its classes, a line per declared
 relation with its name, between boxes where a relation crosses Stacks. A class card shows its label

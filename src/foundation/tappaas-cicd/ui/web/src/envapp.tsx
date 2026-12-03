@@ -1,7 +1,8 @@
 // envapp.tsx — the Environment Console's pages (ADR-054 D7): the same web app,
 // shown when the server answers GET /environment (envserver.ts), which only an
 // Environment Console does. Built around relations (design: the Environment
-// Console by relations): Stacks, the model as a graph (envstacks.tsx); Users,
+// Console by relations): Model, the Stacks' kinds as a graph (envstacks.tsx)
+// and the objects themselves as one (envcmdbmapview.tsx); Users,
 // Modules and the lists the Stack managers declare, ways into the graph of
 // objects, each operation on the object it changes (envobjects.tsx), a
 // module's own page (envmodule.tsx);
@@ -14,6 +15,7 @@ import { useEffect } from "react";
 import { useRead } from "./api";
 import { EnvGraph } from "./envcmdbgraph";
 import { EnvDoc, EnvModel, envMenu, envRoute, jobsWords, listPages, objectPath, pageOf } from "./envmodel";
+import { EnvCmdbMap } from "./envcmdbmapview";
 import { EnvHealth } from "./envhealth";
 import { EnvModule } from "./envmodule";
 import { EnvObjects } from "./envobjects";
@@ -63,7 +65,8 @@ function Redirect({ to }: { to: string }) {
 }
 
 function active(path: string, to: string): boolean {
-  return to === "/" ? path === "/" : path === to || path.startsWith(`${to}/`);
+  // Model is "/", and its tabs' pages under /model.
+  return to === "/" ? path === "/" || path === "/model" || path.startsWith("/model/") : path === to || path.startsWith(`${to}/`);
 }
 
 export function EnvApp({ env }: { env: EnvDoc }) {
@@ -75,6 +78,8 @@ export function EnvApp({ env }: { env: EnvDoc }) {
   const page =
     r.page === "stacks" ? (
       <EnvStacks />
+    ) : r.page === "cmdbmap" ? (
+      <EnvCmdbMap />
     ) : r.page === "users" || r.page === "modules" ? (
       <EnvObjects page={r.page} id={r.id} />
     ) : r.page === "list" ? (

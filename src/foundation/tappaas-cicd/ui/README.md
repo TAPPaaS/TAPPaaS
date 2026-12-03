@@ -823,7 +823,7 @@ then the app shows four pages instead of the site's, built around relations
 ([design](../../../../docs/plans/env-console-relations.md)): an administrator thinks in people,
 applications and what joins them, so each operation is offered on the object it changes.
 
-- **Stacks** (`/`) — the model as a graph (`web/src/envstacks.tsx`, laid out by `envmodel.ts`
+- **Model** (`/`), the tab **Installed Stacks** — the model as a graph (`web/src/envstacks.tsx`, laid out by `envmodel.ts`
   `modelGraph`): one box per installed Stack manager holding the kinds of object it manages (each
   card its label and how many objects it has), a kind under the kind it belongs to (a relation
   declared `n:1` or `1:1`: a repository under its project), a line between two kinds naming the
@@ -835,6 +835,19 @@ applications and what joins them, so each operation is offered on the object it 
   version and repository, its last sweep (report and drift) and the verbs no operation names
   (status, drift, reconcile, adopt, report, the lists), each run as before. Under the graph: the
   models left out and why, and what could not be read.
+- **Model**, the tab **Functional CMDB** (`/model/cmdb`) — the objects themselves as a graph
+  (`web/src/envcmdbmapview.tsx`; what is shown is `envcmdbmap.ts`): a bubble per object the
+  Environment CMDB holds, its kind under its name and its edge coloured by what the Stacks' rules
+  find on it, a line per pair a relation joins, named by the relations with an arrow where they
+  point. Drawn on the site console's Device view canvas (`forcegraph.tsx`, shared with it). Up to
+  30 objects are all shown; a larger CMDB opens with the Foundation's modules and what each holds,
+  more than 6 objects of one kind on a bubble folded into one ("13 Repositories"), and what no
+  module leads to shown beside them. A bubble's **+** (with the number of joined objects not
+  shown) brings them out around it and the view moves to them; its **−** takes away what only it
+  had brought in. **Open all** shows every object (it asks first above 150), **Start again**
+  returns to the opening view; nothing is kept over a reload. A click on a bubble opens the
+  object's own view on the left (the one its page shows), headed by a Details link to that page.
+  At phone width the diagram stands first and the view under it.
 - **Users** (`/users`, `/users/<object id>`), **Modules** (`/modules`, `/modules/<object id>`)
   and **a list a Stack manager declares** (`/lists/<path>`, `/lists/<path>/<object id>`) — ways
   into the same objects, one page (`web/src/envobjects.tsx`). On the left the list (users then
@@ -880,7 +893,7 @@ the declared relations; the operations; the problems), `GET /api/v1/cmdb/graph` 
 with its attributes, every relation), `GET /api/v1/cmdb/ci/<id>[/history]` and `GET
 /api/v1/cmdb/sweep`. It reads with the CMDB's reader token (`CONSOLE_CMDB_TOKEN_FILE`,
 default `/var/lib/env-cmdb/reader-token`) and changes nothing. The old CMDB pages are gone:
-`/cmdb` and `/cmdb/<stack>/<class>` lead to Stacks, `/cmdb/browse/<id>` to the object's graph.
+`/cmdb` and `/cmdb/<stack>/<class>` lead to Model, `/cmdb/browse/<id>` to the object's graph.
 
 What the site knows of a module comes only through the foundation-manager
 (`src/envsite.ts`): `GET /api/v1/modules/<name>` runs `foundation-manager module show <name>
@@ -906,7 +919,7 @@ On this machine, without an env-control:
 src/foundation/tappaas-cicd/ui/env-fixture-server.sh --port 9098
 ```
 
-serves it from `test/env-fixtures`: three fixture managers (foundation, productivity,
+(`--large` for a CMDB of hundreds of objects, to see how the Functional CMDB folds one) serves it from `test/env-fixtures`: three fixture managers (foundation, productivity,
 household), each with the model of the design and a `--help --json` rendered from the real
 manager's help, whose changes preview and apply like the real ones (the foundation's module reads answer from
 `stack/foundation-manager/modules/`, made from `test/fixtures` through the peer's own filters:

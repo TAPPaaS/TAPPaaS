@@ -552,7 +552,8 @@ async function main(): Promise<void> {
     check(M.operationReason(quota, { name: "x/y", attributes: {} }, null, false, true) === "its user is not recorded", "…the object's own lack, beside its button");
 
     // The routes.
-    check(M.envRoute("/").page === "stacks" && M.envRoute("/activity").page === "activity" && M.envRoute("/nope").page === "none", "routes: Stacks, Activity, not found");
+    check(M.envRoute("/").page === "stacks" && M.envRoute("/activity").page === "activity" && M.envRoute("/nope").page === "none", "routes: Model, Activity, not found");
+    check(M.envRoute("/model/cmdb").page === "cmdbmap" && M.envRoute("/model").page === "stacks" && M.envRoute("/model/stacks/").page === "stacks" && M.envRoute("/model/other").page === "none", "…Model's tabs: Installed Stacks at / (and /model), Functional CMDB at /model/cmdb");
     const ru = M.envRoute(M.objectPath("users", anna.id));
     check(ru.page === "users" && ru.id === anna.id && M.envRoute("/users").page === "users" && (M.envRoute("/users/") as { id: string | null }).id === null, "…Users, with the object in it");
     const rm = M.envRoute(M.detailsPath("nextcloud"));
@@ -614,15 +615,15 @@ async function main(): Promise<void> {
     check(M.jobsWords(0) === "" && M.jobsWords(1) === "1 job" && M.jobsWords(3) === "3 jobs", "jobsWords: a count with its word, nothing for none");
     check(M.alternatives(["repository", "organisation", "token"]) === "a repository, an organisation or a token" && M.alternatives(["user"]) === "a user" && M.alternatives([]) === "", "…several kinds in words");
     const items = (menu: M.MenuEntry[]): string => menu.map((e) => (e.kind === "heading" ? `[${e.label}]` : `${e.label}=${e.to}`)).join(",");
-    check(items(M.envMenu(model)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys", "menu: Stacks, Health, Activity, then Foundation's entries, then a manager's lists under its Stack's name");
-    check(items(M.envMenu(null)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules", "…before the model is read: the three and Foundation's two");
+    check(items(M.envMenu(model)) === "Model=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys", "menu: Stacks, Health, Activity, then Foundation's entries, then a manager's lists under its Stack's name");
+    check(items(M.envMenu(null)) === "Model=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules", "…before the model is read: the three and Foundation's two");
     const two = { ...model, lists: [...(model.lists ?? []), { manager: "household-manager", stack: "home", title: "Accounts", path: "accounts", classes: ["home.account"], about: null }] };
-    check(items(M.envMenu(two)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,[Home],Accounts=/lists/accounts", "…several managers' lists: each under its Stack's name");
+    check(items(M.envMenu(two)) === "Model=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,[Home],Accounts=/lists/accounts", "…several managers' lists: each under its Stack's name");
     check(M.stackLabel("devops") === "DevOps" && M.stackLabel("foundation") === "Foundation", "…a Stack's name as the menu shows it");
     // The wizards (ADR-056 D5): after each Stack's lists, under its name; every one in the menu.
     const wz = (manager: string, stack: string, title: string, path: string) => ({ manager, stack, title, path, about: null, answers: [], pages: [], steps: [] });
     const withWizards = { ...two, wizards: [wz("household-manager", "home", "Set up a child", "home-child"), wz("forge-manager", "forge", "Set up a project", "project"), wz("template-manager", "template", "Set up items", "template-items")] };
-    check(items(M.envMenu(withWizards)) === "Stacks=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,Set up a project=/wizards/project,[Home],Accounts=/lists/accounts,Set up a child=/wizards/home-child,[Template],Set up items=/wizards/template-items",
+    check(items(M.envMenu(withWizards)) === "Model=/,Health=/health,Activity=/activity,[Foundation],Users=/users,Modules=/modules,[Forge],Repositories=/lists/repositories,Access keys=/lists/keys,Set up a project=/wizards/project,[Home],Accounts=/lists/accounts,Set up a child=/wizards/home-child,[Template],Set up items=/wizards/template-items",
       "…a Stack's wizards after its lists, under its name; a Stack with only a wizard gets its heading too");
     check(relationWords({ roles: ["developer", { role: "release-manager", for: "billing" }] }) === "roles: developer, release-manager for billing" && relationWords({ roles: [] }) === "roles: none", "a membership's roles in words, one held for a part said so");
     check(M.USERS_PAGE.classes.join() === "foundation.user,foundation.role,foundation.duty", "the Users page lists users, groups and teams, and the environment's roles");

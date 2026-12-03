@@ -59,7 +59,9 @@ function ObjectList({ list, g, model, text, setText }: { list: ListPage; g: EnvG
   );
 }
 
-function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | null; model: EnvModel | null; record: () => void }) {
+/** An object's own view. `page`: shown beside another picture (the Functional
+ *  CMDB), it starts with a Details link to the object's page. */
+export function ObjectView({ o, g, model, record, page }: { o: EnvGraphObject; g: EnvGraph | null; model: EnvModel | null; record: () => void; page?: string }) {
   const rec = useRead<CiRecord>(`cmdb/ci/${encodeURIComponent(o.id)}`, 60_000);
   const cls = model?.classes.find((c) => c.name === o.class);
   const groups = model ? operationsOn(model.operations, o) : [];
@@ -69,9 +71,9 @@ function ObjectView({ o, g, model, record }: { o: EnvGraphObject; g: EnvGraph | 
   const drift = driftRows(rec.env?.data?.drift);
   return (
     <div className="env-view">
-      {o.class === MODULE ? <DetailsLinks targets={[{ label: "Details", to: detailsPath(o.name) }]} /> : null}
+      {page ? <DetailsLinks targets={[{ label: "Details", to: page }]} /> : o.class === MODULE ? <DetailsLinks targets={[{ label: "Details", to: detailsPath(o.name) }]} /> : null}
       {/* Narrow: the board stands under this view; a way straight to it. */}
-      <a className="env-jump small" href="#joined">What it is joined to ↓</a>
+      {page ? null : <a className="env-jump small" href="#joined">What it is joined to ↓</a>}
       <p className="muted small env-kind">{classLabel(model, o.class)}</p>
       <h2>{objectLabel(o)}</h2>
       {(o.displayName && o.displayName !== o.name) || o.placeholder ? (

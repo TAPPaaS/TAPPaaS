@@ -1,5 +1,5 @@
-// envstacks.tsx — the Stacks page (design: the Environment Console by
-// relations, §4): the model as a graph. One box per installed Stack manager
+// envstacks.tsx — the Model page's Installed Stacks tab (design: the
+// Environment Console by relations, §4): the model as a graph. One box per installed Stack manager
 // holding the kinds of object it manages, each under the kind it belongs to
 // (a repository under its project), a line between two kinds naming the
 // relations its model declares between them. The Foundation's kinds stand
@@ -16,12 +16,31 @@ import { GEdge, GNode, Graph } from "./graph";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
 import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, ModelCard, classCounts, classOwner, declaredOf, driftItemLine, listOf, listPages, listPath, managerVerbs, modelGraph, modelSize, newOperations, objectPath, pageHolding, pageOf, plural, sweepLine, stackLabel } from "./envmodel";
 import { Operations, ReadOnlyLine, VerbButton, useManifests } from "./envoperate";
-import { Link, KV, ReadState, Section, since, when } from "./ui";
+import { Link, KV, PageTabs, ReadState, Section, since, when } from "./ui";
 
 // The picture is not shrunk past this: in a narrow pane it opens centred and is dragged.
 const MODEL_MIN_ZOOM = 0.7;
 
 type Picked = { kind: "class"; name: string } | { kind: "manager"; id: string } | null;
+
+// The Model page: what the Stacks declare (the kinds), and what is there (the objects).
+export const MODEL_CMDB_PATH = "/model/cmdb";
+const MODEL_TABS = [
+  { name: "Installed Stacks", to: "/" },
+  { name: "Functional CMDB", to: MODEL_CMDB_PATH },
+];
+
+export function ModelHead({ on, about }: { on: "Installed Stacks" | "Functional CMDB"; about: string }) {
+  return (
+    <>
+      <div className="page-head">
+        <h1>Model</h1>
+        <span className="muted">{about}</span>
+      </div>
+      <PageTabs tabs={MODEL_TABS} on={on} />
+    </>
+  );
+}
 
 function ClassView({ c, model, graph, back }: { c: EnvModelClass; model: EnvModel; graph: EnvGraph | null; back: () => void }) {
   const objects = graph ? listOf(graph, c.name, "") : [];
@@ -222,10 +241,7 @@ export function EnvStacks() {
   const back = () => setPicked(null);
   return (
     <div className="page page-wide">
-      <div className="page-head">
-        <h1>Stacks</h1>
-        <span className="muted">installed Stack managers, what they manage and how the managed entities relate · read {since(r.env?.at)}</span>
-      </div>
+      <ModelHead on="Installed Stacks" about={`installed Stack managers, what they manage and how the managed entities relate · read ${since(r.env?.at)}`} />
       <ReadState env={r.env} failure={r.failure} what="the Stack managers' models" />
       {env && env.managers.length === 0 ? <p className="muted">No Stack managers are installed in this environment.</p> : null}
       <div className="health-view env-split env-tall">

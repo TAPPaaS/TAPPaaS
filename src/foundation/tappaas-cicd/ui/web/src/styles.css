@@ -810,6 +810,24 @@ button.mod-tile:hover { background: var(--info-bg); }
   .health-view.env-split .env-side { display: block; position: static; width: auto; max-height: none; box-shadow: none; border-radius: var(--radius-panel); z-index: auto; }
   .health-view.env-split .health-centre { flex: none; height: 60vh; min-height: 320px; }
 }
+/* Model, Functional CMDB: a bubble per object on the Device view's canvas.
+   A bubble holds its name, its kind under it, and its + or − at the right. */
+.env-map .cm-canvas { flex: 1; min-height: 0; }
+.cm-bar { margin: 0; }
+.cm-bar label { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.cm-node { padding: 0 var(--sp-8) 0 var(--sp-12); display: flex; align-items: center; gap: var(--sp-4); border-radius: calc(var(--radius-panel) * 3); }
+.cm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cm-name { font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-kind { color: var(--muted); font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-toggle { flex: none; min-width: 26px; height: 26px; padding: 0 var(--sp-4); border: 1px solid var(--line-card); border-radius: calc(var(--radius-panel) * 2); background: var(--panel); color: var(--slate-700); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.cm-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.gcard.cm-set { background: var(--slate-100-a85); border-style: dashed; }
+.cm-wide { width: 100%; margin-bottom: var(--sp-8); }
+.cm-ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
+@media (max-width: var(--bp-sm)) {
+  /* The diagram first, the picked object's view under it. */
+  .health-view.env-split.env-map .health-centre { order: -1; height: 66vh; min-height: 360px; }
+}
 
 /* the Health view (ADR-041 D5) */
 .health-view { display: flex; gap: var(--sp-12); height: calc(100vh - 215px); min-height: 480px; }

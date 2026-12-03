@@ -971,7 +971,7 @@ export function pageFrom(cls: string, from: EnvPage, pages: ListPage[] = BUILT_I
   return pageHolding(cls, pages)?.page ?? from;
 }
 
-/** The menu: Stacks, Health, Activity; then each Stack's own entries under its
+/** The menu: Model, Health, Activity; then each Stack's own entries under its
  *  name, set off by a divider: Foundation (Users, Modules), then each Stack
  *  whose manager declares lists or wizards, in the models' order: its lists,
  *  then its wizards. Every wizard is in the menu: showing only the first
@@ -984,7 +984,7 @@ export const stackLabel = (stack: string): string => STACK_WORDS[stack] ?? stack
 
 export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
   const item = (to: string, label: string): MenuEntry => ({ kind: "item", to, label });
-  const out: MenuEntry[] = [item("/", "Stacks"), item("/health", "Health"), item("/activity", "Activity"), { kind: "heading", label: stackLabel("foundation") }, item("/users", "Users"), item("/modules", "Modules")];
+  const out: MenuEntry[] = [item("/", "Model"), item("/health", "Health"), item("/activity", "Activity"), { kind: "heading", label: stackLabel("foundation") }, item("/users", "Users"), item("/modules", "Modules")];
   const entries = [
     ...listPages(model).filter((x) => x.manager).map((p) => ({ group: p.stack ?? p.manager!, heading: p.stack ? stackLabel(p.stack) : p.manager!, to: listPath(p.page), label: p.title })),
     ...(model?.wizards ?? []).map((w) => ({ group: w.stack ?? w.manager, heading: w.stack ? stackLabel(w.stack) : w.manager, to: wizardPath(w.path), label: w.title })),
@@ -1002,7 +1002,8 @@ export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
 }
 
 export type EnvRoute =
-  | { page: "stacks" }
+  | { page: "stacks" } // the Model page's Installed Stacks tab
+  | { page: "cmdbmap" } // its Functional CMDB tab
   | { page: "users"; id: string | null }
   | { page: "modules"; id: string | null }
   | { page: "list"; at: EnvPage; id: string | null } // a list a Stack manager declares
@@ -1011,7 +1012,7 @@ export type EnvRoute =
   | { page: "wizard"; path: string } // a wizard a Stack manager declares
   | { page: "activity" }
   | { page: "browse"; id: string } // the old browser's link: to the object's graph
-  | { page: "cmdb" } // the old CMDB pages: to Stacks
+  | { page: "cmdb" } // the old CMDB pages: to Model
   | { page: "none" };
 
 const seg = (s: string): string => decodeURIComponent(s);
@@ -1020,7 +1021,8 @@ const OBJECT_ID_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 
 export function envRoute(path: string): EnvRoute {
   const p = path.replace(/\/+$/, "") || "/";
-  if (p === "/") return { page: "stacks" };
+  if (p === "/" || p === "/model" || p === "/model/stacks") return { page: "stacks" };
+  if (p === "/model/cmdb") return { page: "cmdbmap" };
   if (p === "/activity") return { page: "activity" };
   if (p === "/health") return { page: "health" };
   const wz = /^\/wizards\/([a-z0-9][a-z0-9-]*)$/.exec(p);
