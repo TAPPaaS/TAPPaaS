@@ -50,6 +50,9 @@ Environment Console lists it in its menu under your Stack, after your lists, at
   Environment CMDB holds once the step is done (`class`, `name`, `attr`,
   `related`, whose `to` may also match by `attr`), the same match language as the
   Stack rules. `done` may be a list of such matches: the step is done when any holds.
+  With `"absent": true` a match is done when nothing matches it: a person gone, a
+  membership ended. Values are text; "true", "false" and numbers also match the CMDB's
+  typed values.
 - A step may be another Stack's: `"stack": "foundation"` runs its verb with that
   Stack's installed manager (the console orders the steps; no manager calls another).
   Without that manager installed the step says so, and its `done` still ticks it.
