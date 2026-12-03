@@ -47,7 +47,7 @@
       ],
       "usage": "sync [--nightly] [--no-repositories]",
       "note": null,
-      "details": "Sends home exactly what `show --last-call` prints: the site's name, its TAPPaaS version and line,\nthe paid modules installed with their versions, a fingerprint of the cluster, and the names (never\nthe values) of the tokens it holds.",
+      "details": "Sends home exactly what `show --last-call` prints: the site's name, its TAPPaaS version and line,\nthe paid modules installed with their versions, a fingerprint of the cluster, and the names (never\nthe values) of the tokens it holds.\n\nA site whose TAPPaaS repository follows main on Codeberg registers with home under its own site\nname, and once TAPPaaS approves it, is moved to the platform's repository on the forge. Where that\nstands is in config/platform-move.json and on the Health page.",
       "positionals": [],
       "options": [
         {
@@ -65,6 +65,14 @@
           "choices": null,
           "repeatable": false,
           "description": "Leave the site's repository registrations as they are (credentials are still set)."
+        },
+        {
+          "flag": "--no-switch",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "A site that follows TAPPaaS main on Codeberg registers and syncs, but its TAPPaaS repository is not moved to the forge in this run."
         }
       ],
       "open": false,
@@ -72,6 +80,47 @@
       "preview": {
         "kind": "none",
         "touches": "calls home; stores the licence and new tokens, tests and acknowledges them, sets the repositories' credentials"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "subscribe",
+      "keys": [
+        [
+          "subscribe"
+        ]
+      ],
+      "usage": "subscribe [--name <name>] [--apply]",
+      "note": null,
+      "details": "Gets this site's licence and moves the repositories TAPPaaS controls onto what it gives: the\nplatform to the line the licence names (with the platform subscription, TAPPaaSBiz/TAPPaaS on the\nsite's line; on unstable, tappaas/TAPPaaS main), and the other repositories of TAPPaaS on Codeberg\nto their tappaas/<name> counterpart on the forge. The operator's own repositories, and those of\nother forges and organisations, are never touched. The licence's credential is used; no token is\ncopied by hand. While TAPPaaS has not approved the site, nothing moves: the nightly update\nfinishes the move once it has. Without --apply nothing is changed and home is not called; the\nplan is from the licence held (apply syncs first).",
+      "positionals": [],
+      "options": [
+        {
+          "flag": "--name",
+          "takesValue": true,
+          "arg": "<name>",
+          "choices": null,
+          "repeatable": false,
+          "description": "The site's name, when it is not registered yet and its own name cannot be used or is taken."
+        },
+        {
+          "flag": "--apply",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "Register if needed, sync, and move the repositories. Without it: what would happen, and which repositories would move where."
+        }
+      ],
+      "open": false,
+      "effect": "write",
+      "preview": {
+        "kind": "apply-flag",
+        "flag": "--apply"
       },
       "destructive": false,
       "destructiveWhen": [],

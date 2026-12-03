@@ -1,8 +1,9 @@
 // Licence — what this site's licence from TAPPaaS says: the subscriptions and
 // their state, the paid modules installed (one the licence leaves out keeps
 // running at its version, without updates), the site's name and key, and the
-// last call home. Sync now and Register… run licence-manager; the page itself
-// never calls home and never shows a token.
+// last call home. One button gets the licence and moves the repositories
+// TAPPaaS controls onto it (licence-manager subscribe); Sync now only syncs.
+// The page itself never calls home and never shows a token.
 
 import { useRead } from "../api";
 import { OperateButton } from "../operate";
@@ -11,7 +12,22 @@ import { LicenceDoc, licenceHeadline } from "../licenceview";
 import { Badge, ReadState, Section, Tag, since, when } from "../ui";
 
 const SYNC: Step = { title: "Sync with TAPPaaS", bin: "licence-manager", verb: "sync", hide: ["--nightly"], labels: { "--no-repositories": "leave the site's repositories as they are" }, descriptions: { "--no-repositories": "" } };
-const REGISTER: Step = { title: "Register this site with TAPPaaS", bin: "licence-manager", verb: "register", labels: { "--name": "site name" }, placeholders: { "--name": "the name TAPPaaS knows this site by" }, descriptions: { "--name": "Lower-case letters, digits and dashes. A name another site holds is refused." } };
+// Registers the site if it is not, syncs, and moves TAPPaaS's own repositories
+// onto what the licence gives. The preview lists what moves where and what stays.
+function subscribeStep(registered: boolean): Step {
+  return {
+    title: "Get the licence and move the repositories onto it",
+    bin: "licence-manager",
+    verb: "subscribe",
+    hide: registered ? ["--name"] : [],
+    labels: { "--name": "site name" },
+    placeholders: { "--name": "only if this site's own name is refused" },
+    descriptions: { "--name": "Leave it empty to use this site's own name. Lower-case letters, digits and dashes; a name another site holds is refused." },
+    note: "Only the repositories TAPPaaS controls move: TAPPaaS itself, to the line the licence gives, and TAPPaaS's other repositories on Codeberg, to the TAPPaaS forge. Your own repositories stay as they are.",
+    button: "Get licence and move",
+    failed: "The licence was not taken in full",
+  };
+}
 
 export function Licence() {
   const r = useRead<LicenceDoc | null>("licence", 300_000);
@@ -27,11 +43,15 @@ export function Licence() {
       {r.env && !d && !r.env.refreshing && !r.env.error ? <div className="readstate">This mothership has no licence manager yet: update TAPPaaS.</div> : null}
       {d && head ? (
         <>
-          <Section title="This site" aside={d.registered ? <OperateButton label="Sync now" steps={[SYNC]} /> : <OperateButton label="Register…" kind="primary" steps={[REGISTER]} />}>
+          <Section title="This site" aside={d.registered ? <OperateButton label="Sync now" steps={[SYNC]} /> : undefined}>
             <p><Badge level={head.level}>{head.text}</Badge></p>
             {d.name ? <p>Name <b>{d.name}</b>{d.fingerprint ? <> · key <span className="mono small wrap">{d.fingerprint}</span></> : null}</p> : null}
-            {d.state === "pending" ? <p className="muted">Send TAPPaaS the name or the key, with your order.</p> : null}
+            {d.state === "pending" ? <p className="muted">Send TAPPaaS the name or the key, with your order. Once TAPPaaS approves it, the nightly update moves the repositories.</p> : null}
             {d.licence ? <p className="muted">Line {d.licence.line} · issued {when(d.licence.issued)}; the nightly update renews it</p> : null}
+            <div className="actions">
+              <OperateButton label="Get licence and move repositories…" kind="primary" steps={() => [subscribeStep(!!d.registered)]} />
+              <span className="muted small">gets the licence, then moves TAPPaaS onto what it gives; your own repositories stay</span>
+            </div>
           </Section>
           {d.licence ? (
             <Section title="Subscriptions" aside={`${d.licence.products.length} module(s)`}>
