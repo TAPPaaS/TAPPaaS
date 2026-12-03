@@ -2,9 +2,9 @@
 // relations, §4): the model as a graph. One box per installed Stack manager
 // holding the kinds of object it manages, each under the kind it belongs to
 // (a repository under its project), a line between two kinds naming the
-// relations its model declares between them; another Stack's kind they are
-// joined to stands in the box as a reference, so each box reads on its own.
-// The boxes stand one under the other at the size the text is read at: the
+// relations its model declares between them. The Foundation's kinds stand
+// once, in a band on top: every other Stack's box is under it, and its lines
+// run up to them. The picture is drawn at the size the text is read at: the
 // page scrolls, the picture is not shrunk. Selecting a kind
 // or a manager opens its view on the left: a kind's objects and the
 // operations that make a new one; a manager's version, its last sweep and the
@@ -214,7 +214,7 @@ export function EnvStacks() {
         onClick: () => setPicked({ kind: "class", name: c.cls.name }),
       })),
     ];
-    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: l.arrow, back: l.back, side: l.side }));
+    const edges: GEdge[] = view.lines.map((l) => ({ id: l.id, source: l.source, target: l.target, label: l.label, arrow: l.arrow, back: l.back, side: l.side, labelAt: l.labelAt ?? undefined }));
     return { nodes, edges };
   }, [view, picked]);
   const size = useMemo(() => (view ? modelSize(view) : { w: 0, h: 0 }), [view]);
@@ -248,7 +248,7 @@ export function EnvStacks() {
         </div>
       </div>
       <div className="legend">
-        <span className="muted">a box: a Stack manager and the kinds of object it manages · a kind stands under the kind it belongs to · a line: how two kinds are joined · dashed: another Stack's kind, where this manager's are joined to it · click a box or a card to see what it is</span>
+        <span className="muted">a box: a Stack manager and the kinds of object it manages · on top: the Foundation's kinds, which the other Stacks' lines run up to · a kind stands under the kind it belongs to · a line: how two kinds are joined · click a box or a card to see what it is</span>
       </div>
       {model && model.problems.length ? (
         <Section title="Left out of the model">

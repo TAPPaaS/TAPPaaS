@@ -606,10 +606,12 @@ models' cardinality, nothing of one Stack in the console:
 - **Stacks**: inside a manager's box a class stands under the class it belongs to (a relation
   declared `n:1` or `1:1` puts its from-end under its to-end, `1:n` the other way round), so a box
   reads top down: Project; Repository and Team under it; Pipeline and Mirror under Repository.
-  Another Stack's class is a dashed reference card inside the box, so no line leaves a box and the
-  boxes stand one under the other, the foundation's last. One line between two classes names every
-  relation between them; a belonging said directly and through another draws the nearer line only
-  (the class's view lists them all under **Joined to**). The picture is as tall as it needs at
+  The foundation's classes are drawn once, in a band on top (Module, Group, User, Role side by
+  side), and every other Stack's box stands under it: a relation to one of them is a line up to the
+  band's own card, its name set along the line where no other name stands. Only a class of another
+  Stack that is not the foundation is still a dashed reference card inside the box. One line
+  between two classes names every relation between them; a belonging said directly and through
+  another draws the nearer line only (the class's view lists them all under **Joined to**). The picture is as tall as it needs at
   the size the text is read at, and the page scrolls. The view on the left is the same as an
   outline (`envmodel.ts` `modelGraph`).
 - **A manager's list** is drawn as boards, in the page's own text, not on a canvas

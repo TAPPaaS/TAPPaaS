@@ -23,6 +23,7 @@ import { edgeLabel } from "../../web/src/envcmdbgraph";
 import { board, hereWords, listMap, ownWords, sectionWords } from "../../web/src/envboardmodel";
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
+import { curvePath, curvePoint } from "../../web/src/graphline";
 import { JobSummary, ManifestVerb } from "../../web/src/types";
 
 // What a real Stack manager answers to --help --json: its HelpSpec, rendered.
@@ -348,27 +349,35 @@ async function main(): Promise<void> {
     const mgr = (component: string, stack: string): M.EnvManager => ({ component, stack, role: "manager", module: component, version: "0.1.0", repository: null, verbs: 0 });
     const managers = [mgr("foundation-manager", "foundation"), mgr("household-manager", "home"), mgr("productivity-manager", "collaboration"), mgr("forge-manager", "forge")];
     const mv = M.modelGraph(model, managers);
-    check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager,m:forge-manager", "model graph: one box per installed manager");
+    check(mv.boxes.map((b) => b.id).join() === "m:foundation-manager,m:household-manager,m:productivity-manager,m:forge-manager", "model graph: one box per installed manager, the foundation's first");
     const inBox = (box: string): M.ModelCard[] => mv.cards.filter((c) => c.box === box);
     const cardOf = (box: string, cls: string): M.ModelCard => inBox(box).find((c) => c.cls.name === cls)!;
+    const boxOfCard = (id: string): string => mv.cards.find((c) => c.id === id)!.box;
     const fbox = mv.boxes[0];
     const frow = inBox(fbox.id).sort((a, b) => a.at.x - b.at.x);
-    check(frow.map((c) => c.cls.label).join() === "User,Group,Module" && frow.every((c) => c.at.y === M.BOX_HEAD && !c.ref && c.tier === 0), "…where no class belongs to another, its classes in a row: one joined from another right of it");
+    check(frow.map((c) => c.cls.label).join() === "User,Group,Module" && frow.every((c) => c.at.y === M.BOX_HEAD && !c.ref && c.tier === 0), "…the foundation's classes in one row, its band: those joined side by side");
     check(frow[1].at.x === frow[0].at.x + M.CLASS_W + M.lineGap("member-of") && fbox.w === 3 * M.CLASS_W + M.lineGap("member-of") + M.lineGap("may-use") + 2 * M.BOX_PAD && fbox.h === M.BOX_HEAD + M.CLASS_H + M.BOX_PAD, "…the room between two cards that of the line's name, the box sized to hold the row");
     const hm = "m:household-manager";
-    check(cardOf(hm, "foundation.module").ref && cardOf(hm, "foundation.module").id === `x:${hm}:foundation.module` && cardOf(hm, "home.account").id === "c:home.account", "…another Stack's class its classes are joined to stands in the box, as a reference");
-    check(cardOf(hm, "foundation.module").tier === 0 && cardOf(hm, "home.library").tier === 1 && cardOf(hm, "home.library").at.y === M.BOX_HEAD + M.CLASS_H + M.TIER_GAP, "…a class stands under the class it belongs to (declared n:1): a library under its module");
-    check(cardOf(hm, "home.profile").tier === 0 && cardOf(hm, "foundation.user").tier === 1 && cardOf(hm, "home.account").tier === 2, "…a relation declared 1:n puts its to-end under its from-end; an account under the user and the module it belongs to");
+    check(mv.cards.every((c) => !c.ref) && inBox(hm).every((c) => c.cls.stack === "home") && mv.cards.filter((c) => c.cls.name === "foundation.module").length === 1, "…the foundation's classes stand once, in the band: no other box repeats them");
+    check(inBox(hm).sort((a, b) => a.at.x - b.at.x).map((c) => c.cls.name).join() === "home.profile,home.account,home.library" && inBox(hm).every((c) => c.tier === 0), "…a box's classes each under the band's it is joined to: the profile under the user, the library under the module");
     check(inBox(hm).every((c) => c.at.x >= M.BOX_PAD && c.at.x + M.CLASS_W <= mv.boxes[1].w - M.BOX_PAD + 1 && c.at.y + M.CLASS_H <= mv.boxes[1].h - M.BOX_PAD + 1), "…each card inside its box");
     const line = (label: string, box: string): M.ModelLine => mv.lines.find((l) => l.label === label && l.id.startsWith(`r:${box}|`))!;
     check(line("member-of", fbox.id).side && line("member-of", fbox.id).source === "c:foundation.user" && line("member-of", fbox.id).arrow && !line("member-of", fbox.id).back, "…a line between two cards of a row runs along it, from the left one");
     const held = line("held-by", hm);
-    check(!held.side && held.source === `x:${hm}:foundation.user` && held.target === "c:home.account" && held.back && held.arrow, "…a line between two rows runs from the upper card, its arrow at the end the relation points to");
-    check(mv.lines.every((l) => mv.cards.find((c) => c.id === l.source)!.box === mv.cards.find((c) => c.id === l.target)!.box), "…no line leaves its box");
-    check(mv.lines.filter((l) => l.label === "part-of").length === 4 && cardOf(fbox.id, "foundation.module").self.join() === "depends-on" && cardOf(hm, "foundation.module").self.length === 0, "…each pair once; a relation of a class to itself on its own card");
-    const upper = mv.boxes.filter((b) => b.stack !== "foundation");
-    check(upper[0].at.y === 0 && upper[1].at.y === upper[0].h + M.BOX_SPACE && fbox.at.y === upper[2].at.y + upper[2].h + M.BOX_SPACE, "…the boxes one under the other, the foundation's last");
-    check(mv.boxes.every((b) => Math.abs(b.at.x + b.w / 2 - M.modelSize(mv).w / 2) < 1) && M.modelSize(mv).h === fbox.at.y + fbox.h, "…centred; the picture's size is theirs");
+    check(!held.side && held.source === "c:foundation.user" && held.target === "c:home.account" && held.back && held.arrow, "…a line to the band runs from the band's card, its arrow at the end the relation points to");
+    const leaving = mv.lines.filter((l) => boxOfCard(l.source) !== boxOfCard(l.target));
+    check(leaving.length === 11 && leaving.every((l) => boxOfCard(l.source) === fbox.id && !l.side), "…a line leaves its box only to run up to the band");
+    // Where each name on a line up to the band stands: the same point the graph draws it at.
+    const cardAt = (id: string): { x: number; y: number } => { const c = mv.cards.find((k) => k.id === id)!; const b = mv.boxes.find((k) => k.id === c.box)!; return { x: b.at.x + c.at.x + M.CLASS_W / 2, y: b.at.y + c.at.y }; };
+    const names = leaving.map((l) => ({ ...curvePoint({ x: cardAt(l.source).x, y: cardAt(l.source).y + M.CLASS_H }, cardAt(l.target), l.labelAt!), w: 12 + l.label.length * 5.5 }));
+    check(leaving.every((l) => l.labelAt !== null && M.NAME_SPOTS.includes(l.labelAt)) && mv.lines.filter((l) => !leaving.includes(l)).every((l) => l.labelAt === null), "…the name of a line up to the band has its own place along the line; a line inside a box keeps its name midway");
+    check(names.every((p, i) => names.every((q, j) => i === j || Math.abs(p.x - q.x) >= (p.w + q.w) / 2 || Math.abs(p.y - q.y) >= 16)) && new Set(leaving.map((l) => l.labelAt)).size > 1, "…no two of those names stand on each other");
+    const [cs, ct] = [{ x: 10, y: 20 }, { x: 110, y: 100 }];
+    check(curvePath(cs, ct) === "M 10,20 C 10,60 110,60 110,100" && JSON.stringify(curvePoint(cs, ct, 0)) === JSON.stringify(cs) && JSON.stringify(curvePoint(cs, ct, 1)) === JSON.stringify(ct) && JSON.stringify(curvePoint(cs, ct, 0.5)) === JSON.stringify({ x: 60, y: 60 }), "…a line down to a card leaves and arrives straight; a point on it is where the graph draws it");
+    check(mv.lines.filter((l) => l.label === "part-of").length === 4 && cardOf(fbox.id, "foundation.module").self.join() === "depends-on", "…each pair once; a relation of a class to itself on its own card");
+    const under = mv.boxes.slice(1);
+    check(fbox.at.y === 0 && under.every((b) => b.at.y === fbox.h + M.BAND_SPACE) && under.every((b, i) => i === 0 || b.at.x === under[i - 1].at.x + under[i - 1].w + M.BOX_SPACE), "…the band on top, the other boxes side by side under it");
+    check(Math.abs(fbox.at.x + fbox.w / 2 - M.modelSize(mv).w / 2) < 1 && M.modelSize(mv).w === under.reduce((w, b) => w + b.w, 0) + 2 * M.BOX_SPACE && M.modelSize(mv).h === fbox.h + M.BAND_SPACE + Math.max(...under.map((b) => b.h)), "…the band centred over them; the picture's size is theirs");
     const solo = M.modelGraph(model, [managers[1]]);
     check(solo.boxes.some((b) => b.id === "s:foundation" && b.manager === null) && solo.boxes.some((b) => b.id === "s:collaboration"), "…a Stack whose manager is not installed: a box of its own");
     check(M.modelGraph({ ...model, classes: [] }, [mgr("lonely", "x")]).boxes[0].h === M.BOX_HEAD + 24, "…a manager that records nothing still has its box");
@@ -386,6 +395,22 @@ async function main(): Promise<void> {
     check(!tl("d.repo", "f.module") && !tl("d.secret", "d.org") && !!tl("d.repo", "d.org") && !!tl("d.acct", "f.module"), "…a belonging said twice, directly and through another, draws only the nearer line");
     check(tl("d.team", "d.repo")!.label === "may-read · may-write" && tl("d.team", "d.repo")!.side && tc("d.team").at.x - tc("d.repo").at.x === M.CLASS_W + M.lineGap("may-read · may-write"), "…one line between two classes names every relation between them, with room for the names");
     check(tl("d.pipe", "d.secret")!.label === "part-of · reads" && !tl("d.pipe", "d.secret")!.arrow && tl("d.repo", "d.org")!.back && tl("d.repo", "d.org")!.source === "c:d.org", "…relations both ways between two classes: a line without an arrow; a belonging's arrow points up");
+    // A manager whose classes belong to the foundation's: the band on top, its tree under it.
+    const fc = (name: string, label: string): M.EnvModelClass => kc(name, label, "fm");
+    const banded = M.modelGraph({ ...model, classes: [kc("d.org", "Project"), kc("d.repo", "Repository"), kc("d.acct", "Account"), kc("d.token", "Token"), fc("foundation.module", "Module"), fc("foundation.user", "User"), fc("foundation.role", "Group"), fc("foundation.duty", "Role")],
+      declared: [kd("part-of", "d.org", "foundation.module", "n:1"), kd("part-of", "d.repo", "d.org", "n:1"), kd("part-of", "d.repo", "foundation.module", "n:1"), kd("held-by", "d.acct", "foundation.user", "n:1"), kd("part-of", "d.acct", "foundation.module", "n:1"), kd("issued-to", "d.token", "d.acct", "n:1"),
+        kd("member-of", "foundation.user", "foundation.role", "n:m"), kd("may-use", "foundation.role", "foundation.module", "n:m"), kd("has", "foundation.user", "foundation.duty", "n:m")] }, [mgr("dm", "d"), mgr("fm", "foundation")]);
+    const bandRow = banded.cards.filter((c) => c.box === "m:fm").sort((a, b) => a.at.x - b.at.x);
+    check(banded.boxes.map((b) => b.id).join() === "m:fm,m:dm" && bandRow.map((c) => c.cls.label).join() === "Module,Group,User,Role" && bandRow.every((c) => c.tier === 0), "the band: one row, the class most lines run up to first, a user between its groups and the roles it has");
+    const has = banded.lines.find((l) => l.label === "has")!;
+    check(has.side && has.source === "c:foundation.user" && has.target === "c:foundation.duty" && has.arrow && !has.back, "…a user has a role: a line along the band, from the user to the role");
+    const bc = (cls: string): M.ModelCard => banded.cards.find((c) => c.cls.name === cls)!;
+    check(banded.cards.every((c) => !c.ref) && ["d.org", "d.acct", "d.repo", "d.token"].map((c) => bc(c).tier).join() === "0,0,1,1" && bc("d.org").at.x < bc("d.acct").at.x, "…what belongs to a class of the band is in its box's first row, under it: the project left under the module, the account right, nearer the user");
+    const bl = (a: string, b: string): M.ModelLine | undefined => banded.lines.find((l) => l.id === `r:m:dm|${[a, b].sort().join("|")}`);
+    check(!bl("d.repo", "foundation.module") && bl("d.org", "foundation.module")!.source === "c:foundation.module" && bl("d.org", "foundation.module")!.back && bl("d.acct", "foundation.user")!.source === "c:foundation.user", "…a belonging said twice still draws only the nearer line; a line up to the band starts at the band");
+    check(M.sideBySide(["a", "b", "c"], [{ from: "a", to: "c" }]).join() === "a,c,b" && M.sideBySide(["a", "b", "c"], [{ from: "c", to: "a" }, { from: "a", to: "b" }]).join() === "c,a,b" && M.sideBySide(["a", "b"], [], (o) => o.indexOf("b")).join() === "b,a" && M.sideBySide(["a", "b", "c"], []).join() === "a,b,c", "sideBySide: the classes joined next to each other, a relation left to right, the caller's placing, else as they came");
+    const noBand = M.modelGraph({ ...model, classes: [kc("d.org", "Project"), kc("e.thing", "Thing", "em")], declared: [] }, [mgr("dm", "d"), mgr("em", "e")]);
+    check(noBand.boxes[1].at.y === noBand.boxes[0].h + M.BOX_SPACE && noBand.boxes.every((b) => Math.abs(b.at.x + b.w / 2 - M.modelSize(noBand).w / 2) < 1), "…without the foundation nothing joins the boxes: one under the other, centred");
     check(M.belongsTo({ cardinality: "n:1", from: "a", to: "b" }) === "from" && M.belongsTo({ cardinality: "1:n", from: "a", to: "b" }) === "to" && M.belongsTo({ cardinality: "n:m", from: "a", to: "b" }) === null && M.belongsTo({ cardinality: "n:1", from: "a", to: "a" }) === null, "belongsTo: the end that stands under the other, by cardinality");
     check(M.declaredOf({ classes: [kc("d.org", "Project"), kc("d.repo", "Repository")], declared: [kd("part-of", "d.repo", "d.org", "n:1"), kd("part-of", "d.repo", "d.org", "n:1"), kd("x", "d.org", "d.org", "n:m")] }, "d.repo").map((j) => j.words).join("|") === "Repository part-of Project (n:1)", "declaredOf: every relation a class is declared to have, each once, in words");
     check(M.pageFrom("foundation.user", "modules") === "users" && M.pageFrom("foundation.role", "modules") === "users" && M.pageFrom("foundation.module", "users") === "modules" && M.pageFrom("home.account", "modules") === "modules", "an object's page: a user or group on Users, a module on Modules, anything else where it was reached from");

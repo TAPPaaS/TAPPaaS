@@ -5,6 +5,7 @@
 
 import dagre from "@dagrejs/dagre";
 import { BaseEdge, Background, Controls, Edge, EdgeProps, Handle, MarkerType, Node, NodeProps, Position, ReactFlow, getBezierPath, useReactFlow, useStore } from "@xyflow/react";
+import { curvePath, curvePoint } from "./graphline";
 import { ReactNode, useEffect, useMemo } from "react";
 import { Route, columnPositions, routeEdges } from "./columns";
 
@@ -34,6 +35,7 @@ export interface GEdge {
   arrow?: boolean;
   side?: boolean; // from the source's right side into the target's left: a line along a row of cards
   back?: boolean; // with arrow: its head at the source's end
+  labelAt?: number; // a line down from one card to another: how far along it its name stands (default: midway)
 }
 
 type BoxData = { g: GNode; vertical: boolean };
@@ -82,7 +84,15 @@ function RouteEdge({ data, style, markerEnd, label, labelStyle, labelBgStyle }: 
   return <BaseEdge path={path} style={style} markerEnd={markerEnd} label={label} labelX={labelX} labelY={labelY} labelStyle={labelStyle} labelBgStyle={labelBgStyle} />;
 }
 
-export const edgeTypes = { bus: BusEdge, route: RouteEdge };
+// A line down from one card to another whose name stands where the page put
+// it: among many that fan out of one card, midway is where they all meet.
+function PlacedEdge({ sourceX, sourceY, targetX, targetY, data, style, markerEnd, markerStart, label, labelStyle, labelBgStyle }: EdgeProps<Edge<{ labelAt: number }, "placed">>) {
+  const [from, to] = [{ x: sourceX, y: sourceY }, { x: targetX, y: targetY }];
+  const at = curvePoint(from, to, data!.labelAt);
+  return <BaseEdge path={curvePath(from, to)} style={style} markerEnd={markerEnd} markerStart={markerStart} label={label} labelX={at.x} labelY={at.y} labelStyle={labelStyle} labelBgStyle={labelBgStyle} />;
+}
+
+export const edgeTypes = { bus: BusEdge, route: RouteEdge, placed: PlacedEdge };
 
 // A tree as a grid: the root centred on top, its children in rows below.
 export interface TreeGrid {
@@ -150,8 +160,8 @@ export function layout(nodes: GNode[], edges: GEdge[], rankdir: "TB" | "LR", nod
       sourceHandle: e.side ? "r" : undefined,
       targetHandle: bus || e.side ? "l" : undefined,
       label: e.label,
-      type: bus ? "bus" : routes ? "route" : "default",
-      data: routes ? { route: routes[i] } : undefined,
+      type: bus ? "bus" : routes ? "route" : e.labelAt !== undefined && !e.side ? "placed" : "default",
+      data: routes ? { route: routes[i] } : e.labelAt !== undefined ? { labelAt: e.labelAt } : undefined,
       style: { stroke: e.color ?? "var(--slate-400)", strokeWidth: 1.6, strokeDasharray: e.dashed ? "5 4" : undefined },
       labelStyle: { fontSize: 11, fill: "var(--slate-600)" },
       labelBgStyle: { fill: "var(--slate-50)" },

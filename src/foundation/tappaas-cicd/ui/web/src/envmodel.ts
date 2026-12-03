@@ -7,6 +7,7 @@
 // no React: ui/test/unit/envconsole.test.ts runs it.
 
 import { Values } from "./argv";
+import { curvePoint } from "./graphline";
 import { EnvDeclared, EnvGraph, EnvGraphObject, objectLabel } from "./envcmdbgraph";
 import { JobSummary, ManifestVerb } from "./types";
 
@@ -262,6 +263,8 @@ export const CARD_GAP = 28; // between two cards of a row
 export const LINE_GAP = 30; // …when a line runs between them: this and the width of its name (lineGap)
 export const TIER_GAP = 64; // between two rows of a box: room for the lines and their names
 export const BOX_SPACE = 32; // between two boxes
+export const BAND_SPACE = 88; // under the foundation's band: room for the lines that run up to it, and their names
+export const NAME_SPOTS = [0.45, 0.33, 0.57, 0.22, 0.66]; // where along a line to the band its name may stand: the first that is free
 export const ROW_MAX = 3; // the cards of a row, in a box where no kind belongs to another
 export const FOUNDATION = "foundation";
 
@@ -271,11 +274,11 @@ export interface ModelBox {
   stack: string;
   w: number;
   h: number;
-  at: { x: number; y: number }; // where it stands: one under the other, the foundation's last
+  at: { x: number; y: number }; // where it stands: the foundation's band on top, the others under it
 }
 
 export interface ModelCard {
-  id: string; // c:<class>; x:<box>:<class> for another Stack's class shown in this box
+  id: string; // c:<class>; x:<box>:<class> for another Stack's class (not the foundation's) shown in this box
   cls: EnvModelClass;
   box: string;
   at: { x: number; y: number }; // inside its box
@@ -294,6 +297,7 @@ export interface ModelLine {
   side: boolean; // both cards in one row: drawn along it
   back: boolean; // the relation runs from the target to the source: its arrow at the source
   arrow: boolean; // false when the relations between the two run both ways
+  labelAt: number | null; // a line up to the band: how far along it its name stands, clear of the others; null: midway
 }
 
 export interface ModelView {
@@ -314,14 +318,42 @@ export function belongsTo(d: Pick<EnvDeclared, "cardinality" | "from" | "to">): 
   return d.cardinality === "n:1" || d.cardinality === "1:1" ? "from" : d.cardinality === "1:n" ? "to" : null;
 }
 
+/** The order of a row in which the classes joined stand side by side; then
+ *  the one the caller finds least out of place (a whole number: the band puts
+ *  the class most lines run up to first, a box puts a class under the band's
+ *  it is joined to); then a relation running left to right where it can, and
+ *  the order given where two are as good. A long row is left as it came. */
+export function sideBySide(row: string[], rels: { from: string; to: string }[], outOfPlace: (order: string[]) => number = () => 0): string[] {
+  const inRow = rels.filter((r) => row.includes(r.from) && row.includes(r.to));
+  if (row.length < 2 || row.length > 7) return row;
+  let best = row;
+  let least = Infinity;
+  const place = (done: string[], left: string[]): void => {
+    if (left.length === 0) {
+      const at = new Map(done.map((n, i) => [n, i]));
+      const apart = inRow.filter((r) => Math.abs(at.get(r.to)! - at.get(r.from)!) > 1).length;
+      const back = inRow.filter((r) => at.get(r.to)! < at.get(r.from)!).length;
+      const cost = apart * 1e9 + outOfPlace(done) * 1e2 + back;
+      if (cost < least) [best, least] = [done, cost];
+      return;
+    }
+    for (const n of left) place([...done, n], left.filter((x) => x !== n));
+  };
+  place([], row);
+  return best;
+}
+
 /** One box per installed manager holding the classes it owns (a manager that
  *  records nothing still has its box), one per Stack whose classes others
- *  refer to but whose manager is not here. Inside a box a class stands under
- *  the class it belongs to (a relation declared n:1 or 1:1: a repository under
- *  its project), so the box reads top down; another Stack's class its classes
- *  are joined to stands in the box too, as a reference, so no line leaves a
- *  box. One line between two classes names every relation between them; where
- *  a class belongs to another both directly and through a third, only the
+ *  refer to but whose manager is not here. The foundation's box is a band on
+ *  top, its classes in one row: every other Stack joins its objects to them, so
+ *  they stand once, and a line runs up to them from the box of the Stack that
+ *  declares it. The other boxes stand under the band. Inside a box a class
+ *  stands under the class it belongs to (a relation declared n:1 or 1:1: a
+ *  repository under its project), so the box reads top down; a class of
+ *  another Stack that is not the foundation stands in the box as a reference.
+ *  One line between two classes names every relation between them; where a
+ *  class belongs to another both directly and through a third, only the
  *  nearer line is drawn. */
 export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
   const boxOf = new Map<string, string>();
@@ -365,26 +397,33 @@ export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
   const boxes: ModelBox[] = [];
   const cards: ModelCard[] = [];
   const lines: ModelLine[] = [];
-  for (const b of order) {
+  // The foundation's box first: where its classes stand in the band is what the others are placed by.
+  const band = order.find((b) => b.stack === FOUNDATION) ?? null;
+  const bandAt = new Map<string, number>(); // a class of the band: its place along it, 0 to 1
+  for (const b of [...(band ? [band] : []), ...order.filter((x) => x !== band)]) {
     const own = new Set(b.classes.map((c) => c.name));
-    const idOf = (cls: string): string => (own.has(cls) ? `c:${cls}` : `x:${b.id}:${cls}`);
+    const above = (cls: string): boolean => b !== band && bandAt.has(cls); // drawn once, in the band
+    const idOf = (cls: string): string => (own.has(cls) || above(cls) ? `c:${cls}` : `x:${b.id}:${cls}`);
     const label = (cls: string): string => byName.get(cls)!.label ?? cls;
     let rels = relsOf.get(b.id)!;
     // The classes of the box: its own by label, then the others its relations name, as they come.
     const names = [...[...b.classes].sort((x, y) => (x.label ?? x.name).localeCompare(y.label ?? y.name)).map((c) => c.name)];
     const refs: string[] = [];
-    for (const r of rels) for (const e of [r.to, r.from]) if (!own.has(e) && !refs.includes(e)) refs.push(e);
+    const ups: string[] = []; // the band's classes this box's are joined to
+    for (const r of rels) for (const e of [r.to, r.from]) if (!own.has(e) && !refs.includes(e) && !ups.includes(e)) (above(e) ? ups : refs).push(e);
     // What belongs to what. A ring of belonging is cut where it closes.
-    const parents = new Map<string, string[]>([...names, ...refs].map((n) => [n, []]));
+    const parents = new Map<string, string[]>([...names, ...refs, ...ups].map((n) => [n, []]));
     const reaches = (from: string, to: string, via = new Set<string>()): boolean => from === to || (!via.has(from) && (via.add(from), parents.get(from)!.some((p) => reaches(p, to, via))));
     for (const r of rels) if (r.child && !parents.get(r.child)!.includes(r.parent!) && !reaches(r.parent!, r.child)) parents.get(r.child)!.push(r.parent!);
     // Belonging said twice: directly, and through another it belongs to. The direct line is left out.
     const implied = (r: Rel): boolean => !!r.child && parents.get(r.child)!.some((q) => q !== r.parent && reaches(q, r.parent!));
     rels = rels.filter((r) => !implied(r));
     for (const [n, ps] of parents) parents.set(n, ps.filter((p) => rels.some((r) => r.child === n && r.parent === p)));
+    // The rows count what stands in this box: a class that belongs to one of the band's is in the first.
     const tierOf = new Map<string, number>();
     const tier = (n: string): number => {
-      if (!tierOf.has(n)) tierOf.set(n, parents.get(n)!.length ? 1 + Math.max(...parents.get(n)!.map(tier)) : 0);
+      const within = parents.get(n)!.filter((p) => !above(p));
+      if (!tierOf.has(n)) tierOf.set(n, within.length ? 1 + Math.max(...within.map(tier)) : 0);
       return tierOf.get(n)!;
     };
     const all = [...refs, ...names];
@@ -404,18 +443,29 @@ export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
         chain.push(next);
         left.delete(next);
       }
-      for (let i = 0; i < chain.length; i += ROW_MAX) rows.push(chain.slice(i, i + ROW_MAX));
+      if (b === band) {
+        // The band is one row, the classes joined side by side: the one most of the other Stacks' lines run up to first.
+        const pull = (n: string): number => [...relsOf].filter(([id]) => id !== b.id).reduce((sum, [, rs]) => sum + rs.filter((r) => r.from === n || r.to === n).length, 0);
+        rows.push(sideBySide(chain, rels, (o) => o.reduce((sum, n, i) => sum + i * pull(n), 0)));
+      } else if (chain.length <= ROW_MAX && ups.length) {
+        // One row under the band: each class under the band's it is joined to.
+        const under = (n: string): number | null => (ups.some((p) => joined(n, p)) ? ups.filter((p) => joined(n, p)).reduce((sum, p) => sum + bandAt.get(p)!, 0) / ups.filter((p) => joined(n, p)).length : null);
+        rows.push(sideBySide(chain, rels.filter((r) => !above(r.from) && !above(r.to)), (o) => Math.round(o.reduce((sum, n, i) => sum + (under(n) === null ? 0 : Math.abs((i + 0.5) / o.length - under(n)!)), 0) * 1000)));
+      } else for (let i = 0; i < chain.length; i += ROW_MAX) rows.push(chain.slice(i, i + ROW_MAX));
     } else {
       // Row by row, each class under what it belongs to: its place is its
       // share of its row's width. Of two under the same:
-      const x = new Map<string, number>();
+      // The band's classes are placed already: what is joined to one stands under it.
+      const x = new Map<string, number>(ups.map((n) => [n, bandAt.get(n)!]));
       for (let t = 0; t <= Math.max(...all.map(tier)); t++) {
         const mean = (ns: string[]): number => (ns.length ? ns.reduce((sum, p) => sum + x.get(p)!, 0) / ns.length : 0);
         // …the one with more under it first;
         const weigh = (n: string): number => all.filter((c) => c !== n && reaches(c, n)).length;
         // …then the one nearer what else it is joined to, among those placed; then as they came.
         const near = (n: string): number => mean([...x.keys()].filter((p) => joined(n, p)));
-        const row = all.filter((n) => tier(n) === t).map((n, i) => ({ n, i, k: mean(parents.get(n)!), j: near(n), w: weigh(n) })).sort((p, q) => p.k - q.k || q.w - p.w || p.j - q.j || p.i - q.i).map((p) => p.n);
+        // A class with nothing over it in the box: under the band's it is joined to.
+        const over = (n: string): number => (parents.get(n)!.length ? mean(parents.get(n)!) : mean(ups.filter((p) => joined(n, p))));
+        const row = all.filter((n) => tier(n) === t).map((n, i) => ({ n, i, k: over(n), j: near(n), w: weigh(n) })).sort((p, q) => p.k - q.k || q.w - p.w || p.j - q.j || p.i - q.i).map((p) => p.n);
         row.forEach((n, i) => x.set(n, (i + 0.5) / row.length));
         rows.push(row);
       }
@@ -445,9 +495,11 @@ export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
     }
     for (const [key, rs] of pairs) {
       const [p, q] = key.split("|");
-      const [ap, aq] = [at.get(p)!, at.get(q)!];
-      const side = ap.y === aq.y;
-      const [source, target] = (side ? ap.x <= aq.x : ap.y <= aq.y) ? [p, q] : [q, p];
+      // A line to the band runs from its card, which is the upper one.
+      const up = above(p) ? p : above(q) ? q : null;
+      const [ap, aq] = [at.get(p), at.get(q)];
+      const side = !up && ap!.y === aq!.y;
+      const [source, target] = up ? [up, up === p ? q : p] : (side ? ap!.x <= aq!.x : ap!.y <= aq!.y) ? [p, q] : [q, p];
       const toSource = rs.filter((r) => r.to === source).length;
       lines.push({
         id: `r:${b.id}|${key}`,
@@ -458,19 +510,51 @@ export function modelGraph(model: EnvModel, managers: EnvManager[]): ModelView {
         side,
         back: toSource === rs.length,
         arrow: toSource === 0 || toSource === rs.length,
+        labelAt: null,
       });
     }
     const w = inner + 2 * BOX_PAD;
     const h = rows.length ? BOX_HEAD + rows.length * (CLASS_H + TIER_GAP) - TIER_GAP + BOX_PAD : BOX_HEAD + 24;
     boxes.push({ id: b.id, manager: b.manager, stack: b.stack, w, h, at: { x: 0, y: 0 } });
+    if (b === band) for (const n of all) bandAt.set(n, (at.get(n)!.x + CLASS_W / 2) / w);
   }
-  // One under the other, centred: every manager joins its objects to the
-  // foundation's, so the foundation stands last.
-  const wide = Math.max(0, ...boxes.map((b) => b.w));
+  // The band on top, the other boxes side by side under it: no line then
+  // crosses a box that is not its own. Without a band nothing joins the boxes:
+  // one under the other.
+  const top = band ? boxes[0] : null;
+  const rest = boxes.filter((x) => x !== top);
+  const span = top ? rest.reduce((sum, x) => sum + x.w, 0) + Math.max(0, rest.length - 1) * BOX_SPACE : 0;
+  const wide = Math.max(0, span, ...boxes.map((b) => b.w));
+  let px = (wide - span) / 2;
   let y = 0;
-  for (const b of [...boxes.filter((x) => x.stack !== FOUNDATION), ...boxes.filter((x) => x.stack === FOUNDATION)]) {
-    b.at = { x: (wide - b.w) / 2, y };
-    y += b.h + BOX_SPACE;
+  if (top) {
+    top.at = { x: (wide - top.w) / 2, y };
+    y += top.h + BAND_SPACE;
+  }
+  for (const b of rest) {
+    if (top) {
+      b.at = { x: px, y };
+      px += b.w + BOX_SPACE;
+    } else {
+      b.at = { x: (wide - b.w) / 2, y };
+      y += b.h + BOX_SPACE;
+    }
+  }
+  // The lines up to the band fan out of a few cards: each name where no other stands yet.
+  const boxAt = new Map(boxes.map((b) => [b.id, b.at]));
+  const spot = new Map(cards.map((c) => [c.id, { box: c.box, x: boxAt.get(c.box)!.x + c.at.x + CLASS_W / 2, y: boxAt.get(c.box)!.y + c.at.y }]));
+  const taken: { x: number; y: number; w: number }[] = [];
+  const up = lines.filter((l) => spot.get(l.source)!.box !== spot.get(l.target)!.box).sort((p, q) => spot.get(p.target)!.x - spot.get(q.target)!.x || spot.get(p.source)!.x - spot.get(q.source)!.x);
+  for (const l of up) {
+    const from = { x: spot.get(l.source)!.x, y: spot.get(l.source)!.y + CLASS_H };
+    const to = { x: spot.get(l.target)!.x, y: spot.get(l.target)!.y };
+    const w = 12 + l.label.length * 5.5;
+    const clear = (at: number): boolean => {
+      const p = curvePoint(from, to, at);
+      return taken.every((o) => Math.abs(o.x - p.x) >= (o.w + w) / 2 + 4 || Math.abs(o.y - p.y) >= 16);
+    };
+    l.labelAt = NAME_SPOTS.find(clear) ?? NAME_SPOTS[0];
+    taken.push({ ...curvePoint(from, to, l.labelAt), w });
   }
   return { boxes, cards, lines };
 }
