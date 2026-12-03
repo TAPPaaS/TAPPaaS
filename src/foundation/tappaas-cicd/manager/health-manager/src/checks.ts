@@ -36,6 +36,7 @@ import { checkCveStatus } from "./security";
 import { checkSignatureStatus } from "./signatures";
 import { checkOpenAlerts } from "./alerts";
 import { checkControlPlaneTrust } from "./controlplane";
+import { checkPlatformMove } from "./platformmove";
 import { checkCmdb } from "./cmdbsweep";
 import { checkMlagPairs } from "./mlag";
 import { checkIpv6Egress } from "./ipv6egress";
@@ -1340,6 +1341,7 @@ export function runHealthGates(client: ClusterClient, opts: ValidateOpts): Healt
     gate(() => checkCveStatus(opts.configDir, Date.now())),
     gate(() => checkSignatureStatus(opts.configDir, Date.now())),
     gate(() => checkControlPlaneTrust(opts.configDir)),
+    gate(() => checkPlatformMove(opts.configDir)),
     gate(() => checkCmdb(Date.now())),
   ];
   const failed = checks.filter((c: CheckResult): boolean => c.status === ("fail" as CheckStatus)).length;

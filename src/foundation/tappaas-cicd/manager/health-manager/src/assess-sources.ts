@@ -51,6 +51,7 @@ export const GATES: Record<string, GateMap> = {
   "backup-keys": { type: "backup", reason: "backup-key-not-escrowed" },
   "pending-reboot": { type: "upkeep", reason: "reboot-pending" },
   "site-timezone": { type: "upkeep", reason: "timezone-off" },
+  "platform-move": { type: "upkeep", reason: "platform-move" },
   "mail-queue": { type: "operational", reason: "mail-stuck" },
   quorum: { type: "operational", reason: "quorum-at-risk" },
   "lan-uplink": { type: "operational", reason: "lan-uplink", skip: "ok" }, // a skip is an informational line
