@@ -45,6 +45,7 @@ F="${FORGEJO}/fields.json"; NIX="${FORGEJO}/forgejo.nix"
 ck "three app.ini fields declared" "forgejoDefaultUserVisibility forgejoExploreRequireSignin forgejoPasswordSignin" \
     "$(jq -r '[.fields | to_entries[] | select((.value.usedBy // []) | index("general")) | .key] | sort | join(" ")' "${F}")"
 ck "stackWriteOrganisations is the credential hook's, not read by forgejo.nix" "0" "$(grep -c stackWriteOrganisations "${NIX}")"
+ck "stackWriteRepositories is the credential hook's, not read by forgejo.nix" "0" "$(grep -c stackWriteRepositories "${NIX}")"
 for b in forgejoExploreRequireSignin forgejoPasswordSignin; do
     d="$(jq -r --arg f "${b}" '.fields[$f].default' "${F}")"
     ck "${b}: nix default is ${d}" "1" "$(grep -c "boolField \"${b}\" ${d};" "${NIX}")"

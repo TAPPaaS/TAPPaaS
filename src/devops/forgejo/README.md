@@ -62,7 +62,7 @@ never kept. Removing the manager, or Forgejo, deletes the account and its token.
 organisations it may change (`module-manager modify <forgejo> --set 'stackWriteOrganisations={"devops-manager":["tappaas"]}'`,
 then `stack-credentials.sh reissue <env-control instance>`). For a manager named there the
 credential gains a `write` part: an account `stack-<manager>-write`, **no administrator**, an owner
-of exactly those organisations, with a token of `write:organization,read:organization,read:repository,read:user`.
+of exactly those organisations, with a token of `write:organization,write:repository,read:organization,read:repository,read:user`.
 It can make and change those organisations' teams, their repositories and members, and nothing
 else; it cannot make accounts, so a person signs in once before a manager can put them in a team.
 Making it an owner takes an administrator's token: a throwaway administrator is made on the VM for
@@ -70,6 +70,15 @@ that and deleted again at once, with its token, also when something fails. Remov
 deletes the write account too; being an owner, it is deleted with `--purge`, and a delete that did not
 happen fails the issue or the revoke instead of passing unseen. A manager no longer named loses its
 write account at the next issue. Tested offline by `test-stack-credential.sh`.
+
+**Repositories, where the site says so.** The field `stackWriteRepositories` names, per manager,
+repositories it may administer without owning their organisation
+(`module-manager modify <forgejo> --set 'stackWriteRepositories={"devops-manager":["tappaas/TAPPaaS"]}'`,
+then `stack-credentials.sh reissue <env-control instance>`). The write account becomes an **admin
+collaborator** on each, through the same throwaway administrator. Whenever the write account has
+organisations or repositories, its token also carries `write:repository` (branch and tag
+protections). The write part lists both, `organisations` and `repositories`. The account is made
+again on every issue, so a repository no longer listed loses it at the next one; revoking deletes it.
 
 **Every token, for the manager's inventory.** Forgejo's API lists only an account's own tokens.
 So the credential also carries an `inventory` part: an ssh key for the VM's user `stack-inventory`,

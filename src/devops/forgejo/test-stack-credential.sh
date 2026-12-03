@@ -6,7 +6,9 @@
 # site names organisations for the manager, that the write account is put in
 # each one's Owners team with a throwaway administrator's token, that the
 # throwaway administrator is deleted afterwards (also when it fails), and that
-# revoke deletes both accounts.
+# revoke deletes both accounts; and for repositories named
+# (stackWriteRepositories), an admin collaborator on each, no owner, with
+# write:repository, gone again when unlisted or revoked.
 #
 # Usage: ./test-stack-credential.sh   (exit 0 = all passed)
 set -uo pipefail
@@ -40,7 +42,8 @@ while IFS= read -r line; do
       u="$(sed -E 's/.*--username ([^ >]+).*/\1/' <<<"${line}")"
       if grep -qx "${u}" "${FAKE_DIR}/owners" 2>/dev/null && { [[ "${line}" != *"--purge"* ]] || [[ -n "${FAKE_NO_PURGE:-}" ]]; }; then continue; fi
       grep -vx "${u}" "${acc}" > "${acc}.new" || true; mv "${acc}.new" "${acc}"
-      grep -vx "${u}" "${FAKE_DIR}/owners" > "${FAKE_DIR}/owners.new" 2>/dev/null || true; mv "${FAKE_DIR}/owners.new" "${FAKE_DIR}/owners" 2>/dev/null || true ;;
+      grep -vx "${u}" "${FAKE_DIR}/owners" > "${FAKE_DIR}/owners.new" 2>/dev/null || true; mv "${FAKE_DIR}/owners.new" "${FAKE_DIR}/owners" 2>/dev/null || true
+      grep -v " ${u} " "${FAKE_DIR}/collabs" > "${FAKE_DIR}/collabs.new" 2>/dev/null || true; mv "${FAKE_DIR}/collabs.new" "${FAKE_DIR}/collabs" 2>/dev/null || true ;;
     *"admin user list"*)
       if [[ "${line}" == *"grep -qx"* ]]; then
         u="$(sed -E "s/.*grep -qx '([^']+)'.*/\1/" <<<"${line}")"
@@ -64,10 +67,12 @@ node -e '
     if (req.headers.authorization !== "token aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") { res.statusCode = 401; return res.end("{}"); }
     if (req.method === "GET" && req.url.startsWith("/api/v1/orgs/tappaas/teams")) { res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify([{ id: 3, name: "ci" }, { id: 7, name: "Owners" }])); }
     if (req.method === "GET" && req.url.startsWith("/api/v1/orgs/")) { res.setHeader("Content-Type", "application/json"); return res.end("[]"); }
+    const cm = req.url.match(/^\/api\/v1\/repos\/(tappaas\/(?:TAPPaaS|other))\/collaborators\/([^/]+)$/);
+    if (req.method === "PUT" && cm) { let b = ""; req.on("data", (c) => (b += c)); return req.on("end", () => { fs.appendFileSync(process.argv[4], `${cm[1]} ${cm[2]} ${JSON.parse(b || "{}").permission}\n`); res.statusCode = 204; res.end(); }); }
     if (req.method === "PUT" && req.url === "/api/v1/teams/7/members/stack-devops-manager-write") { fs.appendFileSync(process.argv[2], "stack-devops-manager-write\n"); res.statusCode = 204; return res.end(); }
     res.statusCode = 404; res.end("{}");
   }).listen(Number(process.argv[3]), "127.0.0.1");
-' "${T}/api.log" "${T}/owners" "${PORT}" & API_PID=$!
+ ' "${T}/api.log" "${T}/owners" "${PORT}" "${T}/collabs" & API_PID=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:${PORT}/" && break; sleep 0.1; done
 export FORGEJO_API="http://127.0.0.1:${PORT}/api/v1"
 cd "${HERE}"
@@ -99,8 +104,8 @@ echo "== organisations named for the manager =="
 : > "${FAKE_LOG}"
 printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["tappaas"],"other-manager":["x"]}}' > "${T}/config/forgejo.json"
 out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
-[[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.write.value) \(.write.account) \(.write.organisations | join(",")) \(.write.scopes | join(",")) \(.write.contract)"' <<<"${out}")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb token cccccccccccccccccccccccccccccccccccccccc stack-devops-manager-write tappaas write:organization,read:organization,read:repository,read:user forgejo-writer/1" ]] \
-  && ok "issue: the write part, its account an owner of tappaas, write:organization and reads" || bad "issue with write (rc=${rc}): ${out}"
+[[ ${rc} -eq 0 && "$(jq -r '"\(.value) \(.write.value) \(.write.account) \(.write.organisations | join(",")) \(.write.scopes | join(",")) \(.write.contract)"' <<<"${out}")" == "token bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb token cccccccccccccccccccccccccccccccccccccccc stack-devops-manager-write tappaas write:organization,write:repository,read:organization,read:repository,read:user forgejo-writer/1" ]] \
+  && ok "issue: the write part, its account an owner of tappaas, write:organization, write:repository and reads" || bad "issue with write (rc=${rc}): ${out}"
 grep -q "user create --username stack-devops-manager-write .*--must-change-password=false >/dev/null" "${FAKE_LOG}" && ! grep -q "username stack-devops-manager-write [^\n]*--admin" "${FAKE_LOG}" && ok "…the write account is no administrator" || bad "write account: $(grep write "${FAKE_LOG}")"
 grep -q "PUT /api/v1/teams/7/members/stack-devops-manager-write" "${T}/api.log" && ok "…put in tappaas's Owners team, with the throwaway administrator's token" || bad "owners: $(cat "${T}/api.log")"
 grep -q "admin user delete --username tappaas-tmp-" "${FAKE_LOG}" && ok "…and the throwaway administrator deleted, its token with it" || bad "tmp not deleted: $(cat "${FAKE_LOG}")"
@@ -135,6 +140,48 @@ hook issue forgejo devops-manager >/dev/null 2>&1
 printf '{"vmname":"forgejo","zone0":"srv"}' > "${T}/config/forgejo.json"
 hook issue forgejo devops-manager >/dev/null 2>&1
 ! grep -qx stack-devops-manager-write "${T}/accounts" && ok "organisations no longer named: the next issue deletes the write account" || bad "left behind: $(cat "${T}/accounts")"
+
+echo "== repositories named for the manager: an admin collaborator, no owner =="
+: > "${FAKE_LOG}"; : > "${T}/api.log"; : > "${T}/collabs"
+printf '{"vmname":"forgejo","zone0":"srv","stackWriteRepositories":{"devops-manager":["tappaas/TAPPaaS"],"other-manager":["tappaas/other"]}}' > "${T}/config/forgejo.json"
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -c '.write | {value, account, organisations, repositories, scopes, contract}' <<<"${out}")" == '{"value":"token cccccccccccccccccccccccccccccccccccccccc","account":"stack-devops-manager-write","organisations":[],"repositories":["tappaas/TAPPaaS"],"scopes":["write:repository","read:organization","read:repository","read:user"],"contract":"forgejo-writer/1"}' ]] \
+  && ok "issue: the write part lists the repository; write:repository, no write:organization" || bad "issue with repositories (rc=${rc}): $(jq -c .write <<<"${out}" 2>/dev/null || echo "${out}")"
+[[ "$(cat "${T}/collabs")" == "tappaas/TAPPaaS stack-devops-manager-write admin" ]] \
+  && ok "…an admin collaborator on tappaas/TAPPaaS only (not on another manager's repository)" || bad "collaborators: $(cat "${T}/collabs")"
+! grep -q "teams" "${T}/api.log" && ! grep -qx stack-devops-manager-write "${T}/owners" 2>/dev/null \
+  && ok "…owner of no organisation" || bad "teams touched: $(cat "${T}/api.log")"
+grep -q "generate-access-token --username tappaas-tmp-[0-9a-f]* --token-name tappaas-tmp-[0-9a-f]* --scopes write:organization,read:organization,write:repository --raw" "${FAKE_LOG}" \
+  && grep -q "admin user delete --username tappaas-tmp-" "${FAKE_LOG}" \
+  && ok "…through a throwaway administrator with write:repository, deleted afterwards" || bad "throwaway: $(grep tappaas-tmp "${FAKE_LOG}")"
+grep -q "generate-access-token --username stack-devops-manager-write --token-name stack-devops-manager-write --scopes write:repository,read:organization,read:repository,read:user --raw" "${FAKE_LOG}" \
+  && ok "…the token made with exactly those scopes" || bad "write token scopes: $(grep 'username stack-devops-manager-write --token' "${FAKE_LOG}")"
+hook issue forgejo devops-manager >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 && "$(cat "${T}/collabs")" == "tappaas/TAPPaaS stack-devops-manager-write admin" ]] \
+  && ok "a reissue: the account made again, an admin collaborator once" || bad "reissue (rc=${rc}): $(cat "${T}/collabs")"
+printf '{"vmname":"forgejo","zone0":"srv","stackWriteRepositories":{"devops-manager":["tappaas/other"]}}' > "${T}/config/forgejo.json"
+hook issue forgejo devops-manager >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 && "$(cat "${T}/collabs")" == "tappaas/other stack-devops-manager-write admin" ]] \
+  && ok "a repository no longer listed: no collaborator there after the next issue, the new one listed" || bad "unlisting (rc=${rc}): $(cat "${T}/collabs")"
+printf '{"vmname":"forgejo","zone0":"srv","stackWriteOrganisations":{"devops-manager":["tappaas"]},"stackWriteRepositories":{"devops-manager":["tappaas/TAPPaaS"]}}' > "${T}/config/forgejo.json"
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(jq -c '.write | [.organisations, .repositories, .scopes]' <<<"${out}")" == '[["tappaas"],["tappaas/TAPPaaS"],["write:organization","write:repository","read:organization","read:repository","read:user"]]' ]] \
+  && ok "organisations and repositories: both listed, write:organization and write:repository" || bad "both (rc=${rc}): $(jq -c .write <<<"${out}" 2>/dev/null)"
+printf '{"vmname":"forgejo","zone0":"srv","stackWriteRepositories":{"devops-manager":["tappaas/missing"]}}' > "${T}/config/forgejo.json"
+: > "${FAKE_LOG}"
+out="$(hook issue forgejo devops-manager 2>&1)"; rc=$?
+[[ ${rc} -ne 0 && "${out}" == *"could not make stack-devops-manager-write an admin of tappaas/missing"* ]] \
+  && grep -q "admin user delete --username tappaas-tmp-" "${FAKE_LOG}" && ! grep -qx stack-devops-manager-write "${T}/accounts" \
+  && ok "a repository that is not there: refused, the throwaway administrator and the write account deleted" || bad "missing repo (rc=${rc}): ${out}"
+printf '{"vmname":"forgejo","zone0":"srv","stackWriteRepositories":{"devops-manager":["no-slash"]}}' > "${T}/config/forgejo.json"
+hook issue forgejo devops-manager >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 2 ]] && ok "a repository not written <owner>/<repository> is refused before anything is made" || bad "bad repo name: rc ${rc}"
+printf '{"vmname":"forgejo","zone0":"srv","stackWriteRepositories":{"devops-manager":["tappaas/TAPPaaS"]}}' > "${T}/config/forgejo.json"
+hook issue forgejo devops-manager >/dev/null 2>&1
+hook revoke forgejo devops-manager >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 && ! -s "${T}/collabs" ]] && ! grep -qx stack-devops-manager-write "${T}/accounts" \
+  && ok "revoke: the write account gone, and with it its collaborator access" || bad "revoke (rc=${rc}): $(cat "${T}/collabs")"
+printf '{"vmname":"forgejo","zone0":"srv"}' > "${T}/config/forgejo.json"
 
 echo ""
 echo "Results: ${PASSED} passed, ${FAILED} failed"

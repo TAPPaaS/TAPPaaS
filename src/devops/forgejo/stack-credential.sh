@@ -21,11 +21,19 @@
 # stackWriteOrganisations names organisations for this manager
 # ({"devops-manager": ["tappaas"]}), `issue` also makes `stack-<manager>-write`,
 # no administrator, a member of each named organisation's Owners team, with a
-# token of write:organization,read:organization,read:repository,read:user, and
+# token of write:organization,write:repository,read:organization,read:repository,read:user, and
 # adds it to the credential as `write` (the manager writes only with that).
 # Putting it in the Owners teams takes an administrator's token: a throwaway
 # administrator is made for it and deleted again, its token with it, whatever
 # happens. `revoke` deletes the write account too.
+#
+# Repositories, where the site says so: the module field stackWriteRepositories
+# names repositories for a manager ({"devops-manager": ["tappaas/TAPPaaS"]}).
+# The write account becomes an admin collaborator on each, owner of no
+# organisation for them. With organisations or repositories its token also
+# carries write:repository (branch and tag protections). The write part lists
+# both. The account is made again on every issue, so a repository no longer
+# listed loses it then; revoke deletes it.
 #
 # An inventory part, for every manager: the forge's API lists only an
 # account's own tokens, so `issue` also makes an ssh key for the manager whose
@@ -48,10 +56,16 @@ host="${vm}.${zone}.internal"
 account="stack-${mgr}"
 scopes="read:admin,read:organization,read:repository,read:user"
 waccount="stack-${mgr}-write"
-wscopes="write:organization,read:organization,read:repository,read:user"
 # The organisations the site lets this manager write in; none: no write part.
 worgs="$(jq -r --arg m "${mgr}" '(.stackWriteOrganisations // {})[$m] // [] | .[]' "${cfg}" 2>/dev/null || true)"
 for o in ${worgs}; do [[ "${o}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]] || { echo "stackWriteOrganisations: ${o} is not an organisation's name" >&2; exit 2; }; done
+# The repositories it may administer, <owner>/<repository>; none: no collaborator.
+wrepos="$(jq -r --arg m "${mgr}" '(.stackWriteRepositories // {})[$m] // [] | .[]' "${cfg}" 2>/dev/null || true)"
+for r in ${wrepos}; do [[ "${r}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}/[A-Za-z0-9._-]{1,100}$ ]] || { echo "stackWriteRepositories: ${r} is not <owner>/<repository>" >&2; exit 2; }; done
+# The write token's scopes: write:organization for owners, write:repository for either.
+wscopes="${worgs:+write:organization,}write:repository,read:organization,read:repository,read:user"
+# The throwaway administrator's: what putting the account in teams and on repositories takes.
+tscopes="write:organization,read:organization${wrepos:+,write:repository}"
 api="${FORGEJO_API:-http://${host}:3000/api/v1}" # FORGEJO_API: tests
 # Where the forge is published, as forgejo.nix decides it: none while it has no public name.
 public="$(jq -r '(.config["network:proxy"].proxyDomain // .proxyDomain // "") as $d
@@ -103,7 +117,7 @@ issue_write() {
 set -euo pipefail
 sudo forgejo-admin admin user create --username ${waccount} --email ${waccount}@noreply.invalid --random-password --must-change-password=false >/dev/null
 sudo forgejo-admin admin user create --username ${tmp} --email ${tmp}@noreply.invalid --random-password --must-change-password=false --admin >/dev/null
-sudo forgejo-admin admin user generate-access-token --username ${tmp} --token-name ${tmp} --scopes write:organization,read:organization --raw
+sudo forgejo-admin admin user generate-access-token --username ${tmp} --token-name ${tmp} --scopes ${tscopes} --raw
 EOSH
 )" || ttoken=""
   local rc=0
@@ -115,7 +129,8 @@ EOSH
 }
 
 # With the throwaway administrator's token: the write account in each named
-# organisation's Owners team; then its own token, on stdout.
+# organisation's Owners team and an admin collaborator on each named
+# repository; then its own token, on stdout.
 write_owner() {
   local ttoken="$1" o id wtoken
   [[ "${ttoken}" =~ ^[0-9a-f]{40}$ ]] || { echo "could not make ${waccount} on ${host}" >&2; return 1; }
@@ -124,6 +139,11 @@ write_owner() {
     [[ -n "${id}" ]] || { echo "${o} has no Owners team on ${host}" >&2; return 1; }
     curl -sf --max-time 20 -X PUT -H "Authorization: token ${ttoken}" "${api}/teams/${id}/members/${waccount}" >/dev/null \
       || { echo "could not make ${waccount} an owner of ${o}" >&2; return 1; }
+  done
+  for r in ${wrepos}; do
+    curl -sf --max-time 20 -X PUT -H "Authorization: token ${ttoken}" -H 'Content-Type: application/json' \
+      -d '{"permission":"admin"}' "${api}/repos/${r}/collaborators/${waccount}" >/dev/null \
+      || { echo "could not make ${waccount} an admin of ${r} (is the repository there?)" >&2; return 1; }
   done
   wtoken="$(on_vm "sudo forgejo-admin admin user generate-access-token --username ${waccount} --token-name ${waccount} --scopes ${wscopes} --raw" | tail -1 | tr -d '[:space:]')" || wtoken=""
   [[ "${wtoken}" =~ ^[0-9a-f]{40}$ ]] || { echo "${host} made no token for ${waccount}" >&2; return 1; }
@@ -144,20 +164,21 @@ case "${verb}" in
     [[ "${token}" =~ ^[0-9a-f]{40}$ ]] || { echo "${host} made no token for ${account}" >&2; exit 1; }
     inventory="$(inventory_key)" || { inventory=""; echo "${host}: no token inventory for ${mgr} (no stack-inventory user there yet?)" >&2; }
     wtoken=""
-    if [[ -n "${worgs}" ]]; then
+    if [[ -n "${worgs}${wrepos}" ]]; then
       wtoken="$(issue_write)" || { delete_write_account || echo "remove ${waccount} on ${host} by hand: forgejo-admin admin user delete --purge --username ${waccount}" >&2; exit 1; }
     else
-      # No organisations named (any more): no write account left behind.
+      # No organisations or repositories named (any more): no write account left behind.
       delete_write_account || exit 1
     fi
     jq -cn --arg i "${inst}" --arg u "http://${host}:3000" --arg v "token ${token}" --arg a "${account}" \
       --arg s "${scopes}" --arg p "${public}" --arg wv "${wtoken}" --arg wa "${waccount}" --arg ws "${wscopes}" \
-      --arg wo "${worgs}" --arg inv "${inventory}" \
+      --arg wo "${worgs}" --arg wr "${wrepos}" --arg inv "${inventory}" \
       '{credential: 1, instance: $i, module: "forgejo", kind: "api-key", url: $u,
         header: "Authorization", value: $v, account: $a, tokenName: $a,
         scopes: ($s | split(",")), publicUrl: (if $p == "" then null else $p end), contract: "forgejo-reader/1"}
        + (if $wv == "" then {} else {write: {value: ("token " + $wv), header: "Authorization", account: $wa, tokenName: $wa,
-            scopes: ($ws | split(",")), organisations: ($wo | split("\n") | map(select(. != ""))), contract: "forgejo-writer/1"}} end)
+            scopes: ($ws | split(",")), organisations: ($wo | split("\n") | map(select(. != ""))),
+            repositories: ($wr | split("\n") | map(select(. != ""))), contract: "forgejo-writer/1"}} end)
        + (if $inv == "" then {} else {inventory: ($inv | fromjson)} end)'
     ;;
   revoke)

@@ -50,6 +50,15 @@
       "default": {},
       "example": { "devops-manager": ["tappaas"] },
       "note": "Read by stack-credential.sh issue, not by forgejo.nix: changing it rebuilds nothing. Hand the new credential over with stack-credentials.sh reissue <env-control instance>. Owner rights are made through a throwaway administrator deleted again at once; the write account can never make accounts, so a person signs in to the forge once before a manager can put them in a team."
+    },
+    "stackWriteRepositories": {
+      "description": "The repositories a Stack manager may administer, by the manager's name: {\"devops-manager\": [\"tappaas/TAPPaaS\"]}. For a manager named here, the credential the forge issues it gains a write part (or its write part gains these): the account stack-<manager>-write, no administrator, an admin collaborator on exactly these repositories and owner of no organisation for them, with a token that may change repositories (write:repository: branch and tag protections, collaborators) and read. The write part lists them as repositories.",
+      "type": "object",
+      "requiredBy": [],
+      "usedBy": [],
+      "default": {},
+      "example": { "devops-manager": ["tappaas/TAPPaaS"] },
+      "note": "Read by stack-credential.sh issue, not by forgejo.nix: changing it rebuilds nothing. Hand the new credential over with stack-credentials.sh reissue <env-control instance>. The write account is made again on every issue, so a repository no longer listed loses it then. Collaborator rights are given through a throwaway administrator deleted again at once."
     }
   }
 }
