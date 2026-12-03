@@ -247,6 +247,8 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
       for (const [j, r] of (Array.isArray(d.related) ? d.related : d.related === undefined ? [] : [null]).entries()) {
         if (!isMap(r) || !str(r.relation)) return `${at}: done.related ${j + 1} is not a relation`;
         const to = isMap(r.to) ? r.to : {};
+        if (to.name !== undefined && typeof to.name !== "string") return `${at}: done.related ${j + 1}: to.name is not a template`;
+        if (to.class !== undefined && typeof to.class !== "string") return `${at}: done.related ${j + 1}: to.class is not a class`;
         const toAttr: Record<string, string> = {};
         if (to.attr !== undefined) {
           if (!isMap(to.attr)) return `${at}: done.related ${j + 1}: to.attr is not an object`;
@@ -268,6 +270,8 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
         related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name), attr: toAttr }, edge });
       }
       if (d.absent !== undefined && typeof d.absent !== "boolean") return `${at}: done.absent is true or false`;
+      // A name that is neither text nor a list of text would read as no name, and match every object of the class.
+      if (d.name !== undefined && typeof d.name !== "string" && !Array.isArray(d.name)) return `${at}: done.name is a template, or a list of them`;
       const names = Array.isArray(d.name) ? d.name : [];
       if (Array.isArray(d.name) && (!names.length || names.some((n) => typeof n !== "string" || !n))) return `${at}: done.name is a template, or a list of them`;
       (done ??= []).push({ class: String(d.class), absent: d.absent === true, name: d.name === undefined || names.length ? null : str(d.name), names: names as string[], attr, related });

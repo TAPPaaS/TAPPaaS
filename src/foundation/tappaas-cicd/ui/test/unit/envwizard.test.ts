@@ -181,6 +181,18 @@ const duty = (n: string): CmdbObjectView => ({ id: n, class: "foundation.duty", 
 check(typeof allRoles === "object" && !wizardState(allRoles, { name: "x" }, "e", new CmdbView([duty("reader"), duty("developer")], [])).steps[0].done, "done.name as a list: two of three there, not ticked");
 check(wizardState(allRoles, { name: "x" }, "e", new CmdbView([duty("reader"), duty("developer"), duty("reviewer")], [])).steps[0].done === true, "…every one there: ticked");
 check(typeof parseWizard("m", "s", { title: "T", path: "t", answers: { name: {} }, steps: [{ id: "a", title: "A", verb: "x", values: { "@name": "{answers.name}" }, done: { class: "a.b", name: [] } }] }) === "string", "…an empty list is refused");
+// A done name that is not text would match any object of the class: refused.
+for (const [done, why] of [
+  [{ class: "a.b", name: 3 }, "done.name is a template"],
+  [{ class: "a.b", name: { x: 1 } }, "done.name is a template"],
+  [{ class: "a.b", name: true }, "done.name is a template"],
+  [{ class: "a.b", name: ["x", 2] }, "done.name is a template"],
+  [{ class: "a.b", related: [{ relation: "r", to: { name: 7 } }] }, "to.name is not a template"],
+  [{ class: "a.b", related: [{ relation: "r", to: { class: 7 } }] }, "to.class is not a class"],
+] as [Record<string, unknown>, string][]) {
+  const r = parseWizard("m", "s", { title: "T", path: "t", answers: { name: { label: "N" } }, steps: [{ id: "a", title: "A", verb: "x", values: { "@n": "{answers.name}" }, done }] });
+  check(typeof r === "string" && r.includes(why), `done refused: ${JSON.stringify(done)}`);
+}
 const one = parseWizard("m", "s", { title: "T", path: "t", answers: { m: { choose: [{ class: "foundation.user" }], rows: { with: { name: "role", also: { a: "A", b: "B" } } } } }, steps: [{ id: "x", title: "X", verb: "x", each: "m", values: { "@n": "{each}", "--r": "{each.role}" } }] }) as EnvWizard;
 check(/holds one role, not 2/.test(wizardState(one, { m: [{ value: "ann", with: ["a", "b"] }] }, "e", new CmdbView([], [])).invalid[0]?.why ?? ""), "one value per row unless the column is multiple");
 for (const [o, want] of [
