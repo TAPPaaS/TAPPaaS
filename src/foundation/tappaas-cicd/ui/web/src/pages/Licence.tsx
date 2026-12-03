@@ -29,6 +29,23 @@ function subscribeStep(registered: boolean): Step {
   };
 }
 
+// Shown until the site holds a licence: what TAPPaaS is free for, and what a
+// licence pays for. The TAPPaaS team's own words.
+function WhyLicence() {
+  return (
+    <div>
+      <p>
+        TAPPaaS is a Free and Open Source project (FLOSS) under the <a href="https://www.mozilla.org/MPL/2.0/" target="_blank" rel="noreferrer">Mozilla Public License 2.0</a>. You can keep using this installation without paying us anything. We, the TAPPaaS organisation, are happy if you enjoy it or find it useful in your daily life.
+      </p>
+      <p>To keep up the work, we rely on revenue from a marketplace of add-on solutions, professional support, and fast delivery of security patches.</p>
+      <p>
+        To get these services, buy a licence and register it here. Details on the licence, support models and add-on capabilities are at <a href="https://tappaas.org" target="_blank" rel="noreferrer">TAPPaaS.org</a>.
+      </p>
+      <p>Thank you for your support,<br />The TAPPaaS team</p>
+    </div>
+  );
+}
+
 export function Licence() {
   const r = useRead<LicenceDoc | null>("licence", 300_000);
   const d = r.env?.data ?? null;
@@ -48,6 +65,7 @@ export function Licence() {
             {d.name ? <p>Name <b>{d.name}</b>{d.fingerprint ? <> · key <span className="mono small wrap">{d.fingerprint}</span></> : null}</p> : null}
             {d.state === "pending" ? <p className="muted">Send TAPPaaS the name or the key, with your order. Once TAPPaaS approves it, the nightly update moves the repositories.</p> : null}
             {d.licence ? <p className="muted">Line {d.licence.line} · issued {when(d.licence.issued)}; the nightly update renews it</p> : null}
+            {!d.licence ? <WhyLicence /> : null}
             <div className="actions">
               <OperateButton label="Get licence and move repositories…" kind="primary" steps={() => [subscribeStep(!!d.registered)]} />
               <span className="muted small">gets the licence, then moves TAPPaaS onto what it gives; your own repositories stay</span>
