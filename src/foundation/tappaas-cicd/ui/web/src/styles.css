@@ -448,6 +448,12 @@ h3 { font-size: .85rem; margin: 1rem 0 .4rem; color: var(--muted); text-transfor
 @media (max-width: var(--bp-sm)) { .form-row, .operate .op, .env-row { grid-template-columns: 1fr; } .form-row > small { grid-column: 1; } }
 td.toolbar { display: table-cell; white-space: normal; }
 td.toolbar > * { margin: 2px 6px 2px 0; }
+/* Site's repositories: the forge beside the name; at phone width under it, so the row's buttons stay on the page. */
+.repo-forge-under { display: none; }
+@media (max-width: var(--bp-sm)) {
+  .repo-forge { display: none; }
+  .repo-forge-under { display: block; }
+}
 
 /* ── Setup (D10) ─────────────────────────────────────────────────────── */
 ol.setup { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }

@@ -4,8 +4,7 @@
 // nodes beside the site line; below it the site's records (spike §5.2,
 // Appendix A): site.json (site-manager site show / modify), the update
 // schedule, `site update` (Update now: the sweep's plan first, then the
-// sweep), the release train's preview and status (tappaas-train.sh, text: it
-// has no --json), and the repositories (hold / release / sync / stashes).
+// sweep), and the repositories (each with its forge; hold / release / sync).
 // Physical (/site/physical): the racks. Devices (/site/devices): every physical
 // device and its connections, a node's uplinks on its card. Storage
 // (/site/storage): the nodes, their pools and disks.
@@ -20,6 +19,7 @@ import { ReactNode, useEffect } from "react";
 import { KV, Link, PageTabs, ReadState, Section, since, useHash, when } from "../ui";
 import { locationAnchor } from "../locations";
 import { publicAddress, publicText } from "../zonegraph";
+import { forgeOf } from "../wizards";
 import { PhysicalView, SITE_PAGE_TABS, VIEW_NAME } from "../physical/views";
 import { AddNodeButton } from "./AddNode";
 import { AddRepositoryButton } from "./AddRepository";
@@ -234,19 +234,18 @@ function SiteTop({ r }: { r: Read<SiteRead> }) {
             ]}
           />
           <div className="toolbar">
-            <OperateButton label="Release train: preview" title="tappaas-train.sh preview" steps={[{ title: "tappaas-train.sh preview — the last release against 'if released now'", bin: "tappaas-train.sh", verb: "preview", note: "Nothing built, nothing moved; it writes config/train-preview.json. Text output: the train has no --json yet." }]} />
-            <OperateButton label="Release train: status" title="tappaas-train.sh status" steps={[{ title: "tappaas-train.sh status", bin: "tappaas-train.sh", verb: "status" }]} />
             <AddRepositoryButton installed={repos.map((x) => x.name)} />
             <OperateButton label="Reconcile repositories…" title="site-manager repository reconcile" steps={[sm("site-manager repository reconcile", "repository reconcile")]} />
           </div>
           <table className="table compact">
             <thead>
-              <tr><th>repository</th><th>branch</th><th>managed</th><th>hold</th><th /></tr>
+              <tr><th>repository</th><th className="repo-forge">forge</th><th>branch</th><th>managed</th><th>hold</th><th /></tr>
             </thead>
             <tbody>
               {repos.map((x) => (
                 <tr key={x.name}>
-                  <td className="mono" title={x.url}>{x.name}</td>
+                  <td className="mono" title={x.url}>{x.name}{forgeOf(x.url) ? <span className="repo-forge-under muted small">{forgeOf(x.url)}</span> : null}</td>
+                  <td className="mono repo-forge">{forgeOf(x.url) ?? ""}</td>
                   <td className="mono">{x.branch ?? ""}</td>
                   <td>{x.managed ?? ""}</td>
                   <td>{x.hold ? `held${x.hold.until ? ` until ${x.hold.until}` : ""}${x.hold.reason ? ` — ${x.hold.reason}` : ""}` : ""}</td>
@@ -257,7 +256,6 @@ function SiteTop({ r }: { r: Read<SiteRead> }) {
                     ) : (
                       <OperateButton label="Hold…" title={`site-manager repository hold ${x.name}`} steps={[sm(`site-manager repository hold ${x.name}`, "repository hold", { fixed: [x.name] })]} />
                     )}
-                    <OperateButton label="Stashes" title={`site-manager repository stash list ${x.name}`} steps={[{ ...sm(`site-manager repository stash list ${x.name}`, "repository stash"), words: ["repository", "stash", "list"], fixed: [x.name] }]} />
                   </td>
                 </tr>
               ))}

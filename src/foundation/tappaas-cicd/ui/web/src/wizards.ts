@@ -417,6 +417,13 @@ export const COMMUNITY_URL = "codeberg.org/TAPPaaS/Community";
 // The URL the form opens with: Community until the site has it.
 export const repositoryPrefill = (installed: string[]): string => (installed.includes("Community") ? "" : COMMUNITY_URL);
 
+// The forge a repository is fetched from: the host of its URL, however the
+// URL is written (codeberg.org/x/y, https://…, git@host:x/y, ssh://git@host:22/…).
+export function forgeOf(url: string | null | undefined): string | null {
+  const host = (url ?? "").trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^[^@/]*@/, "").replace(/[/:].*$/, "");
+  return host || null;
+}
+
 // What repository probe says of a URL (repository.sh cmd_probe).
 export interface RepositoryProbe {
   url: string;

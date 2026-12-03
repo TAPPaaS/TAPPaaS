@@ -10,7 +10,7 @@ import { join } from "path";
 import { buildArgv, confirmMatches, confirmObject, missingFields, requiredOptions, stepFlow } from "../../web/src/argv";
 import { previewStop } from "../../src/jobs";
 import { ManifestVerb } from "../../web/src/types";
-import { BUDDY_KINDS, PASSPHRASE_TEXT, RunJob, jobInApply, jobRunState, previewRefuses, refusalLines, runFailure, SatellitePlan, SessionJob, SiteSsid, StepSpec, argOf, buddyNameProblem, sessionJob, buddySpecs, identitySpecs, satelliteProblems, satelliteSpec, ZoneIn, broadcastText, defaultSsid, isPlaceholderSsid, needsPassphrase, passphraseOf, queuedBehind, passphraseProblem, ssidProblem, stackModuleOrigin, stackSkips, stacksOf, repositoryChoices, repositoryPrefill, RepositoryProbe, wifiSpecs, wifiVerb, wifiZones } from "../../web/src/wizards";
+import { BUDDY_KINDS, PASSPHRASE_TEXT, RunJob, jobInApply, jobRunState, previewRefuses, refusalLines, runFailure, SatellitePlan, SessionJob, SiteSsid, StepSpec, argOf, buddyNameProblem, sessionJob, buddySpecs, identitySpecs, satelliteProblems, satelliteSpec, ZoneIn, broadcastText, defaultSsid, isPlaceholderSsid, needsPassphrase, passphraseOf, queuedBehind, passphraseProblem, ssidProblem, stackModuleOrigin, stackSkips, stacksOf, repositoryChoices, forgeOf, repositoryPrefill, RepositoryProbe, wifiSpecs, wifiVerb, wifiZones } from "../../web/src/wizards";
 import { check, done } from "./check";
 import { FIX, pinned } from "./fake-site";
 
@@ -117,6 +117,8 @@ check(rp.object === "7" && rp.label === "crs-a:7", "…or the positional its ver
 
 // Add a repository: Community until the site has it; the signing choices only on a verified branch.
 {
+  check(["codeberg.org/TAPPaaS/TAPPaaS", "https://forgejo.tappaas.org/TAPPaaSBiz/TAPPaaSBiz.git", "git@codeberg.org:TAPPaaS/Community.git", "ssh://git@forge.example:2222/a/b"].map(forgeOf).join() === "codeberg.org,forgejo.tappaas.org,codeberg.org,forge.example", "a repository's forge: the host of its URL, however it is written");
+  check(forgeOf(undefined) === null && forgeOf("") === null && forgeOf("/home/tappaas/local") === null, "…none without a URL, or for a path");
   check(repositoryPrefill(["TAPPaaS"]) === "codeberg.org/TAPPaaS/Community" && repositoryPrefill(["TAPPaaS", "Community"]) === "", "the form opens on Community until the site has it");
   const p: RepositoryProbe = { url: "x", name: "x", installed: false, defaultBranch: "main", branches: ["main", "stable"], branch: "stable", branchFound: true, channel: "production", verified: true, signs: true, catalog: "src/module-catalog.json" };
   const c = (pr: RepositoryProbe | null, managed = "full", unsigned = false) => JSON.stringify(repositoryChoices(pr, managed, unsigned));
