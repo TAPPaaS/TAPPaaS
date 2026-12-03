@@ -72,6 +72,9 @@ _REPO_SYNC_LIB="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/.
 [ -r "${_REPO_SYNC_LIB}" ] && . "${_REPO_SYNC_LIB}"
 # ADR-033 D9: whether a repository that signs nothing may move (site.json requireSigned).
 REPO_SYNC_REQUIRE_SIGNED="$(jq -r '.requireSigned // false' "${CONFIG_DIR:-/home/tappaas/config}/site.json" 2>/dev/null || echo false)"
+# Which of a repository's branches realize which channel (its channels.json).
+# shellcheck source=/dev/null
+[ -r "${_REPO_SYNC_LIB%/*}/channels-lib.sh" ] && . "${_REPO_SYNC_LIB%/*}/channels-lib.sh"
 # The pull hold (#653) — `sync` honours it as the sweep does.
 # shellcheck source=/dev/null
 [ -r "${_REPO_SYNC_LIB%/*}/repo-hold.sh" ] && . "${_REPO_SYNC_LIB%/*}/repo-hold.sh"
@@ -855,15 +858,33 @@ cmd_modify() {
         # repository runs the train — a community repository has no staging or
         # stable branch to track.
         if [[ "${name}" == "TAPPaaS" ]]; then
-            local _chan _want
+            local _chan _want _got _decl
             _chan="$(jq -r '.channel // empty' "${SITE_FILE}" 2>/dev/null)"
-            case "${_chan}" in
-                unstable)   _want=main ;;
-                staging)    _want=staging ;;
-                production) _want=stable ;;
-                *)          _want="" ;;
-            esac
-            if [[ -n "${_want}" && "${new_branch}" != "${_want}" ]]; then
+            # Which branches realize the channel is the repository's to say, in
+            # channels.json on the branch being switched to (the subscriber line
+            # realizes production on `production`, the public source on `stable`).
+            # A repository that declares nothing is held to the source's own names.
+            _decl="$(mktemp -d)"
+            if ! (cd "${current_path}" && git show "origin/${new_branch}:channels.json") > "${_decl}/channels.json" 2>/dev/null; then
+                rm -f "${_decl}/channels.json"
+                [[ -r "${current_path}/channels.json" ]] && cp "${current_path}/channels.json" "${_decl}/channels.json"
+            fi
+            if [[ -n "${_chan}" ]] && declare -F channel_branches >/dev/null && channels_declared "${_decl}"; then
+                _got="$(branch_channel "${_decl}" "${new_branch}")"
+                _want="$(channel_branches "${_decl}" "${_chan}" | paste -sd, - | sed 's/,/, /g')"
+                [[ "${_got}" == "${_chan}" ]] && _want=""
+                [[ -z "${_want}" && "${_got}" != "${_chan}" ]] && _want="(none in this repository)"
+            else
+                case "${_chan}" in
+                    unstable)   _want=main ;;
+                    staging)    _want=staging ;;
+                    production) _want=stable ;;
+                    *)          _want="" ;;
+                esac
+                [[ "${new_branch}" == "${_want}" ]] && _want=""
+            fi
+            rm -rf "${_decl}"
+            if [[ -n "${_want}" ]]; then
                 warn "  This site's channel is '${_chan}', which expects branch '${_want}'."
                 warn "    Switching to '${new_branch}' leaves them disagreeing."
                 warn "    Bring them together: site-manager site modify --channel <c>"

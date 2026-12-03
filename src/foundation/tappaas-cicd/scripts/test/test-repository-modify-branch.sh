@@ -68,6 +68,23 @@ ck "exit 0" 0 "${rc}"
 ck "checkout on feature" "feature" "$(branch_of)"
 ck "at the tip" "$(git -C "${d}/up.git" rev-parse feature)" "$(git -C "${R}" rev-parse HEAD)"
 
+echo "── the channel check reads the repository's channels.json"
+# A subscriber line realizes production on `production` (not `stable`).
+git -C "${d}/dev" checkout -q main
+printf '{"production":["stable","production","canary"],"staging":["staging"],"unstable":["main","feature"]}\n' > "${d}/dev/channels.json"
+git -C "${d}/dev" commit -qam "channels: production realized on production" && git -C "${d}/dev" push -q origin main
+git -C "${d}/dev" checkout -q staging && git -C "${d}/dev" merge -q -m merge main
+git -C "${d}/dev" -c gpg.format=ssh -c user.signingkey="${d}/k" tag -s v9.2 -m "TAPPaaS v9.2" -m "$(verify_tag_lines "${d}/dev" HEAD)" HEAD
+git -C "${d}/dev" push -q origin staging v9.2 && git -C "${d}/dev" push -q origin staging:production
+git -C "${d}/dev" checkout -q feature && git -C "${d}/dev" merge -q -m merge main && git -C "${d}/dev" push -q origin feature
+jq '.channel = "production"' "${cfg}/site.json" > "${cfg}/s.tmp" && mv "${cfg}/s.tmp" "${cfg}/site.json"
+out="$(modify --branch production)"; rc=$?
+ck "production branch on a production site: exit 0" 0 "${rc}"
+ck "checkout on production" "production" "$(branch_of)"
+ck "no channel warning (channels.json maps production to it)" 0 "$(grep -c 'expects branch' <<<"${out}")"
+out="$(modify --branch feature)"
+has "an unstable branch on a production site warns, naming the declared branches" "expects branch 'stable, production, canary'" "${out}"
+
 echo ""
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
