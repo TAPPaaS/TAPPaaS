@@ -38,4 +38,16 @@ module-manager passes it straight to the manager's `credentials/` directory on
 module is installed, and `revoke` when either is deleted. Print nothing else on
 stdout; write messages to stderr.
 
+Two options, for a module that needs them:
+
+- **A part of its own file.** A credential the manager must find apart (a
+  write credential beside a read one) goes under `"parts": {"write": {…}}`,
+  itself a whole credential with `"purpose": "write"`. module-manager writes it
+  to `credentials/<instance>-write.json` and removes that file when an issue no
+  longer carries the part. Only the part names module-manager knows (`write`)
+  are taken.
+- **Replace, don't revoke first.** If `issue` replaces an earlier credential
+  itself, the new one in before the old one goes, say `"replaces": true` in
+  `stackCredential`: `stack-credentials.sh reissue` then runs `issue` alone.
+
 Without `stackCredential` and the hook, no Stack manager ever sees your module.

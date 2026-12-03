@@ -764,7 +764,7 @@
       "note": "The module also declares kind application, node env-control and dependsOn env-control:stackHost. A module never lists its managers: a manager released later names the modules it manages."
     },
     "stackCredential": {
-      "description": "Declared by a module that a Stack manager may manage: it issues a credential dedicated to one manager and revocable on its own, through the hook stack-credential.sh in its module directory (issue|revoke <instance> <manager>). `kind` is api-key (an admin credential for the application's API) or ssh-user (a user on the module's VM with sudo limited to the commands the module declares, never root); `port` is where the manager reaches it; `contract` names what the manager may expect of it.",
+      "description": "Declared by a module that a Stack manager may manage: it issues a credential dedicated to one manager and revocable on its own, through the hook stack-credential.sh in its module directory (issue|revoke <instance> <manager>). `kind` is api-key (an admin credential for the application's API) or ssh-user (a user on the module's VM with sudo limited to the commands the module declares, never root); `port` is where the manager reaches it; `contract` names what the manager may expect of it; `replaces` true says its issue replaces an earlier credential itself, the new one in before the old one goes, so `stack-credentials.sh reissue` does not revoke it first. A credential may carry a `parts.write` credential, handed over as <instance>-write.json of its own.",
       "type": "object",
       "requiredBy": [],
       "usedBy": [
@@ -773,7 +773,8 @@
       "properties": {
         "kind": { "type": "string", "enum": ["api-key", "ssh-user"] },
         "port": { "type": "integer" },
-        "contract": { "type": "string" }
+        "contract": { "type": "string" },
+        "replaces": { "type": "boolean" }
       },
       "example": {
         "kind": "api-key",

@@ -1291,6 +1291,56 @@ grep -qx 'revoke jellyfin-foo hm' "${SCW}/hook.log" && grep -qx 'revoke navi-foo
     && ok "delete of a manager: every managed module is revoked and its file removed" \
     || bad "delete: hook '$(tr '\n' ';' < "${SCW}/hook.log")' ssh rm count $(grep -c 'rm -f' "${SCW}/ssh.log")"
 
+# A credential with a part: the part goes to <instance>-<part>.json of its own,
+# the main file without it; no part (any more): the part's file is removed.
+cat > "${SCW}/src/jellyfin/stack-credential.sh" <<HOOK
+#!/usr/bin/env bash
+echo "\$*" >> "${SCW}/hook.log"
+[[ "\$1" == issue && -n "\$(cat "${SCW}/part" 2>/dev/null)" ]] && printf '{"credential":1,"instance":"%s","kind":"api-key","value":"SECRET-R","parts":{"%s":{"credential":1,"instance":"%s","kind":"api-key","purpose":"write","value":"SECRET-W"}}}\n' "\$2" "\$(cat "${SCW}/part")" "\$2"
+[[ "\$1" == issue && -z "\$(cat "${SCW}/part" 2>/dev/null)" ]] && printf '{"credential":1,"instance":"%s","kind":"api-key","value":"SECRET-R"}\n' "\$2"
+exit 0
+HOOK
+echo write > "${SCW}/part"; : > "${SCW}/hook.log"; : > "${SCW}/ssh.log"
+scrun stack_credential_issue jellyfin-foo hm-foo 2>/dev/null; rc=$?
+main="$(grep -A1 'credentials/jellyfin-foo.json.new' "${SCW}/ssh.log" | sed -n 's/^STDIN //p')"
+wpart="$(grep -A1 'credentials/jellyfin-foo-write.json.new' "${SCW}/ssh.log" | sed -n 's/^STDIN //p')"
+[[ "${rc}" == 0 && "$(jq -c '{value, parts}' <<<"${main}")" == '{"value":"SECRET-R","parts":null}' \
+   && "$(jq -c '{instance, purpose, value}' <<<"${wpart}")" == '{"instance":"jellyfin-foo","purpose":"write","value":"SECRET-W"}' ]] \
+    && ok "a credential's write part goes to credentials/<instance>-write.json, the main file without it" \
+    || bad "parts: rc ${rc} main '${main}' write '${wpart}'"
+grep 'credentials/jellyfin-foo-write.json.new' "${SCW}/ssh.log" | grep -c "sudo -u 'hm' sh -c \"umask 077" >/dev/null \
+    && ok "…written as the manager's user with umask 077 too" || bad "the part was not written as the manager: $(grep '^CMD' "${SCW}/ssh.log")"
+: > "${SCW}/part"; : > "${SCW}/ssh.log"
+scrun stack_credential_issue jellyfin-foo hm-foo 2>/dev/null
+grep '^CMD' "${SCW}/ssh.log" | grep -c "sudo rm -f '/var/lib/tappaas/stack/hm/credentials/jellyfin-foo-write.json'" >/dev/null \
+    && [[ "$(grep -c '^CMD' "${SCW}/ssh.log")" -eq 1 ]] \
+    && ok "…a part no longer issued: its file removed, in the same ssh as the main file" \
+    || bad "stale part: $(grep '^CMD' "${SCW}/ssh.log")"
+bash -n -c "$(sed -n 's/^CMD //p' "${SCW}/ssh.log" | head -1)" \
+    && ok "…and that command is valid shell" || bad "the remote command with the stale part does not parse"
+echo admin > "${SCW}/part"; : > "${SCW}/hook.log"; : > "${SCW}/ssh.log"
+scrun stack_credential_issue jellyfin-foo hm-foo 2>/dev/null \
+    && bad "a part of an unknown name should fail the issue" \
+    || { [[ ! -s "${SCW}/ssh.log" ]] && grep -qx 'revoke jellyfin-foo hm' "${SCW}/hook.log" \
+           && ok "a part of an unknown name: nothing sent, the credential revoked" \
+           || bad "unknown part: ssh '$(cat "${SCW}/ssh.log")' hook '$(cat "${SCW}/hook.log")'"; }
+: > "${SCW}/ssh.log"
+scrun stack_credential_revoke jellyfin-foo hm-foo 2>/dev/null
+grep '^CMD' "${SCW}/ssh.log" | grep -c "rm -f '/var/lib/tappaas/stack/hm/credentials/jellyfin-foo.json' '/var/lib/tappaas/stack/hm/credentials/jellyfin-foo-write.json'" >/dev/null \
+    && ok "revoke removes the part's file with the main one" || bad "revoke: $(grep '^CMD' "${SCW}/ssh.log")"
+# reissue: a module whose issue replaces its old credential itself is not revoked first
+jq '.stackManager.manages = ["jellyfin"]' "${SCC}/hm-foo.json" > "${SCC}/x" && mv "${SCC}/x" "${SCC}/hm-foo.json"
+: > "${SCW}/part"; : > "${SCW}/hook.log"
+scrun stack_credentials_reissue env-control-foo 2>/dev/null
+[[ "$(tr '\n' ';' < "${SCW}/hook.log")" == "revoke jellyfin-foo hm;issue jellyfin-foo hm;" ]] \
+    && ok "reissue: revoke, then issue" || bad "reissue: hook log '$(tr '\n' ';' < "${SCW}/hook.log")'"
+jq '.stackCredential.replaces = true' "${SCC}/jellyfin-foo.json" > "${SCC}/x" && mv "${SCC}/x" "${SCC}/jellyfin-foo.json"
+: > "${SCW}/hook.log"
+scrun stack_credentials_reissue env-control-foo 2>/dev/null
+[[ "$(tr '\n' ';' < "${SCW}/hook.log")" == "issue jellyfin-foo hm;" ]] \
+    && ok "…with stackCredential.replaces: issue only (it puts the new one in before the old one goes)" \
+    || bad "reissue with replaces: hook log '$(tr '\n' ';' < "${SCW}/hook.log")'"
+
 # Every module's credential hook runs on the mothership: no command only a dev
 # shell has (node, openssl, sqlite3…), and a hook's own test runs it with the
 # mothership's commands only (tappaas-cicd/mothership-tools.sh).
