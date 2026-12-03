@@ -120,5 +120,30 @@
         "--type": { "label": "What it holds", "also": { "movies": "Films", "tvshows": "Series", "music": "Music", "mixed": "Mixed" } },
         "--path": { "label": "Folders", "hint": "On the media share, for example /media/films; several separated by commas." }
       } }
+  ],
+  "wizards": [
+    {
+      "title": "Set up a child",
+      "path": "home-child",
+      "about": "A child in the household: the child profile, and what they may watch and keep in Jellyfin.",
+      "answers": {
+        "person": { "label": "Child", "choose": [{ "class": "foundation.user", "value": "{name}" }] },
+        "rating": { "label": "Highest age rating", "hint": "An age, for example 12.", "default": "12", "pattern": "[0-9]+" }
+      },
+      "steps": [
+        { "id": "profile", "title": "Give them the child profile", "verb": "profile set",
+          "values": { "@person": "{answers.person}", "@profile": "child" },
+          "done": { "class": "home.profile", "name": "profile/child", "related": [{ "relation": "applies-to", "to": { "class": "foundation.user", "name": "{answers.person}" } }] },
+          "makes": "the child profile for {answers.person}" },
+        { "id": "films", "title": "Limit what they watch", "about": "The highest age rating, and no streaming from outside the home.", "verb": "films limit",
+          "values": { "@person": "{answers.person}", "--rating": "{answers.rating}", "--remote": "off" },
+          "done": { "class": "home.account", "name": "jellyfin/{answers.person}", "attr": { "maxParentalRating": "{answers.rating}" } },
+          "makes": "a limit of {answers.rating} on what {answers.person} watches" },
+        { "id": "downloads", "title": "No downloading to a device", "verb": "films limit",
+          "values": { "@person": "{answers.person}", "--downloads": "off" },
+          "done": { "class": "home.account", "name": "jellyfin/{answers.person}", "attr": { "downloads": "false" } },
+          "makes": "no downloads for {answers.person}" }
+      ]
+    }
   ]
 }

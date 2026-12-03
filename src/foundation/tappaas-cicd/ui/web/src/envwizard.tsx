@@ -1,5 +1,6 @@
-// envwizard.tsx — a wizard a Stack manager declares (ADR-056 D1), at
-// /wizards/<path>: its answers, asked once, then the checklist of its steps.
+// envwizard.tsx — a wizard a Stack manager declares (ADR-056 D1), opened as a
+// dialog from the Wizards page (envwizards.tsx; its address is
+// /wizards/<path>): its answers, asked once, then the checklist of its steps.
 // The answers are a draft in this browser until a step is applied; whether a
 // step is done is read from the Environment CMDB every time (the server's
 // GET /api/v1/cmdb/wizards/<path>), so the wizard resumes after a reload, or
@@ -9,9 +10,10 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvWizard, EnvWizardAnswer, fillTemplate, stackLabel } from "./envmodel";
+import { EnvWizard, EnvWizardAnswer, fillTemplate, stackLabel } from "./envmodel";
 import { OperateButton } from "./operate";
 import { Dot, ReadState, Section } from "./ui";
+import { Wizard } from "./wizard";
 
 interface Row { value: string; with: string[] }
 type Answer = string | string[] | boolean | Row[];
@@ -196,14 +198,13 @@ function RunButton({ w, s, r, label }: { w: EnvWizard; s: StepState; r: StepRun;
   return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin, verb: s.verb, fixed: [], initial: r.values, labels: s.labels, plain: true }]} />;
 }
 
-export function EnvWizardPage({ path }: { path: string }) {
-  const model = useRead<EnvModel>("cmdb/model", 120_000);
+// The wizard itself: what it asks, then its steps, each ticked from the CMDB.
+function EnvWizardBody({ w }: { w: EnvWizard }) {
+  const path = w.path;
   const g = useRead<EnvGraph>("cmdb/graph", 60_000).env?.data ?? null;
-  const w = model.env?.data?.wizards?.find((x) => x.path === path) ?? null;
   const [answers, setAnswers] = useState<Answers>(() => loadDraft(path));
   // Defaults, once, where nothing was typed.
   useEffect(() => {
-    if (!w) return;
     const missing = w.answers.filter((a) => a.default !== null && !a.rows && answers[a.name] === undefined);
     if (missing.length) setAnswers((cur) => ({ ...cur, ...Object.fromEntries(missing.map((a) => [a.name, a.multiple ? a.default!.split(",") : a.default!])) }));
   }, [w]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -214,25 +215,12 @@ export function EnvWizardPage({ path }: { path: string }) {
       // a browser that keeps nothing asks again
     }
   }, [path, answers]);
-  const st = useRead<WizardState>(w ? `cmdb/wizards/${path}?answers=${encodeURIComponent(JSON.stringify(answers))}` : null, 15_000);
+  const st = useRead<WizardState>(`cmdb/wizards/${path}?answers=${encodeURIComponent(JSON.stringify(answers))}`, 15_000);
   const state = st.env?.data ?? null;
-  if (!w) {
-    return (
-      <div className="page">
-        <h1>Wizard</h1>
-        <ReadState env={model.env} failure={model.failure} what="the Stack managers' wizards" />
-        {model.env?.data ? <p className="muted">No installed Stack manager offers this wizard.</p> : null}
-      </div>
-    );
-  }
   const set = (name: string) => (v: Answer) => setAnswers((cur) => ({ ...cur, [name]: v }));
   const byName = new Map(w.answers.map((a) => [a.name, a]));
   return (
-    <div className="page">
-      <div className="page-head">
-        <h1>{w.title}</h1>
-        <span className="muted">{w.stack ? stackLabel(w.stack) : w.manager}</span>
-      </div>
+    <div className="env-wizard">
       {w.about ? <p>{w.about}</p> : null}
       {w.pages.map((p) => (
         // A page the wizard names is headed by its title ("Who leaves"); its answers on no page of their own: "What to set up".
@@ -283,5 +271,16 @@ export function EnvWizardPage({ path }: { path: string }) {
         {state?.finished ? <p>Every step is done: it is set up.</p> : null}
       </Section>
     </div>
+  );
+}
+
+// The dialog: the wizard keeps its answers in this browser and reads what is
+// done from the CMDB, so closing it loses nothing. A step runs in its own
+// pop-up over this one (operate.tsx), which asks before it closes on a job.
+export function EnvWizardDialog({ w, onClose }: { w: EnvWizard; onClose: () => void }) {
+  return (
+    <Wizard title={w.title} onClose={onClose}>
+      <EnvWizardBody key={w.path} w={w} />
+    </Wizard>
   );
 }

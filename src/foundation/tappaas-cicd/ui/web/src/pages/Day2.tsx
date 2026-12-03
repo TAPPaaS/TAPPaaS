@@ -11,6 +11,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { useRead } from "../api";
 import { Operate, OperateButton } from "../operate";
 import { useOpenedBy } from "../opener";
+import { WizardCard } from "../wizard";
 import { RecordDeviceButton, placeSteps, placesFor, rackAddSteps, roomAddSteps } from "../physical/rackops";
 import { LocationLink } from "../locations";
 import { viewLink } from "../physical/views";
@@ -33,19 +34,6 @@ import { ADOPT_TEXT, AdoptButton } from "./Adopt";
 import { RESET_PASSWORD_TEXT, ResetPasswordCardButton } from "./ResetPassword";
 import { BACKUP_KEYS_TEXT, BackupKeysButton } from "./BackupKeys";
 import { identitySteps } from "./Identity";
-
-export function WizardCard({ id, title, tag, on, children, action }: { id?: string; title: string; tag?: string; on?: boolean; children: ReactNode; action: ReactNode }) {
-  return (
-    <div className={`wizard-card${on ? " wizard-card-on" : ""}`} id={id}>
-      <div className="wizard-card-head">
-        <b>{title}</b>
-        {tag ? <span className="class-tag">{tag}</span> : null}
-      </div>
-      <p className="small">{children}</p>
-      <div className="wizard-card-action">{action}</div>
-    </div>
-  );
-}
 
 function Group({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (

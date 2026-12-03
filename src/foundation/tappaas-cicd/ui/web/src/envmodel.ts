@@ -971,11 +971,10 @@ export function pageFrom(cls: string, from: EnvPage, pages: ListPage[] = BUILT_I
   return pageHolding(cls, pages)?.page ?? from;
 }
 
-/** The menu: Model, Health, Activity; then each Stack's own entries under its
- *  name, set off by a divider: Foundation (Users, Modules), then each Stack
- *  whose manager declares lists or wizards, in the models' order: its lists,
- *  then its wizards. Every wizard is in the menu: showing only the first
- *  three and "More…" is left until a Stack has that many. */
+/** The menu: Model, Wizards, Health, Activity; then each Stack's own entries
+ *  under its name, set off by a divider: Foundation (Users, Modules), then
+ *  each Stack whose manager declares lists, in the models' order. A manager's
+ *  wizards are on the Wizards page (wizardGroups), not in the menu. */
 export type MenuEntry = { kind: "item"; to: string; label: string } | { kind: "heading"; label: string };
 
 // A Stack's name as the menu shows it.
@@ -984,12 +983,9 @@ export const stackLabel = (stack: string): string => STACK_WORDS[stack] ?? stack
 
 export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
   const item = (to: string, label: string): MenuEntry => ({ kind: "item", to, label });
-  const out: MenuEntry[] = [item("/", "Model"), item("/health", "Health"), item("/activity", "Activity"), { kind: "heading", label: stackLabel("foundation") }, item("/users", "Users"), item("/modules", "Modules")];
-  const entries = [
-    ...listPages(model).filter((x) => x.manager).map((p) => ({ group: p.stack ?? p.manager!, heading: p.stack ? stackLabel(p.stack) : p.manager!, to: listPath(p.page), label: p.title })),
-    ...(model?.wizards ?? []).map((w) => ({ group: w.stack ?? w.manager, heading: w.stack ? stackLabel(w.stack) : w.manager, to: wizardPath(w.path), label: w.title })),
-  ];
-  // Each Stack's entries together, lists before wizards; Foundation's under its heading above.
+  const out: MenuEntry[] = [item("/", "Model"), item(WIZARDS_PATH, "Wizards"), item("/health", "Health"), item("/activity", "Activity"), { kind: "heading", label: stackLabel("foundation") }, item("/users", "Users"), item("/modules", "Modules")];
+  const entries = listPages(model).filter((x) => x.manager).map((p) => ({ group: p.stack ?? p.manager!, heading: p.stack ? stackLabel(p.stack) : p.manager!, to: listPath(p.page), label: p.title }));
+  // Each Stack's entries together; Foundation's under its heading above.
   const order = ["foundation", ...new Set(entries.map((e) => e.group))];
   entries.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   let last: string | null = "foundation";
@@ -1001,6 +997,24 @@ export function envMenu(model: EnvModel | null | undefined): MenuEntry[] {
   return out;
 }
 
+/** The Wizards page: every installed manager's wizards, under the name its
+ *  Stack has in the menu (Foundation, DevOps; a manager without a Stack under
+ *  its own), Foundation's first, then in the models' order. */
+export interface WizardGroup {
+  key: string;
+  heading: string;
+  wizards: EnvWizard[];
+}
+export function wizardGroups(model: Pick<EnvModel, "wizards"> | null | undefined): WizardGroup[] {
+  const groups: WizardGroup[] = [];
+  for (const w of model?.wizards ?? []) {
+    const key = w.stack ?? w.manager;
+    const g = groups.find((x) => x.key === key) ?? groups[groups.push({ key, heading: w.stack ? stackLabel(w.stack) : w.manager, wizards: [] }) - 1];
+    g.wizards.push(w);
+  }
+  return [...groups.filter((g) => g.key === "foundation"), ...groups.filter((g) => g.key !== "foundation")];
+}
+
 export type EnvRoute =
   | { page: "stacks" } // the Model page's Installed Stacks tab
   | { page: "cmdbmap" } // its Functional CMDB tab
@@ -1009,7 +1023,8 @@ export type EnvRoute =
   | { page: "list"; at: EnvPage; id: string | null } // a list a Stack manager declares
   | { page: "module"; name: string }
   | { page: "health" }
-  | { page: "wizard"; path: string } // a wizard a Stack manager declares
+  | { page: "wizards" } // the wizards the Stack managers declare
+  | { page: "wizard"; path: string } // …with one of them open
   | { page: "activity" }
   | { page: "browse"; id: string } // the old browser's link: to the object's graph
   | { page: "cmdb" } // the old CMDB pages: to Model
@@ -1025,6 +1040,7 @@ export function envRoute(path: string): EnvRoute {
   if (p === "/model/cmdb") return { page: "cmdbmap" };
   if (p === "/activity") return { page: "activity" };
   if (p === "/health") return { page: "health" };
+  if (p === WIZARDS_PATH) return { page: "wizards" };
   const wz = /^\/wizards\/([a-z0-9][a-z0-9-]*)$/.exec(p);
   if (wz) return { page: "wizard", path: wz[1] };
   let m = /^\/(users|modules)(?:\/([^/]+))?$/.exec(p);
@@ -1042,7 +1058,8 @@ export function envRoute(path: string): EnvRoute {
 }
 
 export const listPath = (page: EnvPage): string => `/${page}`;
-export const wizardPath = (path: string): string => `/wizards/${path}`;
+export const WIZARDS_PATH = "/wizards";
+export const wizardPath = (path: string): string => `${WIZARDS_PATH}/${path}`;
 export const objectPath = (page: EnvPage, id: string): string => `/${page}/${encodeURIComponent(id)}`;
 export const detailsPath = (name: string): string => `/modules/${encodeURIComponent(name)}/details`;
 

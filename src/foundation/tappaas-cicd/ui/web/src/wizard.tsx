@@ -160,3 +160,19 @@ export function Wizard({ title, wide = true, onClose, running = [], progress = n
     document.querySelector(".shell") ?? document.body,
   );
 }
+
+// A wizard on a page of wizards (the site console's Setup, the Environment
+// Console's Wizards): what it is called, what it does in a line or two, and
+// the button that opens it.
+export function WizardCard({ id, title, tag, on, children, action }: { id?: string; title: string; tag?: string; on?: boolean; children: ReactNode; action: ReactNode }) {
+  return (
+    <div className={`wizard-card${on ? " wizard-card-on" : ""}`} id={id}>
+      <div className="wizard-card-head">
+        <b>{title}</b>
+        {tag ? <span className="class-tag">{tag}</span> : null}
+      </div>
+      <p className="small">{children}</p>
+      <div className="wizard-card-action">{action}</div>
+    </div>
+  );
+}

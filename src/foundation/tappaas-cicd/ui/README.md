@@ -848,6 +848,17 @@ applications and what joins them, so each operation is offered on the object it 
   returns to the opening view; nothing is kept over a reload. A click on a bubble opens the
   object's own view on the left (the one its page shows), headed by a Details link to that page.
   At phone width the diagram stands first and the view under it.
+- **Wizards** (`/wizards`, in the menu under Model and above Health) — a panel for each wizard an
+  installed Stack manager declares in its model (`web/src/envwizards.tsx`; the groups are
+  `envmodel.ts` `wizardGroups`): the panels stand under the name of the manager's Stack
+  (Foundation's first, then in the models' order), each with the wizard's title, what it is for
+  (its `about`) and one button. The button opens the wizard as a dialog over the page
+  (`web/src/envwizard.tsx`, in the site console's wizard dialog `wizard.tsx`): what to set up,
+  then the steps, each ticked when the Environment CMDB already holds what it makes; a step's
+  **Do it** shows its preview and then applies. The dialog's address is `/wizards/<path>`, so a
+  reload, the back button and a link open the same wizard; what was answered is kept in the
+  browser. A manager's view on Model lists links to its wizards. A manager's wizards are not menu
+  entries.
 - **Users** (`/users`, `/users/<object id>`), **Modules** (`/modules`, `/modules/<object id>`)
   and **a list a Stack manager declares** (`/lists/<path>`, `/lists/<path>/<object id>`) — ways
   into the same objects, one page (`web/src/envobjects.tsx`). On the left the list (users then

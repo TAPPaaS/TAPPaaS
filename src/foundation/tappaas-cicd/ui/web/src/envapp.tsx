@@ -6,11 +6,12 @@
 // Modules and the lists the Stack managers declare, ways into the graph of
 // objects, each operation on the object it changes (envobjects.tsx), a
 // module's own page (envmodule.tsx);
+// Wizards, the guided sequences the Stack managers declare (envwizards.tsx);
 // Health, every module at a glance (envhealth.tsx); and Activity, the jobs.
 // Every change runs through the shared operate components: a preview first,
 // then apply. Nothing of the site.
 
-import { EnvWizardPage } from "./envwizard";
+import { EnvWizards } from "./envwizards";
 import { useEffect } from "react";
 import { useRead } from "./api";
 import { EnvGraph } from "./envcmdbgraph";
@@ -88,8 +89,8 @@ export function EnvApp({ env }: { env: EnvDoc }) {
       <EnvModule name={r.name} />
     ) : r.page === "health" ? (
       <EnvHealth />
-    ) : r.page === "wizard" ? (
-      <EnvWizardPage key={r.path} path={r.path} />
+    ) : r.page === "wizards" || r.page === "wizard" ? (
+      <EnvWizards open={r.page === "wizard" ? r.path : null} />
     ) : r.page === "activity" ? (
       <EnvActivity />
     ) : r.page === "browse" ? (

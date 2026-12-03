@@ -14,7 +14,7 @@ import { useMemo, useState } from "react";
 import { useRead } from "./api";
 import { GEdge, GNode, Graph } from "./graph";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, ModelCard, classCounts, classOwner, declaredOf, driftItemLine, listOf, listPages, listPath, managerVerbs, modelGraph, modelSize, newOperations, objectPath, pageHolding, pageOf, plural, sweepLine, stackLabel } from "./envmodel";
+import { CLASS_H, CLASS_W, EnvDoc, EnvModel, EnvModelClass, EnvSweep, ModelCard, classCounts, classOwner, declaredOf, driftItemLine, listOf, listPages, listPath, managerVerbs, modelGraph, modelSize, newOperations, objectPath, pageHolding, pageOf, plural, sweepLine, stackLabel, wizardPath } from "./envmodel";
 import { Operations, ReadOnlyLine, VerbButton, useManifests } from "./envoperate";
 import { Link, KV, PageTabs, ReadState, Section, since, when } from "./ui";
 
@@ -98,6 +98,7 @@ function ManagerView({ id, env, model, back }: { id: string; env: EnvDoc | null;
   const sweep = s.env?.data?.managers.find((x) => x.component === component) ?? null;
   const manifest = byName.get(component);
   const verbs = manifest ? managerVerbs(manifest.verbs, component, model.operations) : [];
+  const wizards = (model.wizards ?? []).filter((w) => w.manager === component);
   if (!m) {
     const stack = id.slice(2);
     return (
@@ -126,6 +127,18 @@ function ManagerView({ id, env, model, back }: { id: string; env: EnvDoc | null;
               ))}
             </ul>
           ) : null}
+        </>
+      ) : null}
+      {wizards.length ? (
+        <>
+          <h3>Wizards</h3>
+          <ul className="plain small">
+            {wizards.map((w) => (
+              <li key={w.path}>
+                <Link to={wizardPath(w.path)}>{w.title}</Link>
+              </li>
+            ))}
+          </ul>
         </>
       ) : null}
       <h3>For the whole manager</h3>
