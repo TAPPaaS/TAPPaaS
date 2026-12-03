@@ -20,6 +20,20 @@
       "class": "in-place",
       "apply": "reconcile",
       "changeNote": "Who may sign in to the module. Applied on the module's next update; members of a group that is no longer bound are refused at the gate from then on."
+    },
+    "gateMfa": {
+      "description": "Whether the module's gate asks for a second factor (an authenticator app or a security key) every time a sign-in to the module starts, whether or not the user is already signed in to Authentik. A user with neither is sent to enrol one there. The gate then takes no app password in the Authorization header, as that is a single factor.",
+      "type": "boolean",
+      "requiredBy": [],
+      "usedBy": [
+        "identity:accessControl"
+      ],
+      "default": false,
+      "example": true,
+      "note": "For a route that runs changes and is open from the internet, such as an Environment's console. A module whose machine callers come through the gate with an app password must leave it off.",
+      "class": "in-place",
+      "apply": "reconcile",
+      "changeNote": "Applied on the module's next update. A sign-in already open to the module keeps working until it expires; the next one asks for the second factor."
     }
   }
 }

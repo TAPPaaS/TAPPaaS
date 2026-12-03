@@ -8,7 +8,8 @@
 #   2. that Application has at least one group binding (the gate — an unbound
 #      app lets every Authentik user through, ADR-006 §5);
 #   3. the module's Caddy handler ("TAPPaaS: <module>") has ForwardAuth on;
-#   4. an unauthenticated request to the public URL gets Authentik, not the app.
+#   4. an unauthenticated request to the public URL gets Authentik, not the app;
+#   and, for a module with gateMfa, that its gate asks for a second factor.
 # Called by test-module.sh for any module that depends on identity:accessControl.
 #
 # Usage: test-service.sh <module-name>
@@ -103,6 +104,18 @@ if [[ -n "${APP_PK}" ]]; then
         info "    ${GN}✓${CL} access binding present (${n} group binding(s))"
     else
         error "    ✗ application '${GATE_SLUG}' has NO access binding — every Authentik user passes"
+        fail=1
+    fi
+fi
+
+# 2b. A module with gateMfa: the route asks for a second factor (the gate is
+#     authorized by the second-factor flow, which asks for an authenticator app
+#     or a security key, and takes no app password).
+if [[ -n "${APP_PK}" && "$(jq -r '.gateMfa // false' <<<"${_TS_JSON}")" == "true" ]]; then
+    if mfa_out="$(${AUTHENTIK_MANAGER} app-mfa-check "${GATE_SLUG}" 2>&1)"; then
+        info "    ${GN}✓${CL} the route asks for a second factor (authenticator app or security key)"
+    else
+        error "    ✗ the route does not ask for a second factor: ${mfa_out//$'\n'/; } — 'module-manager update ${MODULE}' sets it"
         fail=1
     fi
 fi

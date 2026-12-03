@@ -135,6 +135,12 @@ if [[ "${GATE_SLUG}" != "${MODULE}" ]]; then
     gate_args+=(--launch-url "blank://blank")
 fi
 
+# gateMfa: the gate asks for a second factor (an authenticator app or a security
+# key) and takes no app password; off, the default flow and header auth come back.
+if [[ "$(normalize_module_config < "${MODULE_JSON}" | jq -r '.gateMfa // false')" == "true" ]]; then
+    gate_args+=(--mfa)
+fi
+
 debug "  Authentik: ensuring Proxy app/provider '${GATE_SLUG}' (attached to embedded outpost)"
 # Its own report ("==> proxy app …", "✓ attached …") is [Debug]; printed whole
 # when it fails.

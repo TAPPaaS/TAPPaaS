@@ -39,11 +39,12 @@ the proxy, such as the module's `<vmname>.<zone>.internal` address.
 
 ## Test
 
-`test-service.sh` checks four things:
+`test-service.sh` checks these things:
 - the proxy application exists, and its provider is on the embedded outpost;
 - the application has a group binding;
 - the module's Caddy handler has ForwardAuth on;
-- an anonymous request to the public URL gets the Authentik login.
+- an anonymous request to the public URL gets the Authentik login;
+- with `gateMfa`, the route asks for a second factor (`authentik-controller app-mfa-check`).
 
 A 403 from the module's zone filter hides that last check from cicd. It is reported
 as a warning, not a failure.
@@ -53,12 +54,13 @@ as a warning, not a failure.
 | Field | What it does |
 |---|---|
 | `gateGroups` | The Authentik groups whose members pass the gate. Unset: `users`, added to whatever else is bound. Set: exactly these groups (others are unbound; a service account's binding stays). NOMAD sets `["admin"]`: its Command Center starts containers. |
+| `gateMfa` | `true`: the gate asks for a second factor (an authenticator app or a security key) each time a sign-in to the module starts; a user with neither enrols one there. The gate then takes no app password. Default off. For a route that runs changes and is open from the internet, such as an Environment's console. |
 
 <!-- BEGIN GENERATED FIELDS -- edit the manifest, not this block -->
 
 ## Fields
 
-`identity:accessControl` owns **1** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
+`identity:accessControl` owns **2** declared field(s). Each table below carries the field's full definition and, where the service applies it, what a change to it does (in place, a restart, a rebuild).
 
 ### `gateGroups`
 
@@ -77,5 +79,23 @@ The Authentik groups whose members may sign in to the module: through its gate (
 **About the field.** A role reaches Authentik as a group of the same name (identity/USERS.md), so `admin` is everyone with the admin role. Use it for a module whose UI can change the machine it runs on (NOMAD's Command Center starts containers). With identity:accessControl, `{environment}` in a name is the module's environment: env-control gates each environment's console on `{environment}-admins`.
 
 **Why this change class.** Who may sign in to the module. Applied on the module's next update; members of a group that is no longer bound are refused at the gate from then on.
+
+### `gateMfa`
+
+Whether the module's gate asks for a second factor (an authenticator app or a security key) every time a sign-in to the module starts, whether or not the user is already signed in to Authentik. A user with neither is sent to enrol one there. The gate then takes no app password in the Authorization header, as that is a single factor.
+
+| Attribute | Value |
+|---|---|
+| Type | `boolean` |
+| Default | `false` |
+| Example | `true` |
+| Required by | *(none)* |
+| Used by | `identity:accessControl` |
+| Change class | `in-place` |
+| Apply mode | `reconcile` |
+
+**About the field.** For a route that runs changes and is open from the internet, such as an Environment's console. A module whose machine callers come through the gate with an app password must leave it off.
+
+**Why this change class.** Applied on the module's next update. A sign-in already open to the module keeps working until it expires; the next one asks for the second factor.
 
 <!-- END GENERATED FIELDS -->
