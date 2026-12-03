@@ -314,6 +314,7 @@ export interface StepState {
   manager: string | null;
   verb: string | null;
   waits: string | null; // whom it waits for, filled (the first run's)
+  labels: Record<string, string>; // each value's label in words: the answer it is filled from, else its flag or positional spelled out
   applies: boolean;
   optional: boolean;
   runs: StepRun[];
@@ -329,6 +330,17 @@ export interface WizardState {
   steps: StepState[];
   next: string | null; // the first step that applies and is not done
   finished: boolean;
+}
+
+/** A step's value in words, for its form: the label of the one answer its
+ *  template names, else the flag or positional spelled out ("--valid-for":
+ *  "Valid for"). A wizard shows no flag. */
+export function valueLabel(key: string, template: string, answers: EnvAnswer[]): string {
+  const names = placeholdersOf(template).filter((p) => p.startsWith("answers.")).map((p) => p.slice(8));
+  const a = names.length === 1 ? answers.find((x) => x.name === names[0]) : undefined;
+  if (a) return a.label ?? a.name;
+  const words = key.replace(/^(--|@)/, "").replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** What a wizard has made, as the CMDB says now (D3). */
@@ -363,7 +375,7 @@ export function wizardState(w: EnvWizard, answers: Answers, environment: string,
     const first = runs[0]?.values?.["@name"];
     if (first) made[s.id] = first;
     const done = ok && runs.length > 0 && runs.every((r) => r.done === true);
-    return { id: s.id, title: s.title, about: s.about, stack: s.stack, manager: s.manager, verb: s.verb, waits: runs[0]?.waits ?? null, applies: ok, optional: s.optional, runs, done };
+    return { id: s.id, title: s.title, about: s.about, stack: s.stack, manager: s.manager, verb: s.verb, waits: runs[0]?.waits ?? null, labels: Object.fromEntries(Object.entries(s.values).map(([k, t]) => [k, valueLabel(k, t, w.answers)])), applies: ok, optional: s.optional, runs, done };
   });
   // A step that waits holds the steps after it: a wizard puts what does not
   // need the wait before it.

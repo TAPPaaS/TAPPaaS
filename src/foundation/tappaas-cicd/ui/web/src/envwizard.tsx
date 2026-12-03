@@ -17,7 +17,7 @@ type Answers = Record<string, string | string[] | boolean>;
 
 interface StepRun { each: string | null; values: Record<string, string> | null; missing: string[]; done: boolean | null; makes: string | null; waits?: string | null }
 // stack, manager, waits: absent from a server older than steps of other Stacks.
-interface StepState { id: string; title: string; about: string | null; stack?: string | null; manager?: string | null; verb: string | null; waits?: string | null; applies: boolean; optional: boolean; runs: StepRun[]; done: boolean }
+interface StepState { id: string; title: string; about: string | null; stack?: string | null; manager?: string | null; verb: string | null; waits?: string | null; labels?: Record<string, string>; applies: boolean; optional: boolean; runs: StepRun[]; done: boolean }
 interface WizardState { manager: string; answered: boolean; missing: string[]; invalid: { answer: string; why: string }[]; steps: StepState[]; next: string | null; finished: boolean; problems: string[] }
 
 const draftKey = (path: string): string => `tappaas-wizard:${path}`;
@@ -126,7 +126,7 @@ function RunButton({ w, s, r, label }: { w: EnvWizard; s: StepState; r: StepRun;
   if (!bin) return <small className="muted">The {stackLabel(s.stack ?? "")} Stack's manager is not installed in this environment: this step is done there, and ticks here once it is.</small>;
   if (r.values === null) return <small className="muted">needs {r.missing.map((m) => label(m.replace(/^answers\./, ""))).join(", ")} first</small>;
   const title = r.each ? `${s.title}: ${r.each}` : s.title;
-  return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin, verb: s.verb, fixed: [], initial: r.values }]} />;
+  return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin, verb: s.verb, fixed: [], initial: r.values, labels: s.labels, plain: true }]} />;
 }
 
 export function EnvWizardPage({ path }: { path: string }) {
