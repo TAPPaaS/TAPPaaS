@@ -618,6 +618,9 @@ export interface JobSummary {
   // much of the output is the dry run's, and why it stopped there (no apply ran).
   previewPhase?: { ran: string[]; exit: number | null; durationMs: number | null; outputLength: number; stopped: string | null };
   simulated?: boolean; // TAPPAAS_SIMULATE=1: the preview ran in the apply's place
+  // Values its verb made to be shown once (a password link): held for whoever
+  // ran it, in the console's memory only, until taken.
+  once?: { held: number; taken: boolean };
 }
 export interface Job extends JobSummary {
   output: string;

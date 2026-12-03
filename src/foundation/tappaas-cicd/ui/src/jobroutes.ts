@@ -8,6 +8,7 @@
 //   POST /jobs                    {argv, preview?, apply?, confirm?}: a job
 //   POST /jobs/<id>/apply         apply a preview
 //   POST /jobs/<id>/cancel        stop it
+//   POST /jobs/<id>/once          the values it made to be shown once, to whoever ran it, once
 
 import { IncomingMessage, ServerResponse } from "http";
 import { Me, SetupState } from "./access";
@@ -61,6 +62,12 @@ export async function jobsApi(
   if (!id) r = await jobs.create(me, setup, { argv: body.argv, preview: body.preview, apply: body.apply, confirm: body.confirm, assistant: body.assistant });
   else if (sub === "apply") r = await jobs.applyPreview(me, setup, id, { confirm: body.confirm });
   else if (sub === "cancel") r = jobs.cancel(me, setup, id);
+  else if (sub === "once") {
+    const t = jobs.takeOnce(me, id);
+    log(`job ${id} once: ${t.values ? `shown to ${me.user}` : `refused (${t.error})`}`);
+    res.setHeader("Cache-Control", "no-store");
+    return sendJson(res, t.status, t.values ? { data: { values: t.values } } : { error: t.error });
+  }
   else return sendJson(res, 404, { error: `jobs/${id}/${sub ?? ""}` });
   return sendJob(jobs, log, res, r);
 }

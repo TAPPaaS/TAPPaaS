@@ -3,7 +3,7 @@
 // Activity lists them beside the sweep; a module's page lists its own.
 
 import { Fragment, ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { cancelJob, reloadAll, useJob, useRead } from "./api";
+import { cancelJob, post, reloadAll, useJob, useRead } from "./api";
 import { Job, JobSummary } from "./types";
 import { Tag, canOperate, useMe, when } from "./ui";
 import { jobLive } from "./wizard";
@@ -127,15 +127,62 @@ export function JobOutput({ job, text, live, fold = "open", tail, summary = "Wha
   const running = live ?? jobLive(job);
   if (job.state === "queued") return <QueuedBehind id={job.id} />;
   const out = text ?? job.output;
+  const once = job.once && !running ? <OnceValues job={job} /> : null;
   if (fold === "closed" && !running) {
     return (
-      <details className="small">
-        <summary>{summary}</summary>
-        <Output text={out} />
-      </details>
+      <>
+        {once}
+        <details className="small">
+          <summary>{summary}</summary>
+          <Output text={out} />
+        </details>
+      </>
     );
   }
-  return <Output text={out} live={running} collapsed={fold === "tail" && !running} tail={tail} />;
+  return (
+    <>
+      <Output text={out} live={running} collapsed={fold === "tail" && !running} tail={tail} />
+      {once}
+    </>
+  );
+}
+
+// What a job made to be shown once (a password link): to whoever ran it, on
+// request, once; the console keeps it in no output, Activity or log.
+export function OnceValues({ job }: { job: JobSummary }) {
+  const me = useMe();
+  const [values, setValues] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<number | null>(null);
+  const who = job.who.name ?? job.who.user ?? "whoever ran it";
+  if (!job.once) return null;
+  if (values) {
+    return (
+      <div>
+        <p className="small"><b>Shown once.</b> Copy it now: the console keeps it nowhere, and this page forgets it when you leave.</p>
+        {values.map((v, i) => (
+          <div className="command" key={i}>
+            <code className="mono">{v}</code>
+            <button className="btn btn-small" onClick={() => void navigator.clipboard?.writeText(v).then(() => setCopied(i))}>{copied === i ? "copied" : "Copy"}</button>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (job.once.taken) return <p className="muted small">What it made was shown once to {who}, and is kept nowhere. Run it again for a new one.</p>;
+  if (!me?.user || me.user !== job.who.user) return <p className="muted small">It made something only {who} sees, once.</p>;
+  const show = async () => {
+    const r = await post<{ values: string[] }>(`jobs/${job.id}/once`, {});
+    if (r.ok && r.data) setValues(r.data.values);
+    else setError(r.error ?? "it could not be shown");
+  };
+  return (
+    <div>
+      <p className="small">It made {job.once.held === 1 ? "a value" : `${job.once.held} values`} for you to see once, such as a password link. It is in no output or Activity.</p>
+      <button className="btn" onClick={() => void show()}>Show it once</button>
+      {error ? <p className="small ff-error">{error}</p> : null}
+    </div>
+  );
 }
 
 // The one line that says where a job stands: its state, what it is, how long

@@ -42,6 +42,7 @@ import { Me, SetupState, mayWrite } from "./access";
 import { Proposal } from "./conversations";
 import { Manifests, Validated, applyArgv, baseArgv, previewArgv, sameArgv, validateArgv } from "./manifest";
 import { simulating } from "../../lib/ts/src/exec";
+import { ONCE_PREFIX } from "../../lib/ts/src/once";
 import { ManifestVerb } from "../../lib/ts/src/help";
 import { Runner, StopSignal, Streamer, jobEnv } from "./run";
 
@@ -91,6 +92,10 @@ export interface Job {
   // the apply it stood in for. Absent otherwise.
   simulated?: boolean;
   wouldRun?: string[];
+  // Values its verb printed to be shown once (lib/ts once.ts): how many, and
+  // whether whoever ran it has taken them. The values are in memory only, never
+  // here or in the output. Absent when there were none.
+  once?: { held: number; taken: boolean };
 }
 
 export type JobSummary = Omit<Job, "output">;
@@ -202,6 +207,8 @@ export class Jobs {
   private readonly reads = new Set<string>(); // read jobs running beside the queue
   private readonly signals = new Map<string, (s: StopSignal) => boolean>(); // a running job's child, to stop it
   private readonly secrets = new Map<string, { input: string; timeoutMs?: number }>(); // held for a job until it has run: never recorded
+  private readonly onceValues = new Map<string, string[]>(); // values to show once, until taken: never recorded
+  private readonly midLine = new Map<string, string>(); // a job's output line not yet ended: "" once it cannot be a value
   private readonly listeners = new Map<string, Set<Listener>>();
   private readonly keep: number;
   private readonly rotateAt: number;
@@ -680,6 +687,74 @@ export class Jobs {
     return { status: 202, job };
   }
 
+  // ── values shown once ───────────────────────────────────────────────
+
+  // POST /jobs/<id>/once: the values the job's verb printed to be shown once,
+  // to the person who ran it and only once; then they are gone.
+  takeOnce(me: Me, id: string): { status: number; values?: string[]; error?: string } {
+    const job = this.jobs.find((j) => j.id === id);
+    if (!job) return { status: 404, error: `no job ${id}` };
+    if (!job.once) return { status: 404, error: `job ${id} has no value to show once` };
+    if (!me.user || me.user !== job.who.user) return { status: 403, error: `only ${job.who.user ?? "whoever ran it"} sees what job ${id} made` };
+    const values = this.takeOnceFor(id);
+    if (!values) return { status: 410, error: job.state === "done" ? "it was shown once already, or the console restarted since: make a new one" : `job ${id} is still running` };
+    return { status: 200, values };
+  }
+
+  /** The values held for a job, taken: the peer hands them on in its answer. */
+  takeOnceFor(id: string): string[] | null {
+    const job = this.jobs.find((j) => j.id === id);
+    const values = this.onceValues.get(id);
+    if (!job || job.state !== "done" || !values) return null;
+    this.onceValues.delete(id);
+    job.once = { held: values.length, taken: true };
+    this.record(job);
+    return values;
+  }
+
+  // A chunk of a job's output with each line that is a value to show once held
+  // back and said in words. A line not yet ended that may become one waits for
+  // its end; one that cannot is written as it comes.
+  private holdOnce(job: JobSummary, chunk: string, end = false): string {
+    const pending = this.midLine.get(job.id);
+    this.midLine.delete(job.id);
+    let text = chunk;
+    let out = "";
+    if (pending === "") { // inside a line already written: not a value
+      const nl = text.indexOf("\n");
+      if (nl < 0) {
+        if (!end) this.midLine.set(job.id, "");
+        return text;
+      }
+      out = text.slice(0, nl + 1);
+      text = text.slice(nl + 1);
+    } else if (pending) text = pending + text;
+    let start = 0;
+    for (let nl = text.indexOf("\n"); nl >= 0; nl = text.indexOf("\n", start)) {
+      out += this.onceOf(job, text.slice(start, nl + 1));
+      start = nl + 1;
+    }
+    const rest = text.slice(start);
+    if (!rest) return out;
+    if (end) return out + this.onceOf(job, rest);
+    if (ONCE_PREFIX.startsWith(rest) || rest.startsWith(ONCE_PREFIX)) this.midLine.set(job.id, rest);
+    else {
+      this.midLine.set(job.id, "");
+      out += rest;
+    }
+    return out;
+  }
+
+  private onceOf(job: JobSummary, line: string): string {
+    if (!line.startsWith(ONCE_PREFIX)) return line;
+    const value = line.slice(ONCE_PREFIX.length).replace(/\r?\n$/, "");
+    const held = this.onceValues.get(job.id) ?? [];
+    held.push(value);
+    this.onceValues.set(job.id, held);
+    job.once = { held: held.length, taken: false };
+    return `[console] a value to show once, kept for ${job.who.user ?? "whoever ran this"} alone and not written here\n`;
+  }
+
   // A signal for the job's child, now if it runs; one that has not spawned yet
   // (between its dry run and its apply) is signalled as it spawns.
   private signal(job: JobSummary, s: StopSignal): void {
@@ -825,8 +900,8 @@ export class Jobs {
     };
     const secret = this.secrets.get(job.id);
     const word = secret?.input.replace(/\n$/, "");
-    const r = await this.cfg.stream(argv[0], argv.slice(1), (raw) => {
-      const chunk = word ? raw.split(word).join("…") : raw;
+    const take = (chunk: string): void => {
+      if (!chunk) return;
       out.tail = (out.tail + chunk).slice(-4096);
       if (out.written < MAX_OUTPUT) {
         const part = chunk.slice(0, MAX_OUTPUT - out.written);
@@ -834,7 +909,11 @@ export class Jobs {
         this.appendOutput(job.id, part);
         this.emit(job, { type: "output", chunk: part });
       } else job.truncated = true;
+    };
+    const r = await this.cfg.stream(argv[0], argv.slice(1), (raw) => {
+      take(this.holdOnce(job, word ? raw.split(word).join("…") : raw));
     }, secret?.timeoutMs, { onSpawn, env: jobEnv(job.id, job.who), input: secret?.input }).finally(() => this.signals.delete(job.id));
+    take(this.holdOnce(job, "", true));
     if (!r.ran) {
       const note = `\n[console] could not run ${argv[0]}: ${r.error ?? "not found"}\n`;
       out.written += note.length;
