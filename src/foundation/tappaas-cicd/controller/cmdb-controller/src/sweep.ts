@@ -74,9 +74,10 @@ async function leased(pg: Query, id: string, ended = false): Promise<boolean> {
 }
 
 // What makes something a part of its owner, for "new" (from → to: the part
-// → its owner): a port of its asset, a guest or pool on its node, a member of
-// its cluster, zone or environment, the box allocated to its node.
-export const CONTAINMENT = ["part-of", "runs-on", "member-of", "allocated-to"] as const;
+// → its owner): a port of its asset, a Stack's object kept in its module, a
+// guest or pool on its node, a member of its cluster, zone or environment,
+// the box allocated to its node.
+export const CONTAINMENT = ["part-of", "hosted-by", "runs-on", "member-of", "allocated-to"] as const;
 // How long after a verb made an object an observation's additions to it are
 // still its first sighting, not drift: a discovery that runs after the verb.
 export const NEW_WINDOW_MS = 3600 * 1000;

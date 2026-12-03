@@ -35,9 +35,9 @@ const answers = { instance: "app-1", names: ["colour", "size"], value: "blue" };
 let st = wizardState(w, answers, "home", new CmdbView(objs, rels));
 check(st.answered && st.next === "adopt" && !st.finished && st.steps[0].runs[0].values?.["@instance"] === "app-1", "nothing made: the first step is next, its values filled from the answers");
 check(st.steps[1].runs.length === 2 && st.steps[1].runs[1].values?.["@name"] === "size" && st.steps[1].runs[0].makes === "colour = blue in app-1", "each: the second step runs once per item, each with what it will make");
-// The adopt job ran: the module's items are reported, part of it.
+// The adopt job ran: the module's items are reported, kept in it.
 objs.push({ id: "i1", class: "template.item", name: "app-1/colour", attributes: { value: "red" } });
-rels.push({ type: "part-of", from: "i1", to: "m1" });
+rels.push({ type: "hosted-by", from: "i1", to: "m1" });
 st = wizardState(w, answers, "home", new CmdbView(objs, rels));
 check(st.steps[0].done && st.next === "items" && st.steps[1].runs.every((r) => r.done === false), "after its job: the first step ticks from what the CMDB holds, the next is offered");
 // One item set; a reload: the same answers (the browser's draft) give the same place.
@@ -45,7 +45,7 @@ objs[1].attributes.value = "blue";
 st = wizardState(w, answers, "home", new CmdbView(objs, rels));
 check(st.steps[1].runs.map((r) => r.done).join() === "true,false" && st.next === "items" && !st.finished, "halfway, after a reload: one item done, the other offered, nothing stored but the answers");
 objs.push({ id: "i2", class: "template.item", name: "app-1/size", attributes: { value: "blue" } });
-rels.push({ type: "part-of", from: "i2", to: "m1" });
+rels.push({ type: "hosted-by", from: "i2", to: "m1" });
 st = wizardState(w, answers, "home", new CmdbView(objs, rels));
 check(st.finished && st.next === null, "every step done: finished");
 

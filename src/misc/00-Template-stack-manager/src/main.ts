@@ -110,7 +110,7 @@ export function reportOf(found: Record<string, Items>): { objects: unknown[]; re
   for (const [inst, items] of Object.entries(found)) {
     for (const [name, value] of Object.entries(items)) {
       objects.push({ class: "template.item", name: `${inst}/${name}`, attributes: { value } });
-      relations.push({ type: "part-of", from: { class: "template.item", name: `${inst}/${name}` }, to: { class: "foundation.module", name: inst } });
+      relations.push({ type: "hosted-by", from: { class: "template.item", name: `${inst}/${name}` }, to: { class: "foundation.module", name: inst } });
     }
   }
   return { objects, relations };

@@ -133,6 +133,15 @@ async function trace(): Promise<void> {
   const short = await walkTrace(SHOWS.port, lookup, modules, 1);
   check(short.length === 1 + 1 && short[1].class === "server", "the hop limit stops the walk; nothing up the way had a backbone");
 
+  // A Stack's object: up to what owns it, then to the module that keeps it.
+  const kept: Record<string, CmdbShow> = {
+    repo: { id: "repo", class: "devops.repository", name: "infra/site", attributes: {}, drift: null, relations: [{ id: 1, type: "hosted-by", direction: "out", other: end("forge", "foundation.module", "forgejo") }, { id: 2, type: "part-of", direction: "out", other: end("proj", "devops.project", "infra") }] },
+    proj: { id: "proj", class: "devops.project", name: "infra", attributes: {}, drift: null, relations: [{ id: 3, type: "hosted-by", direction: "out", other: end("forge", "foundation.module", "forgejo") }] },
+    forge: { id: "forge", class: "foundation.module", name: "forgejo", attributes: {}, drift: null, relations: [] },
+  };
+  const up = await walkTrace(kept.repo, async (id) => kept[id], modules);
+  check(up.slice(0, 3).map((s) => `${s.relation ?? "-"} ${s.name}`).join(", ") === "- infra/site, part-of infra, hosted-by forgejo", "a repository: its project, then the module that keeps the project");
+
   // A cycle never loops; a CI the CMDB cannot show ends the walk.
   const loopA: CmdbShow = { id: "A", class: "vm", name: "a", attributes: {}, drift: null, relations: [{ id: 1, type: "runs-on", direction: "out", other: end("B", "machine", "b") }] };
   const loopB: CmdbShow = { id: "B", class: "machine", name: "b", attributes: {}, drift: null, relations: [{ id: 2, type: "member-of", direction: "out", other: end("A", "cluster", "a") }] };

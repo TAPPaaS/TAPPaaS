@@ -19,6 +19,17 @@ export interface FindingView {
   fixes: ({ label?: string; operation?: string; decision?: string; reconcile?: true; adopt?: true; module?: string; wizard?: string; elsewhere?: string } & Record<string, unknown>)[];
 }
 
+/** How a Stack's model says an object is kept in a module: hosted-by (a
+ *  repository, by the module that serves it); part-of, by a model that says
+ *  it that way still. */
+export const KEPT_IN = ["hosted-by", "part-of"];
+
+/** The findings on a module and on what is kept in it (its Drift tab). */
+export function findingsOfModule(fs: FindingView[], relations: { type: string; from: string; to: string }[], moduleId: string): FindingView[] {
+  const ids = new Set([moduleId, ...relations.filter((r) => KEPT_IN.includes(r.type) && r.to === moduleId).map((r) => r.from)]);
+  return fs.filter((f) => ids.has(f.object.id));
+}
+
 export interface StackGroup {
   owner: string;
   open: FindingView[]; // critical and warning, worst first

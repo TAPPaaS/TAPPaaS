@@ -28,8 +28,8 @@
     }
   },
   "relations": {
-    "part-of": {
-      "description": "The module an item is held by.",
+    "hosted-by": {
+      "description": "The module an item is kept in. hosted-by says where an object is kept (a repository, by the module that serves it); part-of is for what owns it (a repository is part of its project).",
       "cardinality": "n:1",
       "ends": [
         [
@@ -52,7 +52,7 @@
       "steps": [
         { "id": "adopt", "title": "Take what the module holds as its desired state",
           "verb": "adopt", "values": { "@instance": "{answers.instance}" },
-          "done": { "class": "foundation.module", "name": "{answers.instance}", "related": [ { "relation": "part-of", "walk": "inbound" } ] },
+          "done": { "class": "foundation.module", "name": "{answers.instance}", "related": [ { "relation": "hosted-by", "walk": "inbound" } ] },
           "makes": "the desired state of {answers.instance}" },
         { "id": "items", "title": "Set the items", "each": "names",
           "verb": "item set", "values": { "@instance": "{answers.instance}", "@name": "{each}", "@value": "{answers.value}" },

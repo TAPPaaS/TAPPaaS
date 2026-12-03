@@ -4,7 +4,7 @@
 // folded. Acknowledge and Accept come with the rule settings.
 
 import { useRead } from "./api";
-import { FindingView, findingsSentence, fixWords, stackGroups } from "./envfindingsmodel";
+import { FindingView, findingsOfModule, findingsSentence, fixWords, stackGroups } from "./envfindingsmodel";
 import { Dot, Link, ReadState, Section, since, when } from "./ui";
 
 export function FindingRow({ f }: { f: FindingView }) {
@@ -66,10 +66,10 @@ export function StackFindings() {
   );
 }
 
-/** The findings on a module and the objects part of it (its module page). */
-export function ModuleFindings({ ids, name }: { ids: Set<string>; name: string }) {
+/** The findings on a module and the objects kept in it (its module page). */
+export function ModuleFindings({ id, relations, name }: { id: string; relations: { type: string; from: string; to: string }[]; name: string }) {
   const r = useRead<FindingView[]>("cmdb/findings", 30_000);
-  const fs = (r.env?.data ?? []).filter((f) => ids.has(f.object.id));
+  const fs = findingsOfModule(r.env?.data ?? [], relations, id);
   return (
     <Section title="What the Stacks' rules found on it" aside={r.env?.at ? <span className="muted small">read {since(r.env.at)}</span> : undefined}>
       <ReadState env={r.env} failure={r.failure} what="what the Stacks' rules found" />
@@ -84,7 +84,7 @@ export function ModuleFindings({ ids, name }: { ids: Set<string>; name: string }
             </ul>
           </>
         ) : (
-          <p className="muted">The Stacks' rules find nothing on {name} or what is part of it.</p>
+          <p className="muted">The Stacks' rules find nothing on {name} or what it holds.</p>
         )
       ) : null}
     </Section>

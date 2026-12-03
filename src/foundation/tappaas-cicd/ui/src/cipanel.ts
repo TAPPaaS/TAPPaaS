@@ -138,10 +138,11 @@ export interface TraceStep {
   link: string | null; // where a step that is not a CI opens: a console path or a URL
 }
 
-// The relations that lead up, in the order tried: a port to its asset, an
-// asset to the CI it is allocated to, software and guests to what they run on,
-// a node to its cluster (else its environment).
-export const TRACE_UP = ["part-of", "allocated-to", "runs-on", "member-of"];
+// The relations that lead up, in the order tried: a port to its asset (and a
+// Stack's object to what owns it), such an object to the module that keeps it,
+// an asset to the CI it is allocated to, software and guests to what they run
+// on, a node to its cluster (else its environment).
+export const TRACE_UP = ["part-of", "hosted-by", "allocated-to", "runs-on", "member-of"];
 const MEMBER_OF = ["cluster", "environment"];
 export const TRACE_HOPS = 8;
 

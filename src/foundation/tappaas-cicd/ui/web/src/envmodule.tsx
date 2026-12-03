@@ -215,7 +215,7 @@ export function EnvModule({ name }: { name: string }) {
       {g && mod && tab === "Overview" ? <Overview id={mod.id} g={g} model={model} site={site} /> : null}
       {mod && tab === "Performance" ? <ModulePerformance name={name} inEnvironment /> : null}
       {g && mod && tab === "Operate" ? <Operate id={mod.id} g={g} model={model} /> : null}
-      {tab === "Drift" && g && mod ? <ModuleFindings name={name} ids={new Set([mod.id, ...g.relations.filter((x) => x.type === "part-of" && x.to === mod.id).map((x) => x.from)])} /> : null}
+      {tab === "Drift" && g && mod ? <ModuleFindings name={name} id={mod.id} relations={g.relations} /> : null}
       {tab === "Drift" ? <Drift name={name} /> : null}
       {g && mod && tab === "Activity" ? <Activity id={mod.id} g={g} model={model} /> : null}
     </div>

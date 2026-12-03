@@ -135,6 +135,10 @@ beside its executable, in cmdb-controller's metamodel format (`classes`, `relati
   "productivity"}}`, and replaced by the owner's model when its manager installs.
 - **The foundation's objects** (`foundation.module`, `foundation.user`, `foundation.role`) are the
   foundation-manager's. Refer to them; never copy them.
+- **Two relations say where an object stands.** `hosted-by` joins it to the module that keeps it (a
+  repository to the forge it is served from): the module's page lists it and what the rules find on
+  it. `part-of` is for what owns it (a repository is part of its project). Do not say `part-of` a
+  module.
 - A report may refer to an object no one has reported yet: it becomes a placeholder and merges into
   the real object when its owner reports it.
 - **Sending it.** `report` posts to `http://127.0.0.1:9098/v1/report` with

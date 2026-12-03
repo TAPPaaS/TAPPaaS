@@ -24,6 +24,7 @@ import { board, hereWords, listMap, ownWords, sectionWords } from "../../web/src
 import { Cmdb, CmdbObject, CmdbRelationRow } from "../../src/cmdb";
 import * as M from "../../web/src/envmodel";
 import { curvePath, curvePoint } from "../../web/src/graphline";
+import { FindingView, findingsOfModule } from "../../web/src/envfindingsmodel";
 import { JobSummary, ManifestVerb } from "../../web/src/types";
 
 // What a real Stack manager answers to --help --json: its HelpSpec, rendered.
@@ -797,6 +798,20 @@ async function main(): Promise<void> {
     const told = M.withRoleLinks({ ...rg, relations: [...rg.relations, { id: "r2", type: "has", from: "u1", to: "d1" }] });
     check(told.relations.filter((r) => r.type === "has").length === 1 && told.relations.find((r) => r.type === "has")!.attributes?.in === "Community", "…a foundation that reports who has which role: its relation gives way to the one that says where");
     check(M.withRoleLinks({ ...rg, relations: [] }).relations.length === 0, "…nobody in a team: nothing added");
+  }
+  // ── a module's Drift tab: the findings on it and on what it keeps ─────
+  {
+    const fv = (id: string): FindingView => ({ object: { id, class: "x", name: id, label: id }, rule: "r", title: "t", kind: "sanity", type: "x", severity: "warning", state: "open", owner: "devops-manager", key: null, says: "", since: "2026-12-01T00:00:00Z", notCheckedSince: null, cause: { kind: "drift", line: null }, fixes: [] });
+    const all = ["forge", "repo", "old", "proj", "team", "elsewhere"].map(fv);
+    const kept = [
+      { type: "hosted-by", from: "repo", to: "forge" },
+      { type: "part-of", from: "old", to: "forge" },
+      { type: "part-of", from: "repo", to: "proj" },
+      { type: "may-write", from: "team", to: "forge" },
+      { type: "hosted-by", from: "elsewhere", to: "ci" },
+    ];
+    check(findingsOfModule(all, kept, "forge").map((f) => f.object.id).join() === "forge,repo,old", "a module's Drift tab: the findings on it, on an object hosted-by it, and on one a model still says part-of it");
+    check(findingsOfModule(all, kept, "ci").map((f) => f.object.id).join() === "elsewhere" && !findingsOfModule(all, kept, "forge").some((f) => f.object.id === "team"), "…not those of another module's objects, nor of what is joined to it another way");
   }
   // ── a manager's list as boards (envboardmodel.ts) ────────────────────
   {
