@@ -45,6 +45,7 @@ export interface EnvWizardDone {
   class: string;
   absent: boolean; // done when no object matches: a person gone, a membership ended
   name: string | null;
+  names: string[]; // a list given as name: an object of each name must be there (absent: none of them)
   attr: Record<string, string>;
   related: { relation: string; walk: "outbound" | "inbound"; to: { class: string | null; name: string | null; attr: Record<string, string> }; edge: EnvWizardEdge }[];
 }
@@ -267,11 +268,13 @@ export function parseWizard(manager: string, stack: string | null, raw: unknown)
         related.push({ relation: String(r.relation), walk: r.walk === "inbound" ? "inbound" : "outbound", to: { class: str(to.class), name: str(to.name), attr: toAttr }, edge });
       }
       if (d.absent !== undefined && typeof d.absent !== "boolean") return `${at}: done.absent is true or false`;
-      (done ??= []).push({ class: String(d.class), absent: d.absent === true, name: d.name === undefined ? null : str(d.name), attr, related });
+      const names = Array.isArray(d.name) ? d.name : [];
+      if (Array.isArray(d.name) && (!names.length || names.some((n) => typeof n !== "string" || !n))) return `${at}: done.name is a template, or a list of them`;
+      (done ??= []).push({ class: String(d.class), absent: d.absent === true, name: d.name === undefined || names.length ? null : str(d.name), names: names as string[], attr, related });
     }
     const makesT = s.makes === undefined ? null : str(s.makes);
     // Every template names known things: answers, the environment, {each} in a step that runs per value, an earlier step.
-    const templates = [...Object.values(values), ...(done ?? []).flatMap((x) => [x.name ?? "", ...Object.values(x.attr), ...x.related.flatMap((r) => [r.to.name ?? "", ...Object.values(r.to.attr), ...Object.values(r.edge.holds)])]), makesT ?? "", waits ?? ""];
+    const templates = [...Object.values(values), ...(done ?? []).flatMap((x) => [x.name ?? "", ...x.names, ...Object.values(x.attr), ...x.related.flatMap((r) => [r.to.name ?? "", ...Object.values(r.to.attr), ...Object.values(r.edge.holds)])]), makesT ?? "", waits ?? ""];
     for (const t of templates) {
       for (const p of placeholdersOf(t)) {
         const [root, rest, tail] = p.split(".");
@@ -472,10 +475,14 @@ export function wizardState(w: EnvWizard, answers: Answers, environment: string,
         if (v === null) lacking.push(...placeholdersOf(t).filter((p) => fill(`{${p}}`, c) === null));
         else values[k] = v;
       }
-      const done = s.done ? s.done.some((d) => {
+      const holds = (d: EnvWizardDone): boolean | null => {
         const m = doneMatch(d, c);
-        if (!m) return false;
-        return d.absent ? !anyHolds(view, d.class, m) : anyHolds(view, d.class, m);
+        return m && anyHolds(view, d.class, m);
+      };
+      const done = s.done ? s.done.some((d) => {
+        const each = d.names.length ? d.names.map((n) => holds({ ...d, name: n, names: [] })) : [holds(d)];
+        if (each.includes(null)) return false;
+        return d.absent ? !each.some(Boolean) : each.every(Boolean);
       }) : null;
       return { each: e, values: lacking.length ? null : values, missing: [...new Set(lacking)], done, makes: s.makes ? fill(s.makes, c) : null, waits: s.waits ? fill(s.waits, c) : null };
     });

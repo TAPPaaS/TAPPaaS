@@ -174,6 +174,13 @@ check(edgeTicks(["reviewer", "developer"]), "edge: the relation holds exactly th
 check(!edgeTicks(["developer"]), "edge: a role missing from the relation: not ticked");
 check(!edgeTicks(["developer", "reviewer", "reader"]), "edge: a role the row does not give, still on the relation: not ticked");
 check(/edge is/.test(String(wiz({ answers: { name: { label: "N" } }, steps: [{ id: "a", title: "A", verb: "x", values: { "@n": "{answers.name}" }, done: { class: "x.y", related: [{ relation: "r", edge: { attr: {} } }] } }] }))), "edge: only holds");
+// A list as done.name: an object of every name must be there.
+const allRoles = parseWizard("m", "s", { title: "T", path: "t", answers: { name: { label: "N" } },
+  steps: [{ id: "r", title: "R", verb: "role make", values: { "--for": "{answers.name}" }, done: { class: "foundation.duty", name: ["reader", "developer", "reviewer"] } }] }) as EnvWizard;
+const duty = (n: string): CmdbObjectView => ({ id: n, class: "foundation.duty", name: n, attributes: {} });
+check(typeof allRoles === "object" && !wizardState(allRoles, { name: "x" }, "e", new CmdbView([duty("reader"), duty("developer")], [])).steps[0].done, "done.name as a list: two of three there, not ticked");
+check(wizardState(allRoles, { name: "x" }, "e", new CmdbView([duty("reader"), duty("developer"), duty("reviewer")], [])).steps[0].done === true, "…every one there: ticked");
+check(typeof parseWizard("m", "s", { title: "T", path: "t", answers: { name: {} }, steps: [{ id: "a", title: "A", verb: "x", values: { "@name": "{answers.name}" }, done: { class: "a.b", name: [] } }] }) === "string", "…an empty list is refused");
 const one = parseWizard("m", "s", { title: "T", path: "t", answers: { m: { choose: [{ class: "foundation.user" }], rows: { with: { name: "role", also: { a: "A", b: "B" } } } } }, steps: [{ id: "x", title: "X", verb: "x", each: "m", values: { "@n": "{each}", "--r": "{each.role}" } }] }) as EnvWizard;
 check(/holds one role, not 2/.test(wizardState(one, { m: [{ value: "ann", with: ["a", "b"] }] }, "e", new CmdbView([], [])).invalid[0]?.why ?? ""), "one value per row unless the column is multiple");
 for (const [o, want] of [
