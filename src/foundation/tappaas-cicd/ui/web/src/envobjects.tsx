@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRead } from "./api";
 import { CiPanel } from "./pages/CiPanel";
 import { EnvGraph, EnvGraphObject, objectLabel } from "./envcmdbgraph";
-import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, classNamed, detailsPath, driftRows, DUTY, heldBy, isTeam, listHolds, listOf, listPages, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, plural, shownInRows } from "./envmodel";
+import { BUILT_IN_LISTS, EnvModel, EnvPage, ListPage, MODULE, attributeRows, classLabel, detailsPath, driftRows, DUTY, heldBy, isTeam, kindOf, listHolds, listPages, listSections, withRoleLinks, listPath, newOperations, nowGroups, objectPath, operationsOn, pageFrom, shownInRows } from "./envmodel";
 import { ListBoard, ObjectBoard } from "./envboard";
 import { Operations, TeamPeople } from "./envoperate";
 import { CiRecord } from "./types";
@@ -31,18 +31,15 @@ function ObjectList({ list, g, model, text, setText }: { list: ListPage; g: EnvG
       <Operations groups={ops.length ? [{ manager: "", ops }] : []} object={null} g={g} model={model} />
       <div className="env-names">
       {g
-        ? classes.map((cls) => {
-            const rows = listOf(g, cls, text, list.where);
-            // A class no installed model names, and none of it recorded: nothing to head.
-            if (rows.length === 0 && !classNamed(model, cls)) return null;
+        ? listSections(g, model, list, text).map(({ key, heading, rows }) => {
             return (
-              <div key={cls}>
-                <h3>{list.heading ?? plural(classLabel(model, cls))}</h3>
+              <div key={key}>
+                <h3>{heading}</h3>
                 {rows.length === 0 ? <p className="muted small">{text ? "None matches." : "None recorded."}</p> : null}
                 <ul className="ht-list">
                   {rows.map((o) => (
                     <li key={o.id} className={`ht-row${o.placeholder ? " ht-dim" : ""}`}>
-                      <span className="ht-caret">{cls === MODULE ? <Dot level={levelOf(String(o.attributes.health ?? ""))} title={`health: ${String(o.attributes.health ?? "not reported")}`} /> : null}</span>
+                      <span className="ht-caret">{o.class === MODULE ? <Dot level={levelOf(String(o.attributes.health ?? ""))} title={`health: ${String(o.attributes.health ?? "not reported")}`} /> : null}</span>
                       <Link to={objectPath(list.page, o.id)} className="ht-name">
                         <span className="hc-name">{objectLabel(o)}</span>
                         {o.displayName && o.displayName !== o.name ? <span className="muted small">{o.name}</span> : null}
@@ -74,7 +71,7 @@ export function ObjectView({ o, g, model, record, page }: { o: EnvGraphObject; g
       {page ? <DetailsLinks targets={[{ label: "Details", to: page }]} /> : o.class === MODULE ? <DetailsLinks targets={[{ label: "Details", to: detailsPath(o.name) }]} /> : null}
       {/* Narrow: the board stands under this view; a way straight to it. */}
       {page ? null : <a className="env-jump small" href="#joined">What it is joined to ↓</a>}
-      <p className="muted small env-kind">{classLabel(model, o.class)}</p>
+      <p className="muted small env-kind">{classLabel(model, kindOf(o))}</p>
       <h2>{objectLabel(o)}</h2>
       {(o.displayName && o.displayName !== o.name) || o.placeholder ? (
         <p className="muted small">
@@ -104,7 +101,7 @@ export function ObjectView({ o, g, model, record, page }: { o: EnvGraphObject; g
         </div>
       ) : null}
       <h3>Operations</h3>
-      {model && groups.length === 0 ? <p className="muted small">No Stack manager offers anything on this {classLabel(model, o.class).toLowerCase()}.</p> : null}
+      {model && groups.length === 0 ? <p className="muted small">No Stack manager offers anything on this {classLabel(model, kindOf(o)).toLowerCase()}.</p> : null}
       <Operations groups={groups} object={o} g={g} model={model} />
       {g && isTeam(o) ? <TeamPeople team={o} g={g} model={model} /> : null}
       {g && o.class === DUTY ? (

@@ -20,7 +20,7 @@
    "description": "A person in one of the Environment's groups."
   },
   {
-   "name": "foundation.role",
+   "name": "foundation.group",
    "parent": "object",
    "label": "Group",
    "description": "One of the Environment's groups."
@@ -82,7 +82,7 @@
   "owners": {
    "foundation.module": "foundation-manager",
    "foundation.user": "foundation-manager",
-   "foundation.role": "foundation-manager",
+   "foundation.group": "foundation-manager",
    "collaboration.space": "productivity-manager",
    "collaboration.storage": "productivity-manager",
    "home.account": "household-manager",
@@ -254,7 +254,7 @@
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000011",
-   "class": "foundation.role",
+   "class": "foundation.group",
    "name": "demo-admins",
    "displayName": "Administrators",
    "created": "2026-11-20T09:12:00Z",
@@ -267,7 +267,7 @@
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000012",
-   "class": "foundation.role",
+   "class": "foundation.group",
    "name": "demo-users",
    "displayName": "Users",
    "created": "2026-11-20T09:12:00Z",
@@ -280,7 +280,7 @@
   },
   {
    "id": "6d2f0a1e-0000-4000-8000-000000000013",
-   "class": "foundation.role",
+   "class": "foundation.group",
    "name": "demo-family",
    "displayName": "Family",
    "created": "2026-11-20T09:12:00Z",
@@ -827,7 +827,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000011",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-admins"
    },
    "attributes": {},
@@ -845,7 +845,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000012",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-users"
    },
    "attributes": {},
@@ -863,7 +863,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "attributes": {},
@@ -881,7 +881,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000012",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-users"
    },
    "attributes": {},
@@ -899,7 +899,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "attributes": {},
@@ -917,7 +917,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "attributes": {},
@@ -935,7 +935,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000012",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-users"
    },
    "attributes": {},
@@ -948,7 +948,7 @@
    "type": "may-use",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "to": {
@@ -966,7 +966,7 @@
    "type": "may-use",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "to": {
@@ -984,7 +984,7 @@
    "type": "may-use",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "to": {
@@ -1002,7 +1002,7 @@
    "type": "may-use",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000011",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-admins"
    },
    "to": {
@@ -1020,7 +1020,7 @@
    "type": "may-use",
    "from": {
     "id": "6d2f0a1e-0000-4000-8000-000000000011",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-admins"
    },
    "to": {
@@ -1799,7 +1799,7 @@
    },
    "to": {
     "id": "6d2f0a1e-0000-4000-8000-000000000013",
-    "class": "foundation.role",
+    "class": "foundation.group",
     "name": "demo-family"
    },
    "attributes": {

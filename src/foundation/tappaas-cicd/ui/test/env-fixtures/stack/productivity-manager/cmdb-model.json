@@ -1,5 +1,5 @@
 {
-  "description": "The productivity-manager's classes in the Environment CMDB: Nextcloud's spaces (team folders) and each person's own storage, as Nextcloud holds them. People and groups are the foundation's (foundation.user, foundation.role), referred to, never copied.",
+  "description": "The productivity-manager's classes in the Environment CMDB: Nextcloud's spaces (team folders) and each person's own storage, as Nextcloud holds them. People and groups are the foundation's (foundation.user, foundation.group), referred to, never copied.",
   "classes": {
     "collaboration.space": {
       "parent": "object",
@@ -90,7 +90,7 @@
         "owner": "foundation"
       }
     },
-    "foundation.role": {
+    "foundation.group": {
       "stub": {
         "owner": "foundation"
       }
@@ -117,7 +117,7 @@
       "ends": [
         [
           "collaboration.space",
-          "foundation.role"
+          "foundation.group"
         ],
         [
           "collaboration.space",
@@ -160,7 +160,7 @@
           "label": "Who",
           "choose": [
             {
-              "class": "foundation.role",
+              "class": "foundation.group",
               "value": "group:{name}"
             },
             {
@@ -193,7 +193,7 @@
           "label": "Who",
           "choose": [
             {
-              "class": "foundation.role",
+              "class": "foundation.group",
               "value": "group:{name}",
               "related": "granted-to"
             },
@@ -301,7 +301,7 @@
           "label": "For",
           "choose": [
             {
-              "class": "foundation.role",
+              "class": "foundation.group",
               "value": "group:{name}"
             },
             {
@@ -324,7 +324,7 @@
       }
     },
     {
-      "on": "foundation.role",
+      "on": "foundation.group",
       "verb": "space add",
       "label": "New shared space",
       "values": {
@@ -339,7 +339,7 @@
           "label": "For",
           "choose": [
             {
-              "class": "foundation.role",
+              "class": "foundation.group",
               "value": "group:{name}"
             },
             {
@@ -377,7 +377,7 @@
           "label": "For",
           "choose": [
             {
-              "class": "foundation.role",
+              "class": "foundation.group",
               "value": "group:{name}"
             },
             {

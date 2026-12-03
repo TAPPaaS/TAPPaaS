@@ -15,7 +15,7 @@ const named = (cls, name) => {
   if (!o) throw new Error(`cmdb.json has no ${cls} ${name}`);
   return { id: o.id, class: o.class, name: o.name };
 };
-const group = named("foundation.role", "demo-users");
+const group = named("foundation.group", "demo-users");
 const jellyfin = named("foundation.module", "jellyfin");
 const nextcloud = named("foundation.module", "nextcloud");
 const objects = [];

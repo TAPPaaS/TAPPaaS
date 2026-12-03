@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { EnvGraph, EnvGraphObject, objectLabel } from "./envcmdbgraph";
 import { Board, BoardItem, Hang, ListMap, MapNode, board, hereWords, listMap, sectionWords } from "./envboardmodel";
-import { EnvModel, EnvPage, ListPage, alternatives, classLabel, objectPath, pageFrom, plural } from "./envmodel";
+import { EnvModel, EnvPage, ListPage, alternatives, classLabel, kindOf, objectPath, pageFrom, plural } from "./envmodel";
 import { Link } from "./ui";
 
 // A hang names this many of its objects; the rest behind "and N more".
@@ -104,7 +104,7 @@ function ItemCard({ c, item, mixed, state, light }: { c: Ctx; item: BoardItem; m
       </div>
       {words.length ? <div className="bd-words">{words.join("; ")}</div> : null}
       {o.placeholder ? <div className="bd-words">not reported yet</div> : null}
-      <Hangs c={c} hangs={item.hangs} own={o.class} />
+      <Hangs c={c} hangs={item.hangs} own={kindOf(o)} />
     </li>
   );
 }
@@ -116,7 +116,7 @@ export function ObjectBoard({ g, centre, page, pages, model }: { g: EnvGraph; ce
   const [lit, setLit] = useState<string | null>(null);
   const b: Board | null = board(g, centre, list?.classes ?? []);
   if (!b) return null;
-  const centreKind = kindLower(c, b.centre.class);
+  const centreKind = kindLower(c, kindOf(b.centre));
   const near = lit ? new Set(b.near[lit] ?? []) : null;
   const stateOf = (id: string): "" | "lit" | "dim" => (!lit || !near || near.size === 0 ? "" : id === lit || near.has(id) ? "lit" : "dim");
   return (
@@ -127,13 +127,13 @@ export function ObjectBoard({ g, centre, page, pages, model }: { g: EnvGraph; ce
             <li key={`${a.type}|${a.object.id}`} className="bd-up">
               <span className="muted">{a.type}</span>
               <Name c={c} o={a.object} />
-              <span className="muted">{kind(c, a.object.class)}</span>
+              <span className="muted">{kind(c, kindOf(a.object))}</span>
             </li>
           ))}
         </ul>
       ) : null}
       <div className={`bd-centre${b.above.length ? " bd-under" : ""}`}>
-        <span className="bd-kind">{kind(c, b.centre.class)}</span>
+        <span className="bd-kind">{kind(c, kindOf(b.centre))}</span>
         <span className="bd-centre-name">{objectLabel(b.centre)}</span>
       </div>
       {b.sections.length === 0 ? <p className="muted small bd-none">Nothing is joined to this {centreKind}.</p> : null}
@@ -215,7 +215,7 @@ export function ListBoard({ g, list, pages, model, text = "" }: { g: EnvGraph; l
                   <Name c={c} o={n.object} />
                 </div>
                 <MapKids c={c} n={n} />
-                <Hangs c={c} hangs={n.hangs} own={n.object.class} />
+                <Hangs c={c} hangs={n.hangs} own={kindOf(n.object)} />
               </li>
             ))}
           </ul>

@@ -15,7 +15,7 @@ import { ModuleFindings } from "./envfindings";
 import { useState } from "react";
 import { Read, useRead } from "./api";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { EnvModel, EnvSweep, GROUP, MODULE, accessWords, attributeRows, classLabel, driftItemLine, driftOfModule, holdingsOf, jobsOfModule, objectPath, operationsOn, pageOf, plural, related } from "./envmodel";
+import { EnvModel, EnvSweep, MODULE, accessWords, attributeRows, classLabel, driftItemLine, driftOfModule, holdingsOf, isGroupClass, jobsOfModule, objectPath, operationsOn, pageOf, plural, related } from "./envmodel";
 import { Operations } from "./envoperate";
 import { JobList } from "./jobs";
 import { CiRecord, JobSummary, ModuleDetail, ModuleSection as ModuleSectionDoc } from "./types";
@@ -56,7 +56,7 @@ function Overview({ id, g, model, site }: { id: string; g: EnvGraph; model: EnvM
   const mod = g.objects.find((o) => o.id === id)!;
   const d = site.detail.env?.data ?? null;
   const holds = holdingsOf(g, id);
-  const groups = related(g, id, "may-use", "in").filter((o) => o.class === GROUP);
+  const groups = related(g, id, "may-use", "in").filter((o) => isGroupClass(o.class));
   const needs = related(g, id, "depends-on", "out");
   const neededBy = related(g, id, "depends-on", "in");
   const members = (gid: string): number => related(g, gid, "member-of", "in").length;

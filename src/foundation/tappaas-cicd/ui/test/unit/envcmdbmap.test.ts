@@ -54,7 +54,7 @@ check(m0.links.every((l) => l.a < l.b) && new Set(m0.links.map((l) => l.id)).siz
 const s1 = toggle(g, s0, accounts!.id);
 const m1 = cmdbMap(g, s1);
 check(isSet(accounts!.id) && !m1.nodes.some((n) => n.id === accounts!.id) && m1.nodes.filter((n) => n.object).length === m0.nodes.filter((n) => n.object).length + 10, "+ on a set: its objects one by one, the set gone");
-const family = id(g, "foundation.role", "demo-family");
+const family = id(g, "foundation.group", "demo-family");
 const before = objectsOf(g, s0);
 const famNode = m0.nodes.find((n) => n.id === family)!;
 const s2 = toggle(g, s0, family);

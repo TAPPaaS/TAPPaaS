@@ -155,14 +155,27 @@ export interface EnvSweep {
 
 // The foundation's classes, which the Users and Modules pages list.
 export const USER = "foundation.user";
-export const GROUP = "foundation.role";
+export const GROUP = "foundation.group"; // a group of the Environment; one of kind team is a team
+export const GROUP_WAS = "foundation.role"; // the same class as a foundation-manager before 0.3.0 reports it
+/** Is this class the foundation's group, under either of its names? */
+export const isGroupClass = (cls: string): boolean => cls === GROUP || cls === GROUP_WAS;
 export const DUTY = "foundation.duty"; // a role of the Environment, held on a team membership (ADR-057)
 export const HAS = "has"; // a user has a role: the foundation's relation between the two
 export const MODULE = "foundation.module";
 
 // ── words ─────────────────────────────────────────────────────────────
 
-export const classLabel = (model: EnvModel | null | undefined, cls: string): string => model?.classes.find((c) => c.name === cls)?.label ?? cls;
+/** A team among the foundation's groups, as a kind of its own: the pages
+ *  head and name teams apart from groups, though the CMDB keeps both in one
+ *  class. `kindOf` gives an object's kind (its class, or its class with this
+ *  mark for a team); `classOfKind` the class of a kind. */
+const TEAM_MARK = "#team";
+export const kindOf = (o: { class: string; attributes: Record<string, unknown> }): string => (isGroupClass(o.class) && o.attributes.kind === "team" ? `${o.class}${TEAM_MARK}` : o.class);
+export const classOfKind = (kind: string): string => (kind.endsWith(TEAM_MARK) ? kind.slice(0, -TEAM_MARK.length) : kind);
+/** A list's classes as kinds: a team before the groups it is kept with. */
+export const kindsOf = (classes: string[]): string[] => classes.flatMap((c) => (isGroupClass(c) ? [`${c}${TEAM_MARK}`, c] : [c]));
+
+export const classLabel = (model: EnvModel | null | undefined, cls: string): string => (cls.endsWith(TEAM_MARK) ? "Team" : (model?.classes.find((c) => c.name === cls)?.label ?? cls));
 
 /** Has the class a name in plain words? One no installed model names shows as its id. */
 export const classNamed = (model: EnvModel | null | undefined, cls: string): boolean => !!model?.classes.find((c) => c.name === cls)?.label;
@@ -935,7 +948,7 @@ export interface ListPage {
   heading?: string; // over its objects, where the list shows one class narrowed (Teams, not Groups)
 }
 
-export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their groups and teams, the roles they hold in them, and what they have", classes: [USER, GROUP, DUTY], find: "Find a user, a group or a role", pick: "a user, a group or a role", back: "Users, groups and roles", manager: null, stack: null };
+export const USERS_PAGE: ListPage = { page: "users", title: "Users", about: "the people of this environment, their teams and the roles they hold in them, their groups, and what they have", classes: [USER, GROUP, GROUP_WAS, DUTY], find: "Find a user, a team, a group or a role", pick: "a user, a team, a group or a role", back: "Users, teams, groups and roles", manager: null, stack: null };
 export const MODULES_PAGE: ListPage = { page: "modules", title: "Modules", about: "the modules of this environment and what they hold", classes: [MODULE], find: "Find a module", pick: "a module", back: "Modules", manager: null, stack: null };
 export const BUILT_IN_LISTS: ListPage[] = [USERS_PAGE, MODULES_PAGE];
 
@@ -1070,7 +1083,7 @@ export const detailsPath = (name: string): string => `/modules/${encodeURICompon
 export function pageOf(cls: string, declared: EnvDeclared[], pages: ListPage[] = BUILT_IN_LISTS): EnvPage {
   const holding = pageHolding(cls, pages);
   if (holding) return holding.page;
-  const people = new Set([USER, GROUP]);
+  const people = new Set([USER, GROUP, GROUP_WAS]);
   return declared.some((d) => (d.from === cls && people.has(d.to)) || (d.to === cls && people.has(d.from))) ? "users" : "modules";
 }
 
@@ -1087,6 +1100,28 @@ export function listOf(g: EnvGraph, cls: string, text: string, where: Record<str
   return g.objects
     .filter((o) => o.class === cls && listHolds({ classes: [cls], where }, o) && (!t || objectLabel(o).toLowerCase().includes(t) || o.name.toLowerCase().includes(t)))
     .sort((a, b) => Number(a.placeholder) - Number(b.placeholder) || objectLabel(a).localeCompare(objectLabel(b)));
+}
+
+/** A list's objects under their headings, in the list's order. The
+ *  foundation's groups stand as two: Teams (people who work together, each
+ *  with roles there) and Groups (who may use what), because a team is not a
+ *  group to the people who read the page. A class no installed model names
+ *  and with nothing recorded has no heading. */
+export function listSections(g: EnvGraph, model: EnvModel | null | undefined, list: Pick<ListPage, "classes" | "where" | "heading">, text: string): { key: string; heading: string; rows: EnvGraphObject[] }[] {
+  const out: { key: string; heading: string; rows: EnvGraphObject[] }[] = [];
+  for (const cls of list.classes) {
+    const rows = listOf(g, cls, text, list.where);
+    if (rows.length === 0 && !classNamed(model, cls)) continue;
+    if (isGroupClass(cls) && !list.heading) {
+      const teams = rows.filter(isTeam);
+      if (teams.length) out.push({ key: `${cls}:teams`, heading: "Teams", rows: teams });
+      const rest = rows.filter((o) => !isTeam(o));
+      if (rest.length || !teams.length) out.push({ key: cls, heading: plural(classLabel(model, cls)), rows: rest });
+      continue;
+    }
+    out.push({ key: cls, heading: list.heading ?? plural(classLabel(model, cls)), rows });
+  }
+  return out;
 }
 
 /** The objects joined to `id` by a relation of `type`, going `dir`. */
@@ -1171,7 +1206,7 @@ export function teamPeople(g: Pick<EnvGraph, "objects" | "relations">, teamId: s
 export const heldWords = (roles: HeldRole[]): string => (roles.length ? roles.map((r) => (typeof r === "string" ? r : `${r.role} for ${r.for}`)).join(", ") : "no role");
 
 /** Is this group a team (kind team; not the Environment's own two)? */
-export const isTeam = (o: Pick<EnvGraphObject, "class" | "attributes">): boolean => o.class === GROUP && o.attributes.kind === "team";
+export const isTeam = (o: Pick<EnvGraphObject, "class" | "attributes">): boolean => isGroupClass(o.class) && o.attributes.kind === "team";
 
 /** Who holds a role, and in which team: from the team memberships' roles. */
 export function heldBy(g: Pick<EnvGraph, "objects" | "relations">, role: string): { person: EnvGraphObject; team: EnvGraphObject; part: string | null }[] {

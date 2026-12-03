@@ -8,7 +8,7 @@
 // to-end, one declared 1:n the other way round. Plain data, no React: ui/test/unit/envconsole.test.ts runs it.
 
 import { EnvDeclared, EnvGraph, EnvGraphObject, EnvGraphRelation, edgeLabel, objectLabel } from "./envcmdbgraph";
-import { belongsTo } from "./envmodel";
+import { belongsTo, classOfKind, kindOf, kindsOf } from "./envmodel";
 
 type G = Pick<EnvGraph, "objects" | "relations" | "declared">;
 
@@ -114,8 +114,8 @@ function hangsOf(ix: Index, id: string, skip: Set<string>, onBoard: Map<string, 
     if (dir === "in" && onBoard.has(other.id)) continue;
     // What it points at away from the board: only what belongs to it (1:n), unless asked.
     if (dir === "out" && !outgoing && !onBoard.has(other.id) && !ix.under(r, other.id)) continue;
-    const key = `${other.class}|${r.type}|${dir}`;
-    const h = groups.get(key) ?? { cls: other.class, type: r.type, dir, objects: [], here: 0, ofHere: 0 };
+    const key = `${kindOf(other)}|${r.type}|${dir}`;
+    const h = groups.get(key) ?? { cls: kindOf(other), type: r.type, dir, objects: [], here: 0, ofHere: 0 };
     if (!h.objects.some((x) => x.object.id === other.id)) {
       h.objects.push({ object: other, words: ownWords(r) });
       if (onBoard.has(other.id)) h.here++;
@@ -144,23 +144,23 @@ export function board(g: G, centre: string, order: string[] = []): Board | null 
       if (!above.some((a) => a.object.id === other.id && a.type === r.type)) above.push({ type: r.type, object: other, words: ownWords(r) });
       continue;
     }
-    const items = sections.get(other.class) ?? new Map<string, BoardItem>();
+    const items = sections.get(kindOf(other)) ?? new Map<string, BoardItem>();
     const item = items.get(other.id) ?? { object: other, via: [], hangs: [] };
     // Joined twice the same way with other words (a role held in two teams): both are said.
     if (!item.via.some((v) => v.type === r.type && v.dir === dir && v.words === ownWords(r))) item.via.push({ type: r.type, dir, words: ownWords(r) });
     items.set(other.id, item);
-    sections.set(other.class, items);
+    sections.set(kindOf(other), items);
   }
   const onBoard = new Map<string, string>();
   for (const [cls, items] of sections) for (const id of items.keys()) onBoard.set(id, cls);
   const skip = new Set([centre]);
-  const rank = (cls: string): number => (order.includes(cls) ? order.indexOf(cls) : order.length);
+  const rank = (cls: string): number => (order.includes(classOfKind(cls)) ? order.indexOf(classOfKind(cls)) + (cls === classOfKind(cls) ? 0.5 : 0) : order.length);
   const out: BoardSection[] = [...sections.entries()]
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([cls, items]) => {
       const list = [...items.values()].sort((a, b) => byLabel(a.object, b.object));
       for (const i of list)
-        i.hangs = hangsOf(ix, i.object.id, skip, onBoard, false).map((h) => (h.cls === c0.class && i.via.some((v) => v.type === h.type && v.dir !== h.dir) ? { ...h, others: true } : h));
+        i.hangs = hangsOf(ix, i.object.id, skip, onBoard, false).map((h) => (h.cls === kindOf(c0) && i.via.some((v) => v.type === h.type && v.dir !== h.dir) ? { ...h, others: true } : h));
       const dirs = new Set(list.flatMap((i) => i.via.map((v) => v.dir)));
       return { cls, types: [...new Set(list.flatMap((i) => i.via.map((v) => v.type)))].sort(), dir: dirs.size > 1 ? "both" : ([...dirs][0] ?? "in"), items: list };
     });
@@ -229,21 +229,21 @@ export function listMap(g: G, list: { classes: string[]; where?: Record<string, 
   const none = new Map<string, string>();
   const node = (o: EnvGraphObject, shown: boolean): MapNode | null => {
     const show = shown || matches(o);
-    const kids = list.classes
-      .map((cls) => ({ cls, nodes: (kidsOf.get(o.id) ?? []).filter((k) => k.class === cls).sort(byLabel).map((k) => node(k, show)).filter((n): n is MapNode => n !== null) }))
+    const kids = kindsOf(list.classes)
+      .map((cls) => ({ cls, nodes: (kidsOf.get(o.id) ?? []).filter((k) => kindOf(k) === cls).sort(byLabel).map((k) => node(k, show)).filter((n): n is MapNode => n !== null) }))
       .filter((k) => k.nodes.length > 0);
     if (!show && kids.length === 0) return null;
     // Each card of a map reads on its own: what belongs to it stands in it, the rest it is joined to is named.
     return { object: o, kids, hangs: hangsOf(ix, o.id, new Set((kidsOf.get(o.id) ?? []).map((k) => k.id)), none, true) };
   };
-  const under = new Set(held.filter((o) => parent.has(o.id)).map((o) => o.class));
+  const under = new Set(held.filter((o) => parent.has(o.id)).map(kindOf));
   let count = 0;
   const tally = (n: MapNode): void => {
     count++;
     for (const k of n.kids) k.nodes.forEach(tally);
   };
-  const groups = list.classes
-    .map((cls): MapGroup => ({ cls, other: under.has(cls), nodes: held.filter((o) => o.class === cls && !parent.has(o.id)).sort(byLabel).map((o) => node(o, false)).filter((n): n is MapNode => n !== null) }))
+  const groups = kindsOf(list.classes)
+    .map((cls): MapGroup => ({ cls, other: under.has(cls), nodes: held.filter((o) => kindOf(o) === cls && !parent.has(o.id)).sort(byLabel).map((o) => node(o, false)).filter((n): n is MapNode => n !== null) }))
     .filter((grp) => grp.nodes.length > 0);
   for (const grp of groups) grp.nodes.forEach(tally);
   return { groups, count };

@@ -84,14 +84,14 @@ const cross = parseWizard("devops-manager", "devops", {
     { id: "user", title: "The user", stack: "foundation", verb: "user add", values: { "@name": "{answers.name}", "--groups": "{environment}-users" }, done: { class: "foundation.user", name: "{answers.name}" } },
     { id: "gate", title: "The team may sign in", waits: "the site's administrator, to let {answers.team} sign in",
       done: [{ class: "foundation.module", attr: { module: "forgejo", access: "everyone" } },
-             { class: "foundation.role", name: "{answers.team}", related: [{ relation: "may-use", to: { class: "foundation.module", attr: { module: "forgejo" } } }] }] },
+             { class: "foundation.group", name: "{answers.team}", related: [{ relation: "may-use", to: { class: "foundation.module", attr: { module: "forgejo" } } }] }] },
     { id: "own", title: "Own", stack: "devops", verb: "reconcile", done: { class: "devops.account", attr: { person: "{answers.name}" } } },
   ],
 }) as EnvWizard;
 check(typeof cross === "object", "a wizard with a step of another Stack, a step that waits and a done of two kinds is read");
 check(cross.steps[0].stack === "foundation" && cross.steps[0].manager === null && cross.steps[2].stack === null && cross.steps[2].manager === "devops-manager", "…the foreign step names its Stack, its manager found later; a step naming its own Stack is the wizard's manager's");
 check(cross.steps[1].verb === null && cross.steps[1].manager === null && cross.steps[1].waits !== null && cross.steps[1].done?.length === 2, "…a step that waits may have no verb, and is done by either match");
-const cv: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "andreas", attributes: {} }, { id: "t", class: "foundation.role", name: "home-web", attributes: {} }, { id: "f", class: "foundation.module", name: "forgejo", attributes: { module: "forgejo", access: "groups" } }];
+const cv: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "andreas", attributes: {} }, { id: "t", class: "foundation.group", name: "home-web", attributes: {} }, { id: "f", class: "foundation.module", name: "forgejo", attributes: { module: "forgejo", access: "groups" } }];
 const cr: CmdbRelationView[] = [];
 const ca = { name: "andreas", team: "home-web" };
 let cs = wizardState(cross, ca, "home", new CmdbView(cv, cr));
@@ -115,13 +115,13 @@ const off = parseWizard("devops-manager", "devops", {
   title: "Offboard", path: "offboard", answers: { person: { label: "Person" }, team: { label: "Team" } },
   steps: [
     { id: "out", title: "Out of the team", stack: "foundation", verb: "team member", values: { "@team": "{answers.team}", "@person": "{answers.person}", "--remove": "true" },
-      done: { class: "foundation.user", name: "{answers.person}", absent: true, related: [{ relation: "member-of", to: { class: "foundation.role", name: "{answers.team}" } }] } },
+      done: { class: "foundation.user", name: "{answers.person}", absent: true, related: [{ relation: "member-of", to: { class: "foundation.group", name: "{answers.team}" } }] } },
     { id: "bar", title: "Barred", waits: "you", done: [{ class: "devops.account", attr: { login: "{answers.person}", active: "false" } }, { class: "devops.account", absent: true, attr: { login: "{answers.person}" } }] },
   ],
 }) as EnvWizard;
 check(typeof off === "object" && off.steps[0].done![0].absent && !off.steps[1].done![0].absent, "absent is read on a done");
 check(typeof parseWizard("m", "s", { title: "T", path: "t", answers: { name: {} }, steps: [{ id: "a", title: "A", verb: "x", values: { "@name": "{answers.name}" }, done: { class: "a.b", absent: "yes" } }] }) === "string", "…and only as true or false");
-const ov: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "bo", attributes: {} }, { id: "t", class: "foundation.role", name: "home-web", attributes: {} }, { id: "a", class: "devops.account", name: "forgejo/bo", attributes: { login: "bo", active: true } }];
+const ov: CmdbObjectView[] = [{ id: "u", class: "foundation.user", name: "bo", attributes: {} }, { id: "t", class: "foundation.group", name: "home-web", attributes: {} }, { id: "a", class: "devops.account", name: "forgejo/bo", attributes: { login: "bo", active: true } }];
 const or: CmdbRelationView[] = [{ type: "member-of", from: "u", to: "t" }];
 const oa = { person: "bo", team: "home-web" };
 let os = wizardState(off, oa, "home", new CmdbView(ov, or));
@@ -165,10 +165,10 @@ const viaEdge = parseWizard("m", "s", {
   title: "T", path: "t",
   answers: { members: { choose: [{ class: "foundation.user" }], rows: { with: { name: "roles", multiple: true, also: { developer: "W", reviewer: "A", reader: "R" } } } } },
   steps: [{ id: "m", title: "M", verb: "team member", each: "members", values: { "@user": "{each}", "--roles": "{each.roles}" },
-    done: { class: "foundation.user", name: "{each}", related: [{ relation: "member-of", to: { class: "foundation.role", name: "web" }, edge: { holds: { roles: "{each.roles}" } } }] } }],
+    done: { class: "foundation.user", name: "{each}", related: [{ relation: "member-of", to: { class: "foundation.group", name: "web" }, edge: { holds: { roles: "{each.roles}" } } }] } }],
 }) as EnvWizard;
 check(typeof viaEdge === "object", "done.related.edge.holds read");
-const edgeObjs: CmdbObjectView[] = [{ id: "u1", class: "foundation.user", name: "ann", attributes: {} }, { id: "t1", class: "foundation.role", name: "web", attributes: {} }];
+const edgeObjs: CmdbObjectView[] = [{ id: "u1", class: "foundation.user", name: "ann", attributes: {} }, { id: "t1", class: "foundation.group", name: "web", attributes: {} }];
 const edgeTicks = (roles: string[]): boolean => wizardState(viaEdge, { members: [{ value: "ann", with: ["developer", "reviewer"] }] }, "e", new CmdbView(edgeObjs, [{ type: "member-of", from: "u1", to: "t1", attributes: { roles } }])).steps[0].runs[0].done === true;
 check(edgeTicks(["reviewer", "developer"]), "edge: the relation holds exactly the row's roles: ticked");
 check(!edgeTicks(["developer"]), "edge: a role missing from the relation: not ticked");

@@ -31,7 +31,7 @@
         "shared": { "type": "boolean", "required": false, "hidden": true, "description": "They are also in a group that is not this environment's (a site group, or another environment's). From here only their membership of this environment's groups can be changed." }
       }
     },
-    "foundation.role": {
+    "foundation.group": {
       "parent": "object",
       "label": "Group",
       "description": "One of this Environment's groups, and the roles its members carry.",
@@ -47,12 +47,12 @@
     "member-of": {
       "description": "A user is in one of the Environment's groups.",
       "cardinality": "n:m",
-      "ends": [["foundation.user", "foundation.role"]]
+      "ends": [["foundation.user", "foundation.group"]]
     },
     "may-use": {
       "description": "The Environment's group whose members the module's sign-in admits (its gateGroups). Only the Environment's own groups: a module open to every user says so in its access.",
       "cardinality": "n:m",
-      "ends": [["foundation.role", "foundation.module"]]
+      "ends": [["foundation.group", "foundation.module"]]
     },
     "depends-on": {
       "description": "A module needs another module of this same Environment (its dependsOn or integratesWith): what stops working when that one is down. The site's own modules are not named.",
@@ -66,13 +66,13 @@
         "@name": { "label": "User name", "hint": "The name they sign in with, in small letters, for example anna." },
         "--display-name": { "label": "Full name", "hint": "As people read it, for example Anna Holm." },
         "--email": { "label": "E-mail address" },
-        "--groups": { "label": "Groups", "choose": [{ "class": "foundation.role" }], "multiple": true }
+        "--groups": { "label": "Groups", "choose": [{ "class": "foundation.group" }], "multiple": true }
       } },
     { "on": "foundation.user", "verb": "user groups", "label": "Groups", "args": ["{name}"],
-      "now": { "from": { "relation": "member-of", "class": "foundation.role" }, "show": "{label}", "none": "in none of this environment's groups" },
+      "now": { "from": { "relation": "member-of", "class": "foundation.group" }, "show": "{label}", "none": "in none of this environment's groups" },
       "fields": {
-        "--join": { "label": "Add to", "choose": [{ "class": "foundation.role" }], "multiple": true },
-        "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.role", "related": "member-of" }], "multiple": true }
+        "--join": { "label": "Add to", "choose": [{ "class": "foundation.group" }], "multiple": true },
+        "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.group", "related": "member-of" }], "multiple": true }
       } },
     { "on": "foundation.user", "verb": "user modify", "label": "Change", "args": ["{name}"],
       "now": { "title": "Name and email", "fields": ["displayName", "email"], "none": "neither recorded" },
@@ -81,25 +81,25 @@
         "--email": { "label": "E-mail address", "hint": "Their new address." }
       } },
     { "on": "foundation.user", "verb": "user remove", "label": "Remove", "args": ["{name}"] },
-    { "on": "foundation.role", "verb": "group add", "label": "Add a group", "new": true,
+    { "on": "foundation.group", "verb": "group add", "label": "Add a group", "new": true,
       "fields": {
         "@name": { "label": "Group name", "hint": "It starts with this environment's name and a dash." },
         "--display-name": { "label": "Name people read", "hint": "For example Family." }
       } },
-    { "on": "foundation.role", "verb": "user groups", "label": "Add a member", "values": { "--join": "{name}" },
+    { "on": "foundation.group", "verb": "user groups", "label": "Add a member", "values": { "--join": "{name}" },
       "now": { "title": "Members", "from": { "relation": "member-of", "class": "foundation.user" }, "show": "{label}", "none": "nobody yet" },
       "fields": {
         "@name": { "label": "Person", "choose": [{ "class": "foundation.user" }], "free": true },
-        "--join": { "label": "Add to", "choose": [{ "class": "foundation.role" }], "multiple": true },
-        "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.role" }], "multiple": true }
+        "--join": { "label": "Add to", "choose": [{ "class": "foundation.group" }], "multiple": true },
+        "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.group" }], "multiple": true }
       } },
-    { "on": "foundation.role", "verb": "user groups", "label": "Remove a member", "values": { "--leave": "{name}" },
+    { "on": "foundation.group", "verb": "user groups", "label": "Remove a member", "values": { "--leave": "{name}" },
       "now": { "title": "Members" },
       "fields": {
         "@name": { "label": "Person", "choose": [{ "class": "foundation.user", "related": "member-of" }] },
-        "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.role" }], "multiple": true },
-        "--join": { "label": "Add to", "choose": [{ "class": "foundation.role" }], "multiple": true }
+        "--leave": { "label": "Take out of", "choose": [{ "class": "foundation.group" }], "multiple": true },
+        "--join": { "label": "Add to", "choose": [{ "class": "foundation.group" }], "multiple": true }
       } },
-    { "on": "foundation.role", "verb": "group remove", "label": "Remove", "args": ["{name}"] }
+    { "on": "foundation.group", "verb": "group remove", "label": "Remove", "args": ["{name}"] }
   ]
 }

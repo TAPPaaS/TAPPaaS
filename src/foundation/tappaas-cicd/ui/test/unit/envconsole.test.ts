@@ -269,7 +269,7 @@ async function main(): Promise<void> {
     const O = (n: number, cls: string, name: string, ph = false): CmdbObject => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, class: cls, name, attributes: ph ? { placeholder: true } : {} });
     const mod = O(1, "foundation.module", "immich");
     const anna = O(2, "foundation.user", "anna");
-    const fam = O(3, "foundation.role", "demo-family");
+    const fam = O(3, "foundation.group", "demo-family");
     const acct = O(4, "home.account", "immich/anna");
     const guests = Array.from({ length: 8 }, (_, i) => O(10 + i, "home.account", `immich/guest${i}`));
     const objects = [mod, anna, fam, acct, ...guests];
@@ -295,11 +295,11 @@ async function main(): Promise<void> {
     check(bm.sections[0].items.find((i) => i.object.id === acct.id)!.hangs.length === 0, "…a card does not go on about what lies off the board (who holds the account)");
     const ma = listMap(g, { classes: ["home.account"] });
     check(ma.groups[0].nodes.find((n) => n.object.id === acct.id)!.hangs.some((h) => h.cls === "foundation.user" && h.objects[0].object.id === anna.id), "a map's card does: each reads on its own");
-    const mu = listMap(g, { classes: ["foundation.user", "foundation.role"] });
+    const mu = listMap(g, { classes: ["foundation.user", "foundation.group"] });
     const card = (id: string) => mu.groups.flatMap((x) => x.nodes).find((n) => n.object.id === id)!;
-    check(card(anna.id).hangs.some((h) => h.cls === "foundation.role" && h.dir === "out") && card(fam.id).hangs.some((h) => h.cls === "foundation.user" && h.dir === "in"), "…two of the list joined without belonging name each other (a user its groups, a group its people)");
+    check(card(anna.id).hangs.some((h) => h.cls === "foundation.group" && h.dir === "out") && card(fam.id).hangs.some((h) => h.cls === "foundation.user" && h.dir === "in"), "…two of the list joined without belonging name each other (a user its groups, a group its people)");
     const bu = board(g, anna.id)!;
-    check(bu.sections.find((s) => s.cls === "foundation.role")!.items[0].hangs.every((h) => !h.others), "board of a user: a group with no other member has no others to count");
+    check(bu.sections.find((s) => s.cls === "foundation.group")!.items[0].hangs.every((h) => !h.others), "board of a user: a group with no other member has no others to count");
     const ba = board(g, acct.id)!;
     check(ba.above.length === 1 && ba.above[0].object.id === mod.id && ba.sections.length === 1 && ba.sections[0].cls === "foundation.user" && ba.missing.length === 0, "board of an account: its module above, its user beside; it misses no declared relation");
     const bg = board(g, guests[0].id)!;
@@ -320,9 +320,9 @@ async function main(): Promise<void> {
     const real = files.filter((f) => f.manager !== "forge-manager");
     const forge = files[0];
     const fmf = real[0];
-    check(fmf.own.map((c) => c.name).join() === "foundation.module,foundation.user,foundation.role" && fmf.stubs.length === 0 && fmf.skipped.length === 0, "…its own classes and its stubs");
+    check(fmf.own.map((c) => c.name).join() === "foundation.module,foundation.user,foundation.group" && fmf.stubs.length === 0 && fmf.skipped.length === 0, "…its own classes and its stubs");
     check(files.every((f) => f.skipped.length === 0) && real.reduce((n, f) => n + f.operations.length, 0) === 8 + 12 + 12, "…every operation of design §3, none left out");
-    const roleJoin = fmf.operations.find((o) => o.on === "foundation.role" && o.label === "Add a member")!;
+    const roleJoin = fmf.operations.find((o) => o.on === "foundation.group" && o.label === "Add a member")!;
     check(roleJoin.verb === "user groups" && roleJoin.values["--join"] === "{name}" && roleJoin.args.length === 0 && !roleJoin.new, "…values by flag, args none");
     check(real[2].operations.filter((o) => o.where.module === "nextcloud").length === 4, "…where: only on a Nextcloud");
     check(real[1].declared.some((d) => d.type === "open-to" && d.from === "home.library" && d.to === "home.account"), "…the relations the model declares");
@@ -398,9 +398,9 @@ async function main(): Promise<void> {
     check(tl("d.pipe", "d.secret")!.label === "part-of · reads" && !tl("d.pipe", "d.secret")!.arrow && tl("d.repo", "d.org")!.back && tl("d.repo", "d.org")!.source === "c:d.org", "…relations both ways between two classes: a line without an arrow; a belonging's arrow points up");
     // A manager whose classes belong to the foundation's: the band on top, its tree under it.
     const fc = (name: string, label: string): M.EnvModelClass => kc(name, label, "fm");
-    const banded = M.modelGraph({ ...model, classes: [kc("d.org", "Project"), kc("d.repo", "Repository"), kc("d.acct", "Account"), kc("d.token", "Token"), fc("foundation.module", "Module"), fc("foundation.user", "User"), fc("foundation.role", "Group"), fc("foundation.duty", "Role")],
+    const banded = M.modelGraph({ ...model, classes: [kc("d.org", "Project"), kc("d.repo", "Repository"), kc("d.acct", "Account"), kc("d.token", "Token"), fc("foundation.module", "Module"), fc("foundation.user", "User"), fc("foundation.group", "Group"), fc("foundation.duty", "Role")],
       declared: [kd("part-of", "d.org", "foundation.module", "n:1"), kd("part-of", "d.repo", "d.org", "n:1"), kd("part-of", "d.repo", "foundation.module", "n:1"), kd("held-by", "d.acct", "foundation.user", "n:1"), kd("part-of", "d.acct", "foundation.module", "n:1"), kd("issued-to", "d.token", "d.acct", "n:1"),
-        kd("member-of", "foundation.user", "foundation.role", "n:m"), kd("may-use", "foundation.role", "foundation.module", "n:m"), kd("has", "foundation.user", "foundation.duty", "n:m")] }, [mgr("dm", "d"), mgr("fm", "foundation")]);
+        kd("member-of", "foundation.user", "foundation.group", "n:m"), kd("may-use", "foundation.group", "foundation.module", "n:m"), kd("has", "foundation.user", "foundation.duty", "n:m")] }, [mgr("dm", "d"), mgr("fm", "foundation")]);
     const bandRow = banded.cards.filter((c) => c.box === "m:fm").sort((a, b) => a.at.x - b.at.x);
     check(banded.boxes.map((b) => b.id).join() === "m:fm,m:dm" && bandRow.map((c) => c.cls.label).join() === "Module,Group,User,Role" && bandRow.every((c) => c.tier === 0), "the band: one row, the class most lines run up to first, a user between its groups and the roles it has");
     const has = banded.lines.find((l) => l.label === "has")!;
@@ -414,7 +414,7 @@ async function main(): Promise<void> {
     check(noBand.boxes[1].at.y === noBand.boxes[0].h + M.BOX_SPACE && noBand.boxes.every((b) => Math.abs(b.at.x + b.w / 2 - M.modelSize(noBand).w / 2) < 1), "…without the foundation nothing joins the boxes: one under the other, centred");
     check(M.belongsTo({ cardinality: "n:1", from: "a", to: "b" }) === "from" && M.belongsTo({ cardinality: "1:n", from: "a", to: "b" }) === "to" && M.belongsTo({ cardinality: "n:m", from: "a", to: "b" }) === null && M.belongsTo({ cardinality: "n:1", from: "a", to: "a" }) === null, "belongsTo: the end that stands under the other, by cardinality");
     check(M.declaredOf({ classes: [kc("d.org", "Project"), kc("d.repo", "Repository")], declared: [kd("part-of", "d.repo", "d.org", "n:1"), kd("part-of", "d.repo", "d.org", "n:1"), kd("x", "d.org", "d.org", "n:m")] }, "d.repo").map((j) => j.words).join("|") === "Repository part-of Project (n:1)", "declaredOf: every relation a class is declared to have, each once, in words");
-    check(M.pageFrom("foundation.user", "modules") === "users" && M.pageFrom("foundation.role", "modules") === "users" && M.pageFrom("foundation.module", "users") === "modules" && M.pageFrom("home.account", "modules") === "modules", "an object's page: a user or group on Users, a module on Modules, anything else where it was reached from");
+    check(M.pageFrom("foundation.user", "modules") === "users" && M.pageFrom("foundation.group", "modules") === "users" && M.pageFrom("foundation.module", "users") === "modules" && M.pageFrom("home.account", "modules") === "modules", "an object's page: a user or group on Users, a module on Modules, anything else where it was reached from");
     check(M.attributeRows({ fields: [{ name: "name", label: "User name", description: null }, { name: "shared", hidden: true, description: null }, { name: "email", label: "Email", description: null }, { name: "displayName", description: null }] } as unknown as M.EnvModelClass, { name: "anna", attributes: { shared: true, email: "a@x.example", displayName: "Anna" } }).map((r) => `${r.label}=${r.value}`).join("|") === "User name=anna|Email=a@x.example|display name=Anna", "an object's rows: a field's own label, the name where the model gives it one, a hidden field left out");
     const userVerbs = [{ verb: "user add" }, { verb: "status" }, { verb: "user groups" }] as ManifestVerb[];
     check(M.managerVerbs(userVerbs, "foundation-manager", model.operations).map((v) => v.verb).join() === "status", "the verbs no operation names belong to the manager");
@@ -470,7 +470,7 @@ async function main(): Promise<void> {
       const r = parseField(raw, isNew);
       return typeof r === "string" ? r : "";
     };
-    const good = parseField({ label: " Who ", hint: "for example 50G", choose: [{ class: "foundation.role", value: "group:{name}", related: "granted-to", where: { kind: "team" } }, { class: "foundation.user" }], also: { everyone: "Everyone" }, multiple: true, free: false });
+    const good = parseField({ label: " Who ", hint: "for example 50G", choose: [{ class: "foundation.group", value: "group:{name}", related: "granted-to", where: { kind: "team" } }, { class: "foundation.user" }], also: { everyone: "Everyone" }, multiple: true, free: false });
     check(typeof good !== "string" && good.label === "Who" && good.hint === "for example 50G" && good.choose[0].related === "granted-to" && good.choose[0].where.kind === "team" && good.choose[1].value === "{name}" && good.choose[1].related === null && good.also.everyone === "Everyone" && good.multiple && !good.free, "field: label, hint, choose (class, value defaulting to {name}, related, where), also, multiple, free");
     check(/label/.test(pf({ label: 3 })) && /hint/.test(pf({ hint: "" })) && /choose is not a list/.test(pf({ choose: { class: "a.b" } })) && /is not a class/.test(pf({ choose: [{ class: "User" }] })), "…a label or hint that is no text, a choose that is no list, a class that is none: left out");
     check(/neither \{name\}/.test(pf({ choose: [{ class: "a.b", value: "{id}" }] })) && /is not a relation/.test(pf({ choose: [{ class: "a.b", related: "Member Of" }] })) && /joined to nothing/.test(pf({ choose: [{ class: "a.b", related: "member-of" }] }, true)), "…a value that names neither the name nor an attribute; a relation that is none; related on a new object");
@@ -630,7 +630,7 @@ async function main(): Promise<void> {
     check(M.wizardGroups(null).length === 0 && M.wizardGroups({ wizards: undefined }).length === 0 && M.wizardGroups({ wizards: [] }).length === 0, "…no groups before the model is read, or when no manager offers a wizard");
     check(M.WIZARDS_PATH === "/wizards" && M.wizardPath("home-child") === "/wizards/home-child", "…a wizard's address is under the page's");
     check(relationWords({ roles: ["developer", { role: "release-manager", for: "billing" }] }) === "roles: developer, release-manager for billing" && relationWords({ roles: [] }) === "roles: none", "a membership's roles in words, one held for a part said so");
-    check(M.USERS_PAGE.classes.join() === "foundation.user,foundation.role,foundation.duty", "the Users page lists users, groups and teams, and the environment's roles");
+    check(M.USERS_PAGE.classes.join() === "foundation.user,foundation.group,foundation.role,foundation.duty", "the Users page lists users, groups and teams, and the environment's roles");
     check(M.envRoute("/wizards").page === "wizards" && JSON.stringify(M.envRoute("/wizards/template-items")) === '{"page":"wizard","path":"template-items"}' && M.envRoute("/wizards/Bad").page === "none", "the Wizards page is /wizards; /wizards/<path> is the page with that wizard opened");
 
     // A list's routes.
@@ -757,7 +757,7 @@ async function main(): Promise<void> {
     check(v["--display-name"] === "Community", "…and once someone types their own, it stays theirs");
     const f = parseField({ label: "Display name", from: "@name" }, true);
     check(typeof f !== "string" && f.from === "@name" && typeof parseField({ from: "name" }) === "string", "a field may be proposed from another (from), named as a flag or @positional");
-    const l = parseList("foundation-manager", "foundation", { title: "Teams", path: "teams", classes: ["foundation.role"], where: { kind: "team" } });
+    const l = parseList("foundation-manager", "foundation", { title: "Teams", path: "teams", classes: ["foundation.group"], where: { kind: "team" } });
     check(typeof l !== "string" && l.where.kind === "team", "a list may hold only objects whose attributes match (where)");
     const teamG = { objects: [
       { id: "t1", class: M.GROUP, name: "tappaas-community", displayName: "TAPPaaSCommunity", placeholder: false, attributes: { kind: "team" } },
@@ -770,6 +770,21 @@ async function main(): Promise<void> {
       { id: "r3", type: "member-of", from: "u2", to: "t2" },
     ], declared: [] };
     check(M.listOf(teamG, M.GROUP, "", { kind: "team" }).map((o) => o.name).join() === "tappaas-community" && M.listHolds({ classes: [M.GROUP], where: { kind: "team" } }, teamG.objects[0]) && !M.listHolds({ classes: [M.GROUP], where: { kind: "team" } }, teamG.objects[1]), "Teams: the groups of kind team, not the environment's own two");
+    // The group class under both of its names, and the Users page with teams apart from groups.
+    const wasG = { ...teamG, objects: teamG.objects.map((o) => (o.class === M.GROUP ? { ...o, class: M.GROUP_WAS } : o)) };
+    check(M.GROUP === "foundation.group" && M.isGroupClass(M.GROUP) && M.isGroupClass("foundation.role") && !M.isGroupClass(M.DUTY) && M.isTeam(wasG.objects[0]) && !M.isTeam(wasG.objects[1]), "a foundation-manager before 0.3.0 reports its groups as foundation.role: read as the same class");
+    const gm = { classes: [{ name: M.USER, label: "User" }, { name: M.GROUP, label: "Group" }] } as unknown as M.EnvModel;
+    const gmWas = { classes: [{ name: M.USER, label: "User" }, { name: M.GROUP_WAS, label: "Group" }] } as unknown as M.EnvModel;
+    const heads = (gr: typeof teamG, model: M.EnvModel): string => M.listSections(gr, model, M.USERS_PAGE, "").map((x) => `${x.heading}: ${x.rows.map((o) => o.name).join("+")}`).join(" | ");
+    check(heads(teamG, gm) === "Users: andreas+carla | Teams: tappaas-community | Groups: tappaas-admins", "the Users page heads teams apart from groups; the older class and the roles, unnamed and empty, have no heading");
+    check(heads(wasG, gmWas) === "Users: andreas+carla | Teams: tappaas-community | Groups: tappaas-admins", "…the same under the older class name");
+    check(M.listSections({ ...teamG, objects: teamG.objects.filter((o) => o.id !== "t2") }, gm, M.USERS_PAGE, "").map((x) => x.heading).join() === "Users,Teams" && M.listSections({ ...teamG, objects: teamG.objects.filter((o) => o.class === M.USER) }, gm, M.USERS_PAGE, "").map((x) => x.heading).join() === "Users,Groups", "…only teams: no empty Groups heading; neither: Groups says none recorded");
+    check(M.listSections(teamG, gm, { classes: [M.GROUP], where: { kind: "team" }, heading: "Teams" }, "").map((x) => `${x.heading}:${x.rows.length}`).join() === "Teams:1", "…a list with its own heading keeps it");
+    check(M.kindOf(teamG.objects[0]) === "foundation.group#team" && M.kindOf(wasG.objects[0]) === "foundation.role#team" && M.kindOf(teamG.objects[1]) === M.GROUP && M.kindOf(teamG.objects[2]) === M.USER && M.classOfKind("foundation.group#team") === M.GROUP && M.classOfKind(M.USER) === M.USER && M.classLabel(gm, M.kindOf(teamG.objects[0])) === "Team" && M.kindsOf([M.USER, M.GROUP]).join() === "foundation.user,foundation.group#team,foundation.group", "a team is a kind of its own, named Team, before the groups it is kept with");
+    const tb = board(teamG, "u2", M.USERS_PAGE.classes)!;
+    check(tb.sections.map((x) => `${M.classLabel(gm, x.cls)}:${x.items.map((i) => i.object.name).join("+")}`).join(" | ") === "Team:tappaas-community | Group:tappaas-admins", "a person's board: their teams in a column of their own, before their groups");
+    const tm = listMap(teamG, M.USERS_PAGE);
+    check(tm.groups.map((x) => M.classLabel(gm, x.cls)).join() === "User,Team,Group" && tm.groups[0].nodes[1].hangs.map((h) => M.classLabel(gm, h.cls)).sort().join() === "Group,Team", "the Users map: Teams apart from Groups, and on a person's card too");
     check(M.isTeam(teamG.objects[0]) && !M.isTeam(teamG.objects[1]), "…a team is a group of kind team");
     check(M.teamPeople(teamG, "t1").map((p) => `${p.person.name}: ${M.heldWords(p.roles)}`).join(" | ") === "andreas: developer | carla: reviewer, release-manager for billing" && M.heldWords([]) === "no role", "a team's page: its people with the roles they hold there");
     // The foundation-manager's own model: a copy of TAPPaaSBiz/TAPPaaSBiz
@@ -786,7 +801,7 @@ async function main(): Promise<void> {
     check(adds.map((o) => o.verb).sort().join() === "group add,role add,team add,user add" && adds.every((o) => o.fields["--display-name"].label === "Display name" && o.fields["--display-name"].from === "@name"), "…every add form's Display name is proposed from the name");
     const put = fmModel.operations.find((o) => o.on === M.USER && o.verb === "team member");
     check(!!put && put.values["@person"] === "{name}" && put.fields["@team"].choose[0].where.kind === "team", "…a person's page puts them in a team with roles");
-    check(fmModel.operations.find((o) => o.on === M.GROUP && o.verb === "team member")?.label === "Add a member with roles", "…a team's page adds a member with roles");
+    check(fmModel.operations.find((o) => o.on === M.GROUP_WAS && o.verb === "team member")?.label === "Add a member with roles", "…a team's page adds a member with roles (this copy is the model before 0.3.0, with the older class name)");
   }
 
   // ── roles in the graph ───────────────────────────────────────────────

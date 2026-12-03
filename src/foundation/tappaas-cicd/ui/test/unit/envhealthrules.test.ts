@@ -22,19 +22,19 @@ function check(c: boolean, name: string): void {
 
 const T0 = Date.parse("2026-11-30T01:30:00Z");
 const protect: StackRule = { id: "devops.lacks-protection", kind: "security", type: "vulnerability", on: "devops.repository", title: "lacks its protections", says: "{object.label} lacks {value.what}.", severity: "warning", evaluate: "manager", evidence: ["attr.protectedTags"], causes: ["drift", "changed"] };
-const single: StackRule = { id: "foundation.admins-single-person", kind: "sanity", type: "upkeep", on: "foundation.role", title: "one administrator", says: "{object.label} has one member, {related.member-of.names}.", severity: "warning", evaluate: "cmdb",
+const single: StackRule = { id: "foundation.admins-single-person", kind: "sanity", type: "upkeep", on: "foundation.group", title: "one administrator", says: "{object.label} has one member, {related.member-of.names}.", severity: "warning", evaluate: "cmdb",
   match: { object: { name: { glob: "*-admins" } }, related: [{ relation: "member-of", walk: "inbound", count: { lte: 1 } }] } };
-const hint: StackRule = { id: "foundation.empty-group", kind: "improvement", type: "upkeep", on: "foundation.role", title: "nobody in it", says: "Nobody is in {object.label}.", severity: "info", evaluate: "cmdb", match: { related: [{ relation: "member-of", walk: "inbound", count: { eq: 0 } }] } };
+const hint: StackRule = { id: "foundation.empty-group", kind: "improvement", type: "upkeep", on: "foundation.group", title: "nobody in it", says: "Nobody is in {object.label}.", severity: "info", evaluate: "cmdb", match: { related: [{ relation: "member-of", walk: "inbound", count: { eq: 0 } }] } };
 
 const repo = (attrs: Record<string, unknown> = {}): CmdbObject => ({ id: "r1", class: "devops.repository", name: "Org/product", displayName: "Org/product", attributes: { protectedTags: [], ...attrs } });
 const objs = (extra: CmdbObject[] = []): CmdbObject[] => [
-  { id: "g1", class: "foundation.role", name: "home-admins", displayName: "Administrators", attributes: {} },
-  { id: "g2", class: "foundation.role", name: "home-kids", attributes: {} },
+  { id: "g1", class: "foundation.group", name: "home-admins", displayName: "Administrators", attributes: {} },
+  { id: "g2", class: "foundation.group", name: "home-kids", attributes: {} },
   { id: "u1", class: "foundation.user", name: "anna", attributes: {} },
   { id: "m1", class: "foundation.module", name: "devops-manager", attributes: {} },
   ...extra,
 ];
-const rels: CmdbRelationRow[] = [{ id: 1, type: "member-of", from: { id: "u1", class: "foundation.user", name: "anna" }, to: { id: "g1", class: "foundation.role", name: "home-admins" } }];
+const rels: CmdbRelationRow[] = [{ id: 1, type: "member-of", from: { id: "u1", class: "foundation.user", name: "anna" }, to: { id: "g1", class: "foundation.group", name: "home-admins" } }];
 const sweep = (findings: unknown[], extra: Record<string, unknown> = {}) => ({ component: "devops-manager", time: "x", report: { rc: 0, output: "" }, drift: { rc: 0, items: [], version: 2, findings, notDecided: [], unreached: [], ...extra } });
 const mgrs = (s: Record<string, unknown> | null): ManagerInput[] => [
   { component: "devops-manager", stack: "devops", module: "devops-manager", rules: [...builtinRules("devops"), protect], ruleProblems: [], sweep: s },

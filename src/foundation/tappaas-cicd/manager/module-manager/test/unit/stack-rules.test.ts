@@ -45,16 +45,16 @@ console.log("== templates ==");
 
 console.log("== a rules file's checks ==");
 {
-  const ok = { schema: 1, rules: [{ id: "foundation.admins-single-person", kind: "sanity", type: "upkeep", on: "foundation.role", title: "one administrator", says: "{object.label} has one member, {related.member-of.names}.", severity: "warning", evaluate: "cmdb",
+  const ok = { schema: 1, rules: [{ id: "foundation.admins-single-person", kind: "sanity", type: "upkeep", on: "foundation.group", title: "one administrator", says: "{object.label} has one member, {related.member-of.names}.", severity: "warning", evaluate: "cmdb",
     match: { object: { name: { glob: "*-admins" } }, related: [{ relation: "member-of", walk: "inbound", count: { lte: 1 } }] }, fix: [{ operation: "user groups" }, { decision: "One person administers this environment." }] }] };
-  const model = { classes: new Set(["foundation.role", "foundation.user"]), relations: new Set(["member-of"]), operations: new Set(["user groups"]) };
+  const model = { classes: new Set(["foundation.group", "foundation.user"]), relations: new Set(["member-of"]), operations: new Set(["user groups"]) };
   check(checkRules(ok, "foundation", model).length === 0, "the ADR's example rule passes");
   const other = { schema: 1, rules: [{ ...ok.rules[0], id: "foundation.x", fix: [{ elsewhere: "devops", operation: "member remove" }] }] };
   check(checkRules(other, "foundation", model).length === 0, "…a fix that is another Stack's operation is one fix, not checked against this model");
   const bad = { schema: 1, rules: [
     { id: "home.x", kind: "odd", type: "impact", on: "home.nothing", title: "t", says: "{object.size} see ADR-055", evaluate: "cmdb", fix: [{ operation: "nope" }] },
-    { id: "devops.y", kind: "security", type: "threat", on: "foundation.role", title: "t", says: "s", severity: "warning", evaluate: "manager" },
-    { id: "home.drift", kind: "sanity", type: "drift", on: "foundation.role", title: "t", says: "s", severity: "warning", evaluate: "manager" },
+    { id: "devops.y", kind: "security", type: "threat", on: "foundation.group", title: "t", says: "s", severity: "warning", evaluate: "manager" },
+    { id: "home.drift", kind: "sanity", type: "drift", on: "foundation.group", title: "t", says: "s", severity: "warning", evaluate: "manager" },
   ] };
   const ps = checkRules(bad, "home", model).map((p) => p.message).join(" | ");
   for (const want of ["kind:", "type:", "no class home.nothing", "severity or levels", "a cmdb rule needs match", "{object.size}", "names no ADR", "no operation nope", "id: <home>", "built-in rules are not declared"]) check(ps.includes(want), `refused: ${want}`);
@@ -73,9 +73,9 @@ console.log("== the match language ==");
 {
   const now = Date.parse("2026-11-30T12:00:00Z");
   const view = new CmdbView([
-    { id: "r1", class: "foundation.role", name: "home-admins", label: "Administrators", attributes: {} },
-    { id: "r2", class: "foundation.role", name: "work-admins", attributes: {} },
-    { id: "r3", class: "foundation.role", name: "home-kids", attributes: {} },
+    { id: "r1", class: "foundation.group", name: "home-admins", label: "Administrators", attributes: {} },
+    { id: "r2", class: "foundation.group", name: "work-admins", attributes: {} },
+    { id: "r3", class: "foundation.group", name: "home-kids", attributes: {} },
     { id: "u1", class: "foundation.user", name: "anna", attributes: { state: "active" } },
     { id: "u2", class: "foundation.user", name: "bo", attributes: { state: "disabled" } },
     { id: "u3", class: "foundation.user", name: "cy", attributes: { state: "active" } },
@@ -85,7 +85,7 @@ console.log("== the match language ==");
     { type: "member-of", from: "u1", to: "r1", attributes: { roles: ["release-manager"] } },
     { type: "member-of", from: "u2", to: "r2" }, { type: "member-of", from: "u3", to: "r2", attributes: { roles: ["developer"] } },
   ]);
-  const single: StackRule = { id: "foundation.admins-single-person", kind: "sanity", type: "upkeep", on: "foundation.role", title: "one administrator", says: "{object.label} has one member, {related.member-of.names}.", severity: "warning", evaluate: "cmdb",
+  const single: StackRule = { id: "foundation.admins-single-person", kind: "sanity", type: "upkeep", on: "foundation.group", title: "one administrator", says: "{object.label} has one member, {related.member-of.names}.", severity: "warning", evaluate: "cmdb",
     match: { object: { name: { glob: "*-admins" } }, related: [{ relation: "member-of", walk: "inbound", count: { lte: 1 } }] } };
   const f = evaluateCmdbRule(single, view, {}, now);
   check(f.length === 1 && f[0].object.name === "home-admins", "count lte 1 over inbound member-of: only the group with one person");
@@ -94,7 +94,7 @@ console.log("== the match language ==");
   check(evaluateCmdbRule(empty, view, {}, now).map((x) => x.object.name).join() === "home-kids", "count eq 0: a group nobody is in");
   const disabled: StackRule = { ...single, id: "foundation.disabled-in", on: "foundation.user", match: { object: { attr: { state: "disabled" } }, related: [{ relation: "member-of" }] } };
   check(evaluateCmdbRule(disabled, view, {}, now).map((x) => x.object.name).join() === "bo", "an attribute and a relation: a disabled user still in groups");
-  const noRole: StackRule = { ...single, id: "foundation.no-role", on: "foundation.role", match: { related: [{ relation: "member-of", walk: "inbound", edge: { attr: { roles: { contains: "release-manager" } } }, count: { eq: 0 } }], not: { related: [{ relation: "member-of", walk: "inbound", count: { eq: 0 } }] } } };
+  const noRole: StackRule = { ...single, id: "foundation.no-role", on: "foundation.group", match: { related: [{ relation: "member-of", walk: "inbound", edge: { attr: { roles: { contains: "release-manager" } } }, count: { eq: 0 } }], not: { related: [{ relation: "member-of", walk: "inbound", count: { eq: 0 } }] } } };
   check(evaluateCmdbRule(noRole, view, {}, now).map((x) => x.object.name).join() === "work-admins", "an edge attribute (roles on a membership) and not");
   const ends: StackRule = { id: "x.ends", kind: "sanity", type: "upkeep", on: "x.token", title: "t", says: "s", evaluate: "cmdb", params: { warnDays: { default: 30, about: "a" }, criticalDays: { default: 7, about: "b" } },
     match: { object: { attr: { ends: { exists: true } } } },
