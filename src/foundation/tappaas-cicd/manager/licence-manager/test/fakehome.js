@@ -40,9 +40,10 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (c.revoked) return send(403, { error: "revoked", message: "this site key is revoked: stolen", notice: doc({ v: 1, type: "revoked", key: fp, site: "acme", reason: "stolen", at: new Date().toISOString() }) });
+    if (c.unknownKey && call !== "register") return send(401, { error: "unknown-key", message: "home does not know this key: register first" });
     if (call === "register") {
       if (j.name === "taken") return send(409, { error: "name-taken", message: "the name taken is taken" });
-      return send(200, { name: j.name, state: "pending" });
+      return send(200, { name: j.name, state: c.attachOnRegister ? "attached" : "pending" });
     }
     if (call === "ack") return c.ackFail ? send(500, { error: "internal", message: "try again" }) : send(200, { state: "acknowledged" });
     if (call === "rotate-key" || call === "leave") return send(200, { state: "ok" });
@@ -55,9 +56,11 @@ const server = http.createServer((req, res) => {
       validUntil: new Date(now + ((c.validDays ?? 21) - (c.ageDays || 0)) * 86400000).toISOString(),
       line: "stable",
       products: (c.products || []).map((m) => ({ product: m, module: m, path: `solutions/${m}`, state: "active", paidUntil: "2027-12-31", scope: { site: "acme" } })),
-      repositories: [{ url: `http://127.0.0.1:${port}/TAPPaaSBiz/TAPPaaSBiz`, branch: "stable" }, { url: `http://127.0.0.1:${port}/TAPPaaSBiz/TAPPaaS`, branch: "stable" }],
+      repositories: c.platformOnly ? [] : [{ url: `http://127.0.0.1:${port}/TAPPaaSBiz/TAPPaaSBiz`, branch: "stable" }, { url: `http://127.0.0.1:${port}/TAPPaaSBiz/TAPPaaS`, branch: "stable" }],
       accounts: { forge: "site-acme" },
     };
+    // The platform's own repository on the forge, for a site on main (the move off Codeberg).
+    if (c.platform) lic.repositories.push({ url: `http://127.0.0.1:${port}/tappaas/TAPPaaS`, branch: c.platformBranch || "main" });
     const tokens = [];
     if (c.issue) {
       n += 1;

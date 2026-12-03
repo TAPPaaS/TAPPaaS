@@ -196,6 +196,131 @@ out="$(gate update)"; rc=$?
 out="$(gate install)"; rc=$?
 [[ ${rc} -ne 0 ]] && grep -q 'paid module' <<<"${out}" && ok "…a new install of it is refused until the site has a licence" || bad "devops-manager install (rc ${rc}): ${out}"
 
+# ── the move off Codeberg main ───────────────────────────────────────
+# A site whose TAPPaaS repository follows Codeberg main registers under its own
+# site name, waits for approval, and is pointed at the platform's repository on
+# the forge. stable/staging and other repositories are never touched.
+msite() { # <dir> <name> <url> <branch>
+    mkdir -p "${FIX}/$1/cfg" "${FIX}/$1/user"
+    printf '{"name":"%s","repositories":[{"name":"TAPPaaS","url":"%s","branch":"%s","path":"%s/%s/TAPPaaS"}]}\n' "$2" "$3" "$4" "${FIX}" "$1" > "${FIX}/$1/cfg/site.json"
+    # site-manager stand-in: logs, and does what repository modify does to site.json.
+    cat > "${FIX}/$1/site-manager" <<SM
+#!/usr/bin/env bash
+echo "\$*" >> "${FIX}/$1/site-manager.log"
+[[ -f "${FIX}/$1/modify-fails" ]] && exit 1
+if [[ "\$1 \$2 \$3" == "repository modify TAPPaaS" ]]; then
+    jq --arg u "\$5" --arg b "\$7" '.repositories |= map(if .name == "TAPPaaS" then .url = \$u | .branch = \$b else . end)' "${FIX}/$1/cfg/site.json" > "${FIX}/$1/s.tmp" && mv "${FIX}/$1/s.tmp" "${FIX}/$1/cfg/site.json"
+fi
+SM
+    chmod +x "${FIX}/$1/site-manager"
+}
+MV() { # <dir> <args…>
+    local d="$1"; shift
+    HOME="${FIX}/${d}/user" GIT_CONFIG_NOSYSTEM=1 TAPPAAS_SECRETS_DIR="${FIX}/${d}/secrets" TAPPAAS_CONFIG="${FIX}/${d}/cfg" CONFIG_DIR="${FIX}/${d}/cfg" \
+    TAPPAAS_LICENCE_HOME_URL="http://127.0.0.1:${PORT}/api/licence/v1/" TAPPAAS_LICENCE_HOME_KEYS="${HOMEKEY}" TAPPAAS_LICENCE_TEST_HTTP=1 \
+    SITE_MANAGER_BIN="${FIX}/${d}/site-manager" LICENCE_MANAGER_BIN="licence-manager" TAPPAAS_LICENCE_CLUSTER_ID="cl-${d}" \
+    run_ts "node '${DIST}/manager/licence-manager/src/main.js' $*"
+}
+mstate() { jq -r "$2" "${FIX}/$1/cfg/platform-move.json" 2>/dev/null; }
+mcalls() { grep -c "\"fp\":\"$(MV "$1" show --json 2>/dev/null | jq -r '.fingerprint // "none"')\"" "${FIX}/home/calls.log" 2>/dev/null || echo 0; }
+siteurl() { jq -r '.repositories[0].url + " " + .repositories[0].branch' "${FIX}/$1/cfg/site.json"; }
+
+# stable and staging, on Codeberg or elsewhere: no call, no file, nothing moved.
+msite stab acme-stable "codeberg.org/TAPPaaS/TAPPaaS" stable
+msite stag acme-staging "https://codeberg.org/TAPPaaS/TAPPaaS.git" staging
+msite fork acme-fork "codeberg.org/AndreasJe/TAPPaaS" main
+ctl '{"state":"pending"}'
+n="$(calls)"
+for d in stab stag fork; do MV "${d}" sync --nightly >/dev/null 2>&1 || bad "${d}: nightly sync failed"; done
+[[ "$(calls)" == "${n}" && ! -e "${FIX}/stab/cfg/platform-move.json" && ! -e "${FIX}/stag/cfg/platform-move.json" && ! -e "${FIX}/fork/cfg/platform-move.json" && ! -e "${FIX}/stab/secrets" ]] \
+    && ok "move: a stable, a staging and a fork's main site make no call and write nothing" || bad "move: stable/staging touched ($(calls) vs ${n})"
+[[ "$(siteurl stab)" == "codeberg.org/TAPPaaS/TAPPaaS stable" && "$(siteurl stag)" == "https://codeberg.org/TAPPaaS/TAPPaaS.git staging" ]] && ok "…their repositories are as they were" || bad "stable/staging url changed"
+
+# register, pending
+msite erik erik-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+out="$(MV erik sync --nightly 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(mstate erik .state)" == "pending" && "$(mstate erik .site)" == "erik-dev" ]] && ok "move: a Codeberg-main site registers under its own site name, pending" || bad "move register (rc ${rc}): ${out}"
+grep '"call":"register"' "${FIX}/home/calls.log" | tail -1 | jq -e '.body.name == "erik-dev" and .signed' >/dev/null && ok "…the registration is a signed call with the site's name" || bad "move register call"
+grep -q 'Warning' <<<"${out}" && bad "…pending logs a warning: ${out}" || ok "…logged at Info"
+MV erik sync --nightly >/dev/null 2>&1; [[ "$(mstate erik .state)" == "pending" && "$(grep -c '"call":"register"' "${FIX}/home/calls.log")" -ge 1 ]] && ok "…the next night syncs, still pending, no second registration" || bad "pending again"
+[[ "$(grep -c '"body":{"name":"erik-dev"' "${FIX}/home/calls.log")" == "1" ]] && ok "…registered once" || bad "registered twice"
+grep -q 'waits for approval' <<<"$(mstate erik .message)" && ok "…the notice says it waits for approval" || bad "pending words: $(mstate erik .message)"
+[[ -z "$(cat "${FIX}/erik/site-manager.log" 2>/dev/null)" && "$(siteurl erik)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ok "…and the site stays on Codeberg main" || bad "pending moved the site"
+
+# approved, without the platform's repository yet
+ctl '{"products":[],"issue":"good","platformOnly":true}'
+MV erik sync --nightly >/dev/null 2>&1
+[[ "$(mstate erik .state)" == "waiting-platform" && "$(siteurl erik)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ok "move: approved, no platform repository in the licence: waits, stays" || bad "waiting-platform: $(mstate erik .state)"
+
+# approved with the platform line, --no-switch (the migration's run)
+ctl '{"products":[],"issue":"good","platformOnly":true,"platform":true}'
+out="$(MV erik sync --nightly --no-switch 2>&1)"
+[[ -z "$(cat "${FIX}/erik/site-manager.log" 2>/dev/null)" && "$(siteurl erik)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && grep -q 'next nightly update' <<<"${out}" && ok "move: --no-switch syncs the licence and leaves the repository for the next night" || bad "no-switch: ${out}"
+
+# switch
+out="$(MV erik sync --nightly 2>&1)"; rc=$?
+[[ ${rc} -eq 0 && "$(siteurl erik)" == "127.0.0.1:${PORT}/tappaas/TAPPaaS main" && "$(mstate erik .state)" == "moved" ]] && ok "move: approved with the platform line: TAPPaaS points at the forge's tappaas/TAPPaaS main" || bad "switch (rc ${rc}): ${out} / $(siteurl erik)"
+grep -qx "repository modify TAPPaaS --url 127.0.0.1:${PORT}/tappaas/TAPPaaS --branch main" "${FIX}/erik/site-manager.log" && ok "…through site-manager repository modify, once" || bad "modify call: $(cat "${FIX}/erik/site-manager.log")"
+helper="$(HOME="${FIX}/erik/user" git config --global --get-all "credential.http://127.0.0.1:${PORT}/tappaas/TAPPaaS.helper" | paste -sd'|' -)"
+[[ "${helper}" == "|!licence-manager credential" ]] && ok "…with this manager as its credential helper, for that repository only" || bad "platform helper: ${helper}"
+cred="$(printf 'protocol=http\nhost=127.0.0.1:%s\npath=tappaas/TAPPaaS.git\n\n' "${PORT}" | MV erik credential get 2>/dev/null)"
+grep -q '^username=site-acme$' <<<"${cred}" && ok "…and git gets the site's token for it" || bad "platform credential: ${cred}"
+MV erik sync --nightly >/dev/null 2>&1
+[[ "$(grep -c 'repository modify' "${FIX}/erik/site-manager.log")" == "1" && -n "$(HOME="${FIX}/erik/user" git config --global --get-all "credential.http://127.0.0.1:${PORT}/tappaas/TAPPaaS.helper")" ]] && ok "…the next sync moves nothing again and keeps the helper" || bad "after move"
+grep -q 'repository add' "${FIX}/erik/site-manager.log" && bad "…the platform repository was added as a repository" || ok "…and never adds it as a second repository"
+
+# name taken, then registered by hand under another name
+msite tk taken "codeberg.org/TAPPaaS/TAPPaaS" main
+ctl '{"state":"pending"}'
+MV tk sync --nightly >/dev/null 2>&1 && [[ "$(mstate tk .state)" == "name-taken" ]] && grep -q 'register --name' <<<"$(mstate tk .message)" && ok "move: a taken name: exit 0, a notice that says how to pick another" || bad "name-taken: $(mstate tk .state)"
+MV tk show --json 2>/dev/null | jq -e '.registered == false' >/dev/null && ok "…not registered" || bad "taken registered"
+MV tk register --name taken-2 >/dev/null 2>&1 && [[ "$(mstate tk .state)" == "pending" && "$(mstate tk .site)" == "taken-2" ]] && ok "…register --name by hand: pending under the new name" || bad "register by hand: $(mstate tk .state)"
+
+# a name that cannot be a site name
+msite bn "Erik's Site" "codeberg.org/TAPPaaS/TAPPaaS" main
+n="$(calls)"; MV bn sync --nightly >/dev/null 2>&1 && [[ "$(mstate bn .state)" == "bad-name" && "$(calls)" == "${n}" ]] && ok "move: a site name that cannot be used: a notice, no call" || bad "bad-name: $(mstate bn .state)"
+
+# refused: revoked, and a registration home no longer knows
+msite rv qualiware-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+MV rv sync --nightly >/dev/null 2>&1
+ctl '{"revoked":true}'
+MV rv sync --nightly >/dev/null 2>&1 && [[ "$(mstate rv .state)" == "refused" && "$(siteurl rv)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ok "move: refused (revoked): exit 0, a notice, the site stays" || bad "refused: $(mstate rv .state)"
+grep -q 'did not approve' <<<"$(mstate rv .message)" && ok "…in plain words" || bad "refused words"
+msite uk lapsed-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+ctl '{"state":"pending"}'; MV uk sync --nightly >/dev/null 2>&1
+ctl '{"unknownKey":true}'
+MV uk sync --nightly >/dev/null 2>&1 && [[ "$(mstate uk .state)" == "refused" ]] && grep -q '30 days' <<<"$(mstate uk .message)" && ok "move: a registration that lapsed at home: refused, said why" || bad "unknown key: $(mstate uk .state)"
+
+# home out of reach while registering
+msite dn down-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+ctl '{"down":true}'
+MV dn sync --nightly >/dev/null 2>&1 && [[ "$(mstate dn .state)" == "unreachable" ]] && ok "move: home out of reach: exit 0, the next night tries again" || bad "unreachable: $(mstate dn .state)"
+ctl '{"state":"pending"}'
+MV dn sync --nightly >/dev/null 2>&1 && [[ "$(mstate dn .state)" == "pending" ]] && ok "…and does" || bad "unreachable retry: $(mstate dn .state)"
+
+# auto-approved at registration, and a switch that fails
+msite af auto-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+touch "${FIX}/af/modify-fails"
+ctl '{"attachOnRegister":true,"products":[],"issue":"good","platformOnly":true,"platform":true}'
+MV af sync --nightly >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 && "$(mstate af .state)" == "switch-failed" && "$(siteurl af)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ok "move: registered and approved in one night; a failed switch: exit 0, a notice, stays" || bad "switch-failed (rc ${rc}): $(mstate af .state)"
+rm -f "${FIX}/af/modify-fails"
+MV af sync --nightly >/dev/null 2>&1 && [[ "$(mstate af .state)" == "moved" && "$(siteurl af)" == "127.0.0.1:${PORT}/tappaas/TAPPaaS main" ]] && ok "…the next night moves it" || bad "retry switch: $(mstate af .state)"
+
+# a site already on the forge (hrossen): the platform line in its licence changes nothing
+msite hr hr-site "forgejo.tappaas.org/tappaas/TAPPaaS" main
+ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","platform":true}'
+MV hr register --name hr-site >/dev/null 2>&1; MV hr sync --nightly >/dev/null 2>&1
+[[ ! -e "${FIX}/hr/cfg/platform-move.json" ]] && ! grep -q 'modify' "${FIX}/hr/site-manager.log" 2>/dev/null && [[ -z "$(HOME="${FIX}/hr/user" git config --global --get-all "credential.http://127.0.0.1:${PORT}/tappaas/TAPPaaS.helper")" ]] \
+    && ok "move: a site already on the forge: no move, no file, the platform's credential left to the subscription" || bad "forge site touched"
+
+# check never moves a repository
+msite ck check-dev "codeberg.org/TAPPaaS/TAPPaaS" main
+ctl '{"attachOnRegister":true,"products":["tool"],"issue":"good","platform":true,"ageDays":2}'
+MV ck register --name check-dev >/dev/null 2>&1
+MV ck check tool >/dev/null 2>&1
+[[ "$(siteurl ck)" == "codeberg.org/TAPPaaS/TAPPaaS main" ]] && ! grep -q 'modify' "${FIX}/ck/site-manager.log" 2>/dev/null && ok "move: check's own sync never moves the repository" || bad "check moved the site"
+
 n="$(calls)"; out="$(TAPPAAS_SIMULATE=1 LM sync 2>&1)"
 [[ "$(calls)" == "${n}" ]] && grep -q 'simulate' <<<"${out}" && ok "simulated, sync says it and does not call home" || bad "simulated sync called home"
 

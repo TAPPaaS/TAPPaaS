@@ -5,7 +5,7 @@ The site's key, its licence from TAPPaaS, and the tokens it reads the paid modul
 | | |
 |---|---|
 | Owns | `~/secrets/licence/` (mode 700): `site-key.pem`, `licence.json`, `tokens.json`, `state.json` |
-| Writes | `~/secrets/artifact-keeper.json` (the site's Artifact Keeper token, once it has one); git's per-repository credential helper |
+| Writes | `~/secrets/artifact-keeper.json` (the site's Artifact Keeper token, once it has one); git's per-repository credential helper; `config/platform-move.json` (a site moving off Codeberg main) |
 | Calls | home, `https://licence.tappaas.org/api/licence/v1/`: register, sync, rotate-key, leave. Nothing else, and never from a site that did not register |
 | Runs | `curl` and `git`, on its PATH from its nix build |
 
@@ -25,6 +25,25 @@ Every call is signed with the site key, with a time and a number used once, so a
 cannot be replayed. `show --last-call` prints exactly what the last call sent: the site's name,
 its TAPPaaS version and line, the paid modules installed and their versions, a fingerprint of
 the cluster, and the names (never the values) of the tokens it holds.
+
+## A site on Codeberg main moves to the forge
+
+TAPPaaS main on Codeberg no longer changes. A site whose TAPPaaS repository follows
+`codeberg.org/TAPPaaS/TAPPaaS` branch `main` moves itself to the TAPPaaS forge:
+
+1. The nightly update (and, the night the code arrives, migration 0032) registers the site with
+   home under its own site name (`site.json` `name`), as `register --name` does.
+2. TAPPaaS approves it. Until then the site stays where it is.
+3. Once the licence names the platform's repository on the forge (`tappaas/TAPPaaS`, branch
+   `main`), the nightly `sync` makes this manager that repository's credential helper and runs
+   `site-manager repository modify TAPPaaS --url <forge>/tappaas/TAPPaaS --branch main`. The
+   update that follows pulls from the forge.
+
+A site on staging or stable, a fork, or a site already on the forge is never touched, and the
+`check` verb never moves anything. Pending, refused, a taken name or a failed switch leave the
+site on Codeberg main and write `config/platform-move.json`, which the Health page shows as a
+plain notice (`platform-move`); none of them fails an update. A taken name: `licence-manager
+register --name <another>`, and the next night does the rest.
 
 ## The rules
 
@@ -56,7 +75,7 @@ subscription repo add` and `repo-token set` refuse such a repository. The platfo
 
 ```
 licence-manager register --name <name>
-licence-manager sync [--nightly] [--no-repositories]
+licence-manager sync [--nightly] [--no-repositories] [--no-switch]
 licence-manager show [--json] [--last-call]
 licence-manager check <module> [--for install|update] [--no-sync]
 licence-manager rotate-key

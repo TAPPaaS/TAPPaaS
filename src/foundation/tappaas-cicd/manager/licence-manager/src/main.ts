@@ -28,6 +28,7 @@ import { checkInstall, checkUpdate, expired, Known, Licence, openLicence, openRe
 import { postJson, probe, Unreachable } from "./http";
 import { HeldToken, State, Store, System } from "./store";
 import * as G from "./git";
+import * as M from "./move";
 
 const VERSION = "0.1.0";
 export const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
@@ -52,8 +53,12 @@ export const HELP: HelpSpec = {
       options: [
         ["--nightly", "As the nightly update runs it: never fails the night; a site that never registered makes no call."],
         ["--no-repositories", "Leave the site's repository registrations as they are (credentials are still set)."],
+        ["--no-switch", "A site that follows TAPPaaS main on Codeberg registers and syncs, but its TAPPaaS repository is not moved to the forge in this run."],
       ],
-      details: "Sends home exactly what `show --last-call` prints: the site's name, its TAPPaaS version and line,\nthe paid modules installed with their versions, a fingerprint of the cluster, and the names (never\nthe values) of the tokens it holds.",
+      details: "Sends home exactly what `show --last-call` prints: the site's name, its TAPPaaS version and line,\nthe paid modules installed with their versions, a fingerprint of the cluster, and the names (never\nthe values) of the tokens it holds.\n\n" +
+        "A site whose TAPPaaS repository follows main on Codeberg registers with home under its own site\n" +
+        "name, and once TAPPaaS approves it, is moved to the platform's repository on the forge. Where that\n" +
+        "stands is in config/platform-move.json and on the Health page.",
     },
     { usage: "show [--json] [--last-call]", effect: "read", options: [["--json", "The state as JSON (never a token)."], ["--last-call", "Exactly what the last call home sent, and its result."]] },
     {
@@ -188,11 +193,10 @@ function handleRevoked(store: Store, e: HomeRefusal): void {
 
 // ── register ─────────────────────────────────────────────────────────
 
-function register(store: Store, name: string): number {
-  if (!homeConfigured()) die(`${NO_HOME}: update TAPPaaS, then register`);
-  if (!NAME_RE.test(name)) die("--name: lower-case letters, digits and dashes, 1 to 32, starting and ending with a letter or digit");
-  const st = store.state();
-  if (st.revoked) die("this site's key is revoked: leave (licence-manager leave --confirm) and register again");
+type Registered = { ok: true; name: string; state: string } | { ok: false; code: "name-taken" | "refused" | "unreachable"; why: string };
+
+// The call itself: makes the key once, registers the name with home.
+function registerCall(store: Store, name: string): Registered {
   if (!store.hasKey()) {
     store.saveKey(S.newPrivateKey());
     info(`made the site key in ${store.keyFile} (it never leaves this mothership)`);
@@ -202,8 +206,9 @@ function register(store: Store, name: string): number {
   try {
     r = callHome(store, key, "register", { name, publicKey: S.publicKeyB64(key) });
   } catch (e) {
-    if (e instanceof HomeRefusal && e.code === "name-taken") die(`the name ${name} is taken: pick another`);
-    if (e instanceof HomeRefusal || e instanceof Unreachable) die(`home refused or did not answer: ${e.message}`);
+    if (e instanceof HomeRefusal && e.code === "name-taken") return { ok: false, code: "name-taken", why: `the name ${name} is taken` };
+    if (e instanceof HomeRefusal) return { ok: false, code: "refused", why: e.message };
+    if (e instanceof Unreachable) return { ok: false, code: "unreachable", why: e.message };
     throw e;
   }
   store.updateState((s) => {
@@ -211,9 +216,23 @@ function register(store: Store, name: string): number {
     s.registeredAt = s.registeredAt ?? new Date().toISOString();
     s.homeState = r.state === "attached" ? "licensed" : "pending";
   });
+  return { ok: true, name: String(r.name ?? name), state: String(r.state ?? "pending") };
+}
+
+function register(store: Store, cfg: string, name: string): number {
+  if (!homeConfigured()) die(`${NO_HOME}: update TAPPaaS, then register`);
+  if (!NAME_RE.test(name)) die("--name: lower-case letters, digits and dashes, 1 to 32, starting and ending with a letter or digit");
+  const st = store.state();
+  if (st.revoked) die("this site's key is revoked: leave (licence-manager leave --confirm) and register again");
+  const r = registerCall(store, name);
+  if (!r.ok) {
+    if (r.code === "name-taken") die(`the name ${name} is taken: pick another`);
+    die(`home refused or did not answer: ${r.why}`);
+  }
+  if (M.followsCodebergMain(cfg)) M.writeMove(cfg, "pending", M.WORDS.pending(r.name), r.name);
   info(`${GN}registered${CL} as ${r.name} (${r.state})`);
   info(`Send TAPPaaS this name: ${r.name}`);
-  info(`             or this key fingerprint: ${S.fingerprint(key)}`);
+  info(`             or this key fingerprint: ${S.fingerprint(store.key())}`);
   info("Once TAPPaaS has attached the site, `licence-manager sync` (and every nightly update) brings the licence.");
   return 0;
 }
@@ -338,12 +357,20 @@ function repoPath(url: string): string {
   }
 }
 
+// The platform's own repository, in either of its places: never registered by
+// sync (the site's TAPPaaS repository is moved, not added).
+function isPlatform(path: string): boolean {
+  return path === PLATFORM_REPOSITORY || path === M.MAIN_PLATFORM_PATH;
+}
+
 function applyRepositories(store: Store, cfg: string, l: Licence, register: boolean): string[] {
   const notes: string[] = [];
   const st = store.state();
   // The platform's own line keeps the subscription's credential (site-manager
-  // subscription): moving a site between lines stays its operator's act.
-  const want = l.repositories.map((r) => r.url).filter((u) => repoPath(u) !== PLATFORM_REPOSITORY);
+  // subscription): moving a site between lines stays its operator's act. The
+  // one exception is the move off Codeberg main (move.ts): once that pointed the
+  // site at the forge, the helper for that repository is this manager's.
+  const want = l.repositories.map((r) => r.url).filter((u) => !isPlatform(repoPath(u)) || u === st.platformHelper);
   for (const u of want) G.setHelper(u);
   for (const u of st.helpers ?? []) if (!want.includes(u)) G.removeHelper(u);
   const added = new Set(st.repositoriesAdded ?? []);
@@ -353,7 +380,7 @@ function applyRepositories(store: Store, cfg: string, l: Licence, register: bool
       const u = new URL(r.url);
       const path = u.pathname.replace(/^\/+/, "").replace(/\.git$/, "");
       const bare = `${u.host}/${path}`;
-      if (path === PLATFORM_REPOSITORY || have.includes(bare)) continue;
+      if (isPlatform(path) || have.includes(bare)) continue;
       const signers = signersFor(path);
       if (!signers.length) {
         notes.push(`${path}: not registered, this release names no signers for it`);
@@ -403,7 +430,84 @@ function homeConfigured(): boolean {
   return trustedKeys().size > 0;
 }
 
-function sync(store: Store, cfg: string, nightly: boolean, registerRepos: boolean): number {
+// ── the move off Codeberg main (move.ts) ─────────────────────────────
+
+// A site that follows Codeberg main and never registered: register it under its
+// own site name. True when it is registered now. Never fails the night.
+function startMove(store: Store, cfg: string): boolean {
+  const name = M.siteName(cfg);
+  if (!NAME_RE.test(name)) {
+    M.writeMove(cfg, "bad-name", M.WORDS.badName(name), name);
+    info(`this site follows TAPPaaS main on Codeberg; its name "${name}" cannot be a TAPPaaS site name: register it with licence-manager register --name <name>`);
+    return false;
+  }
+  if (store.state().revoked) return false;
+  info(`this site follows TAPPaaS main on Codeberg, which no longer changes: registering it with TAPPaaS as ${name}`);
+  const r = registerCall(store, name);
+  if (r.ok) {
+    M.writeMove(cfg, "pending", M.WORDS.pending(r.name), r.name);
+    info(`  registered as ${r.name} (${r.state}); key ${S.fingerprint(store.key())}`);
+    return true;
+  }
+  if (r.code === "name-taken") M.writeMove(cfg, "name-taken", M.WORDS.nameTaken(name), name);
+  else if (r.code === "refused") M.writeMove(cfg, "refused", M.WORDS.refused(name, r.why), name);
+  else M.writeMove(cfg, "unreachable", M.WORDS.unreachable(r.why), name);
+  info(`  not registered: ${r.why}; the site stays on Codeberg main`);
+  return false;
+}
+
+// The licence is in: point the site's TAPPaaS repository at the platform's
+// repository on the forge, once the licence names it. Returns notes.
+function movePlatform(store: Store, cfg: string, l: Licence, switchNow: boolean): string[] {
+  const name = store.state().name ?? M.siteName(cfg);
+  const repo = M.platformRepo(l);
+  const doc = M.readMove(cfg);
+  if (!M.followsCodebergMain(cfg)) {
+    // Moved (here, or by hand) since: say so once.
+    if (doc && doc.state !== "moved" && repo && M.followsRepo(cfg, repo)) M.writeMove(cfg, "moved", M.WORDS.moved(repo.url), name, repo.url);
+    return [];
+  }
+  if (!repo || repo.branch !== "main") {
+    M.writeMove(cfg, "waiting-platform", M.WORDS.waitingPlatform(name), name);
+    return ["approved; the licence does not name the platform's repository on the forge yet: the site stays on Codeberg main"];
+  }
+  if (!store.tokens().forge) {
+    M.writeMove(cfg, "waiting-platform", M.WORDS.waitingPlatform(name), name, repo.url);
+    return ["approved; no forge token yet: the site stays on Codeberg main"];
+  }
+  if (!switchNow) return [`approved; TAPPaaS moves to ${repo.url} (${repo.branch}) in the next nightly update`];
+  G.setHelper(repo.url);
+  store.updateState((s) => {
+    s.platformHelper = repo.url;
+    s.helpers = [...new Set([...(s.helpers ?? []), repo.url])];
+  });
+  info(`moving TAPPaaS from Codeberg main to ${repo.url} (${repo.branch})`);
+  const res = spawnGuarded(process.env.SITE_MANAGER_BIN || "site-manager", ["repository", "modify", "TAPPaaS", "--url", M.bareUrl(repo.url), "--branch", repo.branch], { encoding: "utf8", stdio: "inherit" });
+  if (res.status === 0 && !M.followsCodebergMain(cfg)) {
+    M.writeMove(cfg, "moved", M.WORDS.moved(repo.url), name, repo.url);
+    return [`TAPPaaS now follows ${repo.url} (${repo.branch}); the next update comes from there`];
+  }
+  const why = res.status === 0 ? "site.json still names Codeberg" : `site-manager repository modify exit ${res.status ?? "signal"}`;
+  M.writeMove(cfg, "switch-failed", M.WORDS.switchFailed(repo.url, why), name, repo.url);
+  return [`moving TAPPaaS to ${repo.url} failed (${why}); the site stays on Codeberg main and the next nightly update tries again`];
+}
+
+// What home answered, for a site that is moving: pending, refused.
+function noteMove(cfg: string, store: Store, state: "pending" | "refused", why = ""): void {
+  if (!M.followsCodebergMain(cfg)) return;
+  const name = store.state().name ?? M.siteName(cfg);
+  M.writeMove(cfg, state, state === "pending" ? M.WORDS.pending(name) : M.WORDS.refused(name, why), name);
+}
+
+interface SyncOpts {
+  nightly: boolean;
+  registerRepos: boolean;
+  move: boolean; // may register a site that follows Codeberg main, and record the move
+  switchNow: boolean; // may point its TAPPaaS repository at the forge
+}
+
+function sync(store: Store, cfg: string, o: SyncOpts): number {
+  const { nightly, registerRepos } = o;
   if (!homeConfigured()) {
     if (!nightly) info(`${NO_HOME}: nothing to sync`);
     return 0;
@@ -415,11 +519,19 @@ function sync(store: Store, cfg: string, nightly: boolean, registerRepos: boolea
     }
     die(msg);
   };
+  const moving = o.move && M.followsCodebergMain(cfg);
   if (!store.hasKey() || !store.state().name) {
-    if (nightly) return 0; // never registered: never calls
-    die("this site is not registered: licence-manager register --name <site name>");
+    if (moving) {
+      if (!startMove(store, cfg)) return 0;
+    } else {
+      if (nightly) return 0; // never registered: never calls
+      die("this site is not registered: licence-manager register --name <site name>");
+    }
   }
-  if (store.state().revoked) return soft(`this site's key is revoked (${known(store).revoked?.reason ?? "see show"}): nothing is fetched from home`);
+  if (store.state().revoked) {
+    if (moving) noteMove(cfg, store, "refused", known(store).revoked?.reason ?? "the registration is revoked");
+    return soft(`this site's key is revoked (${known(store).revoked?.reason ?? "see show"}): nothing is fetched from home`);
+  }
   const key = store.key();
   resendAcks(store, key, known(store).licence);
   let r: Record<string, unknown>;
@@ -428,6 +540,9 @@ function sync(store: Store, cfg: string, nightly: boolean, registerRepos: boolea
   } catch (e) {
     if (e instanceof HomeRefusal) {
       handleRevoked(store, e);
+      if (moving && (e.code === "revoked" || e.code === "unknown-key" || e.code === "retired")) {
+        noteMove(cfg, store, "refused", e.code === "unknown-key" ? "home no longer knows this registration; it lapses when not approved within 30 days" : e.message);
+      }
       return soft(`home refused: ${e.message}`);
     }
     if (e instanceof Unreachable) return soft(`home did not answer (${e.message}); the licence held stays as it is`);
@@ -437,20 +552,22 @@ function sync(store: Store, cfg: string, nightly: boolean, registerRepos: boolea
     store.updateState((s) => {
       s.homeState = "pending";
     });
+    if (moving) noteMove(cfg, store, "pending");
     info(`registered as ${store.state().name}, waiting for TAPPaaS (send them the name or the fingerprint ${S.fingerprint(key)})`);
     return 0;
   }
-  const o = openLicence(r.licence, trustedKeys(), S.fingerprint(key));
-  if (!o.ok) return soft(`the licence home sent is refused: ${o.why}; the licence held stays as it is`);
+  const lic = openLicence(r.licence, trustedKeys(), S.fingerprint(key));
+  if (!lic.ok) return soft(`the licence home sent is refused: ${lic.why}; the licence held stays as it is`);
   store.saveLicence(r.licence);
   store.updateState((s) => {
     s.homeState = "licensed";
     delete s.revoked;
   });
-  const notes = takeTokens(store, key, o.licence, Array.isArray(r.tokens) ? (r.tokens as IssuedToken[]) : []);
-  notes.push(...applyRepositories(store, cfg, o.licence, registerRepos));
+  const notes = takeTokens(store, key, lic.licence, Array.isArray(r.tokens) ? (r.tokens as IssuedToken[]) : []);
+  notes.push(...applyRepositories(store, cfg, lic.licence, registerRepos));
+  if (o.move) notes.push(...movePlatform(store, cfg, lic.licence, o.switchNow));
   for (const e of Array.isArray(r.errors) ? (r.errors as string[]) : []) notes.push(`home: ${e}`);
-  info(`${GN}licensed${CL} until ${o.licence.validUntil.slice(0, 10)}: ${o.licence.products.map((p) => `${p.module} (${p.state})`).join(", ") || "no paid module"}`);
+  info(`${GN}licensed${CL} until ${lic.licence.validUntil.slice(0, 10)}: ${lic.licence.products.map((p) => `${p.module} (${p.state})`).join(", ") || "no paid module"}`);
   for (const n of notes) info(`  ${n}`);
   return 0;
 }
@@ -517,7 +634,7 @@ function check(store: Store, cfg: string, module: string, forWhat: string, mayCa
   let k = known(store);
   if (mayCall && k.registered && !k.revoked && stale(k.licence)) {
     try {
-      sync(store, cfg, true, false);
+      sync(store, cfg, { nightly: true, registerRepos: false, move: false, switchNow: false });
     } catch (e) {
       if (!(e instanceof DieError)) throw e;
     }
@@ -616,10 +733,10 @@ export function run(argv: string[]): number {
     case "register": {
       const name = opt(args, "--name");
       if (!name) die("register --name <name>");
-      return register(store, name);
+      return register(store, cfg, name);
     }
     case "sync":
-      return sync(store, cfg, args.includes("--nightly"), !args.includes("--no-repositories"));
+      return sync(store, cfg, { nightly: args.includes("--nightly"), registerRepos: !args.includes("--no-repositories"), move: true, switchNow: !args.includes("--no-switch") });
     case "show":
       return show(store, cfg, args.includes("--json"), args.includes("--last-call"));
     case "check": {
