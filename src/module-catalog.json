@@ -285,6 +285,12 @@
       "stack": "devops"
     },
     {
+      "moduleName": "static-target",
+      "moduleJson": "src/devops/static-target/static-target.json",
+      "vmid": 384,
+      "stack": "devops"
+    },
+    {
       "moduleName": "woodpecker-builder",
       "moduleJson": "src/devops/woodpecker-builder/woodpecker-builder.json",
       "vmid": 356,

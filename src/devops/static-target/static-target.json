@@ -1,0 +1,53 @@
+{
+  "description": "Static deploy target — a small web server that follows one line of a project's builds: it installs the newest build, runs the build's own tests against itself and reports the result on the commit. An Environment asks the site for one; the devops Stack's manager tells it what to follow.",
+  "displayName": "Static deploy target",
+  "kind": "vm",
+  "version": "0.1.0",
+  "stack": "devops",
+  "releaseDate": "2026-12-03",
+  "maintainer": "@larsrossen",
+  "status": "Development",
+  "vmname": "static-target",
+  "vmid": 384,
+  "vmtag": "TAPPaaS,App,Deploy",
+  "zone0": null,
+  "dependsOn": [
+    "cluster:vm",
+    "templates:nixos"
+  ],
+  "integratesWith": [
+    "logging:logs"
+  ],
+  "provides": [],
+  "environmentMayRequest": {
+    "fields": [],
+    "most": 4
+  },
+  "stackCredential": {
+    "kind": "ssh-user",
+    "port": 22,
+    "contract": "static-target-configure/1"
+  },
+  "config": {
+    "cluster:vm": {
+      "cores": 1,
+      "coresSmallLarge": [1, 2],
+      "memory": 1024,
+      "memorySmallLarge": [512, 2048],
+      "diskSize": "16G",
+      "diskSmallLarge": ["16G", "64G"],
+      "thinDisk": true,
+      "storage": "tanka1",
+      "imageType": "clone",
+      "image": "8080",
+      "bridge0": "lan"
+    }
+  },
+  "ports": [
+    {
+      "port": 8080,
+      "protocol": "TCP",
+      "description": "the installed build, served by nginx inside the Environment's zone"
+    }
+  ]
+}
