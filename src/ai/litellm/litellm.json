@@ -26,7 +26,7 @@
   "provides": [
     "models"
   ],
-  "appVersion": "1.103.3",
+  "appVersion": "1.112.1",
   "config": {
     "cluster:vm": {
       "cores": 4,
