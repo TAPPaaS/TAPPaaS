@@ -26,6 +26,9 @@ run_ts() {
     elif command -v nix-shell >/dev/null 2>&1; then nix-shell -p typescript nodejs_22 curl git --run "$1"
     else return 127; fi
 }
+# The fake home and the CLI run outside run_ts, so they need node on PATH or
+# the one nix-shell would give (the mothership has node only in the managers).
+NODE="$(command -v node || run_ts 'command -v node' 2>/dev/null | tail -1)"
 DIST="${HERE}/dist-test"
 rm -rf -- "${DIST}"
 run_ts "tsc --noEmit -p '${HERE}/tsconfig.json'" >/dev/null 2>&1 && ok "tsc --noEmit clean (src)" || bad "tsc --noEmit reported type errors (src)"
@@ -45,7 +48,7 @@ echo '{"name":"acme","repositories":[{"name":"TAPPaaS","url":"https://github.com
 printf '#!/bin/sh\necho "$*" >> "%s/site-manager.log"\n' "${FIX}" > "${FIX}/bin/site-manager"; chmod +x "${FIX}/bin/site-manager"
 ctl() { echo "$1" > "${FIX}/home/control.json"; }
 ctl '{"state":"pending"}'
-node "${HERE}/test/fakehome.js" "${DIST}/manager/licence-manager/src/sigs.js" "${FIX}/home" >/dev/null 2>&1 &
+"${NODE}" "${HERE}/test/fakehome.js" "${DIST}/manager/licence-manager/src/sigs.js" "${FIX}/home" >/dev/null 2>&1 &
 HOMEPID=$!
 for _ in $(seq 1 100); do [[ -s "${FIX}/home/port" ]] && break; sleep 0.1; done
 PORT="$(cat "${FIX}/home/port" 2>/dev/null)"
@@ -61,7 +64,7 @@ calls() { grep -c . "${FIX}/home/calls.log" 2>/dev/null || echo 0; }
 mkdir -p "${FIX}/lmbin"
 cat > "${FIX}/lmbin/licence-manager" <<WRAP
 #!/usr/bin/env bash
-TAPPAAS_SECRETS_DIR="${FIX}/secrets" TAPPAAS_CONFIG="${FIX}/cfg" TAPPAAS_LICENCE_HOME_KEYS="\${HOMEKEY_W}" TAPPAAS_LICENCE_TEST_HTTP=1 exec node "${DIST}/manager/licence-manager/src/main.js" "\$@"
+TAPPAAS_SECRETS_DIR="${FIX}/secrets" TAPPAAS_CONFIG="${FIX}/cfg" TAPPAAS_LICENCE_HOME_KEYS="\${HOMEKEY_W}" TAPPAAS_LICENCE_TEST_HTTP=1 exec ${NODE} "${DIST}/manager/licence-manager/src/main.js" "\$@"
 WRAP
 chmod +x "${FIX}/lmbin/licence-manager"
 export HOMEKEY_W="${HOMEKEY}"
@@ -186,7 +189,7 @@ LM0 register --name hr >/dev/null 2>&1 && bad "register without a home key" || o
 [[ "$(calls)" == "${n}" ]] && ok "…and still nothing called home" || bad "placeholder called home"
 cat > "${FIX}/bin/lm0" <<WRAP
 #!/usr/bin/env bash
-HOME="${FIX}/user0" TAPPAAS_SECRETS_DIR="${FIX}/secrets0" TAPPAAS_CONFIG="${FIX}/cfg0" TAPPAAS_LICENCE_HOME_URL="http://127.0.0.1:${PORT}/api/licence/v1/" TAPPAAS_LICENCE_HOME_KEYS="" exec node "${DIST}/manager/licence-manager/src/main.js" "\$@"
+HOME="${FIX}/user0" TAPPAAS_SECRETS_DIR="${FIX}/secrets0" TAPPAAS_CONFIG="${FIX}/cfg0" TAPPAAS_LICENCE_HOME_URL="http://127.0.0.1:${PORT}/api/licence/v1/" TAPPAAS_LICENCE_HOME_KEYS="" exec ${NODE} "${DIST}/manager/licence-manager/src/main.js" "\$@"
 WRAP
 chmod +x "${FIX}/bin/lm0"
 gate() { CONFIG_DIR="${FIX}/cfg0" TAPPAAS_LICENCE_CMD="${FIX}/bin/lm0" bash -c '. "$1/../../lib/common-install-routines.sh" >/dev/null 2>&1; licence_gate "$2" devops-manager "$3" "$4"' _ "${HERE}" "${FIX}/cfg0/devops-manager-tappaas.json" "$1" "${FIX}/biz/managers/devops-manager" 2>&1; }
