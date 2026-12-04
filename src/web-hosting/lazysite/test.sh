@@ -23,9 +23,18 @@ info "${BOLD}lazysite on ${TARGET}${CL}"
 remote "exit 0" || { fail "cannot reach tappaas@${TARGET}"; echo "Results: ${PASSED} passed, ${FAILED} failed"; exit 1; }
 
 # 1. The renderer, the web server and the content pull run; the renderer is not root.
-for u in lazysite.socket lazysite.service nginx.service lazysite-pull.timer; do
+for u in lazysite.socket nginx.service lazysite-pull.timer; do
     [[ "$(remote "systemctl is-active ${u}")" == "active" ]] && pass "${u} is active" || fail "${u} is not active"
 done
+# The socket starts the renderer at the first request, so after a reboot it is
+# rightly inactive until then. Only a failed renderer is wrong; the home page
+# check below proves it renders.
+_rs="$(remote "systemctl is-active lazysite.service")"
+case "${_rs}" in
+    active)   pass "lazysite.service is active" ;;
+    inactive) pass "lazysite.service waits for its first request (socket-activated)" ;;
+    *)        fail "lazysite.service is ${_rs:-unknown}" ;;
+esac
 [[ "$(remote "systemctl show -p User --value lazysite.service")" == "lazysite" ]] \
     && pass "the renderer runs as lazysite" || fail "the renderer does not run as the lazysite user"
 
