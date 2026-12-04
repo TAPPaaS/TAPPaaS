@@ -30,7 +30,11 @@ bash -c "\${script}"
 SH
 chmod +x "${T}/ssh"
 printf '#!/usr/bin/env bash\necho "dev-app-staging.dev.internal ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEHOSTKEY"\n' > "${T}/keyscan"; chmod +x "${T}/keyscan"
-hook() { STACK_CRED_SSH="${T}/ssh" STACK_CRED_KEYSCAN="${T}/keyscan" bash "${HERE}/stack-credential.sh" "$@"; }
+# The hook runs with only the commands a mothership has outside a dev shell.
+. "${HERE}/../../foundation/tappaas-cicd/mothership-tools.sh"
+MPATH="$(mothership_path "${T}/mpath")"
+BASH_BIN="$(command -v bash)"
+hook() { PATH="${MPATH}" STACK_CRED_SSH="${T}/ssh" STACK_CRED_KEYSCAN="${T}/keyscan" "${BASH_BIN}" "${HERE}/stack-credential.sh" "$@"; }
 
 out="$(hook issue dev-app-staging devops-manager 2>"${T}/err")"; rc=$?
 [[ ${rc} -eq 0 ]] && ok "issue succeeds" || bad "issue: ${rc} $(cat "${T}/err")"

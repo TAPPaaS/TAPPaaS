@@ -344,6 +344,11 @@
       "class": "manual",
       "apply": "none",
       "changeNote": "Read only by forgejo's stack-credential.sh when it issues a Stack manager's credential, never by forgejo.nix: writing it changes nothing on the forge. It takes effect when the credentials are handed over again, `stack-credentials.sh reissue <env-control instance>`, which makes (or deletes) the manager's write account as an owner of exactly the organisations named."
+    },
+    "environmentMayRequest": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by the foundation peer and itsm-manager when an Environment asks the site for the module; a change applies to the next request and rebuilds nothing."
     }
   }
 }

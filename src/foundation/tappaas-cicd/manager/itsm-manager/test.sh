@@ -23,6 +23,12 @@ run_ts() {
     elif command -v nix-shell >/dev/null 2>&1; then nix-shell -p typescript nodejs_22 --run "$1"
     else return 127; fi
 }
+# The checks below read JSON with a bare node, which the mothership has only in
+# the managers: take the one nix-shell gives when it is not on PATH.
+if ! command -v node >/dev/null 2>&1; then
+    NODE="$(run_ts 'command -v node' 2>/dev/null | tail -1)"
+    node() { "${NODE}" "$@"; }
+fi
 DIST="${HERE}/dist-test"
 rm -rf -- "${DIST}"
 trap 'rm -rf "${DIST}"' EXIT

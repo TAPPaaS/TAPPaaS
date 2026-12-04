@@ -7,6 +7,9 @@
 # config: register, sync, tokens tested and acknowledged, check, revocation,
 # home out of reach. Never the live secrets or home.
 set -uo pipefail
+# The test makes its own git config under a temp HOME; a caller's override
+# (the release train runs with GIT_CONFIG_GLOBAL) must not reach it.
+unset GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM
 if [[ -z "${_TAPPAAS_TEST_TMP:-}" ]]; then
     _TAPPAAS_TEST_TMP="$(mktemp -d "${TMPDIR:-/tmp}/licence-manager-test.XXXXXX")" || exit 1
     _rc=0; _TAPPAAS_TEST_TMP="${_TAPPAAS_TEST_TMP}" TMPDIR="${_TAPPAAS_TEST_TMP}" bash "${BASH_SOURCE[0]}" "$@" || _rc=$?

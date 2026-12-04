@@ -430,6 +430,7 @@ fatal(){ echo "FATAL:$*" >&2; }
 die(){ echo "DIE:$*" >&2; exit 1; }
 module_exists(){ return 1; }
 tappaas_require_operator(){ :; }
+licence_gate(){ return 0; }   # the licence is not what these checks test
 STUB
 # The real routines re-export module-catalog-lib.sh (module_scope_of, ADR-022e);
 # the stub must too, from THIS tree — ~/bin may hold an older copy.
@@ -520,6 +521,7 @@ find_vms_by_name(){ :; }
 # (71207c0) and these cases assert the foundation --force gate, not who is
 # running. Without it both die at "command not found" with rc 127.
 tappaas_require_operator(){ :; }
+licence_gate(){ return 0; }   # the licence is not what these checks test
 get_module_dir(){ local d; d="$(jq -r '.moduleSource // empty' "${CONFIG_DIR}/$1.json" 2>/dev/null)"; [[ -n "$d" ]] || return 1; echo "$d"; [[ -d "$d" ]] || return 2; }
 ensure_scripts_executable(){ :; }
 # #672: the firewall is never reached — calls are recorded in $DNS_CALLS.
