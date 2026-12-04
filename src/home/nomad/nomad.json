@@ -23,7 +23,7 @@
     "logging:logs"
   ],
   "provides": [],
-  "appVersion": "1.35.1",
+  "appVersion": "1.35.2",
   "config": {
     "cluster:vm": {
       "cores": 2,
