@@ -28,4 +28,8 @@ regexes = [
   '''-----BEGIN PRIVATE KEY-----\\nKK\\n-----END PRIVATE KEY-----''',
   # a made-up bearer token the support bundle must anonymize (test-support-bundle.sh)
   '''curl -H 'Authorization: Bearer abcdef123'''',
+  # a made-up helper answer in the subscription credential tests (test-subscription.sh)
+  '''password=tok-secret-1234''',
+  # a made-up recovery link token in the console job tests (oncejob.test.ts)
+  '''flow_token=s3cr3t-0123456789''',
 ]
