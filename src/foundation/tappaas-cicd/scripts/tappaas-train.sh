@@ -162,7 +162,7 @@ g() { git -C "${REPO_DIR}" "$@" 2>/dev/null; }
 # ── the facts every command needs ────────────────────────────────────
 # Read once, so status and init cannot describe different worlds.
 read_train() {
-    [[ -d "${REPO_DIR}/.git" ]] || die "not a git checkout: ${REPO_DIR}"
+    [[ -e "${REPO_DIR}/.git" ]] || die "not a git checkout: ${REPO_DIR}"
     # Refresh the remote refs first. A channel's position is a fact about the
     # forge, not about when this machine last pulled: without this, `status`
     # reports the distances of whenever the sweep last ran and an operator
