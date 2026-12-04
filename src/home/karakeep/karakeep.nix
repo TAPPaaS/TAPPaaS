@@ -30,10 +30,12 @@
 let
   # Pinned images (src/image-pins.json tracks them, #750). Immutable tags.
   karakeepImage = "ghcr.io/karakeep-app/karakeep:0.35.0";
-  chromeImage = "ghcr.io/karakeep-app/karakeep-chrome:157.0.8103.78-r1";
+  chromeImage = "ghcr.io/karakeep-app/karakeep-chrome:158.0.8127.88-r2";
   # Meilisearch ahead of Karakeep's own compose (v1.41.0): its Alpine base
-  # carried OpenSSL, curl and musl fixes only in later releases.
-  meiliImage = "getmeili/meilisearch:v1.56.0";
+  # carried OpenSSL, curl and musl fixes only in later releases. It upgrades
+  # its index in place (MEILI_UPGRADE_DB below); the index is rebuilt from
+  # Karakeep's own database if ever lost.
+  meiliImage = "getmeili/meilisearch:v1.59.0";
 
   state = "/var/lib/karakeep";
 
