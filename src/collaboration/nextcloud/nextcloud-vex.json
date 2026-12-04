@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-12-04",
     "component": {
       "type": "application",
       "name": "nextcloud",
@@ -37,7 +37,7 @@
       "id": "CVE-2014-9826",
       "affects": [
         {
-          "ref": "pkg:nix/imagemagick@7.1.2-34"
+          "ref": "pkg:nix/imagemagick@7.1.2-35"
         }
       ],
       "analysis": {
@@ -50,7 +50,7 @@
       "id": "CVE-2017-5506",
       "affects": [
         {
-          "ref": "pkg:nix/imagemagick@7.1.2-34"
+          "ref": "pkg:nix/imagemagick@7.1.2-35"
         }
       ],
       "analysis": {
@@ -63,7 +63,7 @@
       "id": "CVE-2026-108693",
       "affects": [
         {
-          "ref": "pkg:nix/imagemagick@7.1.2-34"
+          "ref": "pkg:nix/imagemagick@7.1.2-35"
         }
       ],
       "analysis": {

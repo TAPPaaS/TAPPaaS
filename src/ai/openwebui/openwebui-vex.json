@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-23",
+    "timestamp": "2026-12-04",
     "component": {
       "type": "application",
       "name": "openwebui",
@@ -1951,6 +1951,9 @@
         },
         {
           "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
+        },
+        {
+          "ref": "pkg:deb/debian/openssl@3.5.9-1~deb13u1"
         }
       ],
       "analysis": {

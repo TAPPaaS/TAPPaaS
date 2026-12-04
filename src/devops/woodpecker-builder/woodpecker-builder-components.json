@@ -1,4 +1,575 @@
 {
  "schema": 1,
- "components": {}
+ "components": {
+  "woodpecker-builder/nix:cups": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2018-6553": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
+  "woodpecker-builder/nix:ffmpeg-headless": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-107696": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125181": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125196": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125202": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125204": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125208": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125210": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125211": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125212": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125213": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125214": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125218": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125219": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125222": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125227": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125229": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125233": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125235": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125239": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125241": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125249": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125250": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125251": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125256": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125257": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125259": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125260": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125262": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-125269": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135706": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135709": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135722": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135723": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135725": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135734": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135736": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135737": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135738": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135739": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135740": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135742": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-135743": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-70632": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
+  "woodpecker-builder/nix:gstreamer": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-18295": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-18296": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-18297": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-18298": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-18299": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-1940": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-2920": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-2921": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-2922": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-2923": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-3081": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-3082": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-3083": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-3084": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-3085": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-3086": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
+  "woodpecker-builder/nix:libssh": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-59850": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
+  "woodpecker-builder/nix:libxslt": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2025-7425": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
+  "woodpecker-builder/nix:openexr": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-133466": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  }
+ }
 }

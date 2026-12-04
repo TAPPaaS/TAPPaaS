@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-23",
+    "timestamp": "2026-12-04",
     "component": {
       "type": "application",
       "name": "templates",
@@ -237,7 +237,7 @@
       "id": "CVE-2026-118374",
       "affects": [
         {
-          "ref": "pkg:nix/libressl@4.2.1"
+          "ref": "pkg:nix/libressl@4.2.3"
         }
       ],
       "analysis": {
@@ -367,7 +367,7 @@
       "id": "CVE-2008-3844",
       "affects": [
         {
-          "ref": "pkg:nix/openssh@10.6p1"
+          "ref": "pkg:nix/openssh@10.6p2"
         }
       ],
       "analysis": {
@@ -379,7 +379,7 @@
       "id": "CVE-2023-51767",
       "affects": [
         {
-          "ref": "pkg:nix/openssh@10.6p1"
+          "ref": "pkg:nix/openssh@10.6p2"
         }
       ],
       "analysis": {
@@ -392,7 +392,7 @@
       "id": "CVE-2026-106553",
       "affects": [
         {
-          "ref": "pkg:nix/openssh@10.6p1"
+          "ref": "pkg:nix/openssh@10.6p2"
         }
       ],
       "analysis": {
@@ -405,7 +405,7 @@
       "id": "CVE-2026-106555",
       "affects": [
         {
-          "ref": "pkg:nix/openssh@10.6p1"
+          "ref": "pkg:nix/openssh@10.6p2"
         }
       ],
       "analysis": {
@@ -418,7 +418,7 @@
       "id": "CVE-2026-106583",
       "affects": [
         {
-          "ref": "pkg:nix/openssh@10.6p1"
+          "ref": "pkg:nix/openssh@10.6p2"
         }
       ],
       "analysis": {
@@ -431,7 +431,7 @@
       "id": "CVE-2026-3497",
       "affects": [
         {
-          "ref": "pkg:nix/openssh@10.6p1"
+          "ref": "pkg:nix/openssh@10.6p2"
         }
       ],
       "analysis": {
@@ -482,7 +482,7 @@
       "id": "CVE-2026-119741",
       "affects": [
         {
-          "ref": "pkg:nix/rsync@3.5.0"
+          "ref": "pkg:nix/rsync@3.5.2"
         }
       ],
       "analysis": {

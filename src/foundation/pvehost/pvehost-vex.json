@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-23",
+    "timestamp": "2026-12-04",
     "component": {
       "type": "application",
       "name": "pvehost",
@@ -1471,10 +1471,13 @@
       "id": "CVE-2026-16313",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libsgutils2-1.48@1.48-3+pmx2"
+          "ref": "pkg:deb/debian/libsgutils2-1.48@1.48-3+pmx3"
         },
         {
-          "ref": "pkg:deb/debian/sg3-utils@1.48-3+pmx2"
+          "ref": "pkg:deb/debian/sg3-utils-udev@1.48-3+pmx3"
+        },
+        {
+          "ref": "pkg:deb/debian/sg3-utils@1.48-3+pmx3"
         }
       ],
       "analysis": {
@@ -2204,6 +2207,9 @@
         },
         {
           "ref": "pkg:deb/debian/util-linux@2.41.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/uuid-runtime@2.41.5-0+deb13u1"
         }
       ],
       "analysis": {
@@ -2256,6 +2262,9 @@
         },
         {
           "ref": "pkg:deb/debian/util-linux@2.41.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/uuid-runtime@2.41.5-0+deb13u1"
         }
       ],
       "analysis": {
@@ -2308,6 +2317,9 @@
         },
         {
           "ref": "pkg:deb/debian/util-linux@2.41.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/uuid-runtime@2.41.5-0+deb13u1"
         }
       ],
       "analysis": {
@@ -2360,6 +2372,9 @@
         },
         {
           "ref": "pkg:deb/debian/util-linux@2.41.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/uuid-runtime@2.41.5-0+deb13u1"
         }
       ],
       "analysis": {

@@ -1,6 +1,25 @@
 {
  "schema": 1,
  "components": {
+  "leantime/apk:busybox": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-140044": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
   "leantime/apk:libxml2": {
    "use": "libxml2 in the Leantime image (Alpine) is loaded by php and php-fpm for PHP's XML extensions. Neither Leantime's code nor its vendor libraries call XInclude (DOMDocument::xinclude); checked in the running 3.17.0 container.",
    "reason": "not-used",
@@ -12,6 +31,54 @@
      "why": "The flaw is in XInclude processing (parse flags not propagated). No code in the Leantime image calls DOMDocument::xinclude or xmlXIncludeProcess, so the path is never run.",
      "justification": "code_not_reachable",
      "read": "larsrossen 2026-11-26"
+    },
+    "CVE-2026-11979": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-86138": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-86139": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-86140": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-86142": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-86143": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
     }
    },
    "basis": {
@@ -24,6 +91,52 @@
    "author": "larsrossen",
    "decided": "2026-11-26",
    "reviewBy": "2027-02-24"
+  },
+  "leantime/apk:openssl": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-107494": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    },
+    "CVE-2026-124709": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
+  },
+  "leantime/composer:framework": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-142612": {
+     "deferred": {
+      "until": "2026-12-22",
+      "note": "new module since 2.5.1: upstream leantime 3.17.0 is the latest image; fixes come with upstream next image. Triage in 2.7. Accepted by Lars 2026-12-04",
+      "by": "larsrossen",
+      "release": "2.5.1"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-04",
+   "reviewBy": "2026-12-22",
+   "deferralsOnly": true
   },
   "leantime/composer:jmespath.php": {
    "use": "jmespath.php in the Leantime image is used only by the AWS SDK (S3 file storage, off: LEAN_USE_S3 unset, uploads stay on the VM disk). The SDK evaluates its own built-in expressions through JmesPath\\Env, which picks CompilerRuntime only when JP_PHP_COMPILE is set; it is not.",

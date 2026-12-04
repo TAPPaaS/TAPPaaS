@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-23",
+    "timestamp": "2026-12-04",
     "component": {
       "type": "application",
       "name": "identity",
@@ -676,9 +676,6 @@
       "id": "CVE-2026-111064",
       "affects": [
         {
-          "ref": "pkg:pypi/aiohttp@3.14.3"
-        },
-        {
           "ref": "pkg:pypi/aiohttp@3.14.4"
         }
       ],
@@ -691,9 +688,6 @@
     {
       "id": "CVE-2026-111066",
       "affects": [
-        {
-          "ref": "pkg:pypi/aiohttp@3.14.3"
-        },
         {
           "ref": "pkg:pypi/aiohttp@3.14.4"
         }
@@ -708,9 +702,6 @@
       "id": "GHSA-2g87-pp6c-29x5",
       "affects": [
         {
-          "ref": "pkg:pypi/aiohttp@3.14.3"
-        },
-        {
           "ref": "pkg:pypi/aiohttp@3.14.4"
         }
       ],
@@ -723,9 +714,6 @@
     {
       "id": "CVE-2026-114136",
       "affects": [
-        {
-          "ref": "pkg:pypi/djangorestframework@3.17.1"
-        },
         {
           "ref": "pkg:pypi/djangorestframework@3.18.3"
         }
@@ -740,9 +728,6 @@
       "id": "CVE-2026-114137",
       "affects": [
         {
-          "ref": "pkg:pypi/djangorestframework@3.17.1"
-        },
-        {
           "ref": "pkg:pypi/djangorestframework@3.18.3"
         }
       ],
@@ -755,9 +740,6 @@
     {
       "id": "CVE-2026-114138",
       "affects": [
-        {
-          "ref": "pkg:pypi/djangorestframework@3.17.1"
-        },
         {
           "ref": "pkg:pypi/djangorestframework@3.18.3"
         }
@@ -780,9 +762,6 @@
     {
       "id": "CVE-2026-114605",
       "affects": [
-        {
-          "ref": "pkg:pypi/dnspython@2.8.0"
-        },
         {
           "ref": "pkg:pypi/dnspython@2.9.2"
         }
@@ -865,9 +844,6 @@
       "id": "CVE-2026-119194",
       "affects": [
         {
-          "ref": "pkg:pypi/pyasn1@0.6.4"
-        },
-        {
           "ref": "pkg:pypi/pyasn1@0.6.5"
         }
       ],
@@ -889,9 +865,6 @@
     {
       "id": "CVE-2026-119195",
       "affects": [
-        {
-          "ref": "pkg:pypi/pyasn1@0.6.4"
-        },
         {
           "ref": "pkg:pypi/pyasn1@0.6.5"
         }
@@ -915,9 +888,6 @@
       "id": "CVE-2026-119196",
       "affects": [
         {
-          "ref": "pkg:pypi/pyasn1@0.6.4"
-        },
-        {
           "ref": "pkg:pypi/pyasn1@0.6.5"
         }
       ],
@@ -939,9 +909,6 @@
     {
       "id": "CVE-2026-119197",
       "affects": [
-        {
-          "ref": "pkg:pypi/pyasn1@0.6.4"
-        },
         {
           "ref": "pkg:pypi/pyasn1@0.6.5"
         }
@@ -978,9 +945,6 @@
       "id": "CVE-2026-97687",
       "affects": [
         {
-          "ref": "pkg:pypi/urllib3@2.7.0"
-        },
-        {
           "ref": "pkg:pypi/urllib3@2.8.0"
         }
       ],
@@ -993,9 +957,6 @@
     {
       "id": "CVE-2026-97689",
       "affects": [
-        {
-          "ref": "pkg:pypi/urllib3@2.7.0"
-        },
         {
           "ref": "pkg:pypi/urllib3@2.8.0"
         }
