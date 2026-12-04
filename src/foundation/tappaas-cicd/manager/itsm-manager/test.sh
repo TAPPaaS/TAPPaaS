@@ -49,7 +49,7 @@ FAKE
 chmod +x "${FIX}/bin/module-manager"
 IM() { CONFIG_DIR="${FIX}/cfg" MODULE_MANAGER_BIN="${FIX}/bin/module-manager" TAPPAAS_ACTOR="${ACTOR:-siteadmin}" run_ts "node '${DIST}/manager/itsm-manager/src/main.js' $*"; }
 
-IM --help --json 2>/dev/null | grep -q '"request approve' && ok "the verb manifest lists request approve" || bad "no verb manifest"
+IM --help --json 2>/dev/null | grep -c '"request approve' >/dev/null && ok "the verb manifest lists request approve" || bad "no verb manifest"
 out="$(IM request add static-target --environment dev --name dev-app-staging --set staticTargetSite=app --why "\"to try the app\"" 2>&1)"; rc=$?
 [[ ${rc} -eq 2 && "${out}" == *"Would record"* && ! -d "${FIX}/cfg/requests" ]] && ok "request add previews (exit 2) and writes nothing" || bad "request add preview: rc=${rc} ${out}"
 ACTOR=lars IM request add static-target --environment dev --name dev-app-staging --set staticTargetSite=app --why "\"to try the app\"" --by lars --apply >/dev/null 2>&1 \
@@ -68,7 +68,7 @@ out="$(IM request approve "${id}" 2>&1)"; rc=$?
 IM request approve "${id}" --apply >/dev/null 2>&1 && ok "approve --apply installs" || bad "approve --apply"
 grep -q "^add static-target --environment dev --instance dev-app-staging --staticTargetSite app$" "${FIX}/mm.log" && ok "module-manager add ran with the fields set" || bad "module-manager argv: $(cat "${FIX}/mm.log")"
 [[ "$(state "${id}")" == "installed" ]] && ok "the request is installed" || bad "not installed"
-IM request show "${id}" --json 2>/dev/null | grep -q '"decidedBy": "siteadmin"' && ok "who approved is recorded" || bad "decidedBy"
+IM request show "${id}" --json 2>/dev/null | grep -c '"decidedBy": "siteadmin"' >/dev/null && ok "who approved is recorded" || bad "decidedBy"
 out="$(IM request approve "${id}" --apply 2>&1)"
 [[ "${out}" == *"not waiting"* ]] && ok "an installed request is not approved again" || bad "re-approve: ${out}"
 IM request add static-target --environment dev --name dev-two --why "\"a second\"" --apply >/dev/null 2>&1
@@ -81,7 +81,7 @@ id4="$(IM request list --json 2>/dev/null | node -e 'const d=JSON.parse(require(
 touch "${FIX}/mm.fail"
 IM request approve "${id4}" --apply >/dev/null 2>&1; rc=$?
 [[ ${rc} -ne 0 && "$(state "${id4}")" == "failed" ]] && ok "a failed install marks the request failed" || bad "failed install: rc=${rc} $(state "${id4}")"
-IM request list --environment other --json 2>/dev/null | grep -q '"requests": \[\]' && ok "list --environment shows one Environment's only" || bad "list filter"
+IM request list --environment other --json 2>/dev/null | grep -c '"requests": \[\]' >/dev/null && ok "list --environment shows one Environment's only" || bad "list filter"
 
 # A crash during approve: the request stays approved; once its process is gone it may be decided again.
 rm -f "${FIX}/mm.fail"

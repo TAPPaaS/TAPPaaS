@@ -13,14 +13,16 @@
           "description": "What the field is, in one line. Shown by module-manager show/inspect."
         },
         "type": {
-          "enum": [
-            "string",
-            "integer",
-            "boolean",
-            "array",
-            "object"
+          "anyOf": [
+            { "enum": ["string", "integer", "boolean", "array", "object"] },
+            {
+              "type": "array",
+              "minItems": 2,
+              "uniqueItems": true,
+              "items": { "enum": ["string", "integer", "boolean", "array", "object"] }
+            }
           ],
-          "description": "The JSON type of the field's value in a module config."
+          "description": "The JSON type of the field's value in a module config, or a list of them when a value may take either form (true, or an object)."
         },
         "usedBy": {
           "type": "array",
@@ -178,14 +180,16 @@
           "description": "What the field is, in one line. Shown by module-manager show/inspect."
         },
         "type": {
-          "enum": [
-            "string",
-            "integer",
-            "boolean",
-            "array",
-            "object"
+          "anyOf": [
+            { "enum": ["string", "integer", "boolean", "array", "object"] },
+            {
+              "type": "array",
+              "minItems": 2,
+              "uniqueItems": true,
+              "items": { "enum": ["string", "integer", "boolean", "array", "object"] }
+            }
           ],
-          "description": "The JSON type of the field's value in a module config."
+          "description": "The JSON type of the field's value in a module config, or a list of them when a value may take either form (true, or an object)."
         },
         "usedBy": {
           "type": "array",

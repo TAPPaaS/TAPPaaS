@@ -11,6 +11,7 @@
 
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync } from "fs";
 import { join } from "path";
+import { simulating } from "./config-io";
 
 export type RequestState = "waiting" | "approved" | "refused" | "installed" | "failed";
 
@@ -179,6 +180,8 @@ export function environments(configDir: string): string[] {
  *  run) never read and write the same records at once. A lock older than ten
  *  minutes is a crashed run's, and is taken over. */
 export function withRequestLock<T>(configDir: string, fn: () => T, waitMs = 10_000): T {
+  // A simulated run writes no records, so it has nothing to lock.
+  if (simulating()) return fn();
   const dir = requestsDir(configDir);
   mkdirSync(dir, { recursive: true });
   const lock = join(dir, ".lock");

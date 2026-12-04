@@ -79,7 +79,7 @@ jq -e '.fields.gateMfa.default == false' "${AC}/fields.json" >/dev/null \
 echo "── test-service: only a gateMfa module is asked about ──"
 grep -q 'app-mfa-check "${GATE_SLUG}"' "${AC}/test-service.sh" \
     && ok "test-service.sh asks app-mfa-check for the gate" || bad "test-service.sh does not call app-mfa-check"
-grep -B3 'app-mfa-check' "${AC}/test-service.sh" | grep -q 'gateMfa' \
+grep -B3 'app-mfa-check' "${AC}/test-service.sh" | grep -c 'gateMfa' >/dev/null \
     && ok "and only when gateMfa is on" || bad "app-mfa-check is not guarded by gateMfa"
 
 echo "── summary: ${PASS} pass, ${FAIL} fail ──"
