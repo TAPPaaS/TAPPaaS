@@ -35,7 +35,7 @@ ck "the inventory names its columns: account, name, scope, made, used, all repos
     "$(sed -E "s/^'SELECT (.*) FROM .*/\1/" <<<"${SEL}")"
 ck "…never token_hash, token_salt or token_last_eight, never *" "0" "$(grep -cE 'token_hash|token_salt|token_last_eight|\*' <<<"${SEL}")"
 ck "the forced command and the sudo rule name the same command" "2" \
-    "$( (grep -c 'command = "/run/current-system/sw/bin/forgejo-token-inventory"' "${FORGEJO}/forgejo.nix"; grep -c 'command="sudo -n /run/current-system/sw/bin/forgejo-token-inventory"' "${FORGEJO}/stack-credential.sh") | paste -sd+ - | bc)"
+    "$(( $(grep -c 'command = "/run/current-system/sw/bin/forgejo-token-inventory"' "${FORGEJO}/forgejo.nix") + $(grep -c 'command="sudo -n /run/current-system/sw/bin/forgejo-token-inventory"' "${FORGEJO}/stack-credential.sh") ))"
 
 # ── 1. one default, in both places ──────────────────────────────────────────
 echo "defaults agree"
