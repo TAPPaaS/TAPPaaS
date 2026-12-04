@@ -513,7 +513,11 @@ export function envModel(rows: (CmdbClassRow & { label?: string | null; descript
   const ownBy = new Map<string, { manager: string; c: ModelFile["own"][number] }>();
   for (const f of used) for (const c of f.own) if (!ownBy.has(c.name)) ownBy.set(c.name, { manager: f.manager, c });
   const row = new Map(rows.map((r) => [r.name, r]));
-  const names = new Set([...rows.map((r) => r.name), ...ownBy.keys(), ...used.flatMap((f) => f.stubs)]);
+  // A class the CMDB keeps for its history and no installed model has any more
+  // (a manager renamed or dropped it) is left out once no object of it is live.
+  const stubbed = new Set(used.flatMap((f) => f.stubs));
+  const dropped = (name: string): boolean => !ownBy.has(name) && !stubbed.has(name) && !count.has(name);
+  const names = new Set([...rows.map((r) => r.name).filter((n) => !dropped(n)), ...ownBy.keys(), ...stubbed]);
   names.delete("object");
   const classes = [...names]
     .map((name): EnvModelClass => {

@@ -24,7 +24,7 @@ import { DetailsLinks, Dot, Link, ReadState, levelOf, replacePath, since } from 
 
 function ObjectList({ list, g, model, text, setText }: { list: ListPage; g: EnvGraph | null; model: EnvModel | null; text: string; setText: (t: string) => void }) {
   const classes = list.classes;
-  const ops = model ? newOperations(model.operations, classes) : [];
+  const ops = model ? newOperations(model.operations, classes, list.where) : [];
   return (
     <div className="env-view">
       <input className="ht-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={list.find} aria-label={list.find.toLowerCase()} />

@@ -208,6 +208,9 @@ async function main(): Promise<void> {
   const lib = mdl.classes.find((c) => c.name === "home.library")!;
   check(lib.owner === "hm" && lib.objects === 2 && lib.placeholders === 1 && lib.label === "Library" && lib.fields.length === 2, "…each with the manager that owns it, its objects and placeholders, the CMDB's label and its owner's fields");
   check(mdl.classes.find((c) => c.name === "foundation.user")!.owner === null && mdl.classes.find((c) => c.name === "foundation.user")!.objects === 0, "…a class only a stub names has no owner");
+  const kept = [...classRows, { name: "home.shelf", parent: "object" }, { name: "home.box", parent: "object" }];
+  const mdlKept = envModel(kept, health, [...objs, { id: "00000000-0000-4000-8000-000000000009", class: "home.box", name: "b", attributes: {} }], mfiles);
+  check(!mdlKept.classes.some((c) => c.name === "home.shelf") && mdlKept.classes.find((c) => c.name === "home.box")?.objects === 1, "…a class the CMDB keeps and no installed model has is left out once no object of it is live; with one it stays");
   check(mdl.managers.join() === "hm" && mdl.problems.length === 2 && mdl.problems.some((p) => p.component === "greedy") && mdl.problems.some((p) => /operation 2 left out/.test(p.error)), "…a model the CMDB left out adds nothing; it and a left-out operation are among the problems");
   const sw = join(dir, "sweep");
   mkdirSync(sw);
@@ -428,6 +431,8 @@ async function main(): Promise<void> {
     check(onAnna.map((x) => x.manager).join() === "forge-manager,foundation-manager,household-manager,productivity-manager" && onAnna[0].ops.map((o) => o.label).join() === "New access key" && onAnna[1].ops.map((o) => o.label).join() === "Groups,Change,Remove", "operations on a person: by manager, each manager's in its model's order, the new ones not on her");
     check(M.operationsOn(model.operations, nc).flatMap((x) => x.ops.map((o) => o.label)).join() === "New shared space,Sharing policy,Default storage limit,What is used" && M.operationsOn(model.operations, jf).flatMap((x) => x.ops.map((o) => o.label)).join() === "New library", "…on a module: those whose where matches its attributes");
     check(M.newOperations(model.operations, [M.USER, M.GROUP]).map((o) => o.label).join() === "Add a user,Add a group", "…the new ones, on the list");
+    const adds = [{ on: M.GROUP, new: true, where: {}, label: "Add a group" }, { on: M.GROUP, new: true, where: { kind: "team" }, label: "Add a team" }] as unknown as M.EnvOperation[];
+    check(M.newOperations(adds, [M.GROUP]).length === 2 && M.newOperations(adds, [M.GROUP], { kind: "team" }).map((o) => o.label).join() === "Add a team", "…on a list narrowed to a kind: only the ones that make that kind");
     const acct = fobj("hass/mikkel");
     check(M.operationsOn(model.operations, acct)[0].ops.map((o) => o.label).join() === "Access,Password", "…on an account: by its application");
 

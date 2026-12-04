@@ -888,8 +888,9 @@ applications and what joins them, so each operation is offered on the object it 
 
 An operation comes from a manager's `cmdb-model.json`, beside `classes` and `relations`:
 `{ "on": <class>, "verb": <its verb>, "label": <the button's words>, "args": [...],
-"values": {...}, "where": {...}, "new": true }`. The console matches it to an object by class
-and `where`, fills `args` (fixed positionals) and `values` (the form's first values, by flag or
+"values": {...}, "where": {...}, "new": true }`. A `new` one is offered on the lists of its
+class; on a list narrowed by `where` (Teams) only if its own `where` says the same. The console
+matches any other to an object by class and `where`, fills `args` (fixed positionals) and `values` (the form's first values, by flag or
 `@positional`) from the object by `{name}` and `{attributes.<field>}` (`web/src/envmodel.ts`),
 and runs it through the shared operate components (`web/src/envoperate.tsx`): a preview
 first, then apply, a job in Activity; closing it reads the graph again. An entry that is

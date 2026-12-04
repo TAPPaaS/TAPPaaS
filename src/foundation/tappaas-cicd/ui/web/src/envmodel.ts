@@ -623,7 +623,8 @@ export function operationsOn(ops: EnvOperation[], o: Pick<EnvGraphObject, "class
 }
 
 /** The operations that make a new object of one of these classes. */
-export const newOperations = (ops: EnvOperation[], classes: string[]): EnvOperation[] => ops.filter((o) => o.new && classes.includes(o.on));
+export const newOperations = (ops: EnvOperation[], classes: string[], where: Record<string, string> = {}): EnvOperation[] =>
+  ops.filter((o) => o.new && classes.includes(o.on) && Object.entries(where).every(([k, v]) => o.where[k] === v));
 
 /** A template filled from the object: {name}, {attributes.<field>}; null
  *  when it names an attribute the object does not have. */
