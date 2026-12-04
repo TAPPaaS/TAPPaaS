@@ -60,11 +60,12 @@ let
   containerRoot = 200000;
 
   versions = {
-    # 0.13.4 (2026-11-22; 0.13.1 brought unlisted security fixes and database
-    # migrations the pre-update snapshot covers). Never land on
+    # 0.13.5 (2026-12-04; security fixes, and it converts chat history to one
+    # row per message: incompatible with older versions, the pre-update snapshot
+    # covers it; 0.13.1 brought database migrations too). Never land on
     # 0.11.0–0.11.2: they can skip database migrations without an error
     # (upstream #29280), fixed in 0.11.3.
-    openwebui   = "0.13.4";              # OpenWebUI container version (Docker Hub, no v-prefix)
+    openwebui   = "0.13.5";              # OpenWebUI container version (Docker Hub, no v-prefix)
     postgresPkg = pkgs.postgresql_17;   # PostgreSQL version
     redisPkg    = pkgs.redis;           # Redis version
   };
