@@ -98,12 +98,14 @@ case "${1:-help}" in
         download "Qwen/Qwen2.5-3B-Instruct" "qwen2.5-3b"
         echo ""
         echo "Smoke test ready. Start with:"
-        echo "  MODEL=qwen2.5-3b docker compose -f /opt/vllm/docker-compose.yml up -d"
+        echo "  sed -i -E 's|--model[[:space:]]+[^[:space:]]+|--model /models/qwen2.5-3b|' /opt/vllm/docker-compose.yml"
+        echo "  docker compose -f /opt/vllm/docker-compose.yml up -d"
         ;;
     prod)
         download "Qwen/Qwen2.5-14B-Instruct" "qwen2.5-14b"
         echo ""
         echo "Production model ready. Start with:"
+        echo "  sed -i -E 's|--model[[:space:]]+[^[:space:]]+|--model /models/qwen2.5-14b|' /opt/vllm/docker-compose.yml"
         echo "  docker compose -f /opt/vllm/docker-compose.yml up -d"
         ;;
     eagle)
@@ -131,6 +133,7 @@ case "${1:-help}" in
         download "$REPO" "$DIR_NAME"
         echo ""
         echo "Start with:"
-        echo "  MODEL=${DIR_NAME} docker compose -f /opt/vllm/docker-compose.yml up -d"
+        echo "  sed -i -E 's|--model[[:space:]]+[^[:space:]]+|--model /models/${DIR_NAME}|' /opt/vllm/docker-compose.yml"
+        echo "  docker compose -f /opt/vllm/docker-compose.yml up -d"
         ;;
 esac

@@ -66,8 +66,9 @@ vLLM ships without a model — one manual step is required:
    copy the existing models across, then `pct set <vmid> -mp0
    /tanka1/vllm-models,mp=/opt/vllm/models` and restart the container.
 
-2. Set the model path in `/opt/vllm/docker-compose.yml` inside the LXC (replace the
-   `--model` placeholder).
+2. Point `--model` in `/opt/vllm/docker-compose.yml` inside the LXC at the model's
+   folder as vLLM sees it, `/models/<folder>` (the LXC's `/opt/vllm/models` is
+   mounted there); `download-model.sh` prints the exact line when it finishes.
 
 3. Start vLLM:
 
