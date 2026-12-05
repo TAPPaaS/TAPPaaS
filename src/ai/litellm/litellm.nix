@@ -224,8 +224,10 @@ in
   # LITELLM CONFIGURATION
   # ============================================================================
   
-  # LiteLLM config file - mounted read-only into container
-  environment.etc."litellm/config.yaml" = {
+  # LiteLLM config: this base, plus what differs per instance (litellm-integrations
+  # renders /var/lib/litellm/config.yaml from it), mounted read-only into the container.
+  # It must start with `general_settings:`: the per-instance keys go right under it.
+  environment.etc."litellm/config.base.yaml" = {
     text = ''
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
@@ -318,7 +320,7 @@ EOF
   
   virtualisation.oci-containers.containers.litellm = {
     image = "docker.io/litellm/litellm:${versions.litellm}";
-    volumes = [ "/etc/litellm/config.yaml:/app/config.yaml:ro" ];
+    volumes = [ "/var/lib/litellm/config.yaml:/app/config.yaml:ro" ];
     environment = {
       STORE_MODEL_IN_DB = "True";
     };
@@ -395,7 +397,7 @@ EOF
       RemainAfterExit = true;
       ExecStart = pkgs.writeShellScript "litellm-integrations" ''
         set -uo pipefail
-        PATH="${pkgs.coreutils}/bin:${pkgs.gnugrep}/bin:${pkgs.curl}/bin:${pkgs.jq}/bin:${pkgs.systemd}/bin:$PATH"
+        PATH="${pkgs.coreutils}/bin:${pkgs.gnugrep}/bin:${pkgs.gawk}/bin:${pkgs.iproute2}/bin:${pkgs.curl}/bin:${pkgs.jq}/bin:${pkgs.systemd}/bin:$PATH"
         OUT=/etc/secrets/litellm-integrations.env
         OIDC=/etc/secrets/litellm-oidc.env
         # update.sh owns this file (owner identity + public URL); keeping the
@@ -437,12 +439,56 @@ EOF
         # See openwebui: empty content and a missing file compare equal, so
         # existence must be its own condition or podman fails to start.
         OLD="$(cat "$OUT" 2>/dev/null || true)"
+        CHANGED=0
         if [ ! -f "$OUT" ] || [ "$OLD" != "$NEW" ]; then
           T="$(mktemp /etc/secrets/.litellm-int.XXXXXX)"
           printf '%s' "$NEW" > "$T"
           chmod 600 "$T"
           mv -f "$T" "$OUT"
           echo "litellm-integrations: settings updated"
+          CHANGED=1
+        fi
+
+        # ── The config, per instance (#800, #828) ─────────────────────────
+        # trusted_proxy_ranges: the firewall's own addresses on this zone, where
+        # Caddy connects from (<net>.1 and <prefix>::1), so a failed admin sign-in
+        # through the proxy is limited per client and not for everyone at once.
+        # Routed traffic keeps its own source, so trusting them is harmless on an
+        # instance that is not proxied. Waits briefly for the routes at boot.
+        GW4=""; P6=""
+        for _ in $(seq 1 15); do
+          GW4="$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')"
+          P6="$(ip -6 route show 2>/dev/null | awk '$1 ~ /^[23][0-9a-f]*:.*::\/64$/ {print $1; exit}')"
+          [ -n "$GW4" ] && break
+          sleep 2
+        done
+        RANGES=""
+        [ -n "$GW4" ] && RANGES="\"$GW4/32\""
+        [ -n "$P6" ] && RANGES="$RANGES''${RANGES:+, }\"''${P6%/64}1/128\""
+        # disable_env_credential_login: with SSO wired the UI signs in through it, and
+        # the environment owner is proxy_admin (litellm-seed-admin); the master key
+        # stays the API's admin credential but no longer opens the UI. Without SSO
+        # it is the only way into the UI, so it stays.
+        EXTRA="  trusted_proxy_ranges: [$RANGES]"
+        if grep -q '^GENERIC_CLIENT_ID=' "$OUT" 2>/dev/null; then
+          EXTRA="$EXTRA"$'\n'"  disable_env_credential_login: true"
+        fi
+        BASE=/etc/litellm/config.base.yaml
+        CONF=/var/lib/litellm/config.yaml
+        mkdir -p /var/lib/litellm
+        if [ "$(head -1 "$BASE")" = "general_settings:" ]; then
+          NEWC="$(head -1 "$BASE"; printf '%s\n' "$EXTRA"; tail -n +2 "$BASE")"
+        else
+          echo "litellm-integrations: $BASE does not start with general_settings: — using it as it is" >&2
+          NEWC="$(cat "$BASE")"
+        fi
+        if [ "$(cat "$CONF" 2>/dev/null)" != "$NEWC" ]; then
+          printf '%s\n' "$NEWC" > "$CONF.tmp" && chmod 644 "$CONF.tmp" && mv -f "$CONF.tmp" "$CONF"
+          echo "litellm-integrations: config updated (trusted proxies: ''${RANGES:-none})"
+          CHANGED=1
+        fi
+
+        if [ "$CHANGED" = 1 ]; then
           if systemctl is-active --quiet podman-litellm.service; then
             systemctl restart podman-litellm.service || true
           fi

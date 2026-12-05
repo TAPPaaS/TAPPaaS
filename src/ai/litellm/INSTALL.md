@@ -74,8 +74,9 @@ Notes worth knowing:
 
     ssh tappaas@<vmname>.<zone>.internal "sudo cat /etc/secrets/litellm.env"
 
-Save this key in your password manager — it is the admin credential for the API,
-and the fallback login for the UI if SSO is unavailable.
+Save this key in your password manager — it is the admin credential for the API.
+Once SSO is wired, the UI signs in through it only and no longer takes the master key
+(`disable_env_credential_login`); without SSO the master key, as `admin`, is the UI's way in.
 
 **2. Sign in**
 

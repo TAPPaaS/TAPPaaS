@@ -345,6 +345,26 @@ else
 fi
 
 # ============================================================================
+# Test 9b: Sign-in settings (#800, #828)
+# ============================================================================
+header "Test 9b: Sign-in settings"
+CONF_CHECK=$(remote "grep -c '^  trusted_proxy_ranges: \[\"' /var/lib/litellm/config.yaml 2>/dev/null" || echo "0")
+if [ "${CONF_CHECK:-0}" -ge 1 ]; then
+    pass "The config names the firewall as the trusted proxy"
+else
+    fail "No trusted_proxy_ranges in /var/lib/litellm/config.yaml (systemctl restart litellm-integrations)"
+fi
+SSO_ON=$(remote "sudo grep -c '^GENERIC_CLIENT_ID=' /etc/secrets/litellm-integrations.env 2>/dev/null" || echo "0")
+ENV_OFF=$(remote "grep -c '^  disable_env_credential_login: true' /var/lib/litellm/config.yaml 2>/dev/null" || echo "0")
+if [ "${SSO_ON:-0}" -ge 1 ] && [ "${ENV_OFF:-0}" -ge 1 ]; then
+    pass "SSO is wired, so the UI no longer takes the master key"
+elif [ "${SSO_ON:-0}" -ge 1 ]; then
+    fail "SSO is wired but the UI still takes the master key (disable_env_credential_login missing)"
+else
+    skip "No SSO: the master key stays the UI's way in"
+fi
+
+# ============================================================================
 # Test 10: Resource Usage
 # ============================================================================
 header "Test 10: Resource Usage"
