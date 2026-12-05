@@ -42,11 +42,14 @@ echo "defaults agree"
 F="${FORGEJO}/fields.json"; NIX="${FORGEJO}/forgejo.nix"
 # The fields forgejo.nix writes into app.ini are the ones its service uses; a
 # field only a hook reads (stackWriteOrganisations, stack-credential.sh) is not one,
-# nor forgejoPublicGroup, which sets the login source's restricted group and a timer.
+# nor forgejoPublicGroup and forgejoPublicTeam, which set the login source's
+# restricted group, its group-team map and a timer.
 ck "three app.ini fields declared" "forgejoDefaultUserVisibility forgejoExploreRequireSignin forgejoPasswordSignin" \
-    "$(jq -r '[.fields | to_entries[] | select((.value.usedBy // []) | index("general")) | .key | select(. != "forgejoPublicGroup")] | sort | join(" ")' "${F}")"
+    "$(jq -r '[.fields | to_entries[] | select((.value.usedBy // []) | index("general")) | .key | select(. != "forgejoPublicGroup" and . != "forgejoPublicTeam")] | sort | join(" ")' "${F}")"
 ck "forgejoPublicGroup is read by forgejo.nix, never as an app.ini key" "true" \
     "$( [ "$(grep -c forgejoPublicGroup "${NIX}")" -ge 1 ] && echo true || echo false)"
+ck "forgejoPublicTeam is read by forgejo.nix, never as an app.ini key" "true" \
+    "$( [ "$(grep -c forgejoPublicTeam "${NIX}")" -ge 1 ] && echo true || echo false)"
 ck "stackWriteOrganisations is the credential hook's, not read by forgejo.nix" "0" "$(grep -c stackWriteOrganisations "${NIX}")"
 ck "stackWriteRepositories is the credential hook's, not read by forgejo.nix" "0" "$(grep -c stackWriteRepositories "${NIX}")"
 for b in forgejoExploreRequireSignin forgejoPasswordSignin; do

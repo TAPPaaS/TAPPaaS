@@ -49,6 +49,18 @@ let
     assert lib.assertMsg (builtins.isString v && builtins.match "[A-Za-z0-9_-]*" v != null)
       "forgejo.json: forgejoPublicGroup must be a plain group name, not ${builtins.toJSON v}";
     v;
+  # The team outsiders join at each sign-in, "org/team". Forgejo shows a
+  # restricted account only what it is given, public repositories included,
+  # so the team's repositories are what outsiders see. The team itself (its
+  # repositories, read access) is made in the forge, not here.
+  publicTeam = let v = moduleCfg.forgejoPublicTeam or ""; in
+    assert lib.assertMsg (builtins.isString v && builtins.match "([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?" v != null)
+      "forgejo.json: forgejoPublicTeam must be org/team, not ${builtins.toJSON v}";
+    v;
+  publicTeamMap =
+    if publicGroup == "" || publicTeam == "" then ""
+    else let p = lib.splitString "/" publicTeam; in
+      builtins.toJSON { ${publicGroup} = { ${builtins.elemAt p 0} = [ (builtins.elemAt p 1) ]; }; };
 
   fcfg = config.services.forgejo;
   # The forgejo CLI as the service runs it: its user, work path and app.ini.
@@ -204,6 +216,8 @@ in
   # group in the claim too (identity.publicGroupField), and Forgejo marks them
   # restricted at every sign-in; everyone else is unrestricted. Unset: the
   # source's restricted group is cleared.
+  # forgejoPublicTeam: they join that team at every sign-in (and leave it when
+  # they leave the group); a restricted account sees nothing else.
   # No client (unpublished, or identity removed): the source is deleted, so the
   # login page offers no button that cannot work.
   systemd.services.forgejo-configure-oidc = {
@@ -243,6 +257,8 @@ in
             --scopes openid --scopes email --scopes profile --scopes groups
             --group-claim-name groups --admin-group admin
             --restricted-group ${lib.escapeShellArg publicGroup}
+            --group-team-map ${lib.escapeShellArg publicTeamMap}
+            --group-team-map-removal
             --skip-local-2fa)
       # Forgejo resolves and fetches the discovery URL itself when the source is
       # added or updated — with Go's own resolver, reading /etc/resolv.conf. A

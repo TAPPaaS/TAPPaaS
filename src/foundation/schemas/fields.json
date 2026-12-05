@@ -335,6 +335,11 @@
       "apply": "none",
       "changeNote": "Read by forgejo.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration and restarts Forgejo with the new app.ini. Authentik sign-in and tokens work as before; a password sign-in turned off is refused from then on."
     },
+    "forgejoPublicTeam": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by forgejo.nix: the login source's group-team map. The module's update rebuilds and re-applies the source; members join or leave the team at their next sign-in."
+    },
     "forgejoPublicGroup": {
       "class": "in-place",
       "apply": "none",

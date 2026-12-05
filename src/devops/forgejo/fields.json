@@ -71,6 +71,18 @@
       "pattern": "^[A-Za-z0-9_-]*$",
       "example": "tappaas-public",
       "note": "Takes effect at each sign-in: the Authentik login source's restricted group (--restricted-group), and the groups claim from identity (identity.publicGroupField). A timer sets each restricted account's repository limit to 0 every five minutes, so a new outsider could make a repository in the first minutes; it stays visible to them only. An admin may raise one account's limit on its admin page; the timer keeps that."
+    },
+    "forgejoPublicTeam": {
+      "description": "The forge team, org/team, that outsiders (members of forgejoPublicGroup) join at every sign-in, e.g. tappaas/public. A restricted account sees only what it is given, public repositories included, so this team's repositories are all outsiders see. Empty: outsiders see nothing.",
+      "type": "string",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": "",
+      "pattern": "^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$",
+      "example": "tappaas/public",
+      "note": "The team is made in the forge by hand: read access, units code, issues, pull requests, releases, wiki, and only the repositories outsiders may see (tappaas/public: Community, Documentation, Roadmap; tappaas/issues when it exists). Read access lets them open issues and comment. Membership follows the Authentik group: removed from tappaas-public, removed from the team at the next sign-in."
     }
   }
 }
