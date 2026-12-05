@@ -1318,6 +1318,11 @@ mkdir -p "${TMP}/w/release"
 cp "${HERE}/../../../../../release/roadmap-cut.py" "${TMP}/w/release/roadmap-cut.py"
 # A stand-in for release/roadmap-generate.py: logs its arguments, fails on demand, and
 # writes the file for a real cut (its own behaviour is test-roadmap-generate.sh's).
+cat > "${TMP}/w/release/roadmap-public-seed.py" <<'PY'
+import os, sys
+open(os.environ["FAKE_GEN_LOG"], "a").write("seed " + " ".join(sys.argv[1:]) + "\n")
+print("roadmap-public-seed: 0 created, 0 changed")
+PY
 cat > "${TMP}/w/release/roadmap-generate.py" <<'PY'
 import os, sys
 a = sys.argv[1:]
@@ -1328,6 +1333,9 @@ v = a[a.index("--cut") + 1] if "--cut" in a else None
 if "--check" in a:
     print("roadmap-generate: {}: 1 row moves into the release (1 group)".format(v) if v else "roadmap-generate: unchanged")
     sys.exit(0)
+if "--public" in a:
+    open(a[a.index("--file") + 1], "w").write("# Public roadmap\n\n{}\n".format(os.environ.get("FAKE_PUBLIC", "first")))
+    print("roadmap-generate: wrote the public copy"); sys.exit(0)
 open(a[a.index("--file") + 1], "w").write("# TAPPaaS Roadmap\n\n## Release {} — from Vikunja\n".format(v))
 print("roadmap-generate: wrote it")
 PY
@@ -1375,6 +1383,37 @@ FAKE_NOW=$(( 1790000000 + 20*86400 )) run boundary --resume
     && ok "…cutting 2.2 in Vikunja, 2.1 reaching production" || bad "cut args: $(cat "${FAKE_GEN_LOG}")"
 [[ "$(git -C "${TMP}/w" show v2.2:ROADMAP.md)" == *"## Release 2.2 — from Vikunja"* ]] \
     && ok "…and v2.2 holds the generated ROADMAP.md" || bad "v2.2 roadmap: $(git -C "${TMP}/w" show v2.2:ROADMAP.md)"
+[[ "${OUT}" == *"no public roadmap recorded: "*"roadmap-publish setup"* ]] \
+    && ok "…and says the public roadmap is not recorded, without failing" || bad "no public-roadmap warning: ${OUT}"
+git init -q --bare -b main "${TMP}/doc.git"
+git clone -q "${TMP}/doc.git" "${TMP}/docw" 2>/dev/null
+mkdir -p "${TMP}/docw/roadmap"; printf '# Public roadmap\n\nold\n' > "${TMP}/docw/roadmap/ROADMAP.public.md"
+git -C "${TMP}/docw" add -A; git -C "${TMP}/docw" commit -qm "docs: the site"; git -C "${TMP}/docw" push -q origin HEAD:main
+printf 'fj_test\n' > "${TMP}/fj.token"
+run roadmap-publish setup "${TMP}/doc.git" https://forge.example "${TMP}/no-such.token" 1007
+[[ "${RC}" -ne 0 && "$(jq -r '.roadmap.public // "none"' "${TMP}/cfg/release-train.json")" == "none" ]] \
+    && ok "roadmap-publish setup refuses an unreadable token file" || bad "setup took a missing token: ${OUT}"
+run roadmap-publish setup "${TMP}/doc.git" https://forge.example "${TMP}/fj.token" 1007
+[[ "${RC}" -eq 0 && "$(jq -r '.roadmap.public.codebergLast, .roadmap.source' "${TMP}/cfg/release-train.json" | tr '\n' ' ')" == "1007 vikunja " ]] \
+    && ok "roadmap-publish setup is recorded beside the vikunja source" || bad "setup: ${OUT}"
+: > "${FAKE_GEN_LOG}"
+run roadmap-publish --dry-run
+[[ "${RC}" -eq 0 && "${OUT}" == *"would change"* && "$(git -C "${TMP}/doc.git" show main:roadmap/ROADMAP.public.md)" == *"old"* ]] \
+    && ok "a dry run says the published roadmap would change and pushes nothing" || bad "dry run: ${OUT}"
+[[ "$(cat "${FAKE_GEN_LOG}")" == *"seed "*"--forgejo-url https://forge.example"*"--codeberg-last 1007"*"--dry-run"* ]] \
+    && ok "…seeding the public list with --dry-run" || bad "seed args: $(cat "${FAKE_GEN_LOG}")"
+run roadmap-publish
+[[ "${RC}" -eq 0 && "$(git -C "${TMP}/doc.git" show main:roadmap/ROADMAP.public.md)" == *"first"* ]] \
+    && ok "roadmap-publish pushes the generated public roadmap" || bad "publish: ${OUT}"
+[[ "$(git -C "${TMP}/doc.git" log -1 --format=%s main)" == "docs(roadmap): publish the 2.2 cut from Vikunja" ]] \
+    && ok "…with the cut in its commit message" || bad "message: $(git -C "${TMP}/doc.git" log -1 --format=%s main)"
+run roadmap-publish
+[[ "${RC}" -eq 0 && "${OUT}" == *"already current"* ]] && ok "a second run finds it current" || bad "rerun: ${OUT}"
+run roadmap-source vikunja http://vikunja.srvWork.internal:3456 "${TMP}/vk.token"
+[[ "$(jq -r '.roadmap.public.repo' "${TMP}/cfg/release-train.json")" == "${TMP}/doc.git" ]] \
+    && ok "recording the vikunja source again keeps the public roadmap" || bad "public lost: $(cat "${TMP}/cfg/release-train.json")"
+run roadmap-publish --clear
+[[ "$(jq -r '.roadmap.public // "none"' "${TMP}/cfg/release-train.json")" == "none" ]] && ok "roadmap-publish --clear forgets it" || bad "clear: ${OUT}"
 run roadmap-source roadmap-cut
 [[ "$(jq -r '.roadmap // "none"' "${TMP}/cfg/release-train.json")" == "none" ]] \
     && ok "roadmap-source roadmap-cut goes back to roadmap-cut.py" || bad "still recorded: $(cat "${TMP}/cfg/release-train.json")"

@@ -38,6 +38,12 @@
 #                                          Vikunja, <file> (ROADMAP.md) generated. `check` rehearses
 #                                          the next cut with --check, writing nothing. Overridden by
 #                                          TAPPAAS_ROADMAP_SOURCE (+ _URL, _TOKEN_FILE, _FILE)
+#   tappaas-train roadmap-publish [--dry-run | setup <repo> <forgejo-url> <forgejo-token-file> <codeberg-last> | --clear]
+#                                          the public roadmap (tappaas.org/roadmap): with the vikunja
+#                                          source, seed the public list on the forge, generate
+#                                          roadmap/ROADMAP.public.md and push it to the Documentation
+#                                          repository <repo>. A boundary runs it after the tag; a
+#                                          failure there warns and names this command to rerun
 #   tappaas-train fault <what>             record a staging fault; blocks the next promotion
 #   tappaas-train fault --resolved <commit>  clear it — the commit must be on main
 #   tappaas-train patch <staging|production> <commit> --why "<what>" [--dry-run]
@@ -1905,6 +1911,15 @@ cmd_boundary() {
     else
         info "  5  record the release and cut ROADMAP.md on main, then promote main → ${STAGING_BRANCH} and tag it ${BL}v${cut}${CL}$([[ "${kind}" == major ]] && echo " (a MAJOR)")"
         if [[ "${DRY_RUN}" == "1" ]]; then roadmap_check "${cut}" "${soaked}" "       "; fi
+        roadmap_source
+        if [[ "${RM_SOURCE}" == "vikunja" ]]; then
+            roadmap_public
+            if [[ -n "${RP_REPO}" ]]; then
+                info "  5b publish the public roadmap to ${RP_REPO}"
+            else
+                warn "  5b publish the public roadmap — NOT RECORDED: ${SCRIPT_NAME} roadmap-publish setup …"
+            fi
+        fi
     fi
     if [[ -n "${STAGING_HOST}" ]]; then
         info "  6  verify the staging site: pull ${STAGING_BRANCH} and run its update on ${BL}${STAGING_HOST}${CL}"
@@ -1959,6 +1974,17 @@ cmd_boundary() {
     if ! is_rehearsal && [[ -n "$(pl_lines)" ]] && phase_pending "lines"; then
         boundary_lines "${cut}" || return 1
         phase_done "lines"
+    fi
+    # The published roadmap follows the cut. Everything above is pushed already,
+    # so a failure here warns and names the rerun; it never stops the boundary.
+    if ! is_rehearsal && phase_pending "roadmap-public"; then
+        roadmap_source
+        if [[ "${RM_SOURCE}" == "vikunja" ]]; then
+            echo
+            info "${BOLD}Publishing the public roadmap${CL}"
+            roadmap_publish 0 "${cut}" || warn "  the public roadmap was not published — fix the above, then: ${SCRIPT_NAME} roadmap-publish"
+        fi
+        phase_done "roadmap-public"
     fi
 
     # The clock restarts from the promotion, not from when someone remembered.
@@ -2116,7 +2142,7 @@ cmd_roadmap_source() {
             info "  ${GN}✓${CL} the roadmap cut for ${v} would run" ;;
         roadmap-cut)
             if [[ -f "${STATE_FILE}" ]]; then
-                jq 'del(.roadmap)' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" \
+                jq 'if .roadmap.public then .roadmap = {public: .roadmap.public} else del(.roadmap) end' "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" \
                     || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
             fi
             info "  ${GN}✓${CL} roadmap source: roadmap-cut — boundaries cut ROADMAP.md with release/roadmap-cut.py" ;;
@@ -2132,7 +2158,7 @@ cmd_roadmap_source() {
                 || die "the generator cannot read Vikunja at ${url} with that token — nothing recorded: ${out}"
             if [[ -f "${STATE_FILE}" ]]; then
                 jq --arg u "${url%/}" --arg t "${tok}" --arg f "${file}" \
-                   '.roadmap = {source: "vikunja", url: $u, tokenFile: $t, file: $f}' "${STATE_FILE}" > "${tmp}"
+                   '.roadmap = ({source: "vikunja", url: $u, tokenFile: $t, file: $f} + (if .roadmap.public then {public: .roadmap.public} else {} end))' "${STATE_FILE}" > "${tmp}"
             else
                 jq -n --arg u "${url%/}" --arg t "${tok}" --arg f "${file}" \
                    '{roadmap: {source: "vikunja", url: $u, tokenFile: $t, file: $f}}' > "${tmp}"
@@ -2141,6 +2167,99 @@ cmd_roadmap_source() {
             info "  ${GN}✓${CL} roadmap source: vikunja (${url%/}) — boundaries cut in Vikunja and generate ${file}"
             info "    rehearse it: ${SCRIPT_NAME} roadmap-source check; back to roadmap-cut.py: ${SCRIPT_NAME} roadmap-source roadmap-cut" ;;
         *) die "Usage: ${SCRIPT_NAME} roadmap-source [roadmap-cut | vikunja <url> <token-file> [<file>] | check]" ;;
+    esac
+}
+
+# ── roadmap-publish ──────────────────────────────────────────────────
+# tappaas.org/roadmap is built from the Documentation repository's
+# roadmap/ROADMAP.public.md, not from TAPPaaS. With the vikunja source a boundary
+# cuts in Vikunja, so the published page is current only once the public list on
+# the forge is seeded and that file is generated again and pushed. Recorded
+# once with `roadmap-publish setup` under .roadmap.public in the state file.
+roadmap_public() {
+    RP_REPO="$(jq -r '.roadmap.public.repo // empty' "${STATE_FILE}" 2>/dev/null)"
+    RP_FORGEJO="$(jq -r '.roadmap.public.forgejoUrl // empty' "${STATE_FILE}" 2>/dev/null)"
+    RP_FORGEJO_TOKEN="$(jq -r '.roadmap.public.forgejoTokenFile // empty' "${STATE_FILE}" 2>/dev/null)"
+    RP_CODEBERG_LAST="$(jq -r '.roadmap.public.codebergLast // empty' "${STATE_FILE}" 2>/dev/null)"
+    RP_FILE="roadmap/ROADMAP.public.md"
+}
+
+# Seed, generate, push. $1 = 1 for a dry run (the seed's --dry-run, the file
+# compared, nothing pushed); $2 = the version just cut, for the commit message.
+roadmap_publish() {
+    local dry="${1:-0}" v="${2:-}" work out dryflag=()
+    roadmap_source
+    if [[ "${RM_SOURCE}" != "vikunja" ]]; then
+        info "  the roadmap source is roadmap-cut: the public roadmap is not generated from Vikunja — nothing to publish"
+        return 0
+    fi
+    roadmap_public
+    if [[ -z "${RP_REPO}" ]]; then
+        warn "  no public roadmap recorded: ${SCRIPT_NAME} roadmap-publish setup <repo> <forgejo-url> <forgejo-token-file> <codeberg-last>"
+        return 1
+    fi
+    [[ -r "${RP_FORGEJO_TOKEN}" ]] || { error "cannot read the forge token file '${RP_FORGEJO_TOKEN}' for the public list"; return 1; }
+    [[ -r "${RM_TOKEN_FILE}" ]] || { error "cannot read the Vikunja token file '${RM_TOKEN_FILE}'"; return 1; }
+    [[ "${dry}" == "1" ]] && dryflag=(--dry-run)
+    out="$(python3 "${REPO_DIR}/release/roadmap-public-seed.py" --url "${RM_URL}" --token-file "${RM_TOKEN_FILE}" \
+        --forgejo-url "${RP_FORGEJO}" --forgejo-token-file "${RP_FORGEJO_TOKEN}" \
+        --codeberg-last "${RP_CODEBERG_LAST}" "${dryflag[@]}" 2>&1)" \
+        || { error "the public list could not be seeded: ${out##*$'\n'}"; return 1; }
+    info "  public list: ${out##*$'\n'}"
+    work="$(mktemp -d)"
+    out="$(python3 "${REPO_DIR}/release/roadmap-generate.py" --url "${RM_URL}" --token-file "${RM_TOKEN_FILE}" \
+        --public --codeberg-last "${RP_CODEBERG_LAST}" --file "${work}/ROADMAP.public.md" 2>&1)" \
+        || { error "the public roadmap could not be generated: ${out##*$'\n'}"; rm -rf "${work}"; return 1; }
+    if ! git clone -q --depth 1 "${RP_REPO}" "${work}/doc" 2>/dev/null; then
+        error "cannot clone the Documentation repository ${RP_REPO}"; rm -rf "${work}"; return 1
+    fi
+    mkdir -p "$(dirname "${work}/doc/${RP_FILE}")"
+    cp "${work}/ROADMAP.public.md" "${work}/doc/${RP_FILE}"
+    if [[ -z "$(git -C "${work}/doc" status --porcelain -- "${RP_FILE}")" ]]; then
+        info "  ${GN}✓${CL} the published roadmap is already current"
+        rm -rf "${work}"; return 0
+    fi
+    if [[ "${dry}" == "1" ]]; then
+        info "  the published roadmap would change: $(git -C "${work}/doc" diff --shortstat -- "${RP_FILE}" | sed 's/^ *//')${v:+ (the ${v} cut)}"
+        rm -rf "${work}"; return 0
+    fi
+    git -C "${work}/doc" add -- "${RP_FILE}"
+    git -C "${work}/doc" commit -q -m "docs(roadmap): publish ${v:+the ${v} cut }from Vikunja" \
+        -m "Generated with roadmap-generate.py --public at TAPPaaS $(g rev-parse --short origin/main)." \
+        || { error "could not commit the public roadmap"; rm -rf "${work}"; return 1; }
+    if ! git -C "${work}/doc" push -q origin HEAD:main 2>/dev/null; then
+        error "could not push the public roadmap to ${RP_REPO} (does this site's git credential have write access there?)"
+        rm -rf "${work}"; return 1
+    fi
+    info "  ${GN}✓${CL} the public roadmap is published to ${RP_REPO}"
+    rm -rf "${work}"
+}
+
+cmd_roadmap_publish() {
+    local what="${1:-}" tmp="${STATE_FILE}.tmp.$$"
+    case "${what}" in
+        ""|--dry-run)
+            local v dry=0; v="$(release_tag_at "origin/${STAGING_BRANCH}" 2>/dev/null)"; v="${v#v}"
+            [[ "${what}" == --dry-run || "${DRY_RUN}" == "1" ]] && dry=1
+            info "${BOLD}Publishing the public roadmap${CL}$([[ "${dry}" == 1 ]] && echo " (dry run: nothing is pushed)")"
+            roadmap_publish "${dry}" "${v}" || die "the public roadmap was not published" ;;
+        setup)
+            local repo="${2:-}" fj="${3:-}" tok="${4:-}" last="${5:-}"
+            [[ -n "${repo}" && "${fj}" =~ ^https?://[A-Za-z0-9.:_-]+/?$ && "${last}" =~ ^[0-9]+$ ]] \
+                || die "Usage: ${SCRIPT_NAME} roadmap-publish setup <documentation-repo> <http(s)://forge> <forgejo-token-file> <codeberg-last>"
+            [[ -r "${tok}" ]] || die "cannot read the token file '${tok}'"
+            git ls-remote -q "${repo}" HEAD >/dev/null 2>&1 || die "cannot read the repository '${repo}' — nothing recorded"
+            [[ -f "${STATE_FILE}" ]] || echo '{}' > "${STATE_FILE}"
+            jq --arg r "${repo}" --arg f "${fj%/}" --arg t "${tok}" --argjson l "${last}" \
+               '.roadmap = ((.roadmap // {}) + {public: {repo: $r, forgejoUrl: $f, forgejoTokenFile: $t, codebergLast: $l}})' \
+               "${STATE_FILE}" > "${tmp}" && mv -f "${tmp}" "${STATE_FILE}" || { rm -f "${tmp}"; die "could not write ${STATE_FILE}"; }
+            info "  ${GN}✓${CL} public roadmap: ${repo} — every boundary that cuts in Vikunja publishes it"
+            info "    try it without pushing: ${SCRIPT_NAME} roadmap-publish --dry-run" ;;
+        --clear)
+            [[ -f "${STATE_FILE}" ]] && { jq 'if .roadmap then .roadmap |= del(.public) else . end' "${STATE_FILE}" > "${tmp}" \
+                && mv -f "${tmp}" "${STATE_FILE}" || rm -f "${tmp}"; }
+            info "  ${GN}✓${CL} public roadmap cleared — boundaries no longer publish it" ;;
+        *) die "Usage: ${SCRIPT_NAME} roadmap-publish [--dry-run | setup <repo> <forgejo-url> <forgejo-token-file> <codeberg-last> | --clear]" ;;
     esac
 }
 
@@ -2792,6 +2911,7 @@ case "${1:-}" in
     staging-site) shift; cmd_staging_site "$@" ;;
     canary)   shift; cmd_canary "$@" ;;
     roadmap-source) shift; cmd_roadmap_source "$@" ;;
+    roadmap-publish) shift; cmd_roadmap_publish "$@" ;;
     -h|--help|help|"") usage ;;
-    *) die "unknown command '${1}' (status | init | boundary | staging-site | canary | roadmap-source | fault | patch | preview | ack | candidates | releases | line | patch-scope | embargo-check | patch-day | port | gate | patch-fault | sign-day)" ;;
+    *) die "unknown command '${1}' (status | init | boundary | staging-site | canary | roadmap-source | roadmap-publish | fault | patch | preview | ack | candidates | releases | line | patch-scope | embargo-check | patch-day | port | gate | patch-fault | sign-day)" ;;
 esac
