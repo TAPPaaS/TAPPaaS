@@ -1787,6 +1787,58 @@ fi
 rm -rf "${_sm_tmp}"
 
 # ---------------------------------------------------------------------------
+# Unit: snapshot retention — --cleanup keeps the newest N, and a module's
+# snapshotMaxAgeDays also removes older ones, never the newest. The node is a stub.
+# ---------------------------------------------------------------------------
+_sr_tmp="$(mktemp -d)"
+mkdir -p "${_sr_tmp}/bin" "${_sr_tmp}/config"
+for _d in 40 20 10 1; do echo "tappaas-$(date -d "-${_d} days" +'%Y%m%d-%H%M%S')"; done > "${_sr_tmp}/snaps"
+echo "by-hand" >> "${_sr_tmp}/snaps"
+cat > "${_sr_tmp}/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+    *"pvesh get /cluster/resources"*) echo '[{"vmid": 999, "type": "qemu", "node": "tappaas1"}]' ;;
+    *" listsnapshot 999"*) sed 's/^/`-> /' "${SR_SNAPS}"; echo '`-> current' ;;
+    *" delsnapshot 999 "*) a="$*"; echo "${a##* }" | tr -d "'" >> "${SR_LOG}" ;;
+    *"cat /etc/pve/qemu-server/999.conf"*) echo "" ;;
+esac
+EOF
+chmod +x "${_sr_tmp}/bin/ssh"
+_sr_run() { # _sr_run <keep> [maxAgeDays] → rc and the ages (days) of the deleted snapshots
+    local age=""; [[ -n "${2:-}" ]] && age=", \"snapshotMaxAgeDays\": $2"
+    echo "{\"vmid\": 999, \"node\": \"tappaas1\", \"vmname\": \"snaptest\"${age}}" > "${_sr_tmp}/config/snaptest.json"
+    : > "${_sr_tmp}/log"
+    SR_SNAPS="${_sr_tmp}/snaps" SR_LOG="${_sr_tmp}/log" CONFIG_DIR="${_sr_tmp}/config" \
+        PATH="${_sr_tmp}/bin:${PATH}" bash "$SNAP" snaptest --cleanup "$1" > "${_sr_tmp}/out" 2>&1
+    local rc=$? n ages=""
+    while read -r n; do
+        [[ -n "$n" ]] || continue
+        ages+=" $(( ( $(date +%s) - $(date -d "${n:8:8} ${n:17:2}:${n:19:2}" +%s) ) / 86400 ))"
+    done < "${_sr_tmp}/log"
+    echo "rc=${rc}${ages}"
+}
+_sr="$(_sr_run 2)"
+if [[ "${_sr}" == "rc=0 40 20" ]]; then
+    ok "snapshot cleanup keeps the newest N; a snapshot made by hand is never touched"
+else
+    bad "snapshot cleanup by count: ${_sr} — $(tail -1 "${_sr_tmp}/out")"
+fi
+_sr="$(_sr_run 5 14)"
+if [[ "${_sr}" == "rc=0 40 20" ]]; then
+    ok "snapshotMaxAgeDays removes snapshots older than the limit within the count"
+else
+    bad "snapshot cleanup by age: ${_sr} — $(tail -1 "${_sr_tmp}/out")"
+fi
+for _d in 40 30; do echo "tappaas-$(date -d "-${_d} days" +'%Y%m%d-%H%M%S')"; done > "${_sr_tmp}/snaps"
+_sr="$(_sr_run 5 14)"
+if [[ "${_sr}" == "rc=0 40" ]]; then
+    ok "snapshotMaxAgeDays never removes the newest snapshot, however old"
+else
+    bad "snapshot cleanup keeps the newest: ${_sr} — $(tail -1 "${_sr_tmp}/out")"
+fi
+rm -rf "${_sr_tmp}"
+
+# ---------------------------------------------------------------------------
 # Unit: resume of a module whose guest is already running (started by hand):
 # the marks are cleared and onboot set, nothing is started. The node is a stub.
 # ---------------------------------------------------------------------------

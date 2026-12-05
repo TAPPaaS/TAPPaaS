@@ -14,8 +14,10 @@
 #                   cleanly shut down one when the module sets snapshotMode: shutdown
 #   --list          List all snapshots on the VM
 #   --cleanup <N>   Delete all tappaas-* snapshots except the newest N
-#                   (snapshots made by hand are never touched), then the disks
-#                   a storage move left behind that no snapshot holds any more
+#                   (snapshots made by hand are never touched), and those older
+#                   than the module's snapshotMaxAgeDays (the newest stays);
+#                   then the disks a storage move left behind that no snapshot
+#                   holds any more
 #   --restore <N>   Restore snapshot N steps back in history (1 = most recent)
 #
 # Examples:
@@ -287,16 +289,32 @@ case "${ACTION}" in
         SNAPSHOTS=$(get_tappaas_snapshot_names)
         SNAP_COUNT=$(echo "${SNAPSHOTS}" | grep -c . || true)
 
-        if [[ "${SNAP_COUNT}" -le "${KEEP}" ]]; then
+        # A module whose guest holds data with a deletion duty (mail, files) caps
+        # how old a snapshot may get, so a deleted item does not live on in one
+        # longer than the backups keep it. 0 or unset: the count alone decides.
+        MAX_AGE="$(get_config_value 'snapshotMaxAgeDays' '0')"
+        [[ "${MAX_AGE}" =~ ^[0-9]+$ ]] || die "snapshotMaxAgeDays '${MAX_AGE}' in ${MODULE_JSON}: use a whole number of days"
+
+        DELETE_COUNT=0
+        [[ "${SNAP_COUNT}" -gt "${KEEP}" ]] && DELETE_COUNT=$((SNAP_COUNT - KEEP))
+        TO_DELETE=$(echo "${SNAPSHOTS}" | head -n "${DELETE_COUNT}")
+        if [[ "${MAX_AGE}" -gt 0 && "${SNAP_COUNT}" -gt 1 ]]; then
+            # Names embed the time they were taken: tappaas-YYYYMMDD-HHMMSS.
+            CUTOFF="tappaas-$(date -d "-${MAX_AGE} days" +'%Y%m%d-%H%M%S')"
+            OLD=$(echo "${SNAPSHOTS}" | head -n $((SNAP_COUNT - 1)) | awk -v c="${CUTOFF}" '$0 < c')
+            TO_DELETE=$(printf '%s\n%s\n' "${TO_DELETE}" "${OLD}" | grep . | sort -u || true)
+        fi
+
+        if [[ -z "${TO_DELETE}" ]]; then
             debug "  ${SNAP_COUNT} tappaas snapshot(s) found, keeping ${KEEP} — nothing to delete"
             drop_moved_disks
             exit 0
         fi
+        DELETE_COUNT=$(echo "${TO_DELETE}" | grep -c .)
 
-        DELETE_COUNT=$((SNAP_COUNT - KEEP))
-        TO_DELETE=$(echo "${SNAPSHOTS}" | head -n "${DELETE_COUNT}")
-
-        debug "  Found ${SNAP_COUNT} tappaas snapshots, keeping last ${KEEP}, deleting ${DELETE_COUNT}"
+        AGE_NOTE=""
+        [[ "${MAX_AGE}" -gt 0 ]] && AGE_NOTE=" (at most ${MAX_AGE} days old)"
+        debug "  Found ${SNAP_COUNT} tappaas snapshots, keeping last ${KEEP}${AGE_NOTE}, deleting ${DELETE_COUNT}"
         # ssh -n: without it ssh reads the loop's stdin and swallows the rest of
         # the list, so only the first snapshot was ever deleted (#646).
         deleted=0
