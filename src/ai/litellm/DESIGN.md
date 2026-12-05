@@ -12,7 +12,9 @@ Clients → LiteLLM :4000 → LLM Providers (vllm-amd, OpenRouter, Anthropic, �
 ```
 
 - LiteLLM runs as a Podman container (`podman-litellm`) with host networking,
-  serving the proxy with 4 workers (`--num_workers 4` in `litellm.nix`).
+  serving the proxy with workers sized to the VM: about 1 GB each plus 2 GB for
+  the rest, at most one per core, at least one (`NUM_WORKERS`, written at boot by
+  `litellm-integrations`). An 8 GB, 4-core VM runs 4; a 4 GB VM runs 1.
 - PostgreSQL 17 and Redis 7 run natively on the NixOS VM, localhost-only.
 - Redis uses AOF persistence (`appendonly` + `appendfsync everysec`).
 - The master key is auto-generated on first boot (`generate-litellm-secrets`)

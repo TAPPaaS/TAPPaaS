@@ -338,7 +338,7 @@ EOF
       "--config" "/app/config.yaml" 
       "--port" "4000" 
       "--host" "::"      # every address, both families (ADR-030 D9)
-      "--num_workers" "4"  
+      # worker count: NUM_WORKERS in litellm-integrations.env, sized to the VM
     ];
   };
 
@@ -435,6 +435,15 @@ EOF
             echo "litellm-integrations: discovery document unreadable at $DIS — SSO left unconfigured" >&2
           fi
         fi
+
+        # Workers fit the VM: about 1 GB each plus 2 GB for the rest, at most
+        # one per core, at least one. A fixed count ran a small VM out of memory.
+        MEM_MB=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
+        WORKERS=$(( (MEM_MB - 2048) / 1024 ))
+        CORES=$(nproc)
+        [ "$WORKERS" -gt "$CORES" ] && WORKERS=$CORES
+        [ "$WORKERS" -lt 1 ] && WORKERS=1
+        add "NUM_WORKERS=$WORKERS"
 
         # See openwebui: empty content and a missing file compare equal, so
         # existence must be its own condition or podman fails to start.
