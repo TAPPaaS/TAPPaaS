@@ -376,7 +376,7 @@ proxmox-backup-manager acl update /datastore/${DATASTORE_NAME} Admin --auth-id $
 echo "Permissions set for ${PBS_USER}"
 EOF
 
-# Step 4: Configure retention policy and garbage collection
+# Step 4: Configure the retention policy (daily prune) and garbage collection (weekly)
 info "Configuring retention policy and garbage collection..."
 ssh "root@${PBS_ADDR}" "bash -s" <<EOF
 set -e
@@ -397,12 +397,9 @@ if ! proxmox-backup-manager prune-job list | grep -q "\${PRUNE_JOB_ID}"; then
 else
   echo "Prune job \${PRUNE_JOB_ID} already exists"
 fi
-
-# Configure garbage collection schedule on datastore
-# Schedule: daily at 03:00
-proxmox-backup-manager datastore update ${DATASTORE_NAME} --gc-schedule '03:00'
-echo "Garbage collection configured for ${DATASTORE_NAME} (runs at 03:00)"
 EOF
+# Garbage collection: weekly, after the night's jobs (#987).
+pbs_ensure_gc
 
 # Configure datastore integrity verification: daily verify-job (06:00) + auto-
 # verify new backups, so silent bit-rot is caught early (issue #228).

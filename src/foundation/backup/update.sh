@@ -232,6 +232,10 @@ pbs_ensure_zfs_ordering
 # on already-deployed PBS servers; idempotent.
 pbs_ensure_verify
 
+# Garbage collection weekly instead of nightly (#987); a schedule the operator
+# chose is kept.
+pbs_ensure_gc
+
 # Apply/retrofit opt-in ZFS-snapshot immutability (ADR-012 §3.5 / #389); no-op
 # unless backup.json .immutableSnapshots.enabled.
 pbs_immutable_from_config "$(get_config_value 'storage' 'tankc1')" "$(pbs_storage_name)" \

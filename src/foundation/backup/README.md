@@ -12,7 +12,7 @@ with retention, restore tooling and off-site options.
 | Automated VM backups (daily 21:00) of every module that opted in | — | managed cluster backup job; opt in with `dependsOn: ["backup:vm"]`, or `integratesWith: ["backup:vm"]` for the foundation VMs that boot before the backup server (#501) |
 | **File-level backup** of named paths inside a guest | tappaas-cicd | `backup:filesystem` + `backup.filesystemPaths` — a client-side-encrypted capture into `fs/<module>` (NixOS guests) |
 | **Per-module schedules** — `daily` \| `weekly` \| `monthly` \| `HH:MM`, resolved Site → Environment → Module, capped at once a day | tappaas-cicd | `backup.schedule`; each distinct frequency gets its own cluster job |
-| Retention (4 last / 14 daily / 8 weekly / 12 monthly / 6 yearly) with daily prune (02:00) and garbage collection (03:00) | tappaas-cicd | automatic; `backup-manage.sh prune` / `gc` on demand |
+| Retention (4 last / 14 daily / 8 weekly / 12 monthly / 6 yearly) with daily prune (02:00) and weekly garbage collection (Sunday 08:00) | tappaas-cicd | automatic; `backup-manage.sh prune` / `gc` on demand |
 | Integrity verification: every new backup verified on arrival, daily verify-job (06:00) re-verifies anything older than 30 days | tappaas-cicd | automatic |
 | PBS web GUI | `mgmt` zone | `https://backup.mgmt.internal:8007` (root@pam, or tappaas@pbs for backup ops) |
 | VM restore, incl. to another node/storage, or **alongside the original** for a rehearsal | tappaas-cicd | `restore.sh --vmid <id> [--node <n>] [--storage <s>] [--target-vmid <new>]` |

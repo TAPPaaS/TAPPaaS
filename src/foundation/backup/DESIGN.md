@@ -258,10 +258,10 @@ against a settled datastore:
 |-------|--------|---------|
 | 20:30 | Capture | File-level captures (`backup:filesystem`), ahead of the VM job so a night's capture and snapshot describe the same state |
 | 21:00 | Backup | Snapshot the daily bucket's VM list to the PBS datastore (weekly `sun 21:00`, monthly `*-*-01 21:00`) |
-| 02:00 | Prune  | Apply the retention policy (4/14d/8w/12m/6y defaults) |
-| 03:00 | GC     | Garbage-collect unreferenced chunks |
+| 02:00 | Prune  | Apply the retention policy (4/14d/8w/12m/6y defaults); under a minute |
 | 04:00 | Pull   | Copy each pulled peer's backups (`pull.json` `pullSchedule`), after the peer's own night run |
-| 06:00 | Verify | Integrity-check backups (re-verify if older than 30 days), after the pull so the two never lock the same snapshot |
+| 06:00 | Verify | Integrity-check backups (re-verify if older than 30 days), after the pull so the two never lock the same snapshot; about 1.5 h on a datastore of 1 TB |
+| Sun 08:00 | GC | Garbage-collect unreferenced chunks, weekly: it walks every index whatever it frees (50–145 min on 1 TB), so a nightly run cost as much and ran into the pull. A datastore on the old daily 03:00 is moved by `update.sh`; a schedule the operator set is kept |
 
 ## Data integrity / bit-rot protection
 

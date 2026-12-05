@@ -134,7 +134,7 @@ pbs_ensure_verify() {
 set -euo pipefail
 store="$1"
 job="verify-${store}"
-# Verify-job — daily at 06:00 (after GC at 03:00 and the 04:00 pull sync).
+# Verify-job — daily at 06:00 (after the 02:00 prune and the 04:00 pull sync).
 if proxmox-backup-manager verify-job list 2>/dev/null | grep -q "${job}"; then
     if proxmox-backup-manager verify-job show "${job}" --output-format json 2>/dev/null \
             | grep -q '"schedule": *"04:00"'; then
@@ -167,6 +167,41 @@ REMOTE
             *)                      debug "  ${_l}" ;;
         esac
     done <<< "${_out}"
+}
+
+# Garbage collection weekly, not nightly (#987). GC walks every index whatever
+# it frees, so a nightly run costs the same as a weekly one and, at 50–145 min,
+# ran into the 04:00 pull. Sunday 08:00 comes after the night's prune (02:00),
+# the pull (04:00) and the verify-job (06:00, ~1.5 h), and long before the 21:00
+# backup. A datastore on the old daily 03:00 default, or with no schedule, is
+# moved; any other schedule was chosen by the operator and is left alone.
+PBS_GC_SCHEDULE="sun 08:00"
+
+# The schedule to set for a datastore whose gc-schedule is $1, or nothing to
+# leave it as it is. Pure, unit-tested.
+_pbs_gc_wanted() {
+    case "$1" in
+        ""|"03:00"|"daily") echo "${PBS_GC_SCHEDULE}" ;;
+        *) ;;
+    esac
+}
+
+pbs_ensure_gc() {
+    local node store addr cur want
+    node="$(pbs_node)"; store="$(pbs_storage_name)"; addr="$(pbs_node_addr "${node}")"
+    cur="$(ssh -n -o ConnectTimeout=10 -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${addr}" \
+        "proxmox-backup-manager datastore show '${store}' --output-format json" 2>/dev/null \
+        | jq -r '."gc-schedule" // ""' 2>/dev/null)" \
+        || { warn "  could not read ${store}'s garbage-collection schedule on ${node}"; return 0; }
+    want="$(_pbs_gc_wanted "${cur}")"
+    if [[ -z "${want}" ]]; then
+        debug "  garbage collection on ${store}: '${cur}' (kept)"
+        return 0
+    fi
+    ssh -n -o ConnectTimeout=10 -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${addr}" \
+        "proxmox-backup-manager datastore update '${store}' --gc-schedule '${want}'" >/dev/null 2>&1 \
+        || { warn "  could not set ${store}'s garbage collection to '${want}'"; return 0; }
+    info "  garbage collection on ${store}: ${cur:-none} → weekly (${want}), clear of the pull and the verify-job"
 }
 
 # Run a command on a reachable mgmt node (where pvesh talks to the cluster).

@@ -129,5 +129,12 @@ ck "declared: the second add saw the first (no lost write)" "2" "$(grep -c '^pve
 ck "outside the loop: no cache, asks the cluster" "backup-d" "$(pbs_managed_job_id)"
 rm -rf "${_FAKE}"
 
+# ── #987: garbage collection weekly; an operator's own schedule kept ──
+ck "gc: the old daily 03:00 moves to weekly" "sun 08:00" "$(_pbs_gc_wanted '03:00')"
+ck "gc: no schedule gets the weekly one" "sun 08:00" "$(_pbs_gc_wanted '')"
+ck "gc: 'daily' moves to weekly" "sun 08:00" "$(_pbs_gc_wanted 'daily')"
+ck "gc: the weekly one is left alone" "" "$(_pbs_gc_wanted 'sun 08:00')"
+ck "gc: an operator's schedule is left alone" "" "$(_pbs_gc_wanted 'sat 23:00')"
+
 echo "RESULT: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]

@@ -96,6 +96,22 @@ if [[ "${TAPPAAS_TEST_DEEP:-0}" == "1" ]]; then
         fi
     fi
 
+    # #987: garbage collection weekly, not on the old nightly 03:00. Read on the
+    # backup node found for the pulse above; a satellite or no node is skipped.
+    echo "== backup (deep): garbage collection runs weekly =="
+    _gstore="$(jq -r '.pbsStorageName // "tappaas_backup"' "${CONFIG_DIR:-/home/tappaas/config}/backup.json" 2>/dev/null)"
+    if [[ -z "${_pnode}" || -z "${_paddr}" ]]; then
+        echo "  SKIP: no backup node to ask"
+    elif ! _gc="$(ssh -n -o ConnectTimeout=10 -o BatchMode=yes "root@${_paddr}" \
+            "proxmox-backup-manager datastore show '${_gstore}' --output-format json" 2>/dev/null | jq -er '."gc-schedule" // ""')"; then
+        echo "  SKIP: cannot read ${_gstore} on ${_pnode}"
+    else
+        case "${_gc}" in
+            ""|"03:00"|"daily") echo "  ✗ ${_gstore} garbage-collects on '${_gc:-no schedule}', not weekly — module-manager update backup moves it (#987)"; rc=1 ;;
+            *) echo "  ✓ ${_gstore} garbage-collects on '${_gc}'" ;;
+        esac
+    fi
+
     # #760: VM and container backups are encrypted (ADR-012 §2.5) — the storage
     # carries a key, and the escrow holds the same one. Without the key, vzdump
     # writes plaintext; without the escrowed copy, a rebuilt cluster cannot read
