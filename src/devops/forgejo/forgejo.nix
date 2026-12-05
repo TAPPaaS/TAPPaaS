@@ -325,8 +325,10 @@ in
 
   # === Outsiders create no repositories ===
   # Forgejo has no per-group repository limit, only a site-wide one that would
-  # stop organisations too. So every few minutes each restricted account still
-  # at the default limit (-1) gets 0. A limit an admin set by hand is kept.
+  # stop organisations too. So every few minutes each restricted account made
+  # by an Authentik sign-in and still at the default limit (-1) gets 0. A limit
+  # an admin set by hand is kept, and so is every local account's: TAPPaaS's
+  # own restricted service accounts (push-*, site-*) are never touched.
   systemd.services.forgejo-public-repo-limit = lib.mkIf (publicGroup != "") {
     description = "Restricted Forgejo accounts may not create repositories";
     after       = [ "forgejo.service" ];
@@ -334,9 +336,14 @@ in
       Type      = "oneshot";
       User      = fcfg.user;
       ExecStart = pkgs.writeShellScript "forgejo-public-repo-limit" ''
-        ${pkgs.sqlite}/bin/sqlite3 ${fcfg.database.path} \
-          '.timeout 10000' \
-          'UPDATE "user" SET max_repo_creation = 0 WHERE type = 0 AND is_restricted = 1 AND max_repo_creation = -1; SELECT changes();'
+        ${pkgs.sqlite}/bin/sqlite3 ${fcfg.database.path} < ${pkgs.writeText "forgejo-public-repo-limit.sql" ''
+          .timeout 10000
+          UPDATE "user" SET max_repo_creation = 0
+           WHERE type = 0 AND is_restricted = 1 AND max_repo_creation = -1
+             AND login_type = 6
+             AND login_source = (SELECT id FROM login_source WHERE name = 'authentik');
+          SELECT changes();
+        ''}
       '';
     };
   };
