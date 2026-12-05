@@ -2,7 +2,7 @@
 
 import { KeyObject } from "crypto";
 import { repositoryFor, urlForms } from "../../src/git";
-import { checkInstall, checkUpdate, Known, Licence, openLicence, openRevoked, productFor, stale } from "../../src/licence";
+import { checkInstall, checkUpdate, Known, Licence, licenceSummary, openLicence, openRevoked, productFor, productText, renewalText, stale } from "../../src/licence";
 import * as S from "../../src/sigs";
 
 let passed = 0;
@@ -76,13 +76,22 @@ check(checkInstall(k({}), "spare", now).ok, "install: a product in grace install
 check(!checkInstall(k({}), "other", now).ok, "install: a module the licence leaves out is refused");
 check(/register/.test(checkInstall(k({ registered: false, licence: null }), "tool", now).message), "install: an unregistered site is told to register");
 check(/sync/.test(checkInstall(k({ licence: null }), "tool", now).message), "install: a registered site with no licence yet is told to sync");
-check(/ran out/.test(checkInstall(k({}), "tool", new Date("2026-12-23T00:00:00Z")).message), "install: an expired licence refuses, with the date");
+check(/not renewed.*needed again by 2026-12-22/.test(checkInstall(k({}), "tool", new Date("2026-12-23T00:00:00Z")).message), "install: a signed copy not renewed refuses, with the date");
 check(!checkInstall(k({ revoked: revoked as never }), "tool", now).ok, "install: a revoked key refuses");
 check(checkUpdate(k({}), "tool", now).ok, "update: a licensed module updates");
 check(!checkUpdate(k({}), "other", now).ok, "update: a module a valid licence leaves out is kept at its version");
 check(checkUpdate(k({}), "other", new Date("2026-12-23T00:00:00Z")).ok, "update: an expired licence (home out of reach) does not stop updates");
 check(checkUpdate(k({ licence: null }), "tool", now).ok, "update: no licence at all does not stop updates");
 check(!checkUpdate(k({ revoked: revoked as never }), "tool", now).ok, "update: a revoked key stops updates");
+
+// The words: the licence is paid-until per product; 21 days is the copy's renewal
+check(productText(lic.products[0]) === "active, paid until 2027-01-01" && /in grace, paid until 2026-11-20: renew/.test(productText(lic.products[1])), "a product: active or in grace, with its paid-until");
+check(licenceSummary(lic.products) === "spare is in grace, paid until 2026-11-20: renew the subscription", "summary: the product in grace leads");
+check(licenceSummary([lic.products[0]]) === "paid until 2027-01-01", "summary: one date, the subscription's");
+check(licenceSummary([lic.products[0], { ...lic.products[0], module: "b", paidUntil: "2027-06-30" }]) === "2 subscriptions, paid until 2027-01-01 or later", "summary: different dates, the earliest");
+check(licenceSummary([]) === "no paid module yet", "summary: no paid module");
+check(renewalText(lic, now) === "signed copy renewed nightly, last on 2026-12-01; needed again by 2026-12-22, works offline until then", "the 21 days: the signed copy's renewal");
+check(/not renewed since 2026-12-01.*updates go on/.test(renewalText(lic, new Date("2026-12-23T00:00:00Z"))), "…past it: installs stop, updates go on");
 
 // The per-repository helper
 check(urlForms("https://f.example/O/R.git").join(" ") === "https://f.example/O/R https://f.example/O/R.git", "the helper is set for the URL with and without .git");

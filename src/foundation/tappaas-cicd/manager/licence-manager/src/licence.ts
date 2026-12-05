@@ -1,11 +1,16 @@
 // licence.ts — what a licence says, and the rules the site applies to it.
 //
-//   valid      signed by one of home's keys, for this site's key, and not past
-//              its valid-until (21 days from issue; the nightly sync renews it)
+//   licence    per product: paid until, active or in grace; home extends it
+//              with the subscription. That is the date a subscriber is shown.
+//   copy       the signed document is renewed nightly, like a token: it needs
+//              renewing by its validUntil (21 days from issue) and works offline
+//              until then. A copy past that date (no contact with home) is
+//              "not renewed": no new install of a paid module, updates go on.
+//   valid      signed by one of home's keys, for this site's key, renewed in time
 //   install    a paid module installs only when it is in a valid licence,
 //              active or in grace — no licence, no install
 //   update     refused only when a valid licence leaves the module out, or the
-//              key is revoked: an expired licence (home out of reach) does not
+//              key is revoked: a copy not renewed (home out of reach) does not
 //              stop updates while the forge and Artifact Keeper accept them
 //   lapse      an installed module the licence leaves out keeps running at its
 //              version; it is shown as unlicensed, and nothing is uninstalled
@@ -93,14 +98,43 @@ export function checkInstall(k: Known, module: string, now = new Date()): Verdic
   if (k.revoked) return { ok: false, message: `this site's key is revoked (${k.revoked.reason}): ${module} cannot be installed` };
   if (!k.registered) return { ok: false, message: `${module} is a paid module and this site has no licence: register it first (licence-manager register --name <site name>)` };
   if (!k.licence) return { ok: false, message: `${module} is a paid module and this site has no licence yet: once TAPPaaS has attached the site, run licence-manager sync` };
-  if (expired(k.licence, now)) return { ok: false, message: `this site's licence ran out on ${k.licence.validUntil.slice(0, 10)} (no contact with home since ${k.licence.issued.slice(0, 10)}): ${module} cannot be installed until licence-manager sync reaches home` };
+  if (expired(k.licence, now)) return { ok: false, message: `this site's signed licence was not renewed: no contact with home since ${day(k.licence.issued)}, and it was needed again by ${day(k.licence.validUntil)}. ${module} cannot be installed until licence-manager sync reaches home` };
   const p = productFor(k.licence, module);
   if (!p) return { ok: false, message: `this site has no subscription for ${module}` };
-  return { ok: true, message: `${module}: ${p.state}, paid until ${p.paidUntil}` };
+  return { ok: true, message: `${module}: ${productText(p)}` };
 }
 
 export function checkUpdate(k: Known, module: string, now = new Date()): Verdict {
   if (k.revoked) return { ok: false, message: `this site's key is revoked (${k.revoked.reason}): ${module} is kept at its version` };
   if (k.licence && !expired(k.licence, now) && !productFor(k.licence, module)) return { ok: false, message: `this site has no subscription for ${module} any more: it keeps running at its version, without updates` };
   return { ok: true, message: k.licence && !expired(k.licence, now) ? `${module} is licensed` : `${module}: no valid licence to say otherwise; updates go on while the forge and Artifact Keeper accept them` };
+}
+
+// ── the words a subscriber reads ─────────────────────────────────────
+// The licence's date is each product's paid-until; the 21-day validUntil is
+// only when the signed copy must be renewed.
+
+function day(iso: string): string {
+  return iso.slice(0, 10);
+}
+
+export function productText(p: Pick<Product, "state" | "paidUntil">): string {
+  return p.state === "grace" ? `in grace, paid until ${p.paidUntil}: renew the subscription` : `active, paid until ${p.paidUntil}`;
+}
+
+// One line for the licence as a whole, from its products.
+export function licenceSummary(products: Pick<Product, "module" | "state" | "paidUntil">[]): string {
+  if (!products.length) return "no paid module yet";
+  const grace = products.filter((p) => p.state === "grace");
+  if (grace.length === 1) return `${grace[0].module} is in grace, paid until ${grace[0].paidUntil}: renew the subscription`;
+  if (grace.length) return `${grace.length} of ${products.length} subscriptions in grace: renew them`;
+  const dates = [...new Set(products.map((p) => p.paidUntil))].sort();
+  return dates.length === 1 ? `paid until ${dates[0]}` : `${products.length} subscriptions, paid until ${dates[0]} or later`;
+}
+
+// The signed copy: renewed nightly, needed again by its validUntil.
+export function renewalText(l: Pick<Licence, "issued" | "validUntil">, now = new Date()): string {
+  return expired(l as Licence, now)
+    ? `signed copy not renewed since ${day(l.issued)} (needed again by ${day(l.validUntil)}): paid modules cannot be installed until a sync reaches home; updates go on`
+    : `signed copy renewed nightly, last on ${day(l.issued)}; needed again by ${day(l.validUntil)}, works offline until then`;
 }

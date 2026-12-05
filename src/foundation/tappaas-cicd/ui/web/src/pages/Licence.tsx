@@ -8,7 +8,7 @@
 import { useRead } from "../api";
 import { OperateButton } from "../operate";
 import { Step } from "../stepform";
-import { LicenceDoc, licenceHeadline } from "../licenceview";
+import { LicenceDoc, licenceHeadline, renewalLine } from "../licenceview";
 import { Badge, ReadState, Section, Tag, since, when } from "../ui";
 
 const SYNC: Step = { title: "Sync with TAPPaaS", bin: "licence-manager", verb: "sync", hide: ["--nightly"], labels: { "--no-repositories": "leave the site's repositories as they are" }, descriptions: { "--no-repositories": "" } };
@@ -61,10 +61,10 @@ export function Licence() {
       {d && head ? (
         <>
           <Section title="This site" aside={d.registered ? <OperateButton label="Sync now" steps={[SYNC]} /> : undefined}>
-            <p><Badge level={head.level}>{head.text}</Badge></p>
+            <p><Badge level={head.level}>{head.badge}</Badge> {head.text}</p>
             {d.name ? <p>Name <b>{d.name}</b>{d.fingerprint ? <> · key <span className="mono small wrap">{d.fingerprint}</span></> : null}</p> : null}
             {d.state === "pending" ? <p className="muted">Send TAPPaaS the name or the key, with your order. Once TAPPaaS approves it, the nightly update moves the repositories.</p> : null}
-            {d.licence ? <p className="muted">Line {d.licence.line} · issued {when(d.licence.issued)}; the nightly update renews it</p> : null}
+            {d.licence ? <p className="muted">Line {d.licence.line} · {renewalLine(d.licence)}</p> : null}
             {!d.licence ? <WhyLicence /> : null}
             <div className="actions">
               <OperateButton label="Get licence and move repositories…" kind="primary" steps={() => [subscribeStep(!!d.registered)]} />

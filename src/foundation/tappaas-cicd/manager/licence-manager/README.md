@@ -16,9 +16,10 @@ The site's key, its licence from TAPPaaS, and the tokens it reads the paid modul
    refused. Send TAPPaaS the name, or the key's fingerprint, with your order.
 2. TAPPaaS attaches the registration to your customer record.
 3. `licence-manager sync` (the nightly update runs it before it fetches) brings the licence: a
-   document signed by TAPPaaS, valid 21 days, listing the paid modules this site may install and
-   the repository they come from. With it come the tokens: each new token is stored, tested and
-   acknowledged, and only then is the old one deleted at home.
+   document signed by TAPPaaS listing the paid modules this site may install, each with the date
+   it is paid until and whether it is active or in grace, and the repository they come from. With
+   it come the tokens: each new token is stored, tested and acknowledged, and only then is the old
+   one deleted at home.
 4. `module-manager install` of a paid module asks `licence-manager check <module>` first.
 
 Every call is signed with the site key, with a time and a number used once, so a copied call
@@ -63,14 +64,33 @@ site nothing moves; the request is kept, and the nightly sync makes the move onc
 A repository that cannot move is named, and the nightly tries again. A site that never asked is
 never moved this way.
 
+## Two dates: the licence and its signed copy
+
+The licence's date is the subscription's: each paid module is **paid until** a date, and is
+**active**, or **in grace** once that date has passed and the subscription waits to be renewed.
+TAPPaaS extends the date when the subscription is paid. This is the date `show` and the console's
+Licence page lead with.
+
+The signed copy of the licence on the site is renewed every night, like a token. Each copy is
+needed again within 21 days of being signed, and the site works offline until then. A copy that
+has not been renewed in time (no contact with TAPPaaS for 21 days) stops new installs of paid
+modules; updates go on.
+
+```
+licence: 2 subscriptions, paid until 2027-03-31 or later
+  ledger                 active, paid until 2027-03-31
+  tool                   active, paid until 2027-06-30
+signed copy renewed nightly, last on 2026-12-05; needed again by 2026-12-26, works offline until then
+```
+
 ## The rules
 
 | | |
 |---|---|
-| Install | A paid module installs only when a valid licence lists it, active or in grace |
-| Update | Refused only when a valid licence leaves the module out, or the key is revoked. An expired licence (home out of reach) does not stop updates |
+| Install | A paid module installs only when the licence lists it, active or in grace, and its signed copy was renewed in the last 21 days |
+| Update | Refused only when the licence leaves the module out, or the key is revoked. A signed copy not renewed (home out of reach) does not stop updates |
 | Lapse | An installed module the licence leaves out keeps running at its version, without updates, shown as unlicensed. Nothing is uninstalled |
-| Home out of reach | The nightly update goes on; the licence held stays valid until its date |
+| Home out of reach | The nightly update goes on; the signed copy held works until it is needed again, 21 days after it was signed |
 | Revoked key | Home answers with a signed notice; the site stops calling and fetches nothing more. `leave --confirm`, then register again |
 
 A paid module is one whose JSON says `"licence": "tappaas"`, or one from a repository of paid

@@ -112,6 +112,8 @@ grep -q '^username=site-acme$' <<<"${cred}" && grep -q '^password=good-1$' <<<"$
 cred="$(printf 'protocol=http\nhost=127.0.0.1:%s\npath=TAPPaaSBiz/Other.git\n\n' "${PORT}" | LM credential get 2>/dev/null)"
 [[ -z "${cred}" ]] && ok "credential get: nothing for another repository on the forge" || bad "credential get other repo"
 
+out="$(LM show 2>&1)"
+grep -q '^licence: paid until ' <<<"${out}" && grep -q 'tool .*active, paid until ' <<<"${out}" && grep -q 'signed copy renewed nightly.*needed again by .*works offline until then' <<<"${out}" && ! grep -q 'valid until' <<<"${out}" && ok "show: the licence is the paid-until; the 21 days are the signed copy's renewal" || bad "show wording: ${out}"
 LM check tool >/dev/null 2>&1 && ok "check: a licensed module installs" || bad "check licensed"
 out="$(LM check other 2>&1)"; rc=$?
 [[ ${rc} -ne 0 ]] && grep -q 'no subscription for other' <<<"${out}" && ok "check: a module without a subscription is refused, said plainly" || bad "check other: ${out}"
@@ -142,7 +144,7 @@ LM sync >/dev/null 2>&1 && bad "sync home down" || ok "…a sync by hand says it
 ctl '{"products":["tool"],"ageDays":30}'
 out="$(LM check tool --no-sync 2>&1)"
 LM sync >/dev/null 2>&1; out="$(LM check tool --no-sync 2>&1)"; rc=$?
-[[ ${rc} -ne 0 ]] && grep -q 'ran out' <<<"${out}" && ok "an expired licence refuses an install" || bad "expired install: ${out}"
+[[ ${rc} -ne 0 ]] && grep -q 'not renewed' <<<"${out}" && ok "a signed copy not renewed refuses an install" || bad "expired install: ${out}"
 LM check tool --for update --no-sync >/dev/null 2>&1 && ok "…but not an update" || bad "expired update"
 
 echo '{"licence":"tappaas","moduleName":"spare","version":"1.2.0"}' > "${FIX}/cfg/spare.json"

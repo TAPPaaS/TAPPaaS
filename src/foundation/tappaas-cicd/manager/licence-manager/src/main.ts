@@ -24,7 +24,7 @@ import { defaultConfigDir, readJsonObject, simulating } from "../../../lib/ts/sr
 import { runningVersion } from "../../../lib/ts/src/version";
 import * as S from "./sigs";
 import { homeUrl, PLATFORM_REPOSITORY, signersFor, trustedKeys } from "./home";
-import { checkInstall, checkUpdate, expired, Known, Licence, openLicence, openRevoked, stale } from "./licence";
+import { checkInstall, checkUpdate, expired, Known, Licence, licenceSummary, openLicence, openRevoked, productText, renewalText, stale } from "./licence";
 import { postJson, probe, Unreachable } from "./http";
 import { HeldToken, State, Store, System } from "./store";
 import * as G from "./git";
@@ -714,7 +714,9 @@ function sync(store: Store, cfg: string, o: SyncOpts): number {
   if (o.move && o.switchNow && store.state().subscribe) notes.push(...moveRepositories(store, cfg, lic.licence).notes);
   else if (o.move) notes.push(...movePlatform(store, cfg, lic.licence, o.switchNow));
   for (const e of Array.isArray(r.errors) ? (r.errors as string[]) : []) notes.push(`home: ${e}`);
-  info(`${GN}licensed${CL} until ${lic.licence.validUntil.slice(0, 10)}: ${lic.licence.products.map((p) => `${p.module} (${p.state})`).join(", ") || "no paid module"}`);
+  info(`${GN}licensed${CL}: ${licenceSummary(lic.licence.products)}`);
+  for (const p of lic.licence.products) info(`  ${p.module}: ${productText(p)}`);
+  info(`  ${renewalText(lic.licence)}`);
   for (const n of notes) info(`  ${n}`);
   return 0;
 }
@@ -763,11 +765,12 @@ function show(store: Store, cfg: string, json: boolean, lastCall: boolean): numb
     info(JSON.stringify(d, null, 2));
     return 0;
   }
-  info(`site ${d.name ?? "(not registered)"}: ${d.state}${d.fingerprint ? `, key ${d.fingerprint}` : ""}`);
-  const l = d.licence as { validUntil: string; products: { module: string; state: string; paidUntil: string }[] } | null;
+  info(`site ${d.name ?? "(not registered)"}: ${d.state === "expired" ? "licensed, signed copy not renewed" : d.state}${d.fingerprint ? `, key ${d.fingerprint}` : ""}`);
+  const l = d.licence as { issued: string; validUntil: string; products: { module: string; state: "active" | "grace"; paidUntil: string }[] } | null;
   if (l) {
-    info(`licence valid until ${l.validUntil.slice(0, 10)}`);
-    for (const p of l.products) info(`  ${p.module.padEnd(22)} ${p.state.padEnd(7)} paid until ${p.paidUntil}`);
+    info(`licence: ${licenceSummary(l.products)}`);
+    for (const p of l.products) info(`  ${p.module.padEnd(22)} ${productText(p)}`);
+    info(renewalText(l));
   }
   if (d.revoked) info(`${YW}revoked${CL}: ${(d.revoked as { reason: string }).reason}`);
   for (const n of d.unlicensed as string[]) warn(`${n} is installed and unlicensed: it keeps running at its version, without updates`);
