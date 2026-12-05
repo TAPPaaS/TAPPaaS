@@ -1,0 +1,5 @@
+Not registered: apply registers this site with TAPPaaS as makerfloss, then syncs.
+No licence yet: the repositories TAPPaaS controls move once TAPPaaS approves the site; the nightly update finishes it.
+
+Repositories:
+  TAPPaaS: codeberg.org/TAPPaaS/TAPPaaS (main) waits for TAPPaaS to approve the site

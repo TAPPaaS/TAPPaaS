@@ -1,32 +1,101 @@
 // Licence — what this site's licence from TAPPaaS says: the subscriptions and
 // their state, the paid modules installed (one the licence leaves out keeps
 // running at its version, without updates), the site's name and key, and the
-// last call home. One button gets the licence and moves the repositories
-// TAPPaaS controls onto it (licence-manager subscribe); Sync now only syncs.
-// The page itself never calls home and never shows a token.
+// last call home. A site without a licence asks for one in a short wizard: a
+// site name checked with TAPPaaS, a contact e-mail, and Submit (licence-manager
+// subscribe --apply, which registers; once TAPPaaS attaches the request, the
+// nightly update brings the licence and moves the repositories). Sync now only
+// syncs. The page itself never calls home and never shows a token.
 
-import { useRead } from "../api";
+import { useState } from "react";
+import { get, useRead } from "../api";
+import { JobOutput, JobStatusLine } from "../jobs";
 import { OperateButton } from "../operate";
+import { useJobRun } from "../run";
 import { Step } from "../stepform";
-import { LicenceDoc, licenceHeadline, renewalLine } from "../licenceview";
-import { Badge, ReadState, Section, Tag, since, when } from "../ui";
+import { AFTER_REQUEST, LicenceDoc, NameAnswer, emailProblem, licenceHeadline, nameCheckText, nameProblem, planMoves, renewalLine, requestSentText } from "../licenceview";
+import { Badge, ReadState, Section, Tag, canOperate, since, useMe, when } from "../ui";
+import { Wizard } from "../wizard";
+import { runFailure } from "../wizards";
 
 const SYNC: Step = { title: "Sync with TAPPaaS", bin: "licence-manager", verb: "sync", hide: ["--nightly"], labels: { "--no-repositories": "leave the site's repositories as they are" }, descriptions: { "--no-repositories": "" } };
-// Registers the site if it is not, syncs, and moves TAPPaaS's own repositories
-// onto what the licence gives. The preview lists what moves where and what stays.
-function subscribeStep(registered: boolean): Step {
-  return {
-    title: "Get the licence and move the repositories onto it",
-    bin: "licence-manager",
-    verb: "subscribe",
-    hide: registered ? ["--name"] : [],
-    labels: { "--name": "site name" },
-    placeholders: { "--name": "only if this site's own name is refused" },
-    descriptions: { "--name": "Leave it empty to use this site's own name. Lower-case letters, digits and dashes; a name another site holds is refused." },
-    note: "Only the repositories TAPPaaS controls move: TAPPaaS itself, to the line the licence gives, and TAPPaaS's other repositories on Codeberg, to the TAPPaaS forge. Your own repositories stay as they are.",
-    button: "Get licence and move",
-    failed: "The licence was not taken in full",
+
+// The request: a name TAPPaaS checks, a contact e-mail, Submit. Then the result
+// in plain words, and what happens once TAPPaaS approves it.
+function RequestWizard({ d, onClose }: { d: LicenceDoc; onClose: () => void }) {
+  const me = useMe();
+  const [name, setName] = useState((d.request?.name ?? d.name ?? "").toLowerCase());
+  const [email, setEmail] = useState(d.request?.email ?? "");
+  const [check, setCheck] = useState<{ name: string; answer: NameAnswer | null; error: string | null; busy: boolean } | null>(null);
+  const [sentAs, setSentAs] = useState<string | null>(null);
+  const run = useJobRun({ onDone: (ok) => ok && setSentAs(name) });
+  const job = run.job;
+  const nProblem = nameProblem(name);
+  const eProblem = emailProblem(email.trim());
+  const checked = check && check.name === name ? check : null;
+  const taken = checked?.answer?.available === false;
+  const doCheck = async () => {
+    const n = name;
+    setCheck({ name: n, answer: null, error: null, busy: true });
+    try {
+      const e = await get<NameAnswer>(`licence-name?name=${encodeURIComponent(n)}`, false);
+      setCheck({ name: n, answer: e.data ?? null, error: e.data ? null : (e.error ?? "no answer"), busy: false });
+    } catch (e) {
+      setCheck({ name: n, answer: null, error: (e as Error).message, busy: false });
+    }
   };
+  const submit = () => void run.apply(["licence-manager", "subscribe", "--name", name, "--email", email.trim(), "--apply"]);
+  const blocked = !canOperate(me) ? "you can look, not change" : nProblem ? "fix the site name" : taken ? "the name is taken: pick another" : eProblem ? "fix the e-mail address" : null;
+  const ct = checked?.answer ? nameCheckText(checked.answer) : null;
+  const moves = planMoves(d.plan);
+  return (
+    <Wizard title="Ask TAPPaaS for a licence" onClose={onClose} running={run.live ? ["Sending the licence request"] : []}>
+      {sentAs ? (
+        <>
+          <p><Badge level="pass">sent</Badge> {requestSentText(sentAs)}</p>
+          {moves.length ? (
+            <>
+              <h3>What happens once approved</h3>
+              <ul className="small">{moves.map((m) => <li key={m}>{m}</li>)}</ul>
+              <p className="muted small">Only the repositories TAPPaaS controls move. Your own repositories stay as they are.</p>
+            </>
+          ) : null}
+          {job ? <JobOutput job={job} fold="closed" summary="What licence-manager printed" /> : null}
+          <div className="actions"><button className="btn btn-primary" onClick={onClose}>Close</button></div>
+        </>
+      ) : (
+        <>
+          <p className="small">TAPPaaS needs a name for this site and a way to reach you. Submitting makes this site's key and sends TAPPaaS the request; nothing is paid here, and TAPPaaS gets back to you about the licence.</p>
+          <div className="form">
+            <label className="form-row">
+              <span>site name *</span>
+              <span className="name-check">
+                <input value={name} disabled={run.live} onChange={(e) => setName(e.target.value.trim().toLowerCase())} aria-label="site name" />
+                <button className="btn" type="button" disabled={!!nProblem || run.live || !!check?.busy} onClick={() => void doCheck()}>{check?.busy && check.name === name ? "Checking…" : "Check"}</button>
+              </span>
+              <small className="muted">
+                {nProblem ? <span className="ff-error">{nProblem}. </span> : ct ? <><Badge level={ct.level}>{ct.badge}</Badge> {ct.text}. </> : checked?.error ? <span className="ff-error">The name could not be checked: {checked.error}. </span> : null}
+                Unique among TAPPaaS sites, and kept for good. Lower-case letters, digits and dashes.
+              </small>
+            </label>
+            <label className="form-row">
+              <span>contact e-mail *</span>
+              <input type="email" value={email} disabled={run.live} onChange={(e) => setEmail(e.target.value)} aria-label="contact e-mail" />
+              <small className="muted">{email && eProblem ? <span className="ff-error">{eProblem}. </span> : null}Where TAPPaaS answers your request.</small>
+            </label>
+          </div>
+          {job && run.finished && !run.ok ? <p className="readstate readstate-fail">The request was not sent: {runFailure(job)}.</p> : null}
+          {run.error ? <p className="readstate readstate-fail">{run.error}</p> : null}
+          {job && run.live ? <JobStatusLine job={job} label="Sending the licence request" /> : null}
+          {job && !run.live && !run.ok ? <JobOutput job={job} fold="tail" tail={8} /> : null}
+          <div className="actions">
+            <button className="btn btn-primary" disabled={!!blocked || run.live} onClick={submit}>{run.live ? "Sending…" : "Submit licence request"}</button>
+            {blocked && !run.live ? <span className="muted small">{blocked}</span> : null}
+          </div>
+        </>
+      )}
+    </Wizard>
+  );
 }
 
 // Shown until the site holds a licence: what TAPPaaS is free for, and what a
@@ -50,6 +119,7 @@ export function Licence() {
   const r = useRead<LicenceDoc | null>("licence", 300_000);
   const d = r.env?.data ?? null;
   const head = d ? licenceHeadline(d) : null;
+  const [asking, setAsking] = useState(false);
   return (
     <div className="page">
       <div className="page-head">
@@ -63,13 +133,22 @@ export function Licence() {
           <Section title="This site" aside={d.registered ? <OperateButton label="Sync now" steps={[SYNC]} /> : undefined}>
             <p><Badge level={head.level}>{head.badge}</Badge> {head.text}</p>
             {d.name ? <p>Name <b>{d.name}</b>{d.fingerprint ? <> · key <span className="mono small wrap">{d.fingerprint}</span></> : null}</p> : null}
-            {d.state === "pending" ? <p className="muted">Send TAPPaaS the name or the key, with your order. Once TAPPaaS approves it, the nightly update moves the repositories.</p> : null}
+            {d.state === "pending" ? <p className="muted">{AFTER_REQUEST}</p> : null}
+            {d.state === "pending" && planMoves(d.plan).length ? (
+              <div>
+                <p className="small"><b>What happens once approved</b></p>
+                <ul className="small">{planMoves(d.plan).map((m) => <li key={m}>{m}</li>)}</ul>
+              </div>
+            ) : null}
             {d.licence ? <p className="muted">Line {d.licence.line} · {renewalLine(d.licence)}</p> : null}
             {!d.licence ? <WhyLicence /> : null}
-            <div className="actions">
-              <OperateButton label="Get licence and move repositories…" kind="primary" steps={() => [subscribeStep(!!d.registered)]} />
-              <span className="muted small">gets the licence, then moves TAPPaaS onto what it gives; your own repositories stay</span>
-            </div>
+            {d.state === "not-registered" ? (
+              <div className="actions">
+                <button className="btn btn-primary" onClick={() => setAsking(true)}>Ask for a licence…</button>
+                <span className="muted small">a site name and a contact e-mail; TAPPaaS gets back to you</span>
+              </div>
+            ) : null}
+            {asking ? <RequestWizard d={d} onClose={() => setAsking(false)} /> : null}
           </Section>
           {d.licence ? (
             <Section title="Subscriptions" aside={`${d.licence.products.length} module(s)`}>

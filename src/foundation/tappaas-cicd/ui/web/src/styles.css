@@ -415,6 +415,9 @@ h3 { font-size: .85rem; margin: 1rem 0 .4rem; color: var(--muted); text-transfor
 .form-row { display: grid; grid-template-columns: 170px 1fr; gap: var(--sp-4) 10px; align-items: center; }
 .form-row > small { grid-column: 2; }
 .form-row input, .form-row select, .form-row textarea { font: inherit; font-size: 13px; padding: 5px var(--sp-8); border: 1px solid var(--line); border-radius: var(--radius-control); width: 100%; box-sizing: border-box; }
+/* A field with its own button beside it (Licence: the site name and Check). */
+.name-check { display: flex; gap: var(--sp-8); align-items: center; min-width: 0; }
+.name-check input { flex: 1 1 auto; min-width: 0; }
 .form-check { display: flex; gap: var(--sp-8); align-items: baseline; font-size: 13px; }
 /* Several of the offered values (stepform.tsx MultiPick): a checkbox each, then the typed ones. */
 .form-pick { display: grid; gap: var(--sp-4); min-width: 0; }

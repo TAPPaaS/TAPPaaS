@@ -41,6 +41,7 @@ export interface LastCall {
 
 export interface State {
   name?: string;
+  email?: string; // the contact e-mail sent with the request
   registeredAt?: string;
   homeState?: "pending" | "licensed" | "revoked";
   lastCall?: LastCall;

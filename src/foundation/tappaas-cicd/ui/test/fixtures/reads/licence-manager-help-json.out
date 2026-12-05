@@ -1,7 +1,7 @@
 {
   "manifest": 1,
   "name": "licence-manager",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tagline": "the site key, the licence from home, and the paid modules' tokens",
   "common": [],
   "verbs": [
@@ -12,7 +12,7 @@
           "register"
         ]
       ],
-      "usage": "register --name <name>",
+      "usage": "register --name <name> [--email <addr>]",
       "note": null,
       "details": "Makes the site key if there is none (it never leaves this mothership) and registers the name\nand the key with home. Then send TAPPaaS the name or the key's fingerprint, with your order.\nUntil TAPPaaS attaches the site, sync answers 'registered, waiting for TAPPaaS'.",
       "positionals": [],
@@ -24,13 +24,21 @@
           "choices": null,
           "repeatable": false,
           "description": "The site's name: lower-case letters, digits and dashes. Unique among TAPPaaS sites; a taken name is refused."
+        },
+        {
+          "flag": "--email",
+          "takesValue": true,
+          "arg": "<addr>",
+          "choices": null,
+          "repeatable": false,
+          "description": "Where TAPPaaS can reach the person asking for the licence (default: the site owner's e-mail)."
         }
       ],
       "open": false,
       "effect": "write",
       "preview": {
         "kind": "none",
-        "touches": "makes the site key (once) and sends home the name and the key's public part"
+        "touches": "makes the site key (once) and sends home the name, the key's public part and the contact e-mail"
       },
       "destructive": false,
       "destructiveWhen": [],
@@ -94,7 +102,7 @@
           "subscribe"
         ]
       ],
-      "usage": "subscribe [--name <name>] [--apply]",
+      "usage": "subscribe [--name <name>] [--email <addr>] [--apply]",
       "note": null,
       "details": "Gets this site's licence and moves the repositories TAPPaaS controls onto what it gives: the\nplatform to the line the licence names (with the platform subscription, TAPPaaSBiz/TAPPaaS on the\nsite's line; on unstable, tappaas/TAPPaaS main), and the other repositories of TAPPaaS on Codeberg\nto their tappaas/<name> counterpart on the forge. The operator's own repositories, and those of\nother forges and organisations, are never touched. The licence's credential is used; no token is\ncopied by hand. While TAPPaaS has not approved the site, nothing moves: the nightly update\nfinishes the move once it has. Without --apply nothing is changed and home is not called; the\nplan is from the licence held (apply syncs first).",
       "positionals": [],
@@ -106,6 +114,14 @@
           "choices": null,
           "repeatable": false,
           "description": "The site's name, when it is not registered yet and its own name cannot be used or is taken."
+        },
+        {
+          "flag": "--email",
+          "takesValue": true,
+          "arg": "<addr>",
+          "choices": null,
+          "repeatable": false,
+          "description": "Where TAPPaaS can reach the person asking for the licence (default: the site owner's e-mail)."
         },
         {
           "flag": "--apply",
@@ -121,6 +137,44 @@
       "preview": {
         "kind": "apply-flag",
         "flag": "--apply"
+      },
+      "destructive": false,
+      "destructiveWhen": [],
+      "readWhen": [],
+      "writeWhen": [],
+      "disruptions": []
+    },
+    {
+      "verb": "name-available",
+      "keys": [
+        [
+          "name-available"
+        ]
+      ],
+      "usage": "name-available <name> [--json]",
+      "note": null,
+      "details": "Asks home whether a site name is free. The question is not signed and tells nothing about who holds a name.",
+      "positionals": [
+        {
+          "name": "name",
+          "optional": false,
+          "repeatable": false
+        }
+      ],
+      "options": [
+        {
+          "flag": "--json",
+          "takesValue": false,
+          "arg": null,
+          "choices": null,
+          "repeatable": false,
+          "description": "The answer as JSON: name, available (true, false, or null when home could not say), and why."
+        }
+      ],
+      "open": false,
+      "effect": "read",
+      "preview": {
+        "kind": "read"
       },
       "destructive": false,
       "destructiveWhen": [],

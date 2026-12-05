@@ -6,15 +6,19 @@ The site's key, its licence from TAPPaaS, and the tokens it reads the paid modul
 |---|---|
 | Owns | `~/secrets/licence/` (mode 700): `site-key.pem`, `licence.json`, `tokens.json`, `state.json` |
 | Writes | `~/secrets/artifact-keeper.json` (the site's Artifact Keeper token, once it has one); git's per-repository credential helper; `config/platform-move.json` (a site moving off Codeberg main) |
-| Calls | home, `https://licence.tappaas.org/api/licence/v1/`: register, sync, rotate-key, leave. Nothing else, and never from a site that did not register |
+| Calls | home, `https://licence.tappaas.org/api/licence/v1/`: register, sync, rotate-key, leave, and name-available (unsigned: is a name free?). Nothing else, and never from a site that did not register, except a name check the operator asks for |
 | Runs | `curl` and `git`, on its PATH from its nix build |
 
 ## How it works
 
-1. `licence-manager register --name <name>` makes the site key (Ed25519; it never leaves the
-   mothership) and sends home the name and the key's public part. A name another site holds is
-   refused. Send TAPPaaS the name, or the key's fingerprint, with your order.
-2. TAPPaaS attaches the registration to your customer record.
+1. On the console's Licence page, **Ask for a licence…**: a site name (prefilled with this site's
+   name; **Check** asks home whether it is free), a contact e-mail (prefilled with the site
+   owner's, `site.json` `email`), and **Submit licence request**. That runs `subscribe --name <n>
+   --email <addr> --apply`. On the command line, `licence-manager name-available <name>` and
+   `licence-manager register --name <name> [--email <addr>]`. Either makes the site key (Ed25519;
+   it never leaves the mothership) and sends home the name, the key's public part and the e-mail.
+   A name another site holds is refused.
+2. TAPPaaS attaches the request to your customer record.
 3. `licence-manager sync` (the nightly update runs it before it fetches) brings the licence: a
    document signed by TAPPaaS listing the paid modules this site may install, each with the date
    it is paid until and whether it is active or in grace, and the repository they come from. With
@@ -48,8 +52,10 @@ register --name <another>`, and the next night does the rest.
 
 ## Subscribe: the licence, and the repositories onto it
 
-`subscribe --apply` (the Licence page's one button) registers the site under its own name if it is
-not registered yet (`--name` when that name cannot be used or is taken), syncs, and moves the
+`subscribe --apply` (the Licence page's Submit licence request) registers the site under its own name if it is
+not registered yet (`--name` when that name cannot be used or is taken; `--email` the contact,
+by default the site owner's; a new address while the request is pending is sent again), syncs, and
+moves the
 repositories TAPPaaS controls onto what the licence gives, with the licence's credential:
 
 | The site's repository | Moves to |
@@ -116,8 +122,9 @@ then fails. Every sync warns, until it is removed, with `site-manager repository
 ## Verbs
 
 ```
-licence-manager register --name <name>
-licence-manager subscribe [--name <name>] [--apply]
+licence-manager register --name <name> [--email <addr>]
+licence-manager subscribe [--name <name>] [--email <addr>] [--apply]
+licence-manager name-available <name> [--json]
 licence-manager sync [--nightly] [--no-repositories] [--no-switch]
 licence-manager show [--json] [--last-call]
 licence-manager check <module> [--for install|update] [--no-sync]
@@ -127,6 +134,13 @@ licence-manager credential <get|store|erase>     (git's credential helper)
 ```
 
 Exit codes: 0 ok, 1 refused or failed.
+
+## The wire contract with home
+
+| Call | Body | Since |
+|---|---|---|
+| `register` (signed by the new key) | `{name, publicKey, email?}`: the e-mail is optional, so a 2.6 site that sends none keeps working; an older home ignores it. The same key sent again with a new e-mail while pending updates it | e-mail from licence-manager 0.2.0 (TAPPaaS 2.7) |
+| `name-available` (unsigned, rate-limited at home) | `{name}` → `{name, available}`; taken = a key not revoked holds it, or a retired site had it, the rule register refuses by. A home without it answers 404: the check says it cannot tell and Submit finds out | licence-manager 0.2.0 |
 
 ## Tests
 

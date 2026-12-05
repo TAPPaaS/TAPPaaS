@@ -1,6 +1,6 @@
 // licence.test.ts — the Licence page's headline, and the read in fixture mode.
 
-import { licenceHeadline, LicenceDoc, renewalLine } from "../../web/src/licenceview";
+import { emailProblem, licenceHeadline, LicenceDoc, nameCheckText, nameProblem, planMoves, renewalLine, requestSentText } from "../../web/src/licenceview";
 
 let passed = 0;
 let failed = 0;
@@ -28,6 +28,16 @@ check(/not been renewed since 2026-11-30.*Updates go on/.test(licenceHeadline({ 
 check(licenceHeadline({ ...base, state: "revoked", revoked: { reason: "stolen", at: "" } }).level === "fail" && /stolen/.test(licenceHeadline({ ...base, state: "revoked", revoked: { reason: "stolen", at: "" } }).text), "revoked: the reason, as a failure");
 check(/waiting for TAPPaaS/.test(licenceHeadline({ ...base, state: "pending", licence: null }).text), "pending: waiting for TAPPaaS");
 check(/only free modules/.test(licenceHeadline({ ...base, registered: false, state: "not-registered", licence: null }).text), "not registered: only free modules");
+
+// The request wizard's words.
+check(nameProblem("makerfloss") === null && nameProblem("") !== null && nameProblem("Maker_Floss") !== null && nameProblem("-x") !== null, "site name: the rule home applies, checked before any call");
+check(emailProblem("ops@example.org") === null && /needed/.test(emailProblem("") ?? "") && /e-mail address/.test(emailProblem("ops@") ?? ""), "contact e-mail: needed, and an address");
+check(nameCheckText({ name: "makerfloss", available: true, why: "free" }).text === "makerfloss is free" && nameCheckText({ name: "makerfloss", available: true, why: "free" }).level === "pass", "Check: free");
+check(nameCheckText({ name: "acme", available: false, why: "taken: pick another" }).text === "acme is taken: pick another" && nameCheckText({ name: "acme", available: false, why: "" }).level === "fail", "Check: taken, pick another");
+check(nameCheckText({ name: "acme", available: null, why: "home cannot check names yet: sending the request tells you if it is taken" }).level === "skip", "Check: an older home says it cannot check, not an error");
+check(requestSentText("makerfloss") === "Request sent as makerfloss. TAPPaaS attaches it to your customer record; the nightly update then brings the licence and moves the repositories.", "the result in plain words");
+check(JSON.stringify(planMoves([{ name: "TAPPaaS", action: "move", line: "TAPPaaS: a → b" }, { name: "mine", action: "stays", line: "mine: stays" }, { name: "C", action: "waits", line: "C: waits" }])) === JSON.stringify(["TAPPaaS: a → b", "C: waits"]) && planMoves(undefined).length === 0, "what happens once approved: the moves, not what stays; none from an older licence-manager");
+check(/no licence/.test(licenceHeadline({ ...base, registered: false, state: "not-registered", licence: null }).badge) && /requested as rossen/.test(licenceHeadline({ ...base, state: "pending", licence: null }).text), "headline: no licence; requested as <name>");
 
 console.log(`licence: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

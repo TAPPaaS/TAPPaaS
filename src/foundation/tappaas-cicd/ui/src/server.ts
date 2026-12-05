@@ -256,6 +256,17 @@ export class ConsoleServer {
           return sendJson(res, 200, { data: null, at: null, ageSeconds: null, refreshing: false, error: (e as Error).message });
         }
       }
+      case "licence-name": {
+        // Whether a site name is free at TAPPaaS: licence-name?name=<name> (licence-manager name-available).
+        const n = url.searchParams.get("name") ?? "";
+        if (!/^[A-Za-z0-9-]{1,40}$/.test(n)) return sendJson(res, 400, { error: "licence-name?name=<site name>" });
+        try {
+          const data = await r.licenceName(n);
+          return sendJson(res, 200, { data, at: new Date().toISOString(), ageSeconds: 0, refreshing: false, error: null });
+        } catch (e) {
+          return sendJson(res, 200, { data: null, at: null, ageSeconds: null, refreshing: false, error: (e as Error).message });
+        }
+      }
       case "stack-plan": {
         // The modules of a stack and what add-stack would do with each: stack-plan/<stack>[?environment=<env>].
         const environment = url.searchParams.get("environment");

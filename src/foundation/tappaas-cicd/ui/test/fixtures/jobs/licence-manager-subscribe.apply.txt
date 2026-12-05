@@ -1,0 +1,5 @@
+registering this site with TAPPaaS as makerfloss
+made the site key in /home/tappaas/secrets/licence/site-key.pem (it never leaves this mothership)
+  registered as makerfloss (pending); key SHA256:Zml4dHVyZS1tYWtlcmZsb3NzLXNpdGUta2V5LWZvci11aQ
+registered as makerfloss, waiting for TAPPaaS (send them the name or the fingerprint SHA256:Zml4dHVyZS1tYWtlcmZsb3NzLXNpdGUta2V5LWZvci11aQ)
+Waiting for TAPPaaS to approve makerfloss: nothing moves yet. Once approved, the nightly update moves the repositories.

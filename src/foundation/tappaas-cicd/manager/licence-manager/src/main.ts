@@ -8,7 +8,8 @@
 // old one. `check <module>` is what module-manager asks before it installs a
 // paid module. Home being out of reach never stops a running site.
 //
-// Calls home: register, sync, rotate-key, leave, and check when the stored
+// Calls home: register, sync, rotate-key, leave, name-available (unsigned:
+// is a name free?), and check when the stored
 // licence is missing or more than a day old. Nothing else; a site that never
 // registered never calls.
 //
@@ -30,8 +31,10 @@ import { HeldToken, State, Store, System } from "./store";
 import * as G from "./git";
 import * as M from "./move";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 export const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
+export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const NAME_RULE = "lower-case letters, digits and dashes, 1 to 32, starting and ending with a letter or digit";
 
 export const HELP: HelpSpec = {
   name: "licence-manager",
@@ -39,9 +42,12 @@ export const HELP: HelpSpec = {
   tagline: "the site key, the licence from home, and the paid modules' tokens",
   verbs: [
     {
-      usage: "register --name <name>",
-      effect: { noPreview: "makes the site key (once) and sends home the name and the key's public part" },
-      options: [["--name N", "The site's name: lower-case letters, digits and dashes. Unique among TAPPaaS sites; a taken name is refused."]],
+      usage: "register --name <name> [--email <addr>]",
+      effect: { noPreview: "makes the site key (once) and sends home the name, the key's public part and the contact e-mail" },
+      options: [
+        ["--name N", "The site's name: lower-case letters, digits and dashes. Unique among TAPPaaS sites; a taken name is refused."],
+        ["--email A", "Where TAPPaaS can reach the person asking for the licence (default: the site owner's e-mail)."],
+      ],
       details:
         "Makes the site key if there is none (it never leaves this mothership) and registers the name\n" +
         "and the key with home. Then send TAPPaaS the name or the key's fingerprint, with your order.\n" +
@@ -61,10 +67,11 @@ export const HELP: HelpSpec = {
         "stands is in config/platform-move.json and on the Health page.",
     },
     {
-      usage: "subscribe [--name <name>] [--apply]",
+      usage: "subscribe [--name <name>] [--email <addr>] [--apply]",
       effect: { apply: "--apply" },
       options: [
         ["--name N", "The site's name, when it is not registered yet and its own name cannot be used or is taken."],
+        ["--email A", "Where TAPPaaS can reach the person asking for the licence (default: the site owner's e-mail)."],
         ["--apply", "Register if needed, sync, and move the repositories. Without it: what would happen, and which repositories would move where."],
       ],
       details:
@@ -76,6 +83,12 @@ export const HELP: HelpSpec = {
         "copied by hand. While TAPPaaS has not approved the site, nothing moves: the nightly update\n" +
         "finishes the move once it has. Without --apply nothing is changed and home is not called; the\n" +
         "plan is from the licence held (apply syncs first).",
+    },
+    {
+      usage: "name-available <name> [--json]",
+      effect: "read",
+      options: [["--json", "The answer as JSON: name, available (true, false, or null when home could not say), and why."]],
+      details: "Asks home whether a site name is free. The question is not signed and tells nothing about who holds a name.",
     },
     { usage: "show [--json] [--last-call]", effect: "read", options: [["--json", "The state as JSON (never a token)."], ["--last-call", "Exactly what the last call home sent, and its result."]] },
     {
@@ -213,7 +226,7 @@ function handleRevoked(store: Store, e: HomeRefusal): void {
 type Registered = { ok: true; name: string; state: string } | { ok: false; code: "name-taken" | "refused" | "unreachable"; why: string };
 
 // The call itself: makes the key once, registers the name with home.
-function registerCall(store: Store, name: string): Registered {
+function registerCall(store: Store, name: string, email?: string | null): Registered {
   if (!store.hasKey()) {
     store.saveKey(S.newPrivateKey());
     info(`made the site key in ${store.keyFile} (it never leaves this mothership)`);
@@ -221,7 +234,7 @@ function registerCall(store: Store, name: string): Registered {
   const key = store.key();
   let r;
   try {
-    r = callHome(store, key, "register", { name, publicKey: S.publicKeyB64(key) });
+    r = callHome(store, key, "register", { name, publicKey: S.publicKeyB64(key), ...(email ? { email } : {}) });
   } catch (e) {
     if (e instanceof HomeRefusal && e.code === "name-taken") return { ok: false, code: "name-taken", why: `the name ${name} is taken` };
     if (e instanceof HomeRefusal) return { ok: false, code: "refused", why: e.message };
@@ -230,18 +243,20 @@ function registerCall(store: Store, name: string): Registered {
   }
   store.updateState((s) => {
     s.name = String(r.name ?? name);
+    if (email) s.email = email;
     s.registeredAt = s.registeredAt ?? new Date().toISOString();
     s.homeState = r.state === "attached" ? "licensed" : "pending";
   });
   return { ok: true, name: String(r.name ?? name), state: String(r.state ?? "pending") };
 }
 
-function register(store: Store, cfg: string, name: string): number {
+function register(store: Store, cfg: string, name: string, emailIn: string | undefined): number {
   if (!homeConfigured()) die(`${NO_HOME}: update TAPPaaS, then register`);
-  if (!NAME_RE.test(name)) die("--name: lower-case letters, digits and dashes, 1 to 32, starting and ending with a letter or digit");
+  if (!NAME_RE.test(name)) die(`--name: ${NAME_RULE}`);
+  const email = contactEmail(cfg, emailIn);
   const st = store.state();
   if (st.revoked) die("this site's key is revoked: leave (licence-manager leave --confirm) and register again");
-  const r = registerCall(store, name);
+  const r = registerCall(store, name, email);
   if (!r.ok) {
     if (r.code === "name-taken") die(`the name ${name} is taken: pick another`);
     die(`home refused or did not answer: ${r.why}`);
@@ -251,6 +266,54 @@ function register(store: Store, cfg: string, name: string): number {
   info(`Send TAPPaaS this name: ${r.name}`);
   info(`             or this key fingerprint: ${S.fingerprint(store.key())}`);
   info("Once TAPPaaS has attached the site, `licence-manager sync` (and every nightly update) brings the licence.");
+  return 0;
+}
+
+// The contact e-mail sent with a request: the one given, else the site owner's.
+export function ownerEmail(cfg: string): string | null {
+  const site = readJsonObject(join(cfg, "site.json")) as { email?: unknown; owner?: unknown } | null;
+  for (const v of [site?.email, site?.owner]) if (typeof v === "string" && EMAIL_RE.test(v.trim())) return v.trim();
+  return null;
+}
+
+function contactEmail(cfg: string, given: string | undefined): string | null {
+  if (given === undefined) return ownerEmail(cfg);
+  const e = given.trim();
+  if (!e) return null;
+  if (e.length > 254 || !EMAIL_RE.test(e)) die("--email: an e-mail address, as name@example.org");
+  return e;
+}
+
+// ── name-available ───────────────────────────────────────────────────
+
+export interface NameAnswer {
+  name: string;
+  available: boolean | null; // null: home could not say
+  why: string;
+}
+
+export function nameAvailable(store: Store, nameIn: string): NameAnswer {
+  const name = nameIn.trim().toLowerCase().replace(/^site-/, "");
+  if (!NAME_RE.test(name)) return { name, available: false, why: `not a site name: ${NAME_RULE}` };
+  const st = store.state();
+  if (store.hasKey() && st.name === name) return { name, available: true, why: "this site asked for it already" };
+  if (!homeConfigured()) return { name, available: null, why: NO_HOME };
+  let a;
+  try {
+    a = postJson(`${homeUrl()}name-available`, {}, JSON.stringify({ name }), 20);
+  } catch (e) {
+    return { name, available: null, why: `home did not answer: ${(e as Error).message}` };
+  }
+  if (a.status === 200 && typeof a.json.available === "boolean") return { name, available: a.json.available, why: a.json.available ? "free" : "taken: pick another" };
+  if (a.status === 404) return { name, available: null, why: "home cannot check names yet: sending the request tells you if it is taken" };
+  if (a.status === 429) return { name, available: null, why: "too many checks from here: try again in an hour" };
+  return { name, available: null, why: typeof a.json.message === "string" ? a.json.message : `home answered HTTP ${a.status}` };
+}
+
+function nameAvailableCmd(store: Store, name: string, json: boolean): number {
+  const r = nameAvailable(store, name);
+  if (json) info(JSON.stringify(r));
+  else info(`${r.name}: ${r.available === true ? `${GN}free${CL}` : r.available === false ? `${YW}taken${CL}` : "unknown"}${r.why && r.why !== "free" ? ` (${r.why})` : ""}`);
   return 0;
 }
 
@@ -592,8 +655,9 @@ function moveRepositories(store: Store, cfg: string, l: Licence): { notes: strin
   return { notes, failed, waiting };
 }
 
-function subscribe(store: Store, cfg: string, name: string | undefined, apply: boolean): number {
+function subscribe(store: Store, cfg: string, name: string | undefined, emailIn: string | undefined, apply: boolean): number {
   const st = store.state();
+  const email = contactEmail(cfg, emailIn);
   const registered = store.hasKey() && !!st.name;
   const want = (name ?? M.siteName(cfg)).trim().toLowerCase();
   if (!homeConfigured()) die(`${NO_HOME}: update TAPPaaS, then subscribe`);
@@ -617,12 +681,16 @@ function subscribe(store: Store, cfg: string, name: string | undefined, apply: b
   }
   if (!registered) {
     info(`registering this site with TAPPaaS as ${want}`);
-    const r = registerCall(store, want);
+    const r = registerCall(store, want, email);
     if (!r.ok) {
       if (r.code === "name-taken") die(`the name ${want} is taken at TAPPaaS: give another with --name`);
       die(`not registered: ${r.why}`);
     }
     info(`  registered as ${r.name} (${r.state}); key ${S.fingerprint(store.key())}`);
+  } else if (email && email !== st.email && st.homeState === "pending" && st.name) {
+    // Asked before without this address: home keeps it with the pending request.
+    const r = registerCall(store, st.name, email);
+    info(r.ok ? `  contact e-mail sent: ${email}` : `  the contact e-mail was not sent: ${r.why}`);
   }
   store.updateState((s) => {
     s.subscribe = true;
@@ -749,6 +817,9 @@ export function showDoc(store: Store, cfg: string): Record<string, unknown> {
     unlicensed: installed.filter((m) => !checkUpdate(k, m.module, now).ok).map((m) => m.name),
     lastCall: st.lastCall ? { at: st.lastCall.at, call: st.lastCall.call, ok: st.lastCall.ok, result: st.lastCall.result } : null,
     lastSuccess: st.lastSuccess ?? null,
+    // What the console's request form starts from, and what moves once TAPPaaS approves.
+    request: { name: st.name ?? M.siteName(cfg) ?? null, email: st.email ?? ownerEmail(cfg) },
+    plan: M.planRepositories(cfg, l).map((p) => ({ name: p.name, action: p.action, line: M.planLine(p) })),
   };
 }
 
@@ -883,10 +954,15 @@ export function run(argv: string[]): number {
     case "register": {
       const name = opt(args, "--name");
       if (!name) die("register --name <name>");
-      return register(store, cfg, name);
+      return register(store, cfg, name, opt(args, "--email"));
     }
     case "subscribe":
-      return subscribe(store, cfg, opt(args, "--name"), args.includes("--apply"));
+      return subscribe(store, cfg, opt(args, "--name"), opt(args, "--email"), args.includes("--apply"));
+    case "name-available": {
+      const name = args[1];
+      if (!name || name.startsWith("--")) die("name-available <name>");
+      return nameAvailableCmd(store, name, args.includes("--json"));
+    }
     case "sync":
       return sync(store, cfg, { nightly: args.includes("--nightly"), registerRepos: !args.includes("--no-repositories"), move: true, switchNow: !args.includes("--no-switch") });
     case "show":

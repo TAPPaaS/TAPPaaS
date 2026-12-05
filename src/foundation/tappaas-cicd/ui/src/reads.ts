@@ -1197,6 +1197,12 @@ export class Reads {
     return runJson<unknown>(this.cfg.run, "site-manager", ["repository", "probe", url, ...(branch ? ["--branch", branch] : []), "--json"], { timeoutMs: 60_000 });
   }
 
+  // Whether TAPPaaS would give this site name (licence-manager name-available: one
+  // unsigned question to home, rate-limited there), read fresh each time.
+  licenceName(name: string): Promise<unknown> {
+    return runJson<unknown>(this.cfg.run, "licence-manager", ["name-available", name, "--json"], { timeoutMs: 30_000 });
+  }
+
   // Where Rest of foundation puts each guest, read fresh each time: every
   // machine is asked once for its pools, bridges and guests.
   foundationPlacement(): Promise<unknown> {

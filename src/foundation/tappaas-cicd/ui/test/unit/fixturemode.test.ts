@@ -146,6 +146,10 @@ async function server(): Promise<void> {
     const mods = await get("modules");
     check(Array.isArray(mods.data) && mods.at !== undefined && mods.ageSeconds === 0, "a read answers from the capture, age 0 by the stopped clock");
     check((await get("health/summary")).error === null, "the health graph builds from the captured CMDB");
+    const free = (await get("licence-name?name=makerfloss")).data as { available?: boolean } | null;
+    const taken = (await get("licence-name?name=rossen")).data as { available?: boolean } | null;
+    check(free?.available === true && taken?.available === false, "licence-name: the name check answers free and taken (licence-manager name-available)");
+    check((await fetch(`${base}/licence-name?name=${encodeURIComponent("a b")}`)).status === 400, "licence-name: not a name, refused before any call");
 
     // tappaas3: no recording (jobs/ has tappaas4's, for the flows)
     const p = await post("jobs", { argv: ["site-manager", "node", "delete", "tappaas3"], preview: true });

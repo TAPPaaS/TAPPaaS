@@ -1,6 +1,6 @@
 {
   "name": "licence-manager",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TAPPaaS licence manager — the site key, calling home for the licence and the paid modules' tokens — TypeScript",
   "license": "MIT",
   "private": true,

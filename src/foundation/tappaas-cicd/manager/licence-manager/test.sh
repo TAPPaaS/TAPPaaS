@@ -82,7 +82,20 @@ LM check tool --for update >/dev/null 2>&1 && ok "check --for update: no licence
 
 LM register --name taken >/dev/null 2>&1 && bad "register taken name" || ok "register: a taken name is refused"
 LM register --name Bad_Name >/dev/null 2>&1 && bad "register bad name" || ok "register: a malformed name is refused before any call"
-out="$(LM register --name acme 2>&1)"
+# the name check: unsigned, free or taken; a home without it says so
+out="$(LM name-available acme --json 2>/dev/null)"
+jq -e '.name == "acme" and .available == true' <<<"${out}" >/dev/null && tail -1 "${FIX}/home/calls.log" | jq -e '.call == "name-available" and (.signed | not) and .body == {name: "acme"}' >/dev/null \
+    && ok "name-available: free, asked unsigned with the name only" || bad "name-available free: ${out}"
+LM name-available site-Taken --json 2>/dev/null | jq -e '.name == "taken" and .available == false' >/dev/null && ok "…taken, the name normalised as home does" || bad "name-available taken"
+LM name-available Bad_Name --json 2>/dev/null | jq -e '.available == false and (.why | test("not a site name"))' >/dev/null && ok "…a malformed name is not free, no call" || bad "name-available malformed"
+ctl '{"state":"pending","noNameCheck":true}'
+LM name-available acme --json 2>/dev/null | jq -e '.available == null and (.why | test("cannot check names yet"))' >/dev/null && ok "…an older home: unknown, and it says the request will tell" || bad "name-available old home"
+ctl '{"state":"pending"}'
+st '.request.name + " " + (.request.email // "none")' | grep -qx 'acme none' && ok "show --json: the request starts from the site's name (no owner e-mail in site.json)" || bad "request defaults: $(st .request)"
+LM register --name acme --email 'not-an-address' >/dev/null 2>&1 && bad "register bad email" || ok "register: a malformed e-mail is refused before any call"
+out="$(LM register --name acme --email ops@acme.example 2>&1)"
+tail -1 "${FIX}/home/calls.log" | jq -e '.call == "register" and .body.email == "ops@acme.example"' >/dev/null && ok "register --email: the contact e-mail is sent home" || bad "register email: $(tail -1 "${FIX}/home/calls.log")"
+[[ "$(st .request.email)" == "ops@acme.example" ]] && ok "…and kept as the request's e-mail" || bad "request email kept: $(st .request)"
 grep -q 'SHA256:' <<<"${out}" && [[ "$(st .state)" == "pending" ]] && ok "register: pending, the fingerprint shown" || bad "register: ${out}"
 [[ "$(mode "${FIX}/secrets/licence")" == "700" && "$(mode "${FIX}/secrets/licence/site-key.pem")" == "600" ]] && ok "the key dir is 0700, the key 0600" || bad "key modes $(mode "${FIX}/secrets/licence") $(mode "${FIX}/secrets/licence/site-key.pem")"
 tail -1 "${FIX}/home/calls.log" | jq -e '.signed and (.body.publicKey|length) > 40' >/dev/null && ok "…the call is signed and sends the public key" || bad "register call"
@@ -356,6 +369,21 @@ addrepo() { # <dir> <name> <url> <branch>
 repo() { jq -r --arg n "$2" '.repositories[] | select(.name == $n) | .url + " " + .branch' "${FIX}/$1/cfg/site.json"; }
 substate() { jq -r '.subscribe // false' "${FIX}/$1/secrets/licence/state.json" 2>/dev/null || echo none; }
 F="127.0.0.1:${PORT}"
+
+# the console's request: subscribe --apply with the owner's e-mail by default; a new address sent while pending
+msite se sub-email "codeberg.org/TAPPaaS/TAPPaaS" main
+jq '.email = "owner@sub-email.example"' "${FIX}/se/cfg/site.json" > "${FIX}/se/s.tmp" && mv "${FIX}/se/s.tmp" "${FIX}/se/cfg/site.json"
+ctl '{"state":"pending"}'
+MV se show --json 2>/dev/null | jq -e '.request == {name: "sub-email", email: "owner@sub-email.example"} and (.plan | map(.name) | index("TAPPaaS")) != null' >/dev/null \
+    && ok "show --json: the request's defaults from site.json, and the plan of what moves" || bad "se show: $(MV se show --json 2>/dev/null | jq -c '{request, plan}')"
+MV se subscribe --apply >/dev/null 2>&1
+grep '"call":"register"' "${FIX}/home/calls.log" | tail -1 | jq -e '.body.name == "sub-email" and .body.email == "owner@sub-email.example"' >/dev/null && ok "subscribe --apply: registers with the owner's e-mail" || bad "subscribe email default"
+n="$(grep -c '"call":"register"' "${FIX}/home/calls.log")"
+MV se subscribe --apply --email it@sub-email.example >/dev/null 2>&1
+[[ "$(grep -c '"call":"register"' "${FIX}/home/calls.log")" == "$((n + 1))" ]] && grep '"call":"register"' "${FIX}/home/calls.log" | tail -1 | jq -e '.body.email == "it@sub-email.example"' >/dev/null \
+    && ok "…a new e-mail while pending is sent home again under the same name" || bad "subscribe new email"
+MV se subscribe --apply --email it@sub-email.example >/dev/null 2>&1
+[[ "$(grep -c '"call":"register"' "${FIX}/home/calls.log")" == "$((n + 1))" ]] && ok "…the same e-mail again is not sent twice" || bad "subscribe email resent"
 
 # an unstable site on Codeberg main, with Community and a repository of its own
 msite su sub-dev "codeberg.org/TAPPaaS/TAPPaaS" main

@@ -41,6 +41,10 @@ const server = http.createServer((req, res) => {
     }
     if (c.revoked) return send(403, { error: "revoked", message: "this site key is revoked: stolen", notice: doc({ v: 1, type: "revoked", key: fp, site: "acme", reason: "stolen", at: new Date().toISOString() }) });
     if (c.unknownKey && call !== "register") return send(401, { error: "unknown-key", message: "home does not know this key: register first" });
+    if (call === "name-available") {
+      if (c.noNameCheck) return send(404, { error: "not found" });
+      return send(200, { name: j.name, available: j.name !== "taken" });
+    }
     if (call === "register") {
       if (j.name === "taken") return send(409, { error: "name-taken", message: "the name taken is taken" });
       return send(200, { name: j.name, state: c.attachOnRegister ? "attached" : "pending" });
