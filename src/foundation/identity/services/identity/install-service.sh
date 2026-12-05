@@ -220,10 +220,11 @@ if [[ -n "${PUBLIC_GROUP}" ]]; then
     ALLOW_GROUPS+=("${PUBLIC_GROUP}")
     CLAIM_PAIRS+=("${PUBLIC_GROUP}=${PUBLIC_GROUP}")
 fi
-# One groups mapping per module: for each pair group=claim, members of group get
-# claim in the groups claim; nobody gets any other group.
+# One groups mapping per instance: for each pair group=claim, members of group get
+# claim in the groups claim; nobody gets any other group. Named after the
+# instance, not the module: two forges share a module but not their outsiders.
 if [[ ${#CLAIM_PAIRS[@]} -gt 0 ]]; then
-    CLAIM_MAPPING="TAPPaaS OAuth Mapping: ${MODULE_BASE} groups"
+    CLAIM_MAPPING="TAPPaaS OAuth Mapping: ${MODULE} groups"
     _pairs=""
     for _p in "${CLAIM_PAIRS[@]}"; do
         _pairs+="${_pairs:+, }(\"${_p%%=*}\", \"${_p#*=}\")"
