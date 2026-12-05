@@ -39,7 +39,7 @@ function WhyLicence() {
       </p>
       <p>To keep up the work, we rely on revenue from a marketplace of add-on solutions, professional support, and fast delivery of security patches.</p>
       <p>
-        To get these services, buy a licence and register it here. Details on the licence, support models and add-on capabilities are at <a href="https://tappaas.org" target="_blank" rel="noreferrer">TAPPaaS.org</a>.
+        To get these services, buy a licence and register it here. Details on the licence, support models and add-on capabilities are at <a href="https://tappaas.biz" target="_blank" rel="noreferrer">TAPPaaS.biz</a>.
       </p>
       <p>Thank you for your support,<br />The TAPPaaS team</p>
     </div>
