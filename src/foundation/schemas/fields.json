@@ -220,6 +220,11 @@
       "apply": "none",
       "changeNote": "Read by the mothership's daily app-password prune; the next run revokes people's app passwords older than the new age, including ones issued before the change. Nothing on the identity VM changes."
     },
+    "publicSignin": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by identity's update.sh on the mothership: the next identity update makes or reconciles the public group, the sign-up flow and the sources. Removing it removes nothing in Authentik."
+    },
     "assistantModel": {
       "class": "in-place",
       "apply": "none",
@@ -329,6 +334,11 @@
       "class": "in-place",
       "apply": "none",
       "changeNote": "Read by forgejo.nix from the module's companion JSON: the module's update rebuilds its NixOS configuration and restarts Forgejo with the new app.ini. Authentik sign-in and tokens work as before; a password sign-in turned off is refused from then on."
+    },
+    "forgejoPublicGroup": {
+      "class": "in-place",
+      "apply": "none",
+      "changeNote": "Read by forgejo.nix (the login source's restricted group, the repository-limit timer) and by identity:identity (publicGroupField: the group joins the forge's gate and groups claim). The module's update re-applies both. Takes effect at each person's next sign-in."
     },
     "stackWriteManagers": {
       "class": "manual",
