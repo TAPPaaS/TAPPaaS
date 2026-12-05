@@ -2,8 +2,9 @@
 #
 # TAPPaaS OpenWebUI Health & Regression Test
 #
-# Validates that the OpenWebUI module is running correctly by checking
-# SSH connectivity, container status, HTTP endpoint, PostgreSQL, and Redis.
+# Validates that the OpenWebUI module is running correctly: SSH, the container,
+# HTTP, PostgreSQL, Redis, the data, API sign-in, nightly backups and the logs.
+# Memory and disk are checked for every VM by the cluster:vm service test.
 #
 # Usage: ./test.sh <vmname>
 # Example: ./test.sh openwebui
@@ -210,6 +211,59 @@ done' 2>/dev/null) || true
     done <<< "${rows}"
 }
 
+check_api_auth() {
+    info "Check 7: the API refuses a caller without a sign-in"
+    local code
+    # shellcheck disable=SC2086
+    code=$(ssh ${SSH_OPTS} "tappaas@${VM_HOST}" \
+        "curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localhost:8080/api/v1/users/" 2>/dev/null) || true
+    if [[ "${code}" =~ ^(401|403)$ ]]; then
+        check_pass "The user list needs a sign-in (status ${code})"
+    else
+        check_fail "The user list answered ${code:-nothing} without a sign-in (expected 401)"
+    fi
+}
+
+# Each nightly backup job: its timer is scheduled and its folder holds a copy
+# from the last two days. A timer that has never fired (a fresh install) warns.
+check_backups() {
+    info "Check 8: nightly backups"
+    local out timer dir active last recent
+    # shellcheck disable=SC2086
+    out=$(ssh ${SSH_OPTS} "tappaas@${VM_HOST}" 'for p in postgresqlBackup:postgresql redis-backup:redis openwebui-container-backup:openwebui-data openwebui-env-backup:openwebui-env; do
+    t=${p%%:*}; d=${p#*:}
+    echo "$t $d $(systemctl is-active $t.timer) $(systemctl show -P LastTriggerUSec $t.timer | tr " " _) $(sudo find /var/backup/$d -type f -mtime -2 2>/dev/null | wc -l)"
+done' 2>/dev/null) || true
+    if [[ -z "${out}" ]]; then
+        check_fail "Could not read the backup timers"
+        return
+    fi
+    while read -r timer dir active last recent; do
+        if [[ "${active}" != "active" ]]; then
+            check_fail "Backup timer ${timer} is ${active}"
+        elif [[ "${recent}" -gt 0 ]]; then
+            check_pass "${dir}: a copy from the last two days"
+        elif [[ -z "${last}" || "${last}" == "n/a" ]]; then
+            check_warn "${dir}: the backup has not run yet (fresh install)"
+        else
+            check_fail "${dir}: no copy from the last two days though ${timer} has run"
+        fi
+    done <<< "${out}"
+}
+
+check_logs() {
+    info "Check 9: service logs readable"
+    local n
+    # shellcheck disable=SC2086
+    n=$(ssh ${SSH_OPTS} "tappaas@${VM_HOST}" \
+        "sudo journalctl -u openwebui-wrapper -n 5 --no-pager -q 2>/dev/null | wc -l" 2>/dev/null) || true
+    if [[ "${n:-0}" -gt 0 ]]; then
+        check_pass "The journal holds OpenWebUI's log"
+    else
+        check_fail "No OpenWebUI log in the journal (journalctl -u openwebui-wrapper)"
+    fi
+}
+
 # ── Main ──────────────────────────────────────────────────────────────
 
 main() {
@@ -231,6 +285,9 @@ main() {
     check_postgresql
     check_redis
     check_data
+    check_api_auth
+    check_backups
+    check_logs
 
     echo ""
     info "Results: ${PASS_COUNT} passed, ${FAIL_COUNT} failed"
