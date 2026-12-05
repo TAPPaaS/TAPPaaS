@@ -25,6 +25,8 @@ Subcommands:
   outpost-attach <slug>                     — attach the app's provider to the embedded outpost
   outpost-set-authentik-host <url>          — set the public URL the outpost redirects to
   recovery-flow-ensure                      — create/reconcile the password-recovery flow
+  public-signin-ensure --group G --source codeberg=F …
+                                            — sign-up with Codeberg/GitHub into one group
   brand-ensure --site-name N [--logo F]     — the login page shows the site (#479)
                                               and point the default brand at it
   user-set-password <user> [--password …]   — set a password directly
@@ -65,6 +67,7 @@ import httpx
 
 from . import app_passwords as ap
 from . import people_primitives as pp
+from . import public_signin as ps
 from . import simulate
 from .authentik_manager import (
     AuthentikConfig,
@@ -328,6 +331,33 @@ def cmd_recovery_flow_ensure(mgr: AuthentikManager, args: argparse.Namespace) ->
         print("    'user-recovery-link <username>' now returns a one-time reset link")
     else:
         print("    brand left untouched (--no-brand); 'user-recovery-link' still exits 2")
+    return 0
+
+
+def cmd_public_signin_ensure(mgr: AuthentikManager, args: argparse.Namespace) -> int:
+    """Create/reconcile the public sign-up (sources, enrolment flow, group)."""
+    sources: dict[str, str] = {}
+    for item in args.source or []:
+        slug, sep, path = item.partition("=")
+        if not sep:
+            print(f"--source {item!r}: expected <provider>=<credentials file>", file=sys.stderr)
+            return 2
+        sources[slug.strip()] = os.path.expanduser(path.strip())
+    try:
+        res = ps.public_signin_ensure(mgr, group=args.group, sources=sources, flow_slug=args.flow_slug)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"==> public sign-up into group '{res['group']}', flow '{res['flow']}' "
+          f"({res['bindings_created']} new stage binding(s))")
+    for slug in res["sources_created"]:
+        print(f"    ✓ source '{slug}' created")
+    for slug in res["sources_reconciled"]:
+        print(f"    ✓ source '{slug}' reconciled")
+    for slug in res["sources_skipped"]:
+        print(f"    - source '{slug}' skipped: no credentials file", file=sys.stderr)
+    for st in res["login_stages_changed"]:
+        print(f"    ✓ login page '{st}' shows the sources")
     return 0
 
 
@@ -640,6 +670,17 @@ def main(argv: list[str] | None = None) -> int:
     rf.add_argument("--no-brand", action="store_true",
                     help="create the flow but leave brand.flow_recovery alone")
     rf.set_defaults(handler=cmd_recovery_flow_ensure)
+
+    pse = sub.add_parser("public-signin-ensure",
+                         help="sign-up with Codeberg/GitHub into one group (outsiders)")
+    pse.add_argument("--group", required=True,
+                     help="the one group new accounts join (e.g. tappaas-public); never 'users'")
+    pse.add_argument("--source", action="append", metavar="PROVIDER=FILE",
+                     help="codeberg=<file> or github=<file>, the file holding CLIENT_ID and "
+                          "CLIENT_SECRET; repeat for each. A missing file skips that provider")
+    pse.add_argument("--flow-slug", default=ps.PUBLIC_ENROLL_FLOW_SLUG,
+                     help=f"the enrolment flow's slug (default: {ps.PUBLIC_ENROLL_FLOW_SLUG})")
+    pse.set_defaults(handler=cmd_public_signin_ensure)
 
     be = sub.add_parser("brand-ensure",
                         help="brand the login page for the site: its name, 'powered by TAPPaaS', no Authentik logo")

@@ -15,6 +15,23 @@
       "pattern": "^[0-9]+d$",
       "example": "180d",
       "note": "1d to 3650d; check-config.sh refuses anything else. App passwords are issued as non-expiring tokens, because Authentik's site-wide token duration (30 minutes) is also the longest an expiring token may live, and it stays at 30 minutes. Change it: module-manager module modify identity --set appPasswordMaxAge=90d — the next daily prune uses it, and so does every app password already issued."
+    },
+    "publicSignin": {
+      "description": "Sign-up for people outside the organisation: they sign in with their account at an outside provider and get an Authentik account in group only, never in users, so they reach only an application that binds that group. An object {group, sources}: sources from codeberg, github. Each source's OAuth client is read on the mothership from ~/secrets/authentik-source-<source>.env (CLIENT_ID=, CLIENT_SECRET=); a source whose file is missing is skipped. Unset: no public sign-up.",
+      "type": "object",
+      "requiredBy": [],
+      "usedBy": [
+        "general"
+      ],
+      "default": null,
+      "example": {
+        "group": "tappaas-public",
+        "sources": [
+          "codeberg",
+          "github"
+        ]
+      },
+      "note": "The group may not be users, admin or authentik admins. Returning people are matched by their identity at the provider only, never by e-mail address. Removing the field removes nothing: delete the sources and the flow tappaas-public-enrollment in Authentik by hand. The forge marks the group's members restricted when its forgejoPublicGroup names the same group."
     }
   }
 }

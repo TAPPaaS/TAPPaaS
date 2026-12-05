@@ -240,6 +240,31 @@ else
     warn "  oidc-email-verified-ensure failed — from Authentik 2025.10 OIDC clients see email_verified=false"
 fi
 
+# ── Public sign-up: outsiders through Codeberg or GitHub (publicSignin) ────────
+# Set on a site that lets people outside the organisation in (hrossen, for the
+# public tappaas/issues). Outsiders get an account in publicSignin.group ONLY,
+# never in `users`, so they reach only an application that binds that group
+# (the forge, restricted there: forgejoPublicGroup). Each source reads its
+# OAuth client from ~/secrets/authentik-source-<source>.env (CLIENT_ID=,
+# CLIENT_SECRET=); a source whose file is missing is skipped, so one can go live
+# before the other. Unset: nothing is made, and nothing is removed.
+_public="$(jq -c '.publicSignin // empty' <<<"${JSON}")"
+if [[ -n "${_public}" ]]; then
+    _pgroup="$(jq -r '.group // empty' <<<"${_public}")"
+    mapfile -t _psources < <(jq -r '(.sources // [])[]' <<<"${_public}")
+    _pargs=()
+    for _s in "${_psources[@]}"; do
+        _pargs+=(--source "${_s}=${HOME}/secrets/authentik-source-${_s}.env")
+    done
+    if [[ -z "${_pgroup}" || ${#_pargs[@]} -eq 0 ]]; then
+        warn "  publicSignin needs a group and at least one source — public sign-up not set up"
+    elif authentik-controller public-signin-ensure --group "${_pgroup}" "${_pargs[@]}" | _tag debug; then
+        debug "  ${GN}✓${CL} public sign-up into '${_pgroup}' (${_psources[*]})"
+    else
+        warn "  public-signin-ensure failed — outsiders cannot sign up"
+    fi
+fi
+
 # ── ADR-007: role groups are owned by identity-manager ────────────────────────
 # The role groups (user/admin/root) and the team group `users` are reconciled
 # into Authentik by `identity-manager sync` (run at foundation install and on

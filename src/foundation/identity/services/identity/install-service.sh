@@ -181,6 +181,7 @@ ensure_authentik_credentials
 mapfile -t GATE_GROUPS < <(echo "${JSON}" | jq -r '(.gateGroups // [])[]')
 declare -a ALLOW_GROUPS=("users")
 declare -a BIND_EXACT=()
+declare -a CLAIM_PAIRS=()
 if [[ ${#GATE_GROUPS[@]} -gt 0 ]]; then
     ALLOW_GROUPS=("${GATE_GROUPS[@]}")
     BIND_EXACT=(--exact)
@@ -198,16 +199,44 @@ if [[ "${PROVIDES_ADMIN}" == "true" ]]; then
     if [[ -n "${ADMIN_CLAIM}" ]]; then
         [[ "${ADMIN_CLAIM}" =~ ^[A-Za-z0-9_-]+$ && "${ADMIN_GROUP}" =~ ^[A-Za-z0-9_-]+$ ]] \
             || die "identity.adminGroupClaim and the admin group must be plain names (got '${ADMIN_CLAIM}', '${ADMIN_GROUP}')"
-        CLAIM_MAPPING="TAPPaaS OAuth Mapping: ${MODULE_BASE} groups"
-        CLAIM_EXPR="groups = [g.name for g in request.user.groups.all()]
-return {\"groups\": [\"${ADMIN_CLAIM}\"] if \"${ADMIN_GROUP}\" in groups else []}"
-        debug "  ${ADMIN_GROUP} members get '${ADMIN_CLAIM}' in the groups claim (${CLAIM_MAPPING})"
-        [[ "${DRY_RUN}" -eq 0 ]] && ${AUTHENTIK_MANAGER} scope-mapping-ensure "${CLAIM_MAPPING}" \
-            --scope-name groups --expression "${CLAIM_EXPR}" \
-            --description "TAPPaaS: ${ADMIN_GROUP} -> ${ADMIN_CLAIM} for ${MODULE_BASE}" >/dev/null
-        [[ ${#OIDC_SCOPES[@]} -gt 0 ]] || OIDC_SCOPES=(openid email profile)
-        OIDC_SCOPES+=("${CLAIM_MAPPING}")
+        CLAIM_PAIRS+=("${ADMIN_GROUP}=${ADMIN_CLAIM}")
     fi
+fi
+# publicGroupField: names one of the module's own fields (forgejo:
+# forgejoPublicGroup) holding the group of outsiders (identity's publicSignin).
+# Set, that group may sign in too, and its members get the group's own name in
+# the groups claim, so the app can treat them apart (the forge: restricted).
+# The field unset or empty: nothing changes.
+PUBLIC_FIELD="$(echo "${JSON}" | jq -r '.identity.publicGroupField // empty')"
+PUBLIC_GROUP=""
+[[ -n "${PUBLIC_FIELD}" ]] && PUBLIC_GROUP="$(echo "${JSON}" | jq -r --arg f "${PUBLIC_FIELD}" '.[$f] // empty')"
+if [[ -n "${PUBLIC_GROUP}" ]]; then
+    [[ "${PUBLIC_GROUP}" =~ ^[A-Za-z0-9_-]+$ ]] \
+        || die "${PUBLIC_FIELD} must be a plain group name (got '${PUBLIC_GROUP}')"
+    case "${PUBLIC_GROUP,,}" in
+        users|admin|"${ADMIN_CLAIM,,}"|"${MODULE_BASE}-admins")
+            die "${PUBLIC_FIELD} '${PUBLIC_GROUP}' is a members' group; outsiders need a group of their own" ;;
+    esac
+    ALLOW_GROUPS+=("${PUBLIC_GROUP}")
+    CLAIM_PAIRS+=("${PUBLIC_GROUP}=${PUBLIC_GROUP}")
+fi
+# One groups mapping per module: for each pair group=claim, members of group get
+# claim in the groups claim; nobody gets any other group.
+if [[ ${#CLAIM_PAIRS[@]} -gt 0 ]]; then
+    CLAIM_MAPPING="TAPPaaS OAuth Mapping: ${MODULE_BASE} groups"
+    _pairs=""
+    for _p in "${CLAIM_PAIRS[@]}"; do
+        _pairs+="${_pairs:+, }(\"${_p%%=*}\", \"${_p#*=}\")"
+    done
+    CLAIM_EXPR="groups = [g.name for g in request.user.groups.all()]
+pairs = [${_pairs}]
+return {\"groups\": [c for g, c in pairs if g in groups]}"
+    debug "  groups claim for ${MODULE_BASE}: ${CLAIM_PAIRS[*]} (${CLAIM_MAPPING})"
+    [[ "${DRY_RUN}" -eq 0 ]] && ${AUTHENTIK_MANAGER} scope-mapping-ensure "${CLAIM_MAPPING}" \
+        --scope-name groups --expression "${CLAIM_EXPR}" \
+        --description "TAPPaaS: ${CLAIM_PAIRS[*]} for ${MODULE_BASE}" >/dev/null
+    [[ ${#OIDC_SCOPES[@]} -gt 0 ]] || OIDC_SCOPES=(openid email profile)
+    OIDC_SCOPES+=("${CLAIM_MAPPING}")
 fi
 # teamClaim: the named Authentik groups become teams in the app. Each is ensured,
 # and a scope mapping under teamClaim.scope puts {"name","oidcID"} for each of

@@ -72,7 +72,8 @@
       "email",
       "profile"
     ],
-    "configureService": "forgejo-configure-oidc.service"
+    "configureService": "forgejo-configure-oidc.service",
+    "publicGroupField": "forgejoPublicGroup"
   },
   "provides": [
     "repo",

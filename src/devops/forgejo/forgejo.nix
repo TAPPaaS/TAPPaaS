@@ -43,6 +43,12 @@ let
   userVisibility = let v = moduleCfg.forgejoDefaultUserVisibility or "public"; in
     assert lib.assertOneOf "forgejoDefaultUserVisibility" v [ "public" "limited" "private" ];
     v;
+  # The outsiders' group (identity's publicSignin): its members sign in
+  # restricted (public repositories only) and may not create repositories.
+  publicGroup = let v = moduleCfg.forgejoPublicGroup or ""; in
+    assert lib.assertMsg (builtins.isString v && builtins.match "[A-Za-z0-9_-]*" v != null)
+      "forgejo.json: forgejoPublicGroup must be a plain group name, not ${builtins.toJSON v}";
+    v;
 
   fcfg = config.services.forgejo;
   # The forgejo CLI as the service runs it: its user, work path and app.ini.
@@ -194,6 +200,10 @@ in
   # "authentik" in step with that client (add-oauth, else update-oauth). The
   # groups claim carries "admin" for members of Authentik's forgejo-admins
   # (identity.adminGroupClaim), and Forgejo makes those users site admins.
+  # Members of forgejoPublicGroup (outsiders, identity's publicSignin) get that
+  # group in the claim too (identity.publicGroupField), and Forgejo marks them
+  # restricted at every sign-in; everyone else is unrestricted. Unset: the
+  # source's restricted group is cleared.
   # No client (unpublished, or identity removed): the source is deleted, so the
   # login page offers no button that cannot work.
   systemd.services.forgejo-configure-oidc = {
@@ -232,6 +242,7 @@ in
             --auto-discover-url "$OIDC_DISCOVERY_URI"
             --scopes openid --scopes email --scopes profile --scopes groups
             --group-claim-name groups --admin-group admin
+            --restricted-group ${lib.escapeShellArg publicGroup}
             --skip-local-2fa)
       # Forgejo resolves and fetches the discovery URL itself when the source is
       # added or updated — with Go's own resolver, reading /etc/resolv.conf. A
@@ -310,6 +321,30 @@ in
     wantedBy            = [ "timers.target" ];
     timerConfig.OnCalendar = "monthly";
     timerConfig.Persistent = true;
+  };
+
+  # === Outsiders create no repositories ===
+  # Forgejo has no per-group repository limit, only a site-wide one that would
+  # stop organisations too. So every few minutes each restricted account still
+  # at the default limit (-1) gets 0. A limit an admin set by hand is kept.
+  systemd.services.forgejo-public-repo-limit = lib.mkIf (publicGroup != "") {
+    description = "Restricted Forgejo accounts may not create repositories";
+    after       = [ "forgejo.service" ];
+    serviceConfig = {
+      Type      = "oneshot";
+      User      = fcfg.user;
+      ExecStart = pkgs.writeShellScript "forgejo-public-repo-limit" ''
+        ${pkgs.sqlite}/bin/sqlite3 ${fcfg.database.path} \
+          '.timeout 10000' \
+          'UPDATE "user" SET max_repo_creation = 0 WHERE type = 0 AND is_restricted = 1 AND max_repo_creation = -1; SELECT changes();'
+      '';
+    };
+  };
+  systemd.timers.forgejo-public-repo-limit = lib.mkIf (publicGroup != "") {
+    description           = "Restricted Forgejo accounts may not create repositories";
+    wantedBy              = [ "timers.target" ];
+    timerConfig.OnBootSec = "5min";
+    timerConfig.OnUnitActiveSec = "5min";
   };
 
   # === System packages ===

@@ -162,6 +162,9 @@ after a cicd rebuild).
   members of `<module>-admins`), `teamClaim` (`{scope, claim, groups}`: each named group is
   ensured, and a scope mapping under `scope` puts `{"name", "oidcID"}` into `claim` for each named
   group the user is in, nothing else; Vikunja's `vikunja_groups` shape).
+  `publicGroupField` (str: the name of a module field holding the outsiders' group from identity's
+  `publicSignin`; set, that group may sign in and its members get its name in the `groups` claim,
+  beside `adminGroupClaim`'s, in the one groups mapping of the module).
 
 For both hooks, `update-service.sh` re-execs `install-service.sh` (fully idempotent) and
 `delete-service.sh` removes the Authentik app/provider, leaving role groups intact.

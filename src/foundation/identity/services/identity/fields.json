@@ -28,6 +28,11 @@
           "type": "object",
           "default": null
         },
+        "publicGroupField": {
+          "description": "Optional: the name of one of the module's own fields that holds the group of outsiders (identity's publicSignin.group), e.g. forgejoPublicGroup. When that field is set, the group may sign in to the app too, and its members get the group's own name in the groups claim, so the app can treat them apart (the forge makes them restricted). The field unset or empty: nothing changes.",
+          "type": "string",
+          "default": null
+        },
         "oidcRedirectPaths": {
           "description": "OIDC callback paths, each appended to https://<proxyDomain> to form a redirect URI. Default suits Nextcloud user_oidc.",
           "type": "array",
