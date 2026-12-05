@@ -30,6 +30,9 @@ export function ResetPasswordWizard({ onClose, user: preset }: { onClose: () => 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<{ way: Way; link: string | null } | null>(null);
+  // Stage 2 stays open once the way in exists: the link is shown there once,
+  // so it closes only on Continue, after it has been copied.
+  const [moved, setMoved] = useState(false);
   const pwProblem = pw1.length < 8 ? "8 characters or more" : pw1 !== pw2 ? "the two do not match" : !/^[\x20-\x7e]+$/.test(pw1) ? "printable characters only" : null;
   const chosen = users.includes(user) ? user : "";
 
@@ -66,7 +69,7 @@ export function ResetPasswordWizard({ onClose, user: preset }: { onClose: () => 
     { id: "way", title: "2 · The new way in", required: true, done: done ? true : chosen ? null : false, detail: "A one-time link they open to set their own password, or a temporary password you choose and hand over." },
     { id: "tell", title: "3 · Tell the user", required: false, done: done ? true : null, detail: "What to pass on, and how." },
   ];
-  const current = !chosen ? "user" : !done ? "way" : "tell";
+  const current = !chosen ? "user" : !done || !moved ? "way" : "tell";
 
   // No record marks a reset under way (the link is shown once, a temporary
   // password nowhere): closing asks only once there is something to lose.
@@ -128,6 +131,12 @@ export function ResetPasswordWizard({ onClose, user: preset }: { onClose: () => 
                   {done?.way === "password" ? <p className="small"><Dot level="pass" /> The password of {chosen} is set.</p> : null}
                 </div>
               )}
+              {done && !moved ? (
+                <div className="actions">
+                  <button className="btn btn-primary" onClick={() => setMoved(true)}>Continue</button>
+                  {done.way === "link" ? <span className="muted small">Copy the link first: it is not shown again.</span> : null}
+                </div>
+              ) : null}
             </>
           )}
         </StepRow>
