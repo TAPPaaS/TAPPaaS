@@ -1637,5 +1637,15 @@ FAKE_NOW=$(( 1790000000 + 3*86400 )) run patch staging "${_fix}" --why "service 
 git -C "${TMP}/w" ls-remote --tags "${TMP}/origin" | grep -c 'refs/tags/v2.1.1$' >/dev/null && ok "…and is published" || bad "v2.1.1 not pushed"
 git -C "${TMP}/w" config --unset user.signingkey
 
+# The publish job moves published/* tags on the forge (forge-publish.sh): the
+# status fetch must take the moved tag, not fail and fall back to stale refs.
+make_train 2 2
+git -C "${TMP}/w" tag published/public HEAD~4; git -C "${TMP}/w" push -q origin refs/tags/published/public
+git -C "${TMP}/w" tag -f published/public HEAD~4 >/dev/null
+git -C "${TMP}/w" push -q --force origin "$(git -C "${TMP}/w" rev-parse HEAD~2):refs/tags/published/public"
+OUT="$(TAPPAAS_REPO_DIR="${TMP}/w" TAPPAAS_CONFIG_DIR="${TMP}/cfg" TAPPAAS_BIN_DIR="${TMP}/bin" "${TRAIN}" status 2>&1)"
+[[ "${OUT}" != *"could not reach the forge"* ]] && ok "a published/* tag moved on the forge does not fail the status fetch" || bad "moved published tag failed the fetch: ${OUT}"
+[[ "$(git -C "${TMP}/w" rev-parse 'published/public^{commit}')" == "$(git -C "${TMP}/w" rev-parse HEAD~2)" ]] && ok "…and the local marker follows the forge" || bad "local published/public not updated"
+
 echo "── summary: ${PASS} pass, ${FAIL} fail ──"
 [[ "${FAIL}" -eq 0 ]]

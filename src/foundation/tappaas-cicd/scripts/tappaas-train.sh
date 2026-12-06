@@ -175,8 +175,11 @@ read_train() {
     # reasons about a train that has already moved. It touches no working tree
     # and no branch — only refs/remotes. --no-fetch is for tests and offline.
     if [[ "${NO_FETCH}" != "1" ]]; then
+        # The publish job moves its published/* markers on the forge; a plain
+        # --tags fetch refuses to overwrite them and fails the whole fetch.
         g fetch --quiet --tags origin main staging stable \
-            '+refs/heads/rel/*:refs/remotes/origin/rel/*' '+refs/heads/sub/*:refs/remotes/origin/sub/*' || \
+            '+refs/heads/rel/*:refs/remotes/origin/rel/*' '+refs/heads/sub/*:refs/remotes/origin/sub/*' \
+            '+refs/tags/published/*:refs/tags/published/*' || \
             warn "could not reach the forge — the positions below are this machine's last fetch"
     fi
     SITE_CHANNEL="$(jq -r '.channel // empty' "${SITE_FILE}" 2>/dev/null)"

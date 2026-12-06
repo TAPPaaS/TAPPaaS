@@ -32,4 +32,6 @@ regexes = [
   '''password=tok-secret-1234''',
   # a made-up recovery link token in the console job tests (oncejob.test.ts)
   '''flow_token=s3cr3t-0123456789''',
+  # a made-up site key fingerprint (base64 of "fixture-makerfloss-site-key-for-ui") in the console licence job fixture
+  '''SHA256:Zml4dHVyZS1tYWtlcmZsb3NzLXNpdGUta2V5LWZvci11aQ''',
 ]
