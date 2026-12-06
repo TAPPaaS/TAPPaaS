@@ -55,7 +55,9 @@ The server's IPv6 /64 is routed to its main address; the site starts with IPv4 o
 1. Robot: the server → **Rescue**: Linux, 64 bit, your key → **Activate rescue system**.
 2. **Reset → Execute an automatic hardware reset.**
 3. After a minute or two, `ssh root@<server address>` reaches the rescue system: a Linux running in
-   memory, with the disks untouched.
+   memory, with the disks untouched. If you reached this server before (an earlier install, or
+   rescue on another day), ssh refuses it because its host key changed: forget the old one first
+   with `ssh-keygen -R <server address>`.
 
 The install script does the rest from there: it builds and runs the Proxmox installer on the
 rescue system, writing over the server's disks, and reboots into Proxmox. The rescue system is
