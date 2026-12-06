@@ -81,4 +81,4 @@ Open the console's address and enter the access token. Then, as at home:
 4. **Rest of foundation**, then **Status and health checks**.
 
 Backup needs a place off the server: a backup buddy, or a second server later. Growing into a
-cluster: [Multi node TAPPaaS cluster in Hetzner](CLUSTER-HETZNER.md).
+cluster: [Two server TAPPaaS cluster in Hetzner](CLUSTER-HETZNER.md).
