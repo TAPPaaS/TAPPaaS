@@ -481,6 +481,9 @@ while read -r node; do
     [[ -n "${node}" ]] || continue
     cfg="${CONFIG_DIR}/${node}.json"
     if [[ -f "${cfg}" ]]; then
+        # Registered before this update (site-manager node add does it first):
+        # its name must resolve all the same.
+        ensure_node_dns "${node}" || true
         if [[ "$(module_of "${node}" 2>/dev/null)" == pvehost ]]; then
             debug "  ${node}: already registered"
         else
