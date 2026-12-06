@@ -55,6 +55,33 @@ fi
 API_KEY=$(grep '^key=' "$CRED_FILE" | cut -d= -f2-)
 API_SECRET=$(grep '^secret=' "$CRED_FILE" | cut -d= -f2-)
 
+# Step 0: bring the firewall's packages current before installing any plugin.
+# A plugin install on an older image upgrades only what the plugin needs: the
+# core package can move to a newer Python while Unbound stays linked to the old
+# one, and Unbound's blocklist module then fails to load (DNS down). Upgrading
+# everything first keeps them in step; Unbound is restarted and must answer.
+fw_packages_current() {
+    local missing=0 p ok=0 i
+    for p in os-caddy os-acme-client os-ddclient; do
+        ssh root@"$FIREWALL_FQDN" "/bin/sh -c 'pkg info $p'" &>/dev/null || missing=1
+    done
+    [[ "$missing" -eq 1 ]] || return 0
+    info "Step 0: Bringing the firewall's packages up to date..."
+    ssh root@"$FIREWALL_FQDN" "/bin/sh -c 'opnsense-update -p'" 2>&1 \
+        | while IFS= read -r _; do printf "."; done || true
+    echo ""
+    ssh root@"$FIREWALL_FQDN" "/bin/sh -c 'configctl unbound restart'" >/dev/null 2>&1 || true
+    for i in 1 2 3 4 5 6; do
+        if ssh root@"$FIREWALL_FQDN" "/bin/sh -c 'drill @127.0.0.1 firewall.mgmt.internal A'" 2>/dev/null | grep -q 'ANSWER SECTION'; then
+            ok=1; break
+        fi
+        sleep 5
+    done
+    [[ "$ok" -eq 1 ]] || die "the firewall's DNS does not answer after its package update: check Unbound on 10.0.0.1 (ssh root@10.0.0.1 configctl unbound restart)"
+    info "  ${GN}✓${CL} firewall packages current, DNS answering"
+}
+fw_packages_current
+
 # Step 1: Install os-caddy package
 info "Step 1: Installing os-caddy package..."
 if ssh root@"$FIREWALL_FQDN" "/bin/sh -c 'pkg info os-caddy'" &>/dev/null; then
