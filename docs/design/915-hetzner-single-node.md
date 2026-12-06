@@ -89,8 +89,8 @@ VLAN, so `lan` crosses servers inside **VXLAN** over it (ADR-037 O5):
 - On each node, `lan` stays the VLAN-aware bridge it is at home; its uplink is a `vxlan` port
   (one VNI for the whole trunk, unicast peers = the other servers' vSwitch addresses) instead of a
   physical port. Guests keep `bridge=lan,tag=<zone>`: no Proxmox SDN, no change to a guest.
-- MTU: 1400 on the vSwitch, less 50 for VXLAN, gives **1350** on `lan` and every guest NIC; the
-  firewall hands it out per zone (DHCP option 26), Proxmox sets it on the bridge.
+- MTU: 1400 on the vSwitch, less 50 for VXLAN, less 4 for the zone tag inside, gives **1346**
+  on `lan` and every guest NIC; Proxmox hands the bridge's MTU to each guest.
 - VXLAN is unencrypted. Within Hetzner's network that is the vSwitch's own trust level; a site
   that wants more puts VXLAN inside WireGuard (MTU about 1290).
 - Corosync and storage replication run on the vSwitch VLAN's addresses directly, not on the
@@ -320,11 +320,10 @@ the vSwitch subnet (§4.3 step 2) buys later.
    on the vSwitch; a third server adds a remote on every node.
 4. **MTU.** 1400 on the vSwitch, less 50 for VXLAN = 1350 for an untagged inner frame; the zone
    VLAN tag inside takes 4 more, so **1346 on `lan`, its VLANs, every guest NIC and the firewall's
-   LAN and zone interfaces**. The firewall hands 1346 out per zone (DHCP option 26); Proxmox sets
-   it on the bridge and the `vxlan` port, guests with static addresses get it in their NIC
-   config. On server 1 this is lowered **before** server 2 joins, while `lan` still has no port,
-   so a wrong value shows on one node first. X1 confirms the number (`ping -M do -s 1318`
-   between guests in a zone across the servers).
+   LAN and zone interfaces**. A rented server's install builds `lan` at 1346 from the start;
+   Proxmox gives every virtio guest its bridge's MTU when the guest starts, so all guests are
+   born at 1346 and nothing changes when server 2 joins. Confirmed on the servers (2026-12-06):
+   `ping -M do -s 1318` passes in a tagged zone and in mgmt across the servers, 1319 does not.
 5. **The QDevice.** Two nodes need a third vote (§4.3 step 5), and it must be reachable from
    server 2 **without the firewall**: server 2's traffic to the internet goes through the
    firewall on server 1, so a QDevice reached that way is lost exactly when it is needed.
@@ -367,9 +366,12 @@ the vSwitch subnet (§4.3 step 2) buys later.
       same two links first (`config-network.sh` step 5 learns links instead of the mgmt IP).
    6. The QDevice; `datacenter.cfg` migration network; HA placement re-run for every module.
 
-How guests learn 1346 is settled by X1: Proxmox's `mtu=1` on a virtio NIC hands the bridge's
-MTU to the guest (Linux takes it; FreeBSD's vtnet, the firewall, to be seen), with DHCP option 26
-per zone as the fallback for anything else. The firewall's zone VLANs inherit their parent's MTU.
+How guests learn 1346: Proxmox 9 passes the bridge's MTU to a virtio NIC with no `mtu` set
+(`host_mtu`), read when the guest starts. Linux takes it; the firewall's FreeBSD vtnet
+negotiates the same feature, and its zone VLANs inherit their parent's MTU. A guest started
+while `lan` was still 1500 keeps 1500 until it is stopped and started again; it then loses
+large packets across the servers without an error (seen in X1). The join names such guests.
+Containers set their own `mtu` on the NIC; a site without containers today, a follow-up.
 
 **4.6.1 Code for this path.** Bootstrap choice 6 `--join`; `config-network.sh --vswitch
 <vlan>:<address>/<prefix>` and a `vxlan` uplink mode for `lan` (with MTU), plus the
@@ -405,14 +407,14 @@ the dedicated server, or if a Floating-IP firewall pair is wanted regardless of 
   `/sys/firmware/efi`. Robot's docs say to turn CSM off.
 - **H5 — The setup token over the VPN only.** Until identity is installed, the console takes the
   token from mgmt and the VPN; on a hosted site that is the VPN.
-- **X1 — VXLAN over the vSwitch with VLAN tags inside:** that a VLAN-aware bridge with a vxlan
-  port carries the zone tags across, and (A) that OPNsense's VLANs on a bridge of vxlan devices
-  work. Both alternatives need the first; A needs both from day one.
+- **X1 — VXLAN over the vSwitch with VLAN tags inside:** done 2026-12-06 on two rented servers:
+  the zone tags cross (seen inside VXLAN), mgmt crosses untagged, zones stay apart, MTU 1346
+  holds. (A)'s OPNsense half is not tried.
 - **A1 — The Cloud server's throughput** for OPNsense with VXLAN, and the traffic quota.
 - **A2 — CARP over the overlay and the Floating IP move**, timed end to end.
 - **B1 — The additional IP's /64:** routed on by the node, or a separate /64 for the firewall.
 - **B2 — The vSwitch subnet's re-routing time** after the firewall moves between nodes.
-- **V1 — MTU 1346 with tags inside VXLAN** (§4.6 step 4): confirmed by X1, or the number X1 finds.
+- **V1 — MTU 1346 with tags inside VXLAN** (§4.6 step 4): confirmed by X1.
 - **V2 — Corosync `link1` on the public addresses** (§4.6 step 6): the operator's yes, since it
   opens UDP between the two main IPs.
 - **V3 — Where the QDevice runs** (§4.6 step 5): a Cloud server on the coupled network
