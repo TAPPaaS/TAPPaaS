@@ -4,7 +4,7 @@
 // each lan uplink leg's cable with its bond as redundancyGroup (ADR-041 D3).
 
 import { run } from "../../src/main";
-import { parseClusterProbe, parseGuestConf, parseHostProbe, storedOn } from "../../src/cmdb-report";
+import { parseClusterProbe, parseGuestConf, parseHaRules, parseHostProbe, storedOn } from "../../src/cmdb-report";
 import { FakeSiteClient } from "./fake-client";
 import { cmdbProblems } from "../../../../lib/ts/test/cmdb-check";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "fs";
@@ -69,8 +69,10 @@ const CLUSTER_OUT = [
   ]),
   "@@ha",
   JSON.stringify([{ sid: "vm:140", state: "started", group: "ha-tappaas1" }]),
+  "@@harules",
+  JSON.stringify([{ rule: "ha-identity", type: "node-affinity", resources: "vm:140", nodes: "tappaas2:1,tappaas1:2", strict: 0 }]),
   "@@conf /etc/pve/nodes/tappaas1/qemu-server/140.conf",
-  "cores: 2\nmemory: 4096\nscsi0: tanka1:vm-140-disk-0,iothread=1,size=32G\nide2: none,media=cdrom\nefidisk0: tanka1:vm-140-disk-1,size=1M\n[snap1]\ncores: 1",
+  "cores: 2\nmemory: 4096\nnet1: virtio=BC:24:11:00:00:01,bridge=wan\nscsi0: tanka1:vm-140-disk-0,iothread=1,size=32G\nide2: none,media=cdrom\nefidisk0: tanka1:vm-140-disk-1,size=1M\n[snap1]\ncores: 1",
   "@@conf /etc/pve/nodes/tappaas2/lxc/201.conf",
   "cores: 1\nmemory: 512\nrootfs: tankb1:subvol-201-disk-0,size=8G\nunprivileged: 1",
 ].join("\n");
@@ -87,6 +89,18 @@ const CLUSTER_OUT = [
   const id = c.guests.find((x) => x.vmid === 140)!;
   check(id.haPolicy === "started/ha-tappaas1" && id.cores === 2 && id.disks?.length === 2, `probe: guest 140 (${JSON.stringify(id)})`);
   check(c.guests.find((x) => x.vmid === 8080)?.template === true, "probe: a template is a template");
+  check(JSON.stringify(id.haNodes) === '[{"node":"tappaas1","priority":2},{"node":"tappaas2","priority":1}]', `probe: the HA rule's nodes, highest priority first (${JSON.stringify(id.haNodes)})`);
+  check(id.wanNic === true && c.guests.find((x) => x.vmid === 201)?.wanNic === undefined, "probe: a NIC on the wan bridge marks the firewall");
+  const rules = parseHaRules(JSON.stringify([
+    { rule: "a", type: "node-affinity", resources: "vm:110,ct:120", nodes: "tappaas1:2,tappaas3:1" },
+    { rule: "b", type: "resource-affinity", resources: "vm:130", nodes: "tappaas1" },
+    { rule: "c", type: "node-affinity", resources: "vm:140", nodes: "tappaas2", disable: 1 },
+    { rule: "d", type: "node-affinity", resources: "vm:150", nodes: "tappaas2,tappaas1" },
+  ]));
+  check(rules.get(110)?.[0].node === "tappaas1" && rules.get(120)?.length === 2, "ha rules: every resource of a rule");
+  check(!rules.has(130) && !rules.has(140), "ha rules: a non-affinity or disabled rule places nothing");
+  check(rules.get(150)?.map((n) => `${n.node}:${n.priority}`).join(",") === "tappaas1:0,tappaas2:0", "ha rules: no priority is 0, ties by name");
+  check(parseHaRules("not json").size === 0, "ha rules: no answer, no rules");
 
   const h = parseHostProbe("os=debian\nosVersion=13\nhostname=tappaas1.mgmt.internal\naddresses=10.0.0.11 fd00::11\npve=9.1.2\npools=tankb1 tanka1 ");
   check(h.os === "debian" && h.osVersion === "13" && h.pveVersion === "9.1.2", "host: os and pve");

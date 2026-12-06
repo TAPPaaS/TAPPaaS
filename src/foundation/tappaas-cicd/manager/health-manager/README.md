@@ -748,8 +748,8 @@ the CI within its class's expiry, `warning` (`unseen`) once it does not.
 
 | Class | Judged by | Failure, as `reason` |
 |---|---|---|
-| `vm`, `lxc` | gates (liveness, disk, memory, backup, reboot, timezone), alerts, CVE, sweep, seen; the newest restore point, 3 days → `backup` | `guest-stopped` and the gates' reasons, `restore-point-stale`, `unseen` |
-| `machine` | gates (memory, disks, uplink, timezone), alerts, CVE, sweep, seen; a file backup's restore point | the gates' reasons, `restore-point-stale`, `unseen` |
+| `vm`, `lxc` | gates (liveness, disk, memory, backup, reboot, timezone), alerts, CVE, sweep, seen; the newest restore point, 3 days → `backup`. **The firewall** (`wanNic`, an HA rule of two nodes or more, `haNodes`): whether each node it may run on carries the WAN → `capacity` | `guest-stopped` and the gates' reasons, `restore-point-stale`, `unseen`, `wan-failover` (critical: the node it runs on has no WAN port with a link, or no standby has; warning: one standby of several has none) |
+| `machine` | gates (memory, disks, uplink, timezone), alerts, CVE, sweep, seen; a file backup's restore point. A node the firewall may run on: its `network` read's wan bridge has a physical port with carrier → `capacity` | the gates' reasons, `restore-point-stale`, `unseen`, `wan-ready` (critical on the node the firewall runs on, warning on a standby; unknown with no network read) |
 | `device` | `switch-ports`, `mlag-pairs`, sweep, seen; a VLAN no zone declares, VLAN 1 aside → `drift` | `switch-port`, `vlan-undeclared`, `unseen` |
 | `app`, `service`, `controller`, `manager` | its `runs-on` node; `version` against `release.version` → `upkeep` | `software-no-node` (none: a retired node ends the relation), `software-node-unseen`, `version-off-pin` |
 | `zone` | its firewall `interface` and DHCP range; its VLAN against the switches' `vlans` | `zone-interface-disabled` (critical), `zone-no-interface`, `zone-vlan-uncarried` |
@@ -763,7 +763,7 @@ the CI within its class's expiry, `warning` (`unseen`) once it does not.
 | `datastore` | used/size; `gc` last run → `upkeep`; seen | `datastore-usage`, `gc-failed` |
 | `backup-peer` | `pulse`, `lastSeen` 3 days → `backup`; seen | `pulse`, `peer-stale` |
 | `share` | every grant's consumer is a node | `share-consumer-gone` |
-| `port` | cabled: `link`, and `linkSpeed` under the cable's recorded speed, else the slower end's. Not cabled: `link` against a declared `role`, `switch-ports`. **No link data: follows its asset** | `link-down` (critical), `link-slow`, `role-port-down`, `switch-port` |
+| `port` | cabled: `link`, and `linkSpeed` under the cable's recorded speed, else the slower end's. Not cabled: `link` against a declared `role`, `switch-ports`. **No link data: follows its asset** | `link-down` (critical), `link-slow`, `role-port-down`, `switch-port`, `wan-port-down` (warning: a switch port in zone wan cabled to a node the firewall may run on has no link) |
 | `server`, `network-device`, `appliance`, `passive-device`, `other-device` | `faulty` → `upkeep`. **`operational` follows its node** where it is allocated to one | `asset-faulty` |
 | `organization`, `group`, `user`, `role` | seen only: nothing observes more | `unseen` |
 | `site`, `cluster`, `environment` | seen, and the roll-up of their members; `quorum` on the cluster | `quorum-at-risk`, `roll-up` |

@@ -41,8 +41,16 @@ export interface GuestRead {
   rootfs?: string;
   unprivileged?: boolean;
   haPolicy?: string;
+  haNodes?: HaNode[]; // its HA node-affinity rule's nodes, highest priority first
+  wanNic?: boolean; // a NIC on the wan bridge: the firewall
   nics?: GuestNic[];
   mountpoints?: { storage: string; size: string }[];
+}
+
+/** A node an HA node-affinity rule allows a guest on, with its priority. */
+export interface HaNode {
+  node: string;
+  priority: number;
 }
 
 export interface HostRead {
@@ -72,6 +80,7 @@ export const CLUSTER_PROBE = [
   "echo @@status; pvesh get /cluster/status --output-format json",
   "echo @@resources; pvesh get /cluster/resources --type vm --output-format json",
   "echo @@ha; pvesh get /cluster/ha/resources --output-format json 2>/dev/null || echo []",
+  "echo @@harules; pvesh get /cluster/ha/rules --output-format json 2>/dev/null || echo []",
   'for f in /etc/pve/nodes/*/qemu-server/*.conf /etc/pve/nodes/*/lxc/*.conf; do [ -e "$f" ] && echo "@@conf $f" && cat "$f"; done',
 ].join("; ");
 
@@ -123,6 +132,7 @@ export function parseClusterProbe(stdout: string): ClusterRead {
   const read: ClusterRead = { members: [], guests: [], hosts: {} };
   const confs = new Map<number, Partial<GuestRead>>();
   const ha = new Map<number, string>();
+  let haNodes = new Map<number, HaNode[]>();
   let resources: unknown = null;
   for (const s of sections(stdout)) {
     if (s.head === "status") {
@@ -141,7 +151,8 @@ export function parseClusterProbe(stdout: string): ClusterRead {
         const m = /^(?:vm|ct):(\d+)$/.exec(String(e.sid ?? ""));
         if (m) ha.set(Number(m[1]), [e.state, e.group].filter((x) => typeof x === "string" && x).join("/") || "managed");
       }
-    } else if (s.head.startsWith("conf ")) {
+    } else if (s.head === "harules") haNodes = parseHaRules(s.body);
+    else if (s.head.startsWith("conf ")) {
       const m = /\/(\d+)\.conf$/.exec(s.head);
       if (m) confs.set(Number(m[1]), parseGuestConf(s.body));
     }
@@ -164,12 +175,36 @@ export function parseClusterProbe(stdout: string): ClusterRead {
       rootfs: conf.rootfs,
       unprivileged: conf.unprivileged,
       haPolicy: ha.get(vmid),
+      haNodes: haNodes.get(vmid),
+      wanNic: conf.nics?.some((n) => n.bridge === "wan") || undefined,
       nics: conf.nics,
       mountpoints: conf.mountpoints,
     });
   }
   read.guests.sort((a, b) => a.vmid - b.vmid);
   return read;
+}
+
+/** `pvesh get /cluster/ha/rules` → each guest's node-affinity nodes, highest
+ *  priority first (a node with no priority is 0). A disabled rule places
+ *  nothing; a guest in two rules keeps the first. */
+export function parseHaRules(text: string): Map<number, HaNode[]> {
+  const out = new Map<number, HaNode[]>();
+  const arr = json(text);
+  for (const r of Array.isArray(arr) ? (arr as Obj[]) : []) {
+    if ((r.type ?? "node-affinity") !== "node-affinity" || r.disable === 1 || r.disable === true) continue;
+    const nodes = String(r.nodes ?? "").split(",").map((e) => e.trim()).filter(Boolean).map((e) => {
+      const [node, prio] = e.split(":");
+      return { node, priority: Number(prio ?? 0) || 0 };
+    });
+    if (!nodes.length) continue;
+    nodes.sort((a, b) => b.priority - a.priority || a.node.localeCompare(b.node));
+    for (const sid of String(r.resources ?? "").split(",")) {
+      const m = /^(?:vm|ct):(\d+)$/.exec(sid.trim());
+      if (m && !out.has(Number(m[1]))) out.set(Number(m[1]), nodes);
+    }
+  }
+  return out;
 }
 
 /** A node's host probe → what it says about itself. */
@@ -294,6 +329,8 @@ export function siteObservation(configDir: string, live: ClusterRead | null, tap
         cores: g.cores,
         memory: g.memory,
         haPolicy: g.haPolicy,
+        haNodes: g.haNodes,
+        wanNic: g.wanNic,
         state: g.template ? "template" : g.status,
         onNode: g.node ? { class: "machine", name: g.node } : undefined,
         stage: "operational",

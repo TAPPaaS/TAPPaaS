@@ -7,7 +7,7 @@
 #
 # The probe runs on the node (as root, `bash -s`) and prints one JSON object:
 #   ports      every physical port: name, mac (the permanent one, also inside a
-#              bond), state, speed (Mb/s, -1 unknown), mtu, mii and aggregator
+#              bond), state, carrier (a cable with a link), speed (Mb/s, -1 unknown), mtu, mii and aggregator
 #              (bond members), actorState/partnerState (802.3ad port state
 #              bits, -1 when not lacp), lldp {chassis, name, port} or null
 #   lan        mtu, bond ("" when a single port), mode (single | active-backup |
@@ -39,12 +39,12 @@ port_json() {
     agg="$(rd "$d/bonding_slave/ad_aggregator_id")"; [ "$agg" = N/A ] && agg=""   # not 802.3ad
     ch="$(kv "$n" chassis 'mac|local|ip')"
     jq -cn --arg name "$n" --arg mac "$mac" --arg state "$(rd "$d/operstate")" \
-        --arg speed "$(rd "$d/speed")" --arg mtu "$(rd "$d/mtu")" \
+        --arg speed "$(rd "$d/speed")" --arg mtu "$(rd "$d/mtu")" --arg carrier "$(rd "$d/carrier")" \
         --arg mii "$(rd "$d/bonding_slave/mii_status")" --arg agg "$agg" \
         --arg as "$(rd "$d/bonding_slave/ad_actor_oper_port_state")" --arg ps "$(rd "$d/bonding_slave/ad_partner_oper_port_state")" \
         --arg ch "$ch" --arg nm "$(kv "$n" chassis name)" --arg pt "$(kv "$n" port 'ifname|local|mac')" \
         --arg usb "$(readlink -f "$d/device" 2>/dev/null | grep -q '/usb[0-9]' && echo true || echo false)" \
-        '{name: $name, mac: ($mac | ascii_downcase), state: $state,
+        '{name: $name, mac: ($mac | ascii_downcase), state: $state, carrier: ($carrier == "1"),
           speed: (($speed | tonumber?) // -1), mtu: (($mtu | tonumber?) // 0),
           mii: $mii, aggregator: $agg, usb: ($usb == "true"),
           actorState: (($as | tonumber?) // -1), partnerState: (($ps | tonumber?) // -1),

@@ -24,6 +24,7 @@ export const OBSERVATION_REASONS = [
   "software-no-node", "software-node-unseen", "version-off-pin",
   "gc-failed", "restore-point-stale", "peer-stale", "share-consumer-gone",
   "smart", "wear", "temperature", "zfs",
+  "wan-ready", "wan-failover", "wan-port-down",
 ];
 
 const NODES = ["vm", "lxc", "machine", "device"];
@@ -248,6 +249,92 @@ function judgeDatastore(o: CmdbItem, idx: SiteIndex, nowMs: number, add: Add): v
   }
 }
 
+// ── the firewall's failover ──────────────────────────────────────────
+// The firewall (a guest with a NIC on the wan bridge) may run on the nodes its
+// HA node-affinity rule names. Each must carry the WAN: a physical port in its
+// wan bridge with a cable that has a link (site-manager's `network` read of the
+// node, every report). The node it runs on without that is the internet down;
+// a standby without it is a failover that cannot happen. Type capacity, not
+// operational: the node and the firewall still run, and nothing that runs on or
+// depends on them is down because of it.
+
+interface WanState { node: string; ready: boolean | null; why: string; port?: string }
+
+// A wan port on a switch, cabled to <node>: its switch, port and link.
+interface WanSwitchPort { o: CmdbItem; sw: string; link: string; targetPort: string }
+
+function wanSwitchPorts(idx: SiteIndex): Map<string, WanSwitchPort[]> {
+  const out = new Map<string, WanSwitchPort[]>();
+  for (const o of idx.objects) {
+    if (o.class !== "port") continue;
+    const as = (o.attributes.assignment ?? {}) as Obj;
+    if (text(as.zone) !== "wan" || !text(as.target)) continue;
+    const link = text(((as.actual ?? {}) as Obj).link) || text(o.attributes.link);
+    const node = text(as.target);
+    out.set(node, [...(out.get(node) ?? []), { o, sw: text(as.switch), link, targetPort: text(as.targetPort) }]);
+  }
+  return out;
+}
+
+const hasCarrier = (m: Obj): boolean => (typeof m.carrier === "boolean" ? m.carrier : text(m.state) === "up");
+
+function wanStateOf(idx: SiteIndex, node: string, ports: WanSwitchPort[]): WanState {
+  const m = idx.named(node, ["machine"]);
+  if (!m) return { node, ready: null, why: `${node} is not in the CMDB` };
+  if (unseen(m)) return { node, ready: false, why: `${node} is not reporting` };
+  const net = m.attributes.network as Obj | undefined;
+  const live = net && typeof net.live === "object" ? (net.live as Obj) : null;
+  if (!live) return { node, ready: null, why: `no network read from ${node} yet` };
+  const members = list((live.wan as Obj | undefined)?.members);
+  if (!members.length) return { node, ready: false, why: "its WAN bridge has no port" };
+  const up = members.find(hasCarrier);
+  if (up) return { node, ready: true, why: `WAN on ${text(up.name)}`, port: text(up.name) };
+  const names = members.map((x) => text(x.name));
+  const down = ports.filter((p) => p.link === "down" && (!p.targetPort || names.includes(p.targetPort)));
+  const sw = down.length ? ` (switch ${down.map((p) => `${p.sw} port ${p.o.name}`).join(", ")}: no link)` : "";
+  return { node, ready: false, why: `no cable with a link on ${names.join(", ")}${sw}`, port: names[0] };
+}
+
+function judgeWan(idx: SiteIndex, add: Add): void {
+  const swPorts = wanSwitchPorts(idx);
+  const judgedPorts = new Set<string>();
+  for (const g of idx.objects) {
+    if ((g.class !== "vm" && g.class !== "lxc") || g.attributes.wanNic !== true) continue;
+    const allowed = list(g.attributes.haNodes).map((n) => text(n.node)).filter(Boolean);
+    if (allowed.length < 2) continue; // no failover is declared: nothing to be ready for
+    const hostRel = idx.relations.find((r) => r.type === "runs-on" && r.from.id === g.id && r.to.class === "machine");
+    const host = hostRel?.to.name ?? "";
+    const nodes = [...new Set([...(host ? [host] : []), ...allowed])];
+    const states = nodes.map((n) => wanStateOf(idx, n, swPorts.get(n) ?? []));
+    const hostState = states.find((x) => x.node === host);
+    const standbys = states.filter((x) => x.node !== host);
+    for (const st of states) {
+      const m = idx.named(st.node, ["machine"]);
+      if (!m) continue;
+      const isHost = st.node === host;
+      if (st.ready === null) add(m, "capacity", "unknown", "wan-ready", `cannot tell whether ${st.node} can carry the firewall's internet: ${st.why}`);
+      else if (isHost) add(m, "capacity", st.ready ? "ok" : "critical", "wan-ready", st.ready ? `${st.node} carries the firewall's internet (${st.why})` : `${st.node} runs the firewall, but ${st.why}: the internet is down`);
+      else add(m, "capacity", st.ready ? "ok" : "warning", "wan-ready", st.ready ? `the firewall can fail over to ${st.node} (${st.why})` : `the firewall cannot fail over to ${st.node}: ${st.why}`);
+      // The switch's end of each WAN cable to a node the firewall may run on.
+      for (const p of swPorts.get(st.node) ?? []) {
+        if (judgedPorts.has(p.o.id) || !p.link) continue;
+        judgedPorts.add(p.o.id);
+        const where = `the WAN cable to ${st.node}${p.targetPort ? ` ${p.targetPort}` : ""}`;
+        add(p.o, "operational", p.link === "down" ? "warning" : "ok", "wan-port-down", p.link === "down" ? `${p.sw} port ${p.o.name}: ${where} has no link — ${isHost ? "the firewall's internet goes through it" : `the firewall cannot fail over to ${st.node}`}` : `${p.sw} port ${p.o.name}: ${where} has a link`);
+      }
+    }
+    const fw = (s: ConditionStatus, msg: string): void => add(g, "capacity", s, "wan-failover", msg);
+    const notReady = standbys.filter((x) => x.ready === false);
+    const ready = standbys.filter((x) => x.ready === true);
+    const lines = (xs: WanState[]): string => xs.map((x) => `${x.node}: ${x.why}`).join("; ");
+    if (hostState && hostState.ready === false) fw("critical", `${g.name} runs on ${host}, but ${hostState.why}: the internet is down`);
+    else if (!ready.length && notReady.length) fw("critical", `the firewall cannot fail over — ${lines(notReady)}`);
+    else if (notReady.length) fw("warning", `the firewall cannot fail over to ${notReady.map((x) => x.node).join(", ")} — ${lines(notReady)}; it can to ${ready.map((x) => x.node).join(", ")}`);
+    else if (!ready.length || (hostState && hostState.ready === null)) fw("unknown", `cannot tell whether the firewall can fail over — ${lines(states.filter((x) => x.ready === null))}`);
+    else fw("ok", `the firewall can fail over to ${ready.map((x) => x.node).join(", ")}`);
+  }
+}
+
 /** What the CMDB's observations say, class by class. */
 export function fromObservations(idx: SiteIndex, ended: CmdbItem[], nowMs: number): Finding[] {
   const out: Finding[] = [];
@@ -266,6 +353,7 @@ export function fromObservations(idx: SiteIndex, ended: CmdbItem[], nowMs: numbe
     }
   }
   judgeZones(idx, add);
+  judgeWan(idx, add);
   for (const o of idx.objects) {
     const a = o.attributes;
     if (o.class === "disk") judgeDisk(o, idx, add);

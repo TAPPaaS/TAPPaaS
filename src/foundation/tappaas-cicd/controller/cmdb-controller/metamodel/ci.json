@@ -135,6 +135,8 @@
         "disks": { "type": "array", "items": { "type": "object", "properties": { "storage": { "type": "string" }, "size": { "type": "string" } } } },
         "template": { "type": "string" },
         "haPolicy": { "type": "string" },
+        "haNodes": { "type": "array", "items": { "type": "object", "properties": { "node": { "type": "string" }, "priority": { "type": "integer" } } }, "description": "The nodes its HA node-affinity rule allows it on, highest priority first." },
+        "wanNic": { "type": "boolean", "description": "It has a network device on the wan bridge: the firewall." },
         "onNode": { "type": "relation", "relation": "runs-on", "description": "The machine it runs on." },
         "nics": { "type": "array", "description": "Its network devices, as the guest's config has them (D15)." },
         "firewall": { "type": "object", "description": "The firewall VM's plane at full depth (D15): rules in live order, aliases, nat, routes, certificates, packages, dhcpRanges, dhcpHosts, interfaces, vlans." },
@@ -154,6 +156,7 @@
         "memory": { "type": "integer", "description": "MiB." },
         "rootfs": { "type": "string" },
         "unprivileged": { "type": "boolean" },
+        "haNodes": { "type": "array", "items": { "type": "object", "properties": { "node": { "type": "string" }, "priority": { "type": "integer" } } }, "description": "The nodes its HA node-affinity rule allows it on, highest priority first." },
         "onNode": { "type": "relation", "relation": "runs-on" },
         "nics": { "type": "array", "description": "Its network devices (D15)." },
         "disks": { "type": "array", "description": "Its mountpoints (D15)." }

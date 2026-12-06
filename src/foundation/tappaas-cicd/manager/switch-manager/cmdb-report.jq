@@ -104,7 +104,7 @@ def assetclass: {server: "server", switch: "network-device", "access-point": "ne
                            mac: (($v.mac // "") | ascii_downcase),
                            assignment: ($rows[$sw][$p] as $row
                              | if $row then ($row | del(.port))
-                                 + {switch: $sw, actual: ($v | {lag, mlagId, liveMlagId, peerLink, bridged, disabled, bond} | nonull)}
+                                 + {switch: $sw, actual: ($v | {lag, mlagId, liveMlagId, peerLink, bridged, disabled, bond, link} | nonull)}
                                else null end),
                            vlans: (if setport($p) then (portvlans($v) | if . == {} then null else . end) else null end)} | nonull)} )
     ] as $owned
