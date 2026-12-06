@@ -1141,7 +1141,13 @@ hosted_join() {
   join_node "/root/tappaas/config-network.sh --corosync-links ${JOIN_VS},${JOIN_IP}" \
     || die "corosync's links could not be moved on tappaas1: see above"
 
-  # 5. The mothership's key on the new node, then the node add.
+  # 5. The firewall's virtual MAC is accepted on tappaas1 only: listed there, so
+  #    the guests' HA placement never gives the firewall another node (a first
+  #    server installed before the list existed has none).
+  join_node "m=\$(qm config 110 2>/dev/null | awk '/^net[0-9]+:/ && /bridge=wan(,|\$)/ {match(\$0, /([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/); print tolower(substr(\$0, RSTART, RLENGTH)); exit}'); [ -n \"\$m\" ] && mkdir -p /etc/tappaas && { grep -qxi \"\$m\" /etc/tappaas/wan-macs 2>/dev/null || echo \"\$m\" >> /etc/tappaas/wan-macs; }" \
+    || warn "the firewall's WAN MAC could not be listed on tappaas1 (/etc/tappaas/wan-macs): HA may give the firewall ${NODE_NAME} as its failover node"
+
+  # 6. The mothership's key on the new node, then the node add.
   keys="$(cicd_run sh -c 'cat ~/.ssh/id_*.pub' 2>/dev/null)"
   [[ "$keys" == ssh-* ]] || die "could not read the mothership's ssh key through tappaas1"
   new_node "mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && while read -r k; do grep -qxF \"\$k\" /root/.ssh/authorized_keys || echo \"\$k\" >> /root/.ssh/authorized_keys; done" <<<"$keys" \
@@ -1152,7 +1158,7 @@ hosted_join() {
     --wan-port "$(new_node "ls /sys/class/net/wan/brif | head -1")" --links "${NEW_VS},${NODE_IP}" --yes || rc=$?
   [[ "$rc" == 0 ]] || die "the node add stopped: see above. Running this again with the same options goes on from here"
 
-  # 6. Moves and replication over the vSwitch; the QDevice.
+  # 7. Moves and replication over the vSwitch; the QDevice.
   join_node "pvesh set /cluster/options --migration type=secure,network=${VS_NET}" \
     && info "${GN}✓${CL} migration and replication run over the vSwitch (${VS_NET})" \
     || warn "the migration network could not be set: pvesh set /cluster/options --migration type=secure,network=${VS_NET}"
