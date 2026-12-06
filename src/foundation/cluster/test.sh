@@ -150,6 +150,8 @@ required=(
     remove-node.sh
     lan-uplink.sh
     lib/lan-bond-lib.sh
+    lib/vswitch-lib.sh
+    lib/test-vswitch-lib.sh
     lib/lan-uplink-lib.sh
     lib/test-lan-bond-lib.sh
     lib/test-lan-uplink-lib.sh
@@ -259,6 +261,19 @@ if [[ -x "${SCRIPT_DIR}/lib/test-ha-bridge-lib.sh" ]]; then
     fi
 else
     fail "lib/test-ha-bridge-lib.sh not found or not executable"
+fi
+
+# Rented servers joined by a vSwitch: underlay, lan over VXLAN, corosync links.
+info "${BOLD}Test 2a0e2: vSwitch and lan across rented servers${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-vswitch-lib.sh" ]]; then
+    if vs_out=$("${SCRIPT_DIR}/lib/test-vswitch-lib.sh" 2>&1); then
+        pass "$(tail -1 <<< "${vs_out}")"
+    else
+        fail "vswitch-lib unit tests failed"
+        indent <<< "${vs_out}"
+    fi
+else
+    fail "lib/test-vswitch-lib.sh not found or not executable"
 fi
 
 # The lan uplink as a bond (#40): rendering, findings, port names.

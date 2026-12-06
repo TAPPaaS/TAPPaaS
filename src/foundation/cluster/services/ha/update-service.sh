@@ -145,6 +145,7 @@ fi
 export HABR_WAN_MACS
 HANODE="$(cfg 'HANode' '')"
 [[ "${HANODE}" == "null" ]] && HANODE=""
+# shellcheck disable=SC2086  # the MACs, one word each
 if [[ -n "${HANODE}" && -n "${HABR_WAN_MACS}" ]] && ! habr_takes_wan_macs "${HANODE}" ${HABR_WAN_MACS}; then
     error "  ${MODULE}: HANode ${HANODE} does not take the WAN MAC ${HABR_WAN_MACS} — the provider accepts it on ${DESIRED_PRIMARY} only"
     error "    remove the HANode: module-manager module modify ${MODULE} --set HANode="

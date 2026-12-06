@@ -56,6 +56,22 @@
 #                    so the firewall's WAN role can move to this node; p must be a
 #                    free physical port, not one of the lan ports.
 #
+#   --set-vswitch V:A/P  Running node on a rented server (Hetzner): the provider's
+#                    vSwitch VLAN V on the wan bridge's NIC (--vswitch-nic to name
+#                    another) with address A/P (a private range outside
+#                    10.0.0.0/8), MTU 1400. With --vxlan-peer a,b `lan` gets a
+#                    vxlan port to those vSwitch addresses and MTU 1346: the
+#                    site's networks cross the servers. With --vswitch-route
+#                    <cidr> a Cloud Network coupled to the vSwitch is routed via
+#                    the vSwitch subnet's first address (the provider's router).
+#                    Guarded like --set-lan (backup, rollback timer, gateway check).
+#   --corosync-peer a,b  With --set-vswitch, on a node closed by --hosted: corosync's
+#                    second link may reach this node's own address from these
+#                    addresses (UDP 5405-5412), nothing else.
+#   --corosync-links L0[,L1]  This node's corosync links: link0 on L0 (the vSwitch
+#                    address), link1 on L1 (the node's own address). Rewrites
+#                    /etc/pve/corosync.conf and restarts corosync.
+#
 # lan uplink (#40):
 #   --lan-port a,b   Two or more ports bond under `lan` as `lanbond`.
 #   --lan-mode m     active-backup (default for 2+ ports; any switches, any speeds)
@@ -111,6 +127,11 @@ for _lib in "${_here}/lib/lan-bond-lib.sh" "${_here}/lan-bond-lib.sh"; do
   [[ -r "${_lib}" ]] && { . "${_lib}"; break; }
 done
 declare -F lb_set_lan >/dev/null || { echo "config-network.sh: lan-bond-lib.sh not found beside it" >&2; exit 1; }
+for _lib in "${_here}/lib/vswitch-lib.sh" "${_here}/vswitch-lib.sh"; do
+  # shellcheck source=lib/vswitch-lib.sh disable=SC1090
+  [[ -r "${_lib}" ]] && { . "${_lib}"; break; }
+done
+declare -F hosted_nft >/dev/null || { echo "config-network.sh: vswitch-lib.sh not found beside it" >&2; exit 1; }
 
 # ── Arguments ────────────────────────────────────────────────────────
 LAN_PORT="" WAN_PORT="" MGMT_IP="" GATEWAY="" ADMIN_ROUTE=""
@@ -121,6 +142,7 @@ LAN_PORTS="" LAN_BRIDGE_PORT="" LAN_STANZA=""
 # A first node with one port: that port is the WAN, and lan has no port of its own —
 # the machine stands alone (Day 1 › First node: "This machine alone").
 LAN_ALONE=0
+SET_VSWITCH="" VSWITCH_NIC="" VXLAN_PEERS="" VSWITCH_ROUTE="" COROSYNC_PEERS="" COROSYNC_LINKS=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -140,6 +162,12 @@ while [[ $# -gt 0 ]]; do
     --rollback-secs)   ROLLBACK_SECS="${2:-}"; shift 2 ;;
     --confirm-external) CONFIRM_EXTERNAL=1; shift ;;
     --no-wan)          NO_WAN=1; shift ;;
+    --set-vswitch)     SET_VSWITCH="${2:-}"; shift 2 ;;
+    --vswitch-nic)     VSWITCH_NIC="${2:-}"; shift 2 ;;
+    --vxlan-peer)      VXLAN_PEERS="${2:-}"; shift 2 ;;
+    --vswitch-route)   VSWITCH_ROUTE="${2:-}"; shift 2 ;;
+    --corosync-peer)   COROSYNC_PEERS="${2:-}"; shift 2 ;;
+    --corosync-links)  COROSYNC_LINKS="${2:-}"; shift 2 ;;
     --no-rollback)     DO_ROLLBACK=0; shift ;;
     --dry-run)         DRY_RUN=1; shift ;;
     --apply)           DRY_RUN=0; shift ;;
@@ -151,7 +179,7 @@ done
 
 # 90s for a bootstrap (an operator watches it); 45s for --set-lan on a running
 # node, which has to revert before the HA watchdog (60s) could fence it.
-[[ -n "$ROLLBACK_SECS" ]] || { [[ "$SET_LAN" == 1 ]] && ROLLBACK_SECS=45 || ROLLBACK_SECS=90; }
+[[ -n "$ROLLBACK_SECS" ]] || { [[ "$SET_LAN" == 1 || -n "$SET_VSWITCH" ]] && ROLLBACK_SECS=45 || ROLLBACK_SECS=90; }
 [[ "$ROLLBACK_SECS" =~ ^[0-9]+$ ]] || { echo "--rollback-secs: not a number of seconds" >&2; exit 2; }
 [[ -z "$LAN_MTU" || "$LAN_MTU" =~ ^[0-9]+$ ]] || { echo "--mtu: not a number" >&2; exit 2; }
 
@@ -332,20 +360,9 @@ hosted_wan_guard() {
   info "  this node's own address ${ip}: answers through ${gw}, ssh with a key only"
   command -v nft >/dev/null 2>&1 || apt-get install -y -qq nftables >/dev/null 2>&1 || warn "  nftables could not be installed: ${ip} stays open"
   mkdir -p /etc/tappaas
-  cat > "$nft" <<EOF
-# TAPPaaS: this node's own address on a rented server takes ssh only (config-network.sh --hosted)
-table inet tappaas_hosted
-delete table inet tappaas_hosted
-table inet tappaas_hosted {
-	chain input {
-		type filter hook input priority -5; policy accept;
-		iifname "wan" ip daddr ${ip} ct state established,related accept
-		iifname "wan" ip daddr ${ip} icmp type { echo-request, destination-unreachable, time-exceeded } accept
-		iifname "wan" ip daddr ${ip} tcp dport 22 accept
-		iifname "wan" ip daddr ${ip} drop
-	}
-}
-EOF
+  local -a cpeers=()
+  read -r -a cpeers <<< "$(cat /etc/tappaas/corosync-peers 2>/dev/null | tr '\n' ' ')"
+  hosted_nft "$ip" ${cpeers[@]+"${cpeers[@]}"} > "$nft"
   # The address's own subnet goes in the table too: a reply to a neighbour sent
   # through the gateway is dropped by a stateful router as having no connection.
   local net
@@ -620,6 +637,118 @@ set_lan() {
   fi
 }
 if [[ "$SET_LAN" == "1" ]]; then set_lan; exit 0; fi
+
+# ── Mode: a rented server's vSwitch, and lan across it ────────────────
+set_vswitch() {
+  local parsed vlan cidr local_ip nic peers="" cur new curports ports stanza gw gw_before=0 ok _i p via=""
+  parsed="$(vs_parse "$SET_VSWITCH")" || exit 2
+  read -r vlan cidr <<< "$parsed"; local_ip="${cidr%/*}"
+  [[ -z "$VXLAN_PEERS" ]] || peers="$(vs_peers "$VXLAN_PEERS")" || exit 2
+  for p in $peers; do [[ "$p" != "$local_ip" ]] || die "--vxlan-peer ${p} is this node's own vSwitch address"; done
+  ip link show lan &>/dev/null || die "--set-vswitch: this node has no lan bridge — bootstrap it first"
+  nic="$VSWITCH_NIC"
+  if [[ -z "$nic" ]]; then
+    for p in $(bridge_members wan | tr ',' ' '); do is_physical "$p" && { nic="$p"; break; }; done
+  fi
+  [[ -n "$nic" ]] || die "--set-vswitch: no physical port on the wan bridge — name the vSwitch NIC with --vswitch-nic"
+  [[ -e "/sys/class/net/${nic}" ]] || die "--vswitch-nic ${nic}: no such interface"
+  if [[ -n "$VSWITCH_ROUTE" ]]; then
+    [[ "$VSWITCH_ROUTE" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || die "--vswitch-route ${VSWITCH_ROUTE}: a network in CIDR form"
+    via="$(awk -F'[./]' '{print $1"."$2"."$3".1"}' <<< "$cidr")"
+  fi
+
+  cur="$(cat "$INTERFACES")"
+  curports="$(vs_cur_lan_ports <<< "$cur")"
+  stanza="$(vs_vlan_stanza "$nic" "$vlan" "$cidr" "$VSWITCH_ROUTE" "$via")"
+  if [[ -n "$peers" ]]; then
+    stanza+=$'\n\n'"$(vs_vxlan_stanza "$local_ip" "$peers")"
+    ports="$(vs_lan_ports "${curports:-none}")"
+    new="$(vs_strip "$vlan" <<< "$cur" | lb_set_lan "$ports" "$stanza" "$VS_LAN_MTU")"
+  else
+    ports="$(vs_lan_ports "${curports:-none}" -)"
+    new="$(vs_strip "$vlan" <<< "$cur" | lb_set_lan "$ports" "$stanza" "$LAN_MTU")"
+  fi
+  info "${BOLD}vSwitch${CL} VLAN ${vlan} on ${nic}: ${cidr}$([[ -n "$peers" ]] && echo "; lan ← ${VS_VXLAN_DEV} to ${peers// /, }, mtu ${VS_LAN_MTU}")"
+
+  if [[ -n "$COROSYNC_PEERS" ]]; then
+    local cp; cp="$(vs_peers "$COROSYNC_PEERS")" || exit 2
+    if [[ "$DRY_RUN" == 1 ]]; then
+      info "  corosync's second link from ${cp// /, } to this node's own address (dry run: not written)"
+    else
+      mkdir -p /etc/tappaas && tr ' ' '\n' <<< "$cp" > /etc/tappaas/corosync-peers
+      local wip; wip="$(bridge_ip wan | cut -d/ -f1)"
+      if [[ -f /etc/tappaas/hosted-wan-guard.nft && -n "$wip" ]]; then
+        local -a cpa; read -r -a cpa <<< "$cp"
+        hosted_nft "$wip" "${cpa[@]}" > /etc/tappaas/hosted-wan-guard.nft
+        nft -f /etc/tappaas/hosted-wan-guard.nft || warn "  the guard for ${wip} could not be reloaded"
+        info "  corosync's second link may reach ${wip} from ${cp// /, }"
+      fi
+    fi
+  fi
+
+  if [[ "$new" == "$cur" ]]; then
+    info "${GN}✓${CL} ${INTERFACES} already says so — nothing to change."
+    [[ "$DRY_RUN" == 1 ]] || echo ok > "$SET_LAN_RESULT"
+    return 0
+  fi
+  diff -u <(printf '%s\n' "$cur") <(printf '%s\n' "$new") | tail -n +3 || true
+  if [[ "$DRY_RUN" == 1 ]]; then info "Dry-run: not writing or applying. Re-run with --apply to commit."; return 0; fi
+
+  gw="$(awk '/^iface lan /{f=1;next} /^[^ \t]/{f=0} f&&$1=="gateway"{print $2;exit}' "$INTERFACES")"
+  gw="${gw:-$FW_IP}"
+  ping -c1 -W2 "$gw" >/dev/null 2>&1 && gw_before=1
+  BACKUP="${INTERFACES}.tappaas.$(date +%Y%m%d-%H%M%S).bak"
+  cp -a "$INTERFACES" "$BACKUP"
+  printf '%s\n' "$new" > "$INTERFACES"
+  rm -f "$SET_LAN_RESULT"
+  info "Backed up → ${BACKUP}; arming a ${ROLLBACK_SECS}s rollback, then applying ..."
+  arm_rollback
+  apply_network || warn "Apply returned non-zero — checking."
+
+  ok=0
+  for _i in $(seq 1 10); do ip -o -4 addr show "${nic}.${vlan}" 2>/dev/null | grep -qF " ${cidr} " && { ok=1; break; }; sleep 1; done
+  [[ "$ok" == 1 ]] || { echo "fail ${nic}.${vlan} has no ${cidr}" > "$SET_LAN_RESULT"; warn "${nic}.${vlan} did not come up with ${cidr} — the node reverts to ${BACKUP} within ${ROLLBACK_SECS}s."; exit 1; }
+  if [[ "$gw_before" == 1 ]]; then
+    ok=0
+    for _i in $(seq 1 10); do ping -c1 -W2 "$gw" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
+    [[ "$ok" == 1 ]] || { echo "fail gateway ${gw} unreachable" > "$SET_LAN_RESULT"; warn "Gateway ${gw} stopped answering — the node reverts to ${BACKUP} within ${ROLLBACK_SECS}s."; exit 1; }
+  fi
+  for p in $peers; do
+    if ping -c1 -W2 -I "${nic}.${vlan}" "$p" >/dev/null 2>&1; then info "  ${GN}✓${CL} vSwitch peer ${p} answers"
+    else info "  vSwitch peer ${p} does not answer yet (not set up there yet?)"; fi
+  done
+  echo ok > "$SET_LAN_RESULT"
+  if [[ "$CONFIRM_EXTERNAL" == 1 ]]; then
+    info "${GN}✓${CL} ${nic}.${vlan} is up — waiting for the caller to confirm (touch ${ROLLBACK_OK}) within ${ROLLBACK_SECS}s."
+  else
+    touch "$ROLLBACK_OK"
+    info "${GN}✓${CL} ${nic}.${vlan} is up — change kept."
+  fi
+}
+
+# ── Mode: this node's corosync links ──────────────────────────────────
+set_corosync_links() {
+  local l0="${COROSYNC_LINKS%%,*}" l1="" host cur new
+  [[ "$COROSYNC_LINKS" == *,* ]] && l1="${COROSYNC_LINKS#*,}"
+  for p in $l0 $l1; do [[ "$p" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "--corosync-links: ${p} is not an IPv4 address"; done
+  [[ -f /etc/pve/corosync.conf ]] || die "--corosync-links: this node is in no cluster (no /etc/pve/corosync.conf)"
+  ip -o -4 addr show | grep -qF " ${l0}/" || die "--corosync-links: ${l0} is not an address of this node"
+  [[ -z "$l1" ]] || ip -o -4 addr show | grep -qF " ${l1}/" || die "--corosync-links: ${l1} is not an address of this node"
+  host="$(hostname -s)"
+  cur="$(cat /etc/pve/corosync.conf)"
+  new="$(cs_set_links "$host" "$l0" "$l1" <<< "$cur")"
+  if diff -q <(sed /config_version/d <<< "$cur") <(sed /config_version/d <<< "$new") >/dev/null; then
+    info "${GN}✓${CL} corosync links of ${host} already ${l0}${l1:+ and ${l1}} — nothing to change."; return 0
+  fi
+  diff -u <(printf '%s\n' "$cur") <(printf '%s\n' "$new") | tail -n +3 || true
+  if [[ "$DRY_RUN" == 1 ]]; then info "Dry-run: not writing. Re-run with --apply to commit."; return 0; fi
+  cp -a /etc/pve/corosync.conf "/root/corosync.conf.tappaas.$(date +%Y%m%d-%H%M%S).bak"
+  printf '%s\n' "$new" > /etc/pve/corosync.conf
+  systemctl restart corosync || warn "corosync restart returned non-zero"
+  info "${GN}✓${CL} corosync: ${host} link0 ${l0}${l1:+, link1 ${l1}}"
+}
+if [[ -n "$SET_VSWITCH" ]]; then set_vswitch; exit 0; fi
+if [[ -n "$COROSYNC_LINKS" ]]; then set_corosync_links; exit 0; fi
 
 # ── Idempotency: is the node network already built? (early, clean no-op) ──
 # Once `lan` holds this node's mgmt IP with both bridges present, the node's

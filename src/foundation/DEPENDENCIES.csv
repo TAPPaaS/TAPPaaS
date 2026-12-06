@@ -81,7 +81,7 @@ config-network.sh,cluster/,site-manager
 config-storage.sh,cluster/,
 install-platform.sh,cluster/,Create-TAPPaaS-VM.sh; zone-manager; caddy-manager; rules-manager; install-module.sh
 install.sh,cluster/,zones.json
-lan-uplink.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh; lan-uplink-lib.sh; lan-bond-lib.sh; site-manager; switch-manager
+lan-uplink.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh; lan-uplink-lib.sh; lan-bond-lib.sh; vswitch-lib.sh; site-manager; switch-manager
 qdevice.sh,cluster/,common-install-routines.sh; site.json
 reboot-cluster.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh
 reboot-node.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh; site-manager
@@ -101,6 +101,7 @@ disk-grow-lib.sh,cluster/lib/,
 ha-bridge-lib.sh,cluster/lib/,
 ha-cpu-lib.sh,cluster/lib/,
 lan-bond-lib.sh,cluster/lib/,
+vswitch-lib.sh,cluster/lib/,
 lan-uplink-lib.sh,cluster/lib/,site-manager
 prune-kernels.sh,cluster/lib/,
 reboot-node-lib.sh,cluster/lib/,ha-vm-lib.sh; module-manager

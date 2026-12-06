@@ -388,7 +388,7 @@ converge() {  # <declaration>
     info "${BOLD}Converging ${NODE}'s lan uplink${CL}: config-network.sh --set-lan ${args//\'/}"
     # The node shows the exact change; nothing is written.
     rn_node_ssh "${NODE}" "mkdir -p /root/tappaas/lan-uplink" \
-        && scp -q -o BatchMode=yes "${SCRIPT_DIR}/config-network.sh" "${SCRIPT_DIR}/lib/lan-bond-lib.sh" \
+        && scp -q -o BatchMode=yes "${SCRIPT_DIR}/config-network.sh" "${SCRIPT_DIR}/lib/lan-bond-lib.sh" "${SCRIPT_DIR}/lib/vswitch-lib.sh" \
                "root@$(rn_node_fqdn "${NODE}"):/root/tappaas/lan-uplink/" \
         || die "could not copy config-network.sh to ${NODE}"
     rn_node_ssh "${NODE}" "/root/tappaas/lan-uplink/config-network.sh --set-lan --dry-run --non-interactive ${args}" \

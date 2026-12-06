@@ -615,6 +615,7 @@ else
   msg_info "Fetching config-network.sh"
   fetch "${REPO}${BRANCH}/src/foundation/cluster/config-network.sh" ~/tappaas/config-network.sh 755
   fetch "${REPO}${BRANCH}/src/foundation/cluster/lib/lan-bond-lib.sh" ~/tappaas/lan-bond-lib.sh 644
+  fetch "${REPO}${BRANCH}/src/foundation/cluster/lib/vswitch-lib.sh" ~/tappaas/vswitch-lib.sh 644
   msg_ok "Fetched config-network.sh"
   # F1: forward explicit NIC roles when given (else config-network.sh auto-detects).
   net_args=()
