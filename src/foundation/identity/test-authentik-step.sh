@@ -96,5 +96,17 @@ ckin "a record below what the container runs: refused, not a downgrade" "cannot 
 reset; printf '2026.5.7\n' > "${G}/var/lib/authentik/tappaas-version"; IMG="ghcr.io/goauthentik/server:2026.5.7"
 ck "record and container agree: the next step" "2026.8.3" "$(ev step)"
 
+# This release's own lines, as identity.nix declares them: a guest on the
+# previous target moves one line, never two.
+LINES="$(tr '\n' ' ' < "${HERE}/identity.nix" | grep -oE 'lines = \[[^]]*\]' | head -1 | sed 's/^lines = //')"
+TARGET="$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' <<<"${LINES}" | tail -1 | tr -d '"')"
+PREV="$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' <<<"${LINES}" | tail -2 | head -1 | tr -d '"')"
+reset; printf '%s\n' "${PREV}" > "${G}/var/lib/authentik/tappaas-version"; IMG="ghcr.io/goauthentik/server:${PREV}"
+ck "identity.nix: the previous target (${PREV}) → this release's target" "${TARGET}" "$(ev step)"
+reset
+ck "identity.nix: a fresh install → the target" "${TARGET}" "$(ev step)"
+reset; printf '%s.0\n' "${PREV%.*}" > "${G}/var/lib/authentik/tappaas-version"
+ck "identity.nix: an older patch of the previous line → its latest first" "${PREV}" "$(ev step)"
+
 echo "── authentik step: ${PASS} passed, ${FAIL} failed ──"
 [[ "${FAIL}" -eq 0 ]]

@@ -52,9 +52,24 @@ let
     # 2026.5 and later need the worker's own listeners moved off the server's
     # ports (akWorkerEnv below); without that 2026.5.7 answered every request
     # with an empty page on hrossen (#748, 2026-10-03).
+    # 2026.11 needs a base URL before it starts (akBaseUrl below).
     lines = [ "2025.2.3" "2025.4.4" "2025.6.4" "2025.8.6" "2025.10.4"
-              "2025.12.6" "2026.2.7" "2026.5.7" "2026.8.7" ];
+              "2025.12.6" "2026.2.7" "2026.5.7" "2026.8.7" "2026.11.0" ];
   };
+
+  # The address people reach Authentik at. From 2026.11 Authentik does not start
+  # without a base URL; AUTHENTIK_WEB__BASE_URL only fills the system setting
+  # while it is empty (a fresh install), so a site that already has one keeps it.
+  # update-os.sh ships the module's config beside this file as
+  # /etc/nixos/identity.json, with the name the proxy publishes it under.
+  # Unpublished, it is the VM's own name.
+  moduleCfg = if builtins.pathExists ./identity.json
+              then builtins.fromJSON (builtins.readFile ./identity.json)
+              else {};
+  proxyDomain = ((moduleCfg.config or {})."network:proxy" or {}).proxyDomain or (moduleCfg.proxyDomain or "");
+  zone0 = let z = moduleCfg.zone0 or null; in if z == null then "mgmt" else z;  # `or` misses an explicit null
+  akBaseUrl = if proxyDomain != "" then "https://${proxyDomain}"
+              else "http://${moduleCfg.vmname or "identity"}.${zone0}.internal:9000";
 
   # Settings, as opposed to secrets: declared here, so a change reaches every
   # guest at its next update. (They used to live in /etc/secrets/authentik.env,
@@ -66,6 +81,7 @@ let
     AUTHENTIK_POSTGRESQL__NAME = "authentik";
     AUTHENTIK_LOG_LEVEL = "info";
     AUTHENTIK_DISABLE_STARTUP_ANALYTICS = "true";
+    AUTHENTIK_WEB__BASE_URL = akBaseUrl;
   } // lib.optionalAttrs ak.redis {
     # Redis is not used from 2025.10 on
     AUTHENTIK_REDIS__HOST = "localhost";
