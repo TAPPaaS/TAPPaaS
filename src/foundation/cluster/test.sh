@@ -412,6 +412,19 @@ else
     fail "lib/test-bootstrap-rescue.sh not found or not executable"
 fi
 
+# When install-platform.sh stops, the re-run line repeats the real arguments.
+info "${BOLD}Test 2d: install re-run line repeats the install's arguments${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-install-rerun-hint.sh" ]]; then
+    if ih_out=$("${SCRIPT_DIR}/lib/test-install-rerun-hint.sh" 2>&1); then
+        pass "$(tail -1 <<< "${ih_out}")"
+    else
+        fail "install re-run hint unit tests failed"
+        indent <<< "${ih_out}"
+    fi
+else
+    fail "lib/test-install-rerun-hint.sh not found or not executable"
+fi
+
 # The kernel-prune keep/remove computation must never drop the RUNNING kernel
 # and must keep running + latest + latest-1 (#592). Pure logic on synthetic
 # package lists; no ssh/apt.

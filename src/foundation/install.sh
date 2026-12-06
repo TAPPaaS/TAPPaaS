@@ -257,8 +257,13 @@ fi
 # Steps 6-8 are install-platform.sh's: the NixOS template, the mothership, the site.
 fetch "${REPO}${BRANCH}/src/foundation/cluster/install-platform.sh" ~/tappaas/install-platform.sh 755
 dom_arg=(); [ -n "$DOMAIN" ] && dom_arg=(--domain "$DOMAIN")
-~/tappaas/install-platform.sh --repo "$REPO" --branch "$BRANCH" --name "$SITE_CODE" --organization "$ORG" "${dom_arg[@]}" "${size_arg[@]}" --chained ${NONINT_ARG} \
-  || { msg_error "install-platform.sh did not complete — re-run ~/tappaas/install-platform.sh --branch ${BRANCH} --name ${SITE_CODE} --organization ${ORG} --domain <yourdomain>."; exit 1; }
+plat_args=(--repo "$REPO" --branch "$BRANCH" --name "$SITE_CODE" --organization "$ORG" "${dom_arg[@]}" "${size_arg[@]}")
+~/tappaas/install-platform.sh "${plat_args[@]}" --chained ${NONINT_ARG} \
+  || { if [ -n "${HOSTED_ARG:-}" ]; then
+         msg_error "install-platform.sh did not complete — after fixing the cause, run ./bootstrap-tappaas.sh again on your computer with the same answers: it goes on from here and enrols your VPN key."
+       else
+         msg_error "install-platform.sh did not complete — after fixing the cause, re-run: ~/tappaas/install-platform.sh ${plat_args[*]}"
+       fi; exit 1; }
 
 # ── Done ───────────────────────────────────────────────────────────────
 # Two lines in a frame, every line still tagged; the padding counts the plain text.
