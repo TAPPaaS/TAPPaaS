@@ -29,7 +29,7 @@
 
 let
   # Pinned images (src/image-pins.json tracks them, #750). Immutable tags.
-  karakeepImage = "ghcr.io/karakeep-app/karakeep:0.35.0";
+  karakeepImage = "ghcr.io/karakeep-app/karakeep:0.36.0";
   chromeImage = "ghcr.io/karakeep-app/karakeep-chrome:158.0.8127.88-r2";
   # Meilisearch ahead of Karakeep's own compose (v1.41.0): its Alpine base
   # carried OpenSSL, curl and musl fixes only in later releases. It upgrades
