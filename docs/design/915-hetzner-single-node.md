@@ -1,7 +1,8 @@
 # TAPPaaS on Hetzner: one server, then a cluster
 
-**Status:** DRAFT 0.3 (2026-11-07). **B chosen** by the operator; B for one server is built
-(steps 1 and 3 below, untested on a rented server). Two alternatives for where the
+**Status:** DRAFT 0.4 (2026-12-06). **B chosen** by the operator; B for one server is built and
+ran on a rented server (2026-11-19, 2026-12-06). Two servers with the firewall pinned to the
+first: §4.6, for review. Two alternatives for where the
 firewall runs: **A** on a Hetzner Cloud server beside the dedicated servers, **B** on the
 dedicated servers themselves with an IP of its own. Each is described from a single server to a
 true cluster. Refines [ADR-037](<../ADR/ADR-037 - Install.md>) D2 and O5. Part of #915.
@@ -283,6 +284,97 @@ there; §4.1 is the cheaper start for a site that may stay one server.
 5. **A WAN address change** as a supported operation (records, VPN endpoint, the firewall's
    `wan-address.json`), for §4.3 step 2.
 
+### 4.6 Two servers, the firewall pinned to the first (chosen 2026-12-06)
+
+The operator's choice for site `tappaas`: grow B from one server to two **without** moving the
+firewall's WAN. §4.3 step 2 (the vSwitch public subnet) is left for later; everything else in
+§4.3 is done now. (Not to be confused with alternative A of §3: the firewall stays a VM.)
+
+```
+internet ── Hetzner switch
+              │ server 1 NIC ── wan: node 1 main IP (closed) + firewall WAN (additional IP, vMAC)
+              │ server 2 NIC ── wan: node 2 main IP (closed), nothing else
+              │
+            vSwitch VLAN 4000 (MTU 1400), 172.31.1.0/24: node 1 .11, node 2 .12
+              ├─ corosync link0, ZFS replication, migration, PBS (direct, no overlay)
+              └─ VXLAN (VNI 10, UDP 4789) ── lan on both nodes: mgmt untagged + every zone VLAN
+```
+
+**What it gives and what it does not.** Server 2 carries guests and their replicas; when
+server 1 fails, the cluster stays quorate (QDevice) and HA restarts the replicated guests on
+server 2. The firewall does not move: until server 1 is back, the site has no internet, no
+internal DNS and no DHCP, so the guests run but cannot be reached. A failure of server 2, or a
+planned reboot of it, costs nothing visible. Reaching the site through a server-1 failure is what
+the vSwitch subnet (§4.3 step 2) buys later.
+
+1. **Server 2's own address.** It comes up from its rescue system (§2.2) like server 1, main IP
+   on `wan`, closed to all but ssh (§2.3). Its `wan` bridge carries its NIC for the node's own
+   address only; no guest NIC uses it.
+2. **The vSwitch underlay.** On each node a VLAN interface `<nic>.4000`, MTU 1400, with an
+   address from a private range **outside 10.0.0.0/8**. Default `172.31.1.0/24`, node N =
+   `.10+N`: the range Hetzner's Cloud Network takes as a vSwitch subnet (§4.6.5), whose first
+   addresses Hetzner keeps for its router. Kept in `site.json` (`vswitch: {vlan, cidr}`); each
+   node's address in its node record. The node's `tappaas_hosted` table accepts everything on the
+   vSwitch interface from the range, and nothing else from it.
+3. **`lan` across.** `lan` stays the VLAN-aware bridge it is; its uplink is a `vxlan` port
+   (`vxlan-id 10`, local = this node's vSwitch address, one `vxlan-remoteip` per other node,
+   `bridge-vids 2-4094`). Guests keep `bridge=lan,tag=<zone>`. Unicast peers only: no multicast
+   on the vSwitch; a third server adds a remote on every node.
+4. **MTU.** 1400 on the vSwitch, less 50 for VXLAN = 1350 for an untagged inner frame; the zone
+   VLAN tag inside takes 4 more, so **1346 on `lan`, its VLANs, every guest NIC and the firewall's
+   LAN and zone interfaces**. The firewall hands 1346 out per zone (DHCP option 26); Proxmox sets
+   it on the bridge and the `vxlan` port, guests with static addresses get it in their NIC
+   config. On server 1 this is lowered **before** server 2 joins, while `lan` still has no port,
+   so a wrong value shows on one node first. X1 confirms the number (`ping -M do -s 1318`
+   between guests in a zone across the servers).
+5. **The QDevice.** Two nodes need a third vote (§4.3 step 5), and it must be reachable from
+   server 2 **without the firewall**: server 2's traffic to the internet goes through the
+   firewall on server 1, so a QDevice reached that way is lost exactly when it is needed.
+   - **Recommended: the smallest Cloud server (Debian)** in a Cloud Network in the same network
+     zone, range `172.31.0.0/16`, with a subnet of type vSwitch `172.31.1.0/24` coupled to the
+     site's vSwitch; the nodes route `172.31.0.0/16` via the vSwitch subnet's gateway. It is the
+     same network a later firewall pair or a third Cloud helper would use.
+   - Alternatively a **satellite** on the internet, each node reaching it from its own main IP
+     (a host route via the provider gateway, the hosted table letting TCP 5403 out to that host
+     only).
+   `cluster/qdevice.sh add <address>` as it is.
+6. **Corosync.** `link0` on the vSwitch addresses (today: the mgmt address on `lan`, which here
+   would run inside VXLAN). **`link1` on the main public addresses**, knet encrypted (Proxmox's
+   default), the hosted table opening UDP 5405–5412 between the two main IPs only. Reason: a
+   vSwitch outage takes the QDevice (Cloud variant) with it; on one link both nodes lose quorum and
+   HA's watchdog reboots both servers. With `link1` they stay quorate and nothing moves.
+7. **HA placement.** The firewall's WAN NIC carries server 1's virtual MAC, which Hetzner's
+   switch accepts on server 1 only. The bridge check of `cluster:ha` sees a `wan` bridge on
+   server 2 and would make it the firewall's HANode. New rule: **a NIC with a fixed MAC on `wan`
+   can run only on a node whose WAN takes that MAC** (`site.json` node record `wanMacs`, written
+   by bootstrap choice 6 for server 1). No other node qualifies, so the firewall is not made HA
+   (as `cluster:ha` already does for a guest no other node can carry): VM 110 starts with server 1
+   (`onboot`), and node reboots of server 1 say plainly that the internet goes down (the failover
+   readiness guard). Every other HA guest gets server 2 as HANode, replication every 15 minutes.
+8. **Storage, migration, backup over the vSwitch.** `datacenter.cfg`
+   `migration: type=secure,network=172.31.1.0/24`, which also carries ZFS replication. PBS as
+   at home on the other server (backup of server 1's guests to a datastore on server 2, and the
+   reverse for server 2's guests); its traffic is guest traffic on mgmt, so it rides VXLAN, which
+   is fine at this size. vSwitch traffic counts towards each server's included traffic.
+9. **Joining, in order** (bootstrap choice 6 with `--join <server 1's main IP>`):
+   1. Proxmox on server 2 from its rescue system (§2.2), hosted, no firewall VM, no
+      `install-platform.sh`.
+   2. The vSwitch VLAN on server 2, then on server 1 (`node network set --vswitch` through
+      tappaas-cicd); both ping each other's vSwitch address.
+   3. MTU 1346 on server 1's `lan`, guests and firewall (step 4); checked.
+   4. The `vxlan` port on `lan` on both nodes; server 2 takes its mgmt address (10.0.0.12) and
+      its gateway cutover to 10.0.0.1 over the overlay.
+   5. The usual add-node from tappaas-cicd (as the console's **Add more nodes** does at home),
+      `pvecm add` with `link0` = vSwitch address, `link1` = main IP; server 1's ring moved to the
+      same two links first (`config-network.sh` step 5 learns links instead of the mgmt IP).
+   6. The QDevice; `datacenter.cfg` migration network; HA placement re-run for every module.
+
+**4.6.1 Code for this path.** Bootstrap choice 6 `--join`; `config-network.sh --vswitch
+<vlan>:<address>/<prefix>` and a `vxlan` uplink mode for `lan` (with MTU), plus the
+`tappaas_hosted` additions (vSwitch, corosync `link1`, QDevice); corosync links in `install.sh`
+and `config-network.sh`; the `wanMacs` rule in `ha-bridge-lib.sh`; zone MTU in the firewall's
+DHCP and interfaces; `datacenter.cfg` migration network. `qdevice.sh` unchanged.
+
 ## 5. The two side by side
 
 | | A: firewall on a Cloud server | B: everything on dedicated servers |
@@ -318,6 +410,11 @@ the dedicated server, or if a Floating-IP firewall pair is wanted regardless of 
 - **A2 — CARP over the overlay and the Floating IP move**, timed end to end.
 - **B1 — The additional IP's /64:** routed on by the node, or a separate /64 for the firewall.
 - **B2 — The vSwitch subnet's re-routing time** after the firewall moves between nodes.
+- **V1 — MTU 1346 with tags inside VXLAN** (§4.6 step 4): confirmed by X1, or the number X1 finds.
+- **V2 — Corosync `link1` on the public addresses** (§4.6 step 6): the operator's yes, since it
+  opens UDP between the two main IPs.
+- **V3 — Where the QDevice runs** (§4.6 step 5): a Cloud server on the coupled network
+  (recommended) or a satellite reached from each node's main IP.
 - **B3 — 32 MACs per vSwitch port**: enough for the firewall WAN; the overlay keeps guest MACs
   off the vSwitch (they are inside VXLAN).
 
