@@ -16,7 +16,7 @@ Details on how to do this can be found in the 4 guides in the table
 
 | | Local | Cloud (Hetzner) |
 |---|---|---|
-| **Single node test system** | [Single node local TAPPaaS system](docs/install/SINGLE-NODE-LOCAL.md) | [Single node TAPPaaS system in Hetzner](docs/install/SINGLE-NODE-HETZNER.md) *(in development)* |
+| **Single node test system** | [Single node local TAPPaaS system](docs/install/SINGLE-NODE-LOCAL.md) | [Single node TAPPaaS system in Hetzner](docs/install/SINGLE-NODE-HETZNER.md) |
 | **Multi node production cluster** | [Multi node local TAPPaaS cluster](docs/install/CLUSTER-LOCAL.md) | [Multi node TAPPaaS cluster in Hetzner](docs/install/CLUSTER-HETZNER.md) *(in development)* |
 
 A single node system can grow into a cluster: more machines, disks and switches are added from
