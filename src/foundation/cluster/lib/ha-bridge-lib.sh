@@ -19,12 +19,25 @@
 #                                   on both nodes; a one-disk node has only
 #                                   local-zfs, ADR-037 D1) — or ""
 #   habr_has_storage <node> <storage>  rc 0 when the node has it active
+#   habr_guest_wan_macs <vmid> <node>  the MACs of the guest's NICs on `wan`, as
+#                                   the node's `qm config` has them, lower case
+#   habr_node_wan_macs <node>       the MACs the node's uplink accepts besides its
+#                                   own (/etc/tappaas/wan-macs: a rented server's
+#                                   virtual MAC for the firewall); none at home
+#   habr_takes_wan_macs <node> <mac>...  rc 0 when the node lists them all
+#                                   (no MACs: rc 0)
 #   habr_move_leftovers <vmid> < zfs-list   what an earlier move left of the guest
 #                                   on a node: its @__migration__ snapshots and a
 #                                   cloud-init volume (never replicated, so stale)
 #
-# HABR_NODE_BRIDGES_CMD / HABR_NODE_STORAGE_CMD (tests) replace the probes:
-# `cmd <node>` prints names.
+# With HABR_WAN_MACS set (the guest's NICs on `wan`, habr_guest_wan_macs) and
+# its primary node listing them, habr_first_capable takes only a node that lists
+# them too: a provider's switch accepts a virtual MAC on one server only, so the
+# firewall cannot run anywhere else. At home no node lists a MAC: no change.
+#
+# HABR_NODE_BRIDGES_CMD / HABR_NODE_STORAGE_CMD / HABR_NODE_WAN_MACS_CMD (tests)
+# replace the probes: `cmd <node>` prints names (MACs). HABR_GUEST_NICS_CMD:
+# `cmd <node> <vmid>` prints the guest's `qm config`.
 
 habr_guest_bridges() {
     local b0 b1
@@ -70,12 +83,50 @@ habr_has_storage() {
     habr_node_storages "$1" | grep -qx -- "$2"
 }
 
+habr_guest_wan_macs() {
+    local vmid="$1" node="$2" conf
+    if [[ -n "${HABR_GUEST_NICS_CMD:-}" ]]; then
+        conf="$(${HABR_GUEST_NICS_CMD} "${node}" "${vmid}")" || return 1
+    else
+        conf="$(ssh -n -o BatchMode=yes -o ConnectTimeout=10 "root@${node}.${MGMT:-mgmt}.internal" \
+            "qm config ${vmid}" 2>/dev/null)" || return 1
+    fi
+    awk '/^net[0-9]+:/ && /bridge=wan(,|$)/ {
+            if (match($0, /([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/)) print tolower(substr($0, RSTART, RLENGTH))
+         }' <<< "${conf}"
+}
+
+habr_node_wan_macs() {
+    local node="$1"
+    if [[ -n "${HABR_NODE_WAN_MACS_CMD:-}" ]]; then
+        ${HABR_NODE_WAN_MACS_CMD} "${node}" | tr 'A-F' 'a-f'
+        return 0
+    fi
+    ssh -n -o BatchMode=yes -o ConnectTimeout=10 "root@${node}.${MGMT:-mgmt}.internal" \
+        "cat /etc/tappaas/wan-macs 2>/dev/null" 2>/dev/null | tr 'A-F' 'a-f' | awk 'NF {print $1}'
+    return 0
+}
+
+habr_takes_wan_macs() {
+    local node="$1" have m; shift
+    [[ $# -gt 0 ]] || return 0
+    have="$(habr_node_wan_macs "${node}")"
+    for m in "$@"; do
+        grep -qxi -- "${m}" <<< "${have}" || return 1
+    done
+    return 0
+}
+
 habr_first_capable() {
-    local primary="$1" n miss; shift
+    local primary="$1" n miss pinned=0; shift
+    local -a macs=()
+    read -r -a macs <<< "${HABR_WAN_MACS:-}"
+    if [[ ${#macs[@]} -gt 0 ]] && habr_takes_wan_macs "${primary}" "${macs[@]}"; then pinned=1; fi
     for n in $(get_all_node_hostnames); do
         [[ "${n}" == "${primary}" ]] && continue
         miss="$(habr_missing "${n}" "$@")" || continue
         [[ -z "${miss}" ]] || continue
+        if [[ ${pinned} -eq 1 ]] && ! habr_takes_wan_macs "${n}" "${macs[@]}"; then continue; fi
         if [[ -n "${HABR_STORAGE:-}" ]] && ! habr_has_storage "${n}" "${HABR_STORAGE}"; then continue; fi
         printf '%s' "${n}"; return 0
     done

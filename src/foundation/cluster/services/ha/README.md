@@ -33,6 +33,12 @@ The `HANode` must carry the guest's network: every bridge its NICs use
 refused, with the bridge it lacks; without a declared one, the first other node
 that has them all is chosen, and a guest no other node can carry is not made HA.
 
+On a rented server the firewall's WAN NIC carries a **virtual MAC** that the
+provider's switch accepts on that server only (listed in the node's
+`/etc/tappaas/wan-macs`). A guest whose `wan` NIC has a MAC its node lists runs
+only on a node that lists it too: with none, it is not made HA and starts with
+its own node; a declared `HANode` that does not list it is refused.
+
 ## The CPU an HA guest runs (`haCpu`)
 
 An HA guest moves between its node and its `HANode`, and a move is only safe

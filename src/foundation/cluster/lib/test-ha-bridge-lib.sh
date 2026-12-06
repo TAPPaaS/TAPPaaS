@@ -72,5 +72,27 @@ check "leftovers: the guest's migration snapshot and cloud-init volume, nothing 
 check "leftovers: a replicated disk alone is none" "$(habr_move_leftovers 112 <<< "tanka1/vm-112-disk-0")" ""
 check "leftovers: a vmid that is not one reads nothing" "$(habr_move_leftovers 'x' <<< "${ZL}")" ""
 
+# A rented server: the firewall's WAN NIC carries server 1's virtual MAC, which
+# the provider's switch accepts there only; server 2 has a wan bridge (its own
+# address) but its uplink takes no other MAC.
+fake_nics() { [[ "$2" == 110 ]] && printf 'net0: virtio=02:40:0E:AE:9B:50,bridge=lan,trunks=200\nnet1: virtio=00:50:56:00:AA:A6,bridge=wan\nboot: order=scsi0\n'; [[ "$2" == 130 ]] && printf 'net0: virtio=BC:24:11:00:00:01,bridge=lan,tag=200\n'; return 0; }
+fake_wan_macs() { [[ "$1" == tappaas1 ]] && printf '00:50:56:00:AA:A6\n'; return 0; }
+# shellcheck disable=SC2034  # read by the sourced lib
+HABR_GUEST_NICS_CMD=fake_nics
+# shellcheck disable=SC2034
+HABR_NODE_WAN_MACS_CMD=fake_wan_macs
+check "the firewall's WAN MAC, lower case" "$(habr_guest_wan_macs 110 tappaas1)" "00:50:56:00:aa:a6"
+check "a guest on lan only has no WAN MAC"  "$(habr_guest_wan_macs 130 tappaas1)" ""
+habr_takes_wan_macs tappaas1 00:50:56:00:aa:a6; check "server 1 takes its virtual MAC" "$?" "0"
+habr_takes_wan_macs tappaas3 00:50:56:00:aa:a6; check "another node does not" "$?" "1"
+habr_takes_wan_macs tappaas3; check "no MACs: any node" "$?" "0"
+HABR_WAN_MACS="00:50:56:00:aa:a6"
+check "pinned MAC: no other node can run the firewall" "$(habr_first_capable tappaas1 lan wan)" ""
+fake_wan_macs() { case "$1" in tappaas1|tappaas3) printf '00:50:56:00:aa:a6\n' ;; esac; return 0; }
+check "pinned MAC: a node that also takes it qualifies" "$(habr_first_capable tappaas1 lan wan)" "tappaas3"
+fake_wan_macs() { return 0; }
+check "at home no node lists a MAC: bridges decide, as before" "$(habr_first_capable tappaas1 lan wan)" "tappaas3"
+unset HABR_WAN_MACS
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

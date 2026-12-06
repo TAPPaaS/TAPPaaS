@@ -173,6 +173,11 @@ if [[ -n "$WAN_ADDR$WAN_GW$WAN_MAC" ]]; then
   _tmp="$(mktemp)"
   jq --arg m "$WAN_MAC" '.config["cluster:vm"].mac1 = $m' "$FW_JSON" >"$_tmp" && mv "$_tmp" "$FW_JSON" \
     || die "could not record the WAN's MAC in ${FW_JSON}"
+  # The provider accepts this MAC on this server only: listed here, it keeps the
+  # firewall from being placed on another node (cluster:ha).
+  _wm="${TAPPAAS_WAN_MACS_FILE:-/etc/tappaas/wan-macs}"
+  mkdir -p "$(dirname "$_wm")" && { grep -qxi -- "$WAN_MAC" "$_wm" 2>/dev/null || printf '%s\n' "$WAN_MAC" >>"$_wm"; } \
+    || warn "could not list the WAN's MAC in ${_wm}: the firewall may be given a failover node it cannot run on"
   info "WAN: ${WAN_ADDR}/32 via ${WAN_GW}, MAC ${WAN_MAC}"
 fi
 [[ -f "$TEMPLATE" ]]  || { info "Fetching config template"; fetch "${REPO}${BRANCH}/src/foundation/network/firewall-config.xml.template" "$TEMPLATE"; }

@@ -134,8 +134,22 @@ mapfile -t GUEST_BRIDGES < <(habr_guest_bridges)
 # The failover node must also have the guest's storage: replication writes to
 # the same storage name there (a one-disk node has only local-zfs, ADR-037 D1).
 HABR_STORAGE="$(cfg 'storage' 'tanka1')"
+# A NIC on `wan` with a MAC its primary node's uplink alone accepts (a rented
+# server's virtual MAC) pins the guest: only a node that takes it too may run it.
+HABR_WAN_MACS=""
+if printf '%s\n' "${GUEST_BRIDGES[@]}" | grep -qx wan; then
+    HABR_WAN_MACS="$(habr_guest_wan_macs "${VMID}" "${DESIRED_PRIMARY}" 2>/dev/null | paste -sd' ' -)" || HABR_WAN_MACS=""
+    read -r -a _wmacs <<< "${HABR_WAN_MACS}"
+    if [[ ${#_wmacs[@]} -eq 0 ]] || ! habr_takes_wan_macs "${DESIRED_PRIMARY}" "${_wmacs[@]}"; then HABR_WAN_MACS=""; fi
+fi
+export HABR_WAN_MACS
 HANODE="$(cfg 'HANode' '')"
 [[ "${HANODE}" == "null" ]] && HANODE=""
+if [[ -n "${HANODE}" && -n "${HABR_WAN_MACS}" ]] && ! habr_takes_wan_macs "${HANODE}" ${HABR_WAN_MACS}; then
+    error "  ${MODULE}: HANode ${HANODE} does not take the WAN MAC ${HABR_WAN_MACS} — the provider accepts it on ${DESIRED_PRIMARY} only"
+    error "    remove the HANode: module-manager module modify ${MODULE} --set HANode="
+    exit 1
+fi
 if [[ -n "${HANODE}" ]]; then
     if _missing="$(habr_missing "${HANODE}" "${GUEST_BRIDGES[@]}")"; then
         if [[ -n "${_missing}" ]]; then
@@ -148,6 +162,10 @@ if [[ -n "${HANODE}" ]]; then
     fi
 else
     HANODE="$(habr_first_capable "${DESIRED_PRIMARY}" "${GUEST_BRIDGES[@]}")"
+    if [[ -z "${HANODE}" && -n "${HABR_WAN_MACS}" ]]; then
+        info "  ${MODULE}: its WAN MAC is accepted on ${DESIRED_PRIMARY} only — no other node can run it; not made HA"
+        exit 0
+    fi
     if [[ -z "${HANODE}" ]]; then
         HANODE="$(get_default_ha_node "${DESIRED_PRIMARY}")"
         if [[ -n "${HANODE}" ]] && _missing="$(habr_missing "${HANODE}" "${GUEST_BRIDGES[@]}")" && [[ -n "${_missing}" ]]; then
