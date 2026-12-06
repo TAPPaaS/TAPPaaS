@@ -1085,13 +1085,29 @@ net_fetch_cmd() {
   printf '%s' "$cmd"
 }
 
+# net_put <ssh-fn> — the network scripts on a server: copied from beside this
+# script when it runs from a checkout (what it was tested with), else fetched.
+net_put() {
+  local fn="$1" here f src dst mode
+  here="$(cd "$(dirname "$0")" && pwd)"
+  if [[ -f "${here}/config-network.sh" && -f "${here}/lib/vswitch-lib.sh" && -f "${here}/lib/lan-bond-lib.sh" ]]; then
+    for f in $NET_FILES; do
+      IFS=: read -r src dst mode <<<"$f"
+      "$fn" "mkdir -p /root/tappaas && cat > /root/tappaas/${dst}.new && chmod ${mode} /root/tappaas/${dst}.new && mv /root/tappaas/${dst}.new /root/tappaas/${dst}" \
+        <"${here}/${src#cluster/}" || return 1
+    done
+  else
+    "$fn" "$(net_fetch_cmd)"
+  fi
+}
+
 hosted_join() {
   local nic keys rc
   NODE_IP="$RESCUE_IP"
   wait_for_node
   info "${GN}✓${CL} ${NODE_NAME} answers on ${NODE_IP}"
-  join_node "$(net_fetch_cmd)" || die "could not fetch the network scripts on ${JOIN_IP}"
-  new_node "$(net_fetch_cmd)" || die "could not fetch the network scripts on ${NODE_IP}"
+  net_put join_node || die "could not put the network scripts on ${JOIN_IP}"
+  net_put new_node || die "could not put the network scripts on ${NODE_IP}"
 
   # 1. The new node's bridges: wan keeps its own address, lan has no port yet and
   #    holds its mgmt address.

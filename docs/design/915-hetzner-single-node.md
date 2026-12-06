@@ -2,10 +2,8 @@
 
 **Status:** DRAFT 0.4 (2026-12-06). **B chosen** by the operator; B for one server is built and
 ran on a rented server (2026-11-19, 2026-12-06). Two servers with the firewall pinned to the
-first: §4.6, for review. Two alternatives for where the
-firewall runs: **A** on a Hetzner Cloud server beside the dedicated servers, **B** on the
-dedicated servers themselves with an IP of its own. Each is described from a single server to a
-true cluster. Refines [ADR-037](<../ADR/ADR-037 - Install.md>) D2 and O5. Part of #915.
+first (§4.6): agreed by the operator 2026-12-06, vSwitch range 172.31.1.0/24, QDevice on a
+Cloud server; code in progress.
 
 Draft 0.1 had the firewall take over the server's own MAC and address at the end of the install
 (an ebtables rewrite, a rollback and a boot watchdog). Both alternatives here drop that: the
@@ -362,12 +360,16 @@ the vSwitch subnet (§4.3 step 2) buys later.
    2. The vSwitch VLAN on server 2, then on server 1 (`node network set --vswitch` through
       tappaas-cicd); both ping each other's vSwitch address.
    3. MTU 1346 on server 1's `lan`, guests and firewall (step 4); checked.
-   4. The `vxlan` port on `lan` on both nodes; server 2 takes its mgmt address (10.0.0.12) and
+   4. The `vxlan` port on `lan` on both nodes; server 2 takes its mgmt address (10.0.0.11, as any tappaas2) and
       its gateway cutover to 10.0.0.1 over the overlay.
    5. The usual add-node from tappaas-cicd (as the console's **Add more nodes** does at home),
       `pvecm add` with `link0` = vSwitch address, `link1` = main IP; server 1's ring moved to the
       same two links first (`config-network.sh` step 5 learns links instead of the mgmt IP).
    6. The QDevice; `datacenter.cfg` migration network; HA placement re-run for every module.
+
+How guests learn 1346 is settled by X1: Proxmox's `mtu=1` on a virtio NIC hands the bridge's
+MTU to the guest (Linux takes it; FreeBSD's vtnet, the firewall, to be seen), with DHCP option 26
+per zone as the fallback for anything else. The firewall's zone VLANs inherit their parent's MTU.
 
 **4.6.1 Code for this path.** Bootstrap choice 6 `--join`; `config-network.sh --vswitch
 <vlan>:<address>/<prefix>` and a `vxlan` uplink mode for `lan` (with MTU), plus the
