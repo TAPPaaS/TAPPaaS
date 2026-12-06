@@ -398,6 +398,20 @@ else
     fail "lib/test-reboot-node-lib.sh not found or not executable"
 fi
 
+# bootstrap's rescue check waits for the rescue system to boot after a reset,
+# but not for a refused key. Stubbed ssh; no server.
+info "${BOLD}Test 2c: bootstrap waits for the rescue system${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-bootstrap-rescue.sh" ]]; then
+    if br_out=$("${SCRIPT_DIR}/lib/test-bootstrap-rescue.sh" 2>&1); then
+        pass "$(tail -1 <<< "${br_out}")"
+    else
+        fail "bootstrap rescue_wait unit tests failed"
+        indent <<< "${br_out}"
+    fi
+else
+    fail "lib/test-bootstrap-rescue.sh not found or not executable"
+fi
+
 # The kernel-prune keep/remove computation must never drop the RUNNING kernel
 # and must keep running + latest + latest-1 (#592). Pure logic on synthetic
 # package lists; no ssh/apt.

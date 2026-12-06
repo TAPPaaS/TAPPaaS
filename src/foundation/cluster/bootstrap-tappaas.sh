@@ -733,6 +733,27 @@ operator_pubkey() {
   printf '%s' "$k"
 }
 
+# rescue_wait — the rescue system's answer (its hostname, and "rescue"), waiting up to
+# RESCUE_WAIT seconds (default 300) for it to boot after a reset. A refused key is
+# not waited for. Prints the answer; fails when there is none.
+rescue_wait() {
+  local h err waited=0 limit="${RESCUE_WAIT:-300}"
+  err="$(mktemp)"
+  printf '%b' "${GN}[Info]${CL} checking the rescue system on ${RESCUE_IP} " >&2
+  while :; do
+    h="$(rescue_ssh -n 'hostname; test -e /root/.oldroot -o -e /etc/hetzner-build && echo rescue' 2>"$err" || true)"
+    [[ -n "$h" ]] && break
+    grep -q 'Permission denied' "$err" && break
+    (( waited >= limit )) && break
+    printf '.' >&2
+    sleep "${RESCUE_STEP:-10}"; waited=$(( waited + ${RESCUE_STEP:-10} ))
+  done
+  echo "" >&2
+  rm -f "$err"
+  [[ -n "$h" ]] || return 1
+  printf '%s\n' "$h"
+}
+
 rescue_ask() {
   local tty=0 h
   [[ -t 0 ]] && tty=1
@@ -756,9 +777,7 @@ rescue_ask() {
     info "${RESCUE_IP} runs the Proxmox this script installed: the TAPPaaS install goes on from there"
     return 0
   fi
-  info "checking the rescue system on ${RESCUE_IP}"
-  h="$(rescue_ssh -n 'hostname; test -e /root/.oldroot -o -e /etc/hetzner-build && echo rescue' 2>/dev/null || true)"
-  [[ -n "$h" ]] || die "no ssh to root@${RESCUE_IP} with your key: activate the rescue system in Robot with your key, reset the server, and run this again"
+  h="$(rescue_wait)" || die "no ssh to root@${RESCUE_IP} with your key: activate the rescue system in Robot with your key, reset the server, and run this again"
   [[ "$h" == *rescue* ]] || die "${RESCUE_IP} answers, but not as Hetzner's rescue system (${h%%$'\n'*}): activate rescue in Robot and reset the server; its disks are wiped by this install"
 }
 
