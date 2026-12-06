@@ -135,5 +135,17 @@ check "a re-run changes nothing" "$(vs_render "${R2}" 172.31.1.12)" "${R2}"
 R3="$(vs_render "${R2}" '172.31.1.12 172.31.1.13')"
 check "a third server: a second remote, still one vxlan stanza" "$(grep -c 'vxlan-remoteip\|^iface vxlan10' <<<"${R3}")" "3"
 
+# A rented server's first build: lan at --mtu from the start, and the vSwitch
+# later keeps one mtu line.
+eval "$(sed -n '/^render_interfaces() {/,/^}$/p' "${HERE}/../config-network.sh")"
+# shellcheck disable=SC2034  # read by render_interfaces
+FB="$(PORTS=(enp0s31f6); ROLE=first; INSTALL_CIDR=88.99.192.112/26; INSTALL_GW=88.99.192.65; WAN_PORT=enp0s31f6; LAN_STANZA=""; LAN_MGMT_IP=10.0.0.10/24; LAN_BRIDGE_PORT=none; LAN_MTU=1346; render_interfaces)"
+check "first build with --mtu: lan at 1346" "$(awk '/^iface lan/{f=1} /^$/{f=0} f&&$1=="mtu"{print $2}' <<<"${FB}")" "1346"
+check "first build with --mtu: wan keeps 1500" "$(awk '/^iface wan/{f=1} /^$/{f=0} f&&$1=="mtu"' <<<"${FB}" | wc -l | tr -d ' ')" "0"
+# shellcheck disable=SC2034  # read by render_interfaces
+FB0="$(PORTS=(enp0s31f6); ROLE=first; INSTALL_CIDR=88.99.192.112/26; INSTALL_GW=88.99.192.65; WAN_PORT=enp0s31f6; LAN_STANZA=""; LAN_MGMT_IP=10.0.0.10/24; LAN_BRIDGE_PORT=none; LAN_MTU=""; render_interfaces)"
+check "first build without --mtu: no mtu line" "$(grep -c mtu <<<"${FB0}")" "0"
+check "the vSwitch on a 1346 lan: one mtu line" "$(vs_render "${FB}" 172.31.1.12 | awk '/^iface lan/{f=1} /^$/{f=0} f&&$1=="mtu"' | wc -l | tr -d ' ')" "1"
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

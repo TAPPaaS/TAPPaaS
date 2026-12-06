@@ -1132,6 +1132,24 @@ hosted_join() {
   new_node "ping -c1 -W2 -M do -s 1318 10.0.0.1 >/dev/null" \
     || warn "a full-size packet (MTU 1346) does not reach the firewall from ${NODE_NAME}: the overlay's MTU is wrong"
   info "${GN}✓${CL} the site's lan crosses the vSwitch: ${NODE_NAME} reaches the firewall"
+  # A guest takes lan's MTU when it starts: one started before lan dropped to 1346
+  # (a first server installed without it) still sends 1500-byte frames, which the
+  # vSwitch drops without a word. Name them; a stop and start (not a reboot
+  # inside the guest) fixes each.
+  old_mtu="$(join_node 'bash -s' <<'GUESTS'
+want=$(cat /sys/class/net/lan/mtu)
+for f in /var/run/qemu-server/*.pid; do
+  [ -e "$f" ] || continue; v=$(basename "$f" .pid)
+  args=$(tr '\0' '\n' < "/proc/$(cat "$f")/cmdline" 2>/dev/null) || continue
+  for n in $(qm config "$v" | awk -F: '/^net[0-9]+:/ && /bridge=lan(,|$)/ {print $1}'); do
+    m=$(printf '%s\n' "$args" | grep virtio-net | grep -E "(^|,)id=${n}(,|$)" | grep -oE 'host_mtu=[0-9]+' | cut -d= -f2)
+    [ "${m:-1500}" = "$want" ] || { printf '%s ' "$v"; break; }
+  done
+done
+GUESTS
+)"
+  [[ -z "${old_mtu// /}" ]] \
+    || warn "guests ${old_mtu% } on tappaas1 still run at MTU 1500 and lose large packets to ${NODE_NAME}: stop and start each (qm shutdown, then qm start) to take MTU 1346"
 
   # 3. The new node's gateway is the firewall; its own address takes ssh only.
   new_node "/root/tappaas/config-network.sh --swap-gateway --hosted --non-interactive" \

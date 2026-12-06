@@ -114,6 +114,7 @@ LAN_PORT=""               # F1: explicit LAN NIC → config-network.sh --lan-por
 WAN_PORT=""               # F1: explicit WAN NIC → config-network.sh --wan-port
 NO_WAN=0                  # no WAN port at all (node add --no-wan) → config-network.sh --no-wan
 LAN_MODE="" LAN_PRIMARY="" # #40: a bonded lan uplink → config-network.sh --lan-mode/--lan-primary
+LAN_MTU=""                # a rented server (vSwitch later): lan MTU → config-network.sh --mtu
 declare -a POOL_ARGS=()   # F1: --pool specs → config-storage.sh (repeatable)
 _pos=()
 while [ $# -gt 0 ]; do
@@ -132,6 +133,7 @@ while [ $# -gt 0 ]; do
     --no-wan)          NO_WAN=1 ;;
     --lan-mode)        LAN_MODE="${2:-}"; shift ;;
     --lan-primary)     LAN_PRIMARY="${2:-}"; shift ;;
+    --lan-mtu)         LAN_MTU="${2:-}"; shift ;;
     --pool)            POOL_ARGS+=("--pool" "${2:-}"); shift ;;
     --non-interactive) NONINTERACTIVE=1 ;;
     -h|--help)
@@ -625,6 +627,7 @@ else
   [ "$NO_WAN" = 1 ] && net_args+=(--no-wan)
   [ -n "$LAN_MODE" ] && net_args+=(--lan-mode "$LAN_MODE")
   [ -n "$LAN_PRIMARY" ] && net_args+=(--lan-primary "$LAN_PRIMARY")
+  [ -n "$LAN_MTU" ] && net_args+=(--mtu "$LAN_MTU")
   ~/tappaas/config-network.sh ${net_args[@]+"${net_args[@]}"} \
     || msg_error "config-network.sh did not complete — re-run ~/tappaas/config-network.sh"
 fi

@@ -207,6 +207,9 @@ step() { echo -e "${GN}[Info]${CL} ${BOLD}── Step $1/${STEPS}: $2 ──${CL
 # ── [1/5] node ──────────────────────────────────────────────────────────
 step 1 "The node: packages, network ports and bridges"
 fetch "${REPO}${BRANCH}/src/foundation/cluster/install.sh" ~/tappaas/cluster-install.sh 755
+# A rented server: lan starts at the MTU a vSwitch leaves (1346), so guests
+# created now already fit when a second server joins over VXLAN.
+[ -n "$HOSTED_ARG" ] && NODE_ARGS+=("--lan-mtu" "1346")
 ~/tappaas/cluster-install.sh "$REPO" "$BRANCH" --name "$SITE_CODE" ${NODE_ARGS[@]+"${NODE_ARGS[@]}"} \
   || { msg_error "node step (cluster/install.sh) failed — fix it, then re-run."; exit 1; }
 

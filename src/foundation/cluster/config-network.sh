@@ -945,7 +945,8 @@ iface lan inet static
 	bridge-stp off
 	bridge-fd 0
 	bridge-vlan-aware yes
-	bridge-vids 2-4094
+	bridge-vids 2-4094${LAN_MTU:+
+	mtu ${LAN_MTU}}
 EOF
   else
     cat <<EOF
@@ -966,7 +967,8 @@ iface lan inet static
 	bridge-stp off
 	bridge-fd 0
 	bridge-vlan-aware yes
-	bridge-vids 2-4094
+	bridge-vids 2-4094${LAN_MTU:+
+	mtu ${LAN_MTU}}
 EOF
   fi
 }
