@@ -256,6 +256,91 @@ rn_drain_targets() {
           end' <<< "${rules}"
 }
 
+# ── the firewall's WAN ──────────────────────────────────────────────
+# The firewall is the guest with a NIC on the wan bridge. A drain that sends it
+# to a node whose wan bridge has no physical port with a link takes the internet
+# down until it is back — what HA maintenance on hrossen's tappaas1 did when
+# tappaas3's wan bridge had lost its port.
+
+# Run on a node: does its wan bridge carry a physical port with a link?
+# Prints "ready <port>", "noport" or "nocarrier <port>…".
+rn_wan_probe_script() {
+    cat <<'PROBE'
+cls="${RN_SYSFS_NET:-/sys/class/net}"; ports=""; up=""
+for p in "$cls"/wan/brif/*; do
+    [ -e "$p" ] || continue; n="${p##*/}"; ms=""
+    if [ -d "$cls/$n/bonding" ]; then ms="$(cat "$cls/$n/bonding/slaves" 2>/dev/null)"
+    elif [ -e "$cls/$n/device" ]; then ms="$n"; fi
+    for m in $ms; do
+        ports="$ports $m"
+        [ -z "$up" ] && [ "$(cat "$cls/$m/carrier" 2>/dev/null)" = 1 ] && up="$m"
+    done
+done
+if [ -n "$up" ]; then echo "ready $up"; elif [ -z "$ports" ]; then echo noport; else echo "nocarrier$ports"; fi
+PROBE
+}
+
+# The probe's answer in words: empty when the node carries the WAN, else why
+# not. Pure. Args: <probe output>
+rn_wan_why() {
+    local a="${1:-}" ports
+    case "${a}" in
+        ready\ *)    echo "" ;;
+        noport)      echo "its WAN bridge has no port" ;;
+        nocarrier*)  ports="$(xargs <<< "${a#nocarrier}")"; echo "no cable with a link on ${ports// /, }" ;;
+        *)           echo "it did not say whether it has a WAN cable" ;;
+    esac
+}
+
+# Does a guest config have a NIC on the wan bridge (its current section only,
+# not a snapshot's)? Pure. Args: <guest config text>
+rn_on_wan() {
+    sed '/^\[/,$d' <<< "${1:-}" | grep -qE '^net[0-9]+:.*bridge=wan([,[:space:]]|$)'
+}
+
+# Is anyone at a terminal to type a confirmation?
+rn_can_ask() { [[ -t 0 ]] && { : </dev/tty; } 2>/dev/null; }
+
+# Before a drain of <node> moves anything: the firewall, if it runs there, must
+# land on a node that carries the WAN. Otherwise the drain stops (3, nothing
+# moved), unless the operator types the confirmation at a terminal or
+# RN_WAN_DOWN_OK=1 says the internet may be down. 0: go on.
+rn_wan_guard() {
+    local node="$1" res rules online sid vmid name t why ans
+    res="$(rn_node_ssh "$node" "pvesh get /cluster/resources --output-format json" 2>/dev/null)" || return 0
+    jq -e 'type == "array"' <<< "${res}" >/dev/null 2>&1 || return 0
+    rules="$(rn_node_ssh "$node" "pvesh get /cluster/ha/rules --output-format json" 2>/dev/null)" || rules="[]"
+    jq -e 'type == "array"' <<< "${rules}" >/dev/null 2>&1 || rules="[]"
+    online="$(jq -r '[.[] | select(.type == "node" and .status == "online") | .node] | join(" ")' <<< "${res}")"
+    for sid in $(rn_ha_vms_on_node "$node"); do
+        vmid="${sid#*:}"
+        rn_on_wan "$(rn_node_ssh "$node" "cat /etc/pve/nodes/*/qemu-server/${vmid}.conf /etc/pve/nodes/*/lxc/${vmid}.conf 2>/dev/null" 2>/dev/null)" || continue
+        name="$(jq -r --argjson v "${vmid}" '[.[] | select(.vmid == $v) | .name][0] // empty' <<< "${res}")"
+        name="${name:-${sid}}"
+        t="$(rn_drain_targets "$node" "$sid" "$rules" "$online" | head -1)"
+        [[ -n "${t}" ]] || continue
+        why="$(rn_wan_why "$(rn_node_ssh "$t" "$(rn_wan_probe_script)" 2>/dev/null)")"
+        if [[ -z "${why}" ]]; then
+            info "  ${GN}✓${CL} ${name} (the firewall) can move to ${t}: it has a WAN cable with a link"
+            continue
+        fi
+        warn "${name} (the firewall) would move to ${t}, but ${why}:"
+        warn "  the internet will be down until ${name} is back on ${node}."
+        if [[ "${RN_WAN_DOWN_OK:-0}" == 1 ]]; then
+            warn "  Going on: the internet may be down (RN_WAN_DOWN_OK=1)."
+            continue
+        fi
+        if rn_can_ask; then
+            read -rp "  Type 'internet down' to drain ${node} anyway (anything else stops): " ans </dev/tty || ans=""
+            [[ "${ans}" == "internet down" ]] && continue
+        fi
+        warn "DEFERRED: ${node} not ${RN_DRAIN_FOR:-rebooted} — nothing was moved. Give ${t} its WAN cable first"
+        warn "  (site-manager node network show ${t}), or run this at a terminal and confirm."
+        return 3
+    done
+    return 0
+}
+
 # A guest's haCpu, from its module config (named after the VM); common when
 # undeclared. A `host` guest is moved by stop and start, never live (#827).
 rn_ha_cpu_mode() {
@@ -470,6 +555,11 @@ rn_drain_node() {
         return 1
     fi
     info "  ${GN}✓${CL} HA quorum OK (${active} alive)"
+
+    # The firewall must land where the WAN is, or the internet goes down.
+    local wrc=0
+    rn_wan_guard "$node" || wrc=$?
+    [[ ${wrc} -eq 0 ]] || return "${wrc}"
 
     # #827: maintenance moves every HA guest LIVE, and the CRM does not check
     # that the target can run what the guest may be using. Refuse the drain —

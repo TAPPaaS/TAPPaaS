@@ -47,7 +47,8 @@ import { listMedia, prepareMedia } from "./media";
 import { Site, SiteClient } from "./types";
 import { runningVersion } from "./version";
 import { cmdSupport } from "./support";
-import { spawnGuarded, stream as runStreaming } from "../../../lib/ts/src/exec";
+import { askTerminal, spawnGuarded, stream as runStreaming } from "../../../lib/ts/src/exec";
+import { readJsonObject } from "../../../lib/ts/src/config-io";
 import { existsSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
@@ -287,10 +288,11 @@ export const HELP: HelpSpec = {
     { usage: "repository modify <name> [--url <u>] [--branch <b>]", effect: { noPreview: "changes the repository's URL or branch in site.json (a new URL re-clones it)" },
       options: [["--url <u>", "Re-point the repo at a new forge/URL in place (e.g. github.com→codeberg.org)."],
                 ["--branch <b>", "Switch the checked-out branch."]] },
-    { usage: "evacuate <node> [--force]", effect: { noPreview: "migrates every guest off the node" },
+    { usage: "evacuate <node> [--force] [--internet-down]", effect: { noPreview: "migrates every guest off the node" },
       name: "evacuate",
       note: "(clear a node for maintenance, via module-manager per module)",
-      options: [["--force", "authorize an OFFLINE move for guests that cannot migrate live"]] },
+      options: [["--force", "authorize an OFFLINE move for guests that cannot migrate live"],
+                ["--internet-down", "move the firewall even to a node with no WAN cable with a link: the internet is down until it is back"]] },
     { usage: "repository delete <name> [--force]", effect: { noPreview: "unregisters the repository and removes its clone" },
       options: [["--force", "Forward to repository.sh remove --force."]] },
     { usage: "repository stash [list [<name>] | show <name> <sha> | restore <name> <sha> | discard <name> <sha>]", effect: { noPreview: "restores or discards a stash the update kept" }, readWhen: ["list", "show"],
@@ -449,7 +451,7 @@ interface Opts {
 const NOARG = new Set(["--apply", "--deep", "--force", "--json",
   "--install", "--pxe", "--provision", "--config-only", "--yes", "--no-wan", "--no-reboot", "--wipe",
   "--dry-run", "--no-git-pull", "--allow-disruption", "--rebuild-os", "--shutdown", "--erase", "--unsigned", "--primary", "--check",
-  "--verbose", "--stop", "--discover", "--lost", "--archive", "--remove", "--mail", "--no-cluster"]);
+  "--verbose", "--stop", "--discover", "--lost", "--archive", "--remove", "--mail", "--no-cluster", "--internet-down"]);
 
 function parseOpts(args: string[]): Opts {
   const o: Opts = {
@@ -1616,10 +1618,27 @@ function cmdEvacuate(o: Opts, client: SiteClient): number {
   const node = o.rest[0];
   if (!node) die("evacuate: expected <node>");
 
-  const r = evacuateNode(node, client, o.force === true);
+  const configDir = dirname(siteFileOf(o));
+  const r = evacuateNode(node, client, o.force === true, {
+    readModule: (name) => readJsonObject(join(configDir, `${name}.json`)),
+    confirm: (module, target, why) => {
+      warn(`${module} (the firewall) would move to ${target}, but ${why}:`);
+      warn(`  the internet will be down until ${module} is back on ${node}.`);
+      if (o.boolFlags.has("--internet-down")) {
+        warn("  Going on: the internet may be down (--internet-down).");
+        return true;
+      }
+      return askTerminal(`  Type 'internet down' to evacuate ${node} anyway (anything else stops): `) === "internet down";
+    },
+  });
   if (r.unreachable) {
     warn(`${RD}Could not ask the cluster what runs on ${node} — is it reachable?${CL}`);
     return 1;
+  }
+  if (r.wanBlocked) {
+    warn(`Nothing was moved. Give ${r.wanBlocked.target} its WAN cable first (site-manager node network show ${r.wanBlocked.target}),`);
+    warn("  or pass --internet-down to move the firewall there anyway.");
+    return evacuateExitCode(r);
   }
   if (r.considered.length === 0) {
     info(`${node} has no guests — nothing to evacuate.`);

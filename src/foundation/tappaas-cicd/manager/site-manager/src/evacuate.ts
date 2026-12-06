@@ -28,12 +28,56 @@ export interface EvacuateResult {
   failed: string[];
   // null when the cluster could not be asked at all.
   unreachable: boolean;
+  // The firewall would land on a node that cannot carry the WAN: nothing moved.
+  wanBlocked?: { module: string; target: string; why: string };
+}
+
+// ── the firewall's WAN ──────────────────────────────────────────────────
+// The firewall is the module with a NIC on the wan bridge (a bridgeN of
+// "wan" in its config). module migrate sends a guest on its .node to its
+// HANode, else back to .node: that node must carry the WAN — a port in its wan
+// bridge with a link — or the internet is down until the firewall is back.
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function deepFind(o: unknown, hit: (k: string, v: unknown) => boolean): unknown[] {
+  if (!isObj(o)) return [];
+  return Object.entries(o).flatMap(([k, v]) => [...(hit(k, v) ? [v] : []), ...deepFind(v, hit)]);
+}
+
+/** Where `module migrate` sends the firewall from <from>; null when the module
+ *  has no NIC on wan, or declares no second node. */
+export function wanTargetOf(raw: Obj | null, from: string): string | null {
+  if (!raw || !deepFind(raw, (k, v) => /^bridge\d*$/.test(k) && v === "wan").length) return null;
+  const node = typeof raw.node === "string" ? raw.node : "";
+  const ha = deepFind(raw, (k, v) => k === "HANode" && typeof v === "string" && v !== "")[0] as string | undefined;
+  const to = from === node ? ha : node;
+  return to && to !== from ? to : null;
+}
+
+/** Whether a node carries the WAN, from its `node network show --json`: null
+ *  when it does, else why not, in plain words. */
+export function wanNotReady(network: Obj | null): string | null {
+  const live = network && isObj(network.live) ? network.live : null;
+  if (!live) return "it did not say whether it has a WAN cable";
+  const members = (isObj(live.wan) && Array.isArray(live.wan.members) ? live.wan.members : []).filter(isObj);
+  if (!members.length) return "its WAN bridge has no port";
+  const up = members.some((m) => (typeof m.carrier === "boolean" ? m.carrier : m.state === "up"));
+  return up ? null : `no cable with a link on ${members.map((m) => String(m.name)).join(", ")}`;
+}
+
+export interface WanCheck {
+  readModule: (name: string) => Obj | null;
+  // The operator said the internet may be down (a flag, or typed at a terminal).
+  confirm: (module: string, target: string, why: string) => boolean;
 }
 
 export function evacuateNode(
   node: string,
   client: SiteClient,
   force: boolean,
+  wan?: WanCheck,
 ): EvacuateResult {
   const r: EvacuateResult = {
     considered: [],
@@ -47,6 +91,18 @@ export function evacuateNode(
   if (guests === null) {
     r.unreachable = true;
     return r;
+  }
+
+  // Before anything moves: the firewall must land where the WAN is.
+  for (const g of wan ? guests : []) {
+    const target = wanTargetOf(wan!.readModule(g.name), node);
+    if (!target) continue;
+    const why = wanNotReady(client.nodeNetwork(target));
+    if (why && !wan!.confirm(g.name, target, why)) {
+      r.considered = guests.map((x) => x.name);
+      r.wanBlocked = { module: g.name, target, why };
+      return r;
+    }
   }
 
   for (const g of guests) {
@@ -67,6 +123,7 @@ export function evacuateNode(
 // failed, so a caller can tell "you need to decide" from "something broke".
 export function evacuateExitCode(r: EvacuateResult): number {
   if (r.unreachable) return 1;
+  if (r.wanBlocked) return 3;
   if (r.failed.length > 0) return 1;
   if (r.deferred.length > 0) return 10;
   return 0;

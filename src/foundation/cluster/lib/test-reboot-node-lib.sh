@@ -461,5 +461,81 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
 )
 read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
 
+# ── the firewall's WAN: a drain never sends the firewall to a node whose wan
+# bridge has no port with a link, unless someone says the internet may go down.
+(
+    . "${SCRIPT_DIR}/reboot-node-lib.sh"
+    # The probe over a fake sysfs: wan carries enp3s0 (no link) and a bond of two.
+    SYS="${WORK}/sys"; mkdir -p "${SYS}/wan/brif"
+    mkport() { mkdir -p "${SYS}/$1/device"; echo "$2" > "${SYS}/$1/carrier"; }
+    probe() { RN_SYSFS_NET="${SYS}" bash -c "$(rn_wan_probe_script)"; }
+    [[ "$(probe)" == noport ]] && pass "probe: a wan bridge with no port" || fail "probe empty: $(probe)"
+    mkport enp3s0 0; ln -s ../../enp3s0 "${SYS}/wan/brif/enp3s0"
+    [[ "$(probe)" == "nocarrier enp3s0" ]] && pass "probe: a port with no link" || fail "probe no carrier: $(probe)"
+    mkport eno2 1; mkdir -p "${SYS}/bondw/bonding"; echo "eno2" > "${SYS}/bondw/bonding/slaves"; ln -s ../../bondw "${SYS}/wan/brif/bondw"
+    [[ "$(probe)" == "ready eno2" ]] && pass "probe: a bond member with a link carries the WAN" || fail "probe bond: $(probe)"
+    rm -rf "${SYS}/wan"
+    [[ "$(probe)" == noport ]] && pass "probe: no wan bridge at all is no port" || fail "probe no bridge: $(probe)"
+
+    [[ -z "$(rn_wan_why "ready enp3s0")" ]] && pass "why: ready says nothing" || fail "why ready"
+    [[ "$(rn_wan_why noport)" == "its WAN bridge has no port" ]] && pass "why: no port, in plain words" || fail "why noport: $(rn_wan_why noport)"
+    [[ "$(rn_wan_why "nocarrier enp3s0 eno2")" == "no cable with a link on enp3s0, eno2" ]] && pass "why: names the ports without a link" || fail "why nocarrier: $(rn_wan_why "nocarrier enp3s0 eno2")"
+    [[ "$(rn_wan_why "")" == "it did not say whether it has a WAN cable" ]] && pass "why: no answer is not ready" || fail "why empty"
+    rn_on_wan $'cores: 2\nnet0: virtio=AA,bridge=lan\nnet1: virtio=BB,bridge=wan,firewall=0' && pass "a NIC on wan marks the firewall" || fail "on wan"
+    rn_on_wan $'net0: virtio=AA,bridge=lan\n[snap]\nnet1: virtio=BB,bridge=wan' && fail "a snapshot's NIC counted" || pass "…a snapshot's NIC does not"
+    rn_on_wan $'net0: virtio=AA,bridge=wan2' && fail "bridge wan2 counted" || pass "…nor a bridge named wan2"
+
+    # The drain: network (vm:110, on wan) on n1, rule n1:2,n3:1; spare (vm:120) not on wan.
+    LOG="${WORK}/w.log"
+    sleep() { :; }
+    rn_ha_active_count() { echo 2; }
+    rn_latest_kernel()   { echo ""; }
+    rn_live_unsafe_guests() { :; }
+    rn_host_guests()     { :; }
+    rn_ha_left_on_node() { :; }
+    rn_wait_for_node()   { return 1; }   # stop after the drain: the reboot is not under test
+    havm_ha_services_on_node() { printf 'vm:110 %s started\nvm:120 %s started\n' "$2" "$2"; }
+    WAN_RULES='[{"rule":"ha-network","type":"node-affinity","resources":"vm:110","nodes":"n1:2,n3:1"}]'
+    rn_node_ssh() {
+        local n="$1"; shift; local c="$*"; printf '%s %s\n' "${n}" "${c//$'\n'/ }" >> "${LOG}"
+        case "$*" in
+            *"/cluster/resources"*) echo '[{"type":"node","node":"n1","status":"online"},{"type":"node","node":"n3","status":"online"},
+                                          {"type":"qemu","vmid":110,"name":"network","status":"running"},{"type":"qemu","vmid":120,"name":"spare","status":"running"}]' ;;
+            *"/cluster/ha/rules"*)  echo "${WAN_RULES}" ;;
+            *"/110.conf"*)          printf 'cores: 2\nnet0: virtio=AA,bridge=lan\nnet1: virtio=BB,bridge=wan\n' ;;
+            *"/120.conf"*)          printf 'cores: 1\nnet0: virtio=CC,bridge=lan\n' ;;
+            *"wan/brif"*)           echo "${WAN_OF[${n}]:-}" ;;
+        esac
+        return 0
+    }
+    declare -A WAN_OF
+    drain() { : > "${LOG}"; rc=0; out="$(reboot_one_node "$1" 2>&1 </dev/null)" || rc=$?; }
+
+    WAN_OF=([n1]="ready nic4" [n3]="ready enp3s0"); drain n1
+    grep -q 'node-maintenance enable n1' "${LOG}" && pass "ready: the drain goes on" || fail "ready drain: rc=${rc} ${out}"
+    grep -q '^n3 .*wan/brif' "${LOG}" && pass "…after asking the firewall's target n3 about its WAN" || fail "target not probed: $(tr '\n' ';' < "${LOG}")"
+    [[ "$(grep -c 'wan/brif' "${LOG}")" -eq 1 ]] && pass "…and only for the firewall, not the other guest" || fail "probed $(grep -c 'wan/brif' "${LOG}") times"
+
+    WAN_OF=([n1]="ready nic4" [n3]="noport"); drain n1
+    [[ ${rc} -eq 3 ]] && ! grep -q 'node-maintenance enable' "${LOG}" && pass "standby with no wan port: refused (3), nothing moved" || fail "noport: rc=${rc}"
+    [[ "${out}" == *"network (the firewall) would move to n3, but its WAN bridge has no port"* && "${out}" == *"the internet will be down"* ]] \
+        && pass "…saying the internet will be down" || fail "noport wording: ${out}"
+
+    WAN_OF=([n1]="ready nic4" [n3]="nocarrier enp3s0"); drain n1
+    [[ ${rc} -eq 3 && "${out}" == *"no cable with a link on enp3s0"* ]] && pass "no cable on the standby's wan port: refused, naming it" || fail "nocarrier: rc=${rc} ${out}"
+
+    RN_WAN_DOWN_OK=1 drain n1
+    grep -q 'node-maintenance enable n1' "${LOG}" && [[ "${out}" == *"the internet may be down"* ]] \
+        && pass "RN_WAN_DOWN_OK=1: goes on, saying so" || fail "override: rc=${rc} ${out}"
+
+    WAN_OF=([n1]="noport" [n3]="ready enp3s0"); drain n3
+    [[ ${rc} -eq 3 ]] && grep -q '^n1 .*wan/brif' "${LOG}" && pass "back from the standby: the preferred node is asked too" || fail "drain n3: rc=${rc}"
+
+    WAN_OF=([n1]="ready nic4" [n3]="noport"); drain n3
+    grep -q 'wan/brif' "${LOG}" && grep -q 'node-maintenance enable n3' "${LOG}" && pass "draining the node without WAN is no question when the target has it" || fail "drain n3 to ready n1: rc=${rc}"
+    echo "${PASS} ${FAIL}" > "${WORK}/sub.counts"
+)
+read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
+
 echo "  Results: ${PASS} passed, ${FAIL} failed"
 [[ "${FAIL}" -eq 0 ]]
