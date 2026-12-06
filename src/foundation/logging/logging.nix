@@ -458,6 +458,10 @@ in
       };
 
       common = {
+        # Every component's own address, memberlist included: without it Loki
+        # scans [eth0 en0 lo] for one and exits when the NIC has no address yet
+        # (a boot, or NetworkManager restarting during a switch).
+        instance_addr = "127.0.0.1";
         path_prefix = "/var/lib/loki";
         storage.filesystem = {
           chunks_directory = "/var/lib/loki/chunks";
@@ -535,8 +539,10 @@ in
   };
 
   # Survive a slow NIC at boot. Loki's memberlist-kv module resolves its
-  # advertise address by scanning [eth0 en0 lo] (common.ring.instance_addr above
-  # does NOT cover memberlist), and dies in ~80ms if none carry an address yet.
+  # advertise address by scanning [eth0 en0 lo] unless common.instance_addr is
+  # set (common.ring.instance_addr does NOT cover memberlist), and dies in ~80ms
+  # if none carry an address yet. common.instance_addr above now prevents it;
+  # the restart budget below stays as the safety net.
   # NetworkManager-wait-online can fail while network-online.target is still
   # reported as reached, so `After=network-online.target` is not a guarantee.
   #
