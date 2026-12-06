@@ -152,6 +152,7 @@ required=(
     lib/lan-bond-lib.sh
     lib/vswitch-lib.sh
     lib/test-vswitch-lib.sh
+    lib/test-bootstrap-join.sh
     lib/lan-uplink-lib.sh
     lib/test-lan-bond-lib.sh
     lib/test-lan-uplink-lib.sh
@@ -425,6 +426,20 @@ if [[ -x "${SCRIPT_DIR}/lib/test-bootstrap-rescue.sh" ]]; then
     fi
 else
     fail "lib/test-bootstrap-rescue.sh not found or not executable"
+fi
+
+# bootstrap's join of a second rented server: its name, the vSwitch addresses,
+# the network scripts fetched on both servers. No server.
+info "${BOLD}Test 2c2: bootstrap plans a second rented server's join${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-bootstrap-join.sh" ]]; then
+    if bj_out=$("${SCRIPT_DIR}/lib/test-bootstrap-join.sh" 2>&1); then
+        pass "$(tail -1 <<< "${bj_out}")"
+    else
+        fail "bootstrap join_plan unit tests failed"
+        indent <<< "${bj_out}"
+    fi
+else
+    fail "lib/test-bootstrap-join.sh not found or not executable"
 fi
 
 # When install-platform.sh stops, the re-run line repeats the real arguments.

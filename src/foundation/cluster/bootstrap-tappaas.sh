@@ -83,6 +83,19 @@
 #   Needs wg (wireguard-tools) here: your WireGuard key is made on this computer,
 #   enrolled at the install, and its config written to <site>.conf at the end.
 #
+# A second server for a site on a rented server (choice 6 with --join): Proxmox
+# from its rescue system as above, then it joins the site over the provider's
+# vSwitch; the firewall stays on the first server.
+#   --join <ip>              the site's first server (its main IPv4, as installed
+#                            by this script: the install key beside it logs in)
+#   --node-name <tappaasN>   the new node's name (default: tappaas2)
+#   --vswitch-vlan <id>      the vSwitch's VLAN, 4000-4091 (default 4000)
+#   --vswitch-net <cidr>     its private range, outside 10.0.0.0/8 (default
+#                            172.31.1.0/24); node N takes .10+N
+#   --vswitch-route <cidr>   a Cloud Network coupled to the vSwitch (where the
+#                            QDevice runs), routed via the range's first address
+#   --qdevice <ip>           the QDevice (corosync-qnetd) the two nodes then use
+#
 # The image:
 #   --iso <proxmox-ve_9.x.iso>   the stock ISO (default: the one in this directory;
 #                                with none, the newest Proxmox lists is downloaded)
@@ -138,6 +151,8 @@ LOG="" USE="" PXE_IFACE="" NODE_IP="" BRANCH="" SITE_CODE="" ORG="" DOMAIN="" SI
 BOOT="" STICK="" YES=0 INSTALL_ANSWER="" SHOW_TOKEN="" SUDO_KEEP="" WANT_INSTALL=0
 # A rented server (choice 6), and what the build on its rescue system is given.
 RESCUE_IP="" WAN_ADDR="" WAN_MAC="" WAN_GW="" HOSTED_ARGS="" HOSTED_RESUME=0
+# A second rented server joining the site (choice 6 with --join).
+JOIN_IP="" NODE_NAME="" VS_VLAN=4000 VS_NET="172.31.1.0/24" VS_ROUTE="" QDEVICE=""
 NET_CIDR="" NET_GW="" NET_DNS="" NET_MAC="" SERIAL_CONSOLE=0
 
 while [[ $# -gt 0 ]]; do
@@ -173,6 +188,12 @@ while [[ $# -gt 0 ]]; do
     --wan-address)   WAN_ADDR="${2:?}"; shift 2 ;;
     --wan-mac)       WAN_MAC="${2:?}"; shift 2 ;;
     --wan-gateway)   WAN_GW="${2:?}"; shift 2 ;;
+    --join)          JOIN_IP="${2:?}"; shift 2 ;;
+    --node-name)     NODE_NAME="${2:?}"; shift 2 ;;
+    --vswitch-vlan)  VS_VLAN="${2:?}"; shift 2 ;;
+    --vswitch-net)   VS_NET="${2:?}"; shift 2 ;;
+    --vswitch-route) VS_ROUTE="${2:?}"; shift 2 ;;
+    --qdevice)       QDEVICE="${2:?}"; shift 2 ;;
     # The build on a rescue system: a static network, the NIC it is pinned to,
     # and the installer's console on the serial port, which the build follows.
     --net-cidr)      NET_CIDR="${2:?}"; shift 2 ;;
@@ -757,6 +778,7 @@ rescue_wait() {
 rescue_ask() {
   local tty=0 h
   [[ -t 0 ]] && tty=1
+  if [[ -n "$JOIN_IP" ]]; then join_ask "$tty"; return; fi
   command -v wg >/dev/null 2>&1 \
     || die "wg is needed to make your WireGuard key on this computer: brew install wireguard-tools (or apt install wireguard-tools)"
   if [[ "$tty" == 1 ]]; then
@@ -779,6 +801,56 @@ rescue_ask() {
   fi
   h="$(rescue_wait)" || die "no ssh to root@${RESCUE_IP} with your key: activate the rescue system in Robot with your key, reset the server, and run this again"
   [[ "$h" == *rescue* ]] || die "${RESCUE_IP} answers, but not as Hetzner's rescue system (${h%%$'\n'*}): activate rescue in Robot and reset the server; its disks are wiped by this install"
+}
+
+# join_ask <tty> — a second server: the site's first server answers with the
+# install key, the new one is in its rescue system, and the names and the vSwitch
+# addresses are worked out (join_plan).
+join_ask() {
+  local tty="$1" h
+  [[ "$tty" != 1 || -n "$RESCUE_IP" ]] || RESCUE_IP="$(prompt "The new server's main IPv4 address")"
+  is_ipv4 "$RESCUE_IP" || die "the new server's address is an IPv4 address (--rescue): ${RESCUE_IP:-none}"
+  is_ipv4 "$JOIN_IP" || die "--join is the first server's main IPv4 address: ${JOIN_IP}"
+  [[ "$JOIN_IP" != "$RESCUE_IP" ]] || die "--join names the site's first server, --rescue the new one: they are the same address"
+  [[ -f "$INSTALL_KEY" ]] || die "no ${INSTALL_KEY} here: run this in the directory the first server was installed from (its install key logs in)"
+  node_ssh -n "root@${JOIN_IP}" 'pvecm status >/dev/null && test -x /root/tappaas/tappaas-cicd.key -o -f /root/tappaas/tappaas-cicd.key' \
+    || die "the first server ${JOIN_IP} does not answer as a TAPPaaS node with ${INSTALL_KEY}"
+  SITE_CODE="$(node_ssh -n "root@${JOIN_IP}" "pvecm status 2>/dev/null | sed -n 's/^Name: *//p'" | head -1)"
+  [[ -n "$SITE_CODE" ]] || die "could not read the site's name from ${JOIN_IP}"
+  join_plan || exit 1
+  info "joining site ${SITE_CODE}: ${RESCUE_IP} becomes ${NODE_NAME} (vSwitch VLAN ${VS_VLAN}: ${JOIN_VS} and ${NEW_VS})"
+  if node_ssh -n "root@${RESCUE_IP}" 'command -v pveversion' >/dev/null 2>&1; then
+    HOSTED_RESUME=1
+    info "${RESCUE_IP} runs the Proxmox this script installed: the join goes on from there"
+    return 0
+  fi
+  h="$(rescue_wait)" || die "no ssh to root@${RESCUE_IP} with your key: activate the rescue system in Robot with your key, reset the server, and run this again"
+  [[ "$h" == *rescue* ]] || die "${RESCUE_IP} answers, but not as Hetzner's rescue system (${h%%$'\n'*}): activate rescue in Robot and reset the server; its disks are wiped by this install"
+}
+
+# join_plan — NODE_NAME (default tappaas2), FQDN, the vSwitch addresses of both
+# servers (node N = .10+N of VS_NET; the first server is tappaas1). Pure: a reason on stderr when something is off.
+join_plan() {
+  local n a b c p
+  NODE_NAME="${NODE_NAME:-tappaas2}"
+  [[ "$NODE_NAME" =~ ^tappaas([0-9]+)$ ]] || { echo "--node-name is tappaasN: ${NODE_NAME}" >&2; return 1; }
+  n="${BASH_REMATCH[1]}"
+  (( n >= 2 && n <= 89 )) || { echo "--node-name ${NODE_NAME}: the first server is tappaas1, a new one 2-89" >&2; return 1; }
+  FQDN="${NODE_NAME}.mgmt.internal"
+  if ! [[ "$VS_VLAN" =~ ^[0-9]+$ ]] || (( VS_VLAN < 4000 || VS_VLAN > 4091 )); then
+    echo "--vswitch-vlan ${VS_VLAN}: the provider's range is 4000-4091" >&2; return 1
+  fi
+  [[ "$VS_NET" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.0/([0-9]{1,2})$ ]] \
+    || { echo "--vswitch-net ${VS_NET}: a network ending in .0, with its prefix (172.31.1.0/24)" >&2; return 1; }
+  a="${BASH_REMATCH[1]}"; b="${BASH_REMATCH[2]}"; c="${BASH_REMATCH[3]}"; p="${BASH_REMATCH[4]}"
+  (( p >= 16 && p <= 24 )) || { echo "--vswitch-net /${p}: between /16 and /24" >&2; return 1; }
+  [[ "$a" != 10 ]] || { echo "--vswitch-net ${VS_NET}: inside 10.0.0.0/8, the site's own networks" >&2; return 1; }
+  JOIN_VS="${a}.${b}.${c}.11"; NEW_VS="${a}.${b}.${c}.$(( 10 + n ))"; VS_PREFIX="$p"
+  if [[ -n "$VS_ROUTE" && ! "$VS_ROUTE" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; then
+    echo "--vswitch-route ${VS_ROUTE}: a network in CIDR form (172.31.0.0/16)" >&2; return 1
+  fi
+  [[ -z "$QDEVICE" ]] || is_ipv4 "$QDEVICE" || { echo "--qdevice is an IPv4 address: ${QDEVICE}" >&2; return 1; }
+  return 0
 }
 
 # remote_dots <what> <command…> — a remote step on one [Info] line, a dot for each
@@ -888,9 +960,12 @@ mv "$root/work/tappaas-auto.iso" tappaas-auto.iso'
 
 hosted_install() {
   local net dev cidr gw dns mac uefi opkey cmd lines=0 state rc t t0 out l
-  WG_PRIV="$(wg genkey)"
-  WG_PUB="$(printf '%s' "$WG_PRIV" | wg pubkey)"
-  info "your WireGuard key is made on this computer; its private half stays here"
+  if [[ -n "$JOIN_IP" && "$HOSTED_RESUME" == 1 ]]; then hosted_join; return; fi
+  if [[ -z "$JOIN_IP" ]]; then
+    WG_PRIV="$(wg genkey)"
+    WG_PUB="$(printf '%s' "$WG_PRIV" | wg pubkey)"
+    info "your WireGuard key is made on this computer; its private half stays here"
+  fi
   if [[ "$HOSTED_RESUME" == 1 ]]; then
     # The provider's gateway, as the node's network has it (before or after the cutover).
     [[ -n "$WAN_GW" ]] || WAN_GW="$(node_ssh -n "root@${RESCUE_IP}" 'ip -4 route show table 200 default 2>/dev/null | awk "{print \$3; exit}"; awk "/^iface (wan|vmbr0)/{f=1} f&&/gateway/{print \$2; exit}" /etc/network/interfaces' 2>/dev/null | head -1)"
@@ -906,8 +981,9 @@ hosted_install() {
   [[ -n "$cidr" && -n "$gw" && -n "$mac" ]] || die "the rescue system's network is incomplete: ${net//$'\n'/ }"
   [[ "${cidr%/*}" == "$RESCUE_IP" ]] || warn "the rescue system's address is ${cidr%/*}, not ${RESCUE_IP}: the node gets ${cidr}"
   [[ -n "$dns" ]] || dns=185.12.64.1
-  [[ -n "$WAN_GW" ]] || WAN_GW="$gw"
-  info "the server: ${cidr} via ${gw} on ${dev} (${mac}), DNS ${dns}, ${uefi}; the firewall: ${WAN_ADDR} via ${WAN_GW} (${WAN_MAC})"
+  [[ -n "$WAN_GW" || -n "$JOIN_IP" ]] || WAN_GW="$gw"
+  if [[ -n "$JOIN_IP" ]]; then info "the server: ${cidr} via ${gw} on ${dev} (${mac}), DNS ${dns}, ${uefi}"
+  else info "the server: ${cidr} via ${gw} on ${dev} (${mac}), DNS ${dns}, ${uefi}; the firewall: ${WAN_ADDR} via ${WAN_GW} (${WAN_MAC})"; fi
 
   remote_dots "preparing the rescue system (QEMU, the build tools)" rescue_ssh -n \
     'mkdir -p /root/tappaas && export DEBIAN_FRONTEND=noninteractive && find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -delete && apt-get update && apt-get install -y qemu-system-x86 ovmf xorriso cpio zstd wget gpgv curl ca-certificates debootstrap' \
@@ -959,7 +1035,7 @@ hosted_install() {
   rescue_ssh -n 'nohup sh -c "sleep 2; reboot" >/dev/null 2>&1 &' || true
   sleep 30
 
-  hosted_tappaas
+  if [[ -n "$JOIN_IP" ]]; then hosted_join; else hosted_tappaas; fi
 }
 
 # The TAPPaaS install on the rented server, then the operator's VPN peer.
@@ -990,6 +1066,88 @@ hosted_tappaas() {
   warn "${INSTALL_KEY} logs in to the node as root: keep it safe, or delete it and the node's line for it in /root/.ssh/authorized_keys."
 }
 
+# The second server joins: its network built, the vSwitch on both servers, the
+# site's lan across it, its gateway the firewall on the first server, corosync on
+# the vSwitch (and the servers' own addresses), then the node add from the
+# mothership. Each step can run again: a stop half-way is resumed by running the
+# script again with the same options.
+join_node() { node_ssh -o ServerAliveInterval=15 "root@${JOIN_IP}" "$@"; }
+new_node()  { node_ssh -o ServerAliveInterval=15 "root@${NODE_IP}" "$@"; }
+cicd_run()  { join_node "ssh -i /root/tappaas/tappaas-cicd.key -o StrictHostKeyChecking=accept-new -o BatchMode=yes tappaas@tappaas-cicd.mgmt.internal $(printf '%q ' "$@")"; }
+# The network scripts, fresh from the release line on both servers.
+NET_FILES="cluster/config-network.sh:config-network.sh:755 cluster/lib/lan-bond-lib.sh:lan-bond-lib.sh:644 cluster/lib/vswitch-lib.sh:vswitch-lib.sh:644"
+net_fetch_cmd() {
+  local f src dst mode cmd="mkdir -p /root/tappaas"
+  for f in $NET_FILES; do
+    IFS=: read -r src dst mode <<<"$f"
+    cmd+=" && curl -fsSL '${INSTALL_REPO}${BRANCH}/src/foundation/${src}' -o /root/tappaas/${dst}.new && chmod ${mode} /root/tappaas/${dst}.new && mv /root/tappaas/${dst}.new /root/tappaas/${dst}"
+  done
+  printf '%s' "$cmd"
+}
+
+hosted_join() {
+  local nic keys rc
+  NODE_IP="$RESCUE_IP"
+  wait_for_node
+  info "${GN}✓${CL} ${NODE_NAME} answers on ${NODE_IP}"
+  join_node "$(net_fetch_cmd)" || die "could not fetch the network scripts on ${JOIN_IP}"
+  new_node "$(net_fetch_cmd)" || die "could not fetch the network scripts on ${NODE_IP}"
+
+  # 1. The new node's bridges: wan keeps its own address, lan has no port yet and
+  #    holds its mgmt address.
+  info "${NODE_NAME}: the lan and wan bridges"
+  new_node "/root/tappaas/config-network.sh --non-interactive" || die "the bridges could not be built on ${NODE_NAME}: see above"
+
+  # 2. The vSwitch on the first server, then on the new one (with the vxlan port to
+  #    the first), then the first's vxlan port: lan crosses the servers.
+  info "the vSwitch, VLAN ${VS_VLAN}: ${JOIN_VS} (tappaas1) and ${NEW_VS} (${NODE_NAME})"
+  join_node "/root/tappaas/config-network.sh --non-interactive --set-vswitch ${VS_VLAN}:${JOIN_VS}/${VS_PREFIX} --corosync-peer ${NODE_IP}${VS_ROUTE:+ --vswitch-route ${VS_ROUTE}}" \
+    || die "the vSwitch could not be set up on tappaas1: see above"
+  new_node "/root/tappaas/config-network.sh --non-interactive --set-vswitch ${VS_VLAN}:${NEW_VS}/${VS_PREFIX} --vxlan-peer ${JOIN_VS} --corosync-peer ${JOIN_IP}${VS_ROUTE:+ --vswitch-route ${VS_ROUTE}}" \
+    || die "the vSwitch could not be set up on ${NODE_NAME}: see above"
+  nic="$(new_node "ip -o link show | awk -F'[ :@]+' '\$2 ~ /\\.${VS_VLAN}\$/ {print \$2; exit}'")"
+  new_node "ping -c3 -W2 -I ${nic} ${JOIN_VS} >/dev/null" \
+    || die "${NODE_NAME} does not reach tappaas1 over the vSwitch (${NEW_VS} → ${JOIN_VS}): are both servers in the vSwitch in Robot (Servers → vSwitches), with VLAN ${VS_VLAN}?"
+  info "${GN}✓${CL} the servers reach each other over the vSwitch"
+  join_node "/root/tappaas/config-network.sh --non-interactive --set-vswitch ${VS_VLAN}:${JOIN_VS}/${VS_PREFIX} --vxlan-peer ${NEW_VS} --corosync-peer ${NODE_IP}${VS_ROUTE:+ --vswitch-route ${VS_ROUTE}}" \
+    || die "the site's lan could not be carried to the vSwitch on tappaas1: see above"
+  new_node "for i in 1 2 3 4 5 6 7 8 9 10; do ping -c1 -W2 10.0.0.1 >/dev/null && exit 0; sleep 2; done; exit 1" \
+    || die "${NODE_NAME} does not reach the firewall (10.0.0.1) across the vSwitch: the site's lan does not cross it"
+  new_node "ping -c1 -W2 -M do -s 1318 10.0.0.1 >/dev/null" \
+    || warn "a full-size packet (MTU 1346) does not reach the firewall from ${NODE_NAME}: the overlay's MTU is wrong"
+  info "${GN}✓${CL} the site's lan crosses the vSwitch: ${NODE_NAME} reaches the firewall"
+
+  # 3. The new node's gateway is the firewall; its own address takes ssh only.
+  new_node "/root/tappaas/config-network.sh --swap-gateway --hosted --non-interactive" \
+    || die "the gateway cutover failed on ${NODE_NAME}: see above"
+
+  # 4. Corosync on the first server: link0 the vSwitch, link1 its own address.
+  join_node "/root/tappaas/config-network.sh --corosync-links ${JOIN_VS},${JOIN_IP}" \
+    || die "corosync's links could not be moved on tappaas1: see above"
+
+  # 5. The mothership's key on the new node, then the node add.
+  keys="$(cicd_run sh -c 'cat ~/.ssh/id_*.pub' 2>/dev/null)"
+  [[ "$keys" == ssh-* ]] || die "could not read the mothership's ssh key through tappaas1"
+  new_node "mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && while read -r k; do grep -qxF \"\$k\" /root/.ssh/authorized_keys || echo \"\$k\" >> /root/.ssh/authorized_keys; done" <<<"$keys" \
+    || die "could not authorize the mothership on ${NODE_NAME}"
+  info "${NODE_NAME} joins the cluster (site-manager node add, from the mothership)"
+  rc=0
+  cicd_run /home/tappaas/bin/site-manager node add "${NODE_NAME}" --adopt "$(new_node "ip -o -4 addr show lan | awk '{print \$4; exit}'" | cut -d/ -f1)" \
+    --wan-port "$(new_node "ls /sys/class/net/wan/brif | head -1")" --links "${NEW_VS},${NODE_IP}" --yes || rc=$?
+  [[ "$rc" == 0 ]] || die "the node add stopped: see above. Running this again with the same options goes on from here"
+
+  # 6. Moves and replication over the vSwitch; the QDevice.
+  join_node "pvesh set /cluster/options --migration type=secure,network=${VS_NET}" \
+    && info "${GN}✓${CL} migration and replication run over the vSwitch (${VS_NET})" \
+    || warn "the migration network could not be set: pvesh set /cluster/options --migration type=secure,network=${VS_NET}"
+  if [[ -n "$QDEVICE" ]]; then
+    cicd_run /home/tappaas/bin/qdevice.sh add "$QDEVICE" || warn "the QDevice could not be added: qdevice.sh add ${QDEVICE} on the mothership"
+  else
+    warn "two nodes need a third vote: on the mothership, qdevice.sh add <the QDevice's address>"
+  fi
+  info "${GN}✓${CL} ${NODE_NAME} is a node of ${SITE_CODE}. The guests get it as their failover node with the next update (the firewall stays on tappaas1)."
+}
+
 # ask_up_front — everything after the build, asked before it: how the target
 # boots the image (and the stick, or the interface), whether to start the TAPPaaS
 # install and its names, whether to show the setup token at the end, and this
@@ -1003,7 +1161,14 @@ ask_up_front() {
   [[ "$BOOT" != none ]] || return 0
 
   case "$BOOT" in
-    rescue) rescue_ask; INSTALL_ANSWER=yes ;;
+    rescue) rescue_ask; INSTALL_ANSWER=yes
+      if [[ -n "$JOIN_IP" ]]; then
+        WANT_INSTALL=1
+        if [[ -z "$BRANCH" ]]; then if [[ "$tty" == 1 ]]; then BRANCH="$(prompt 'Branch (stable is the released version)' stable)"; else BRANCH=stable; fi; fi
+        [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || die "not a branch: ${BRANCH}"
+        info "All asked. From here on the script runs without questions."
+        return 0
+      fi ;;
     usb) choose_stick || { BOOT=none; return 0; } ;;
     network)
       pxe_tools_ready
@@ -1226,7 +1391,7 @@ fi
 [[ -n "$COUNTRY"  ]] || { _d="$(site_location country)"; COUNTRY="${_d:-$(_h="$(host_country)"; echo "${_h:-dk}")}"; }
 [[ -n "$KEYBOARD" ]] || { _d="$(site_location keyboard)"; KEYBOARD="${_d:-$(keyboard_of "$COUNTRY")}"; }
 [[ -n "$TIMEZONE" ]] || { _d="$(site_location timezone)"; TIMEZONE="${_d:-$(_h="$(host_timezone)"; echo "${_h:-Europe/Copenhagen}")}"; }
-[[ -n "$FQDN"     ]] || FQDN="tappaas1.mgmt.internal"
+[[ -n "$FQDN"     ]] || { [[ -n "$JOIN_IP" ]] && FQDN="${NODE_NAME:-tappaas2}.mgmt.internal" || FQDN="tappaas1.mgmt.internal"; }
 [[ -n "${TAPPAAS_MEDIA_CONTAINER:-}" ]] || info "country ${COUNTRY}, keyboard ${KEYBOARD}, timezone ${TIMEZONE}, node ${FQDN} (--country, --keyboard, --timezone, --fqdn to change)"
 if [[ -n "$PASSWORD_FILE" ]]; then
   PASSWORD="$(<"$PASSWORD_FILE")"

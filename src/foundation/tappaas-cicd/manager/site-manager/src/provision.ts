@@ -60,6 +60,21 @@ export interface ProvisionOpts {
   yes: boolean;
   noReboot?: boolean; // skip the reboot into the kernel the baseline installed
   switchPort?: string; // <switch>:<port> it is cabled to — the MAC is learned there (ADR-037 D4)
+  links?: string; // corosync links "<link0>[,<link1>]" (rented servers: vSwitch, own address); undefined => the mgmt address
+}
+
+// The corosync link arguments of `pvecm add`: the mgmt address by default; on
+// rented servers joined by a vSwitch, link0 the vSwitch address and link1 the
+// node's own address. Pure: a reason instead of arguments when `links` is off.
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+export function corosyncLinkArgs(links: string | undefined, stdIp: string): { args: string[] } | { problem: string } {
+  if (links === undefined || links.trim() === "") return { args: ["--link0", stdIp] };
+  const parts = links.split(",").map((p) => p.trim());
+  if (parts.length > 2 || parts.some((p) => p === "")) return { problem: `--links '${links}': one or two addresses, <link0>[,<link1>]` };
+  const bad = parts.find((p) => !IPV4.test(p));
+  if (bad) return { problem: `--links: '${bad}' is no IPv4 address` };
+  if (parts.length === 2 && parts[0] === parts[1]) return { problem: "--links: link0 and link1 are the same address" };
+  return { args: parts.flatMap((p, i) => [`--link${i}`, p]) };
 }
 
 // ── boot disks named before the install ─────────────────────────────────
@@ -638,9 +653,11 @@ function joinAndCapture(
     if (!pub.startsWith("ssh-")) die(`could not read ${o.name}'s root public key`);
     const auth = sshTo(`tappaas1.${domain}`, `grep -qF '${pub.split(" ")[1].slice(0, 40)}' /root/.ssh/authorized_keys || echo '${pub}' >> /root/.ssh/authorized_keys; echo AUTHORIZED`);
     if (!auth.out.includes("AUTHORIZED")) die(`could not authorize ${o.name} on tappaas1: ${auth.out.trim()}`);
+    const linkArgs = corosyncLinkArgs(o.links, stdIp);
+    if ("problem" in linkArgs) die(`node add: ${linkArgs.problem}`);
     const joinCmd =
       `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new root@tappaas1.${domain} true && ` +
-      `pvecm add tappaas1.${domain} --link0 ${stdIp} --use_ssh`;
+      `pvecm add tappaas1.${domain} ${linkArgs.args.join(" ")} --use_ssh`;
     const joined = sshTo(stdIp, joinCmd, 15);
     if (!/successfully added node/.test(joined.out) && !/already a member/.test(joined.out)) {
       die(`pvecm add failed on ${o.name}:\n${joined.out.trim()}`);

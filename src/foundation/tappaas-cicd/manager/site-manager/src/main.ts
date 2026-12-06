@@ -36,7 +36,7 @@ import { MODIFY_SHORTCUTS, SetError, expandSet } from "../../../lib/ts/src/setfi
 import { evacuateNode, evacuateExitCode } from "./evacuate";
 import { DieError, GN, RD, YW, CL, debug, die, guarded, info, infoTagged, preflightGuard, refused, warn } from "../../../lib/ts/src/cli";
 import { applyPlan, computePlan } from "./reconcile";
-import { adoptNode, provisionNode } from "./provision";
+import { adoptNode, corosyncLinkArgs, provisionNode } from "./provision";
 import { assetCabling, assetFate, assetProblem } from "./asset";
 import { allocateNodeAsset, readPositions, releaseNodeAsset } from "./nodeasset";
 import { NodeCis, nodeCis, retireLine, retireObjects } from "./nodecis";
@@ -172,7 +172,7 @@ export const HELP: HelpSpec = {
       note: "(refused for the primary location and for one a peer, room or device names)",
       options: [["--check", "say whether it can go, in one line; write nothing."], ["--json", "with --check: the whole resulting site.json, for machines."]] },
     { usage: "node list [--json]", note: "(the cluster's nodes: their pvehost instances, with their storage pools)" },
-    { usage: "node add <N> [--adopt <ipv4>] [--asset <a>] [--switch-port <sw>:<p>] [--mac <m>] [--boot-disk <d>] [--boot-mirror <d>] [--boot-filesystem zfs|ext4] [--wan-port <if>|--no-wan] [--lan-ports <a,b>] [--lan-mode <m>] [--lan-primary <if>] [--ttl <s>] [--no-reboot] [--config-only [--storage-pools <a,b>]] [--yes]", effect: { noPreview: "joins a node: installs it on a ZFS boot pool (network boot or the USB stick), adds it to the cluster and registers it as a pvehost instance; its data pools are node storage add" },
+    { usage: "node add <N> [--adopt <ipv4>] [--asset <a>] [--switch-port <sw>:<p>] [--mac <m>] [--boot-disk <d>] [--boot-mirror <d>] [--boot-filesystem zfs|ext4] [--wan-port <if>|--no-wan] [--lan-ports <a,b>] [--lan-mode <m>] [--lan-primary <if>] [--links <l0>[,<l1>]] [--ttl <s>] [--no-reboot] [--config-only [--storage-pools <a,b>]] [--yes]", effect: { noPreview: "joins a node: installs it on a ZFS boot pool (network boot or the USB stick), adds it to the cluster and registers it as a pvehost instance; its data pools are node storage add" },
       hidden: ["--name <N>", "--install", "--pxe", "--provision", "--pool <p>"],
       options: [
         ["(default)", "Install Proxmox on the machine: TAPPaaS serves the installer's answer and opens the boot window, and the machine boots the installer from the network (PXE) or from the USB stick image."],
@@ -188,6 +188,7 @@ export const HELP: HelpSpec = {
         ["--lan-ports <a,b>", "the node's lan port(s); two or more bond under lan as lanbond. Default: auto-detected, one port."],
         ["--lan-mode <m>", "active-backup (default for 2+ ports: any switches, any speeds) or lacp (equal speeds; the switch side one LAG)."],
         ["--lan-primary <if>", "active-backup: the port that carries traffic when up (default: the fastest)."],
+        ["--links <l0>[,<l1>]", "The node's corosync links. Default: its management address. Rented servers joined by a vSwitch: the vSwitch address, then the server's own address (bootstrap choice 6 with --join gives both)."],
         ["--ttl <s>", "Seconds the boot window stays open (default 7200)."],
         ["--no-reboot", "Do not reboot the node after its first update. By default it reboots into the kernel that update installed, before it takes guests, when the cluster keeps quorum without it."],
         ["--yes", "Do not ask for the node's lan ports after the install: one port, auto-detected (also when --wan-port or --no-wan is given)."],
@@ -1175,7 +1176,12 @@ function cmdNode(o: Opts, client: SiteClient): void {
       ttlSeconds: Number(o.flags.get("--ttl") ?? 7200),
       yes: o.boolFlags.has("--yes"),
       noReboot: o.boolFlags.has("--no-reboot"),
+      links: o.flags.get("--links"),
     };
+    if (opts.links !== undefined) {
+      const la = corosyncLinkArgs(opts.links, "0.0.0.0");
+      if ("problem" in la) die(`node add: ${la.problem}`);
+    }
     if (adopt === undefined) {
       // Bare machine: install (network boot or the USB stick) → join → capture (design N3).
       provisionNode(opts);

@@ -1,7 +1,7 @@
 // provision.test.ts — boot disks named before a PXE install (ADR-037 D4; #729 §3:
 // nvme0n1 and nvme1n1 swapped between boots).
 
-import { bootDiskProblems, bootDiskWarnings, isKernelDiskName, nodeLogDots, nodeLogLines, quorumAdvice } from "../../src/provision";
+import { bootDiskProblems, corosyncLinkArgs, bootDiskWarnings, isKernelDiskName, nodeLogDots, nodeLogLines, quorumAdvice } from "../../src/provision";
 
 let passed = 0;
 let failed = 0;
@@ -57,6 +57,18 @@ check(quorumAdvice(3, false) === "" && quorumAdvice(2, true) === "" && quorumAdv
   check(nodeLogDots(" - Refreshing apt...") === 0, "a step's own dots are not progress");
   check(nodeLogDots(" - Updating (step)....\n ✓ Updated Proxmox VE\n") === 0, "none once the step has ended");
 }
+
+// The corosync links of a join: the mgmt address, or (rented servers) the
+// vSwitch address and the server's own.
+const la = (l: string | undefined) => JSON.stringify(corosyncLinkArgs(l, "10.0.0.11"));
+check(la(undefined) === JSON.stringify({ args: ["--link0", "10.0.0.11"] }), "no --links: link0 is the mgmt address");
+check(la("") === JSON.stringify({ args: ["--link0", "10.0.0.11"] }), "empty --links: the mgmt address");
+check(la("172.31.1.12,1.2.3.4") === JSON.stringify({ args: ["--link0", "172.31.1.12", "--link1", "1.2.3.4"] }), "two links: link0 and link1");
+check(la("172.31.1.12") === JSON.stringify({ args: ["--link0", "172.31.1.12"] }), "one link");
+check("problem" in corosyncLinkArgs("a,b,c", "x"), "three links: refused");
+check("problem" in corosyncLinkArgs("172.31.1.12,tappaas1", "x"), "a name: refused");
+check("problem" in corosyncLinkArgs("1.2.3.4,1.2.3.4", "x"), "the same address twice: refused");
+check("problem" in corosyncLinkArgs("172.31.1.12,", "x"), "a trailing comma: refused");
 
 console.log(`provision: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
