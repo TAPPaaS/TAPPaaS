@@ -506,6 +506,8 @@ function joinAndCapture(
   stdIp: string,
   step: (text: string) => void,
 ): void {
+  // Held in HA maintenance by the join; a site with no HA guests holds nothing.
+  let held = true;
   const domain = mgmtDomain();
   const siteName = readSiteName();
 
@@ -667,8 +669,11 @@ function joinAndCapture(
     // knows: #729 §3 — failback migrated a guest onto the rejoined node a
     // minute after the join, before its pool existed (four aborts, then a race
     // won). Maintenance until the storage step below; on any failure it stays.
-    const maint = sshTo(`tappaas1.${domain}`, `ha-manager crm-command node-maintenance enable ${o.name} && echo MAINT`);
+    const maint = sshTo(`tappaas1.${domain}`, `ha-manager crm-command node-maintenance enable ${o.name} 2>&1 && echo MAINT`);
+    held = maint.out.includes("MAINT") || !/not tracked by HA/.test(maint.out);
     if (maint.out.includes("MAINT")) info(`  ${o.name} held in HA maintenance until its storage is registered`);
+    // A site with no HA guests yet: HA tracks no node, so none can be moved here.
+    else if (/not tracked by HA/.test(maint.out)) info(`  no HA guests yet — nothing can move onto ${o.name} before its pools are registered`);
     else warn(`  could not put ${o.name} in HA maintenance — HA may move guests onto it before its pools are registered`);
     // Cluster ssh/cert plumbing for the NEW member (also refreshes the
     // shared known_hosts — a REUSED node name otherwise leaves stale host
@@ -768,7 +773,9 @@ function joinAndCapture(
   }
 
   const lift = `ha-manager crm-command node-maintenance disable ${o.name}`;
-  if (storageOk && baselineOk && rebootOk && sshTo(`tappaas1.${domain}`, `${lift} && echo LIFTED`).out.includes("LIFTED")) {
+  if (!held) {
+    // Never held (no HA guests on the site): nothing to lift.
+  } else if (storageOk && baselineOk && rebootOk && sshTo(`tappaas1.${domain}`, `${lift} && echo LIFTED`).out.includes("LIFTED")) {
     info(`  ${GN}✓${CL} HA maintenance lifted — ${o.name} takes guests`);
   } else {
     warn(`  ${o.name} stays in HA maintenance (no guests placed on it) until its pools are registered, it is at the baseline and back from its reboot — then: ` +
