@@ -87,6 +87,8 @@ out="$(LM name-available acme --json 2>/dev/null)"
 jq -e '.name == "acme" and .available == true' <<<"${out}" >/dev/null && tail -1 "${FIX}/home/calls.log" | jq -e '.call == "name-available" and (.signed | not) and .body == {name: "acme"}' >/dev/null \
     && ok "name-available: free, asked unsigned with the name only" || bad "name-available free: ${out}"
 LM name-available site-Taken --json 2>/dev/null | jq -e '.name == "taken" and .available == false' >/dev/null && ok "…taken, the name normalised as home does" || bad "name-available taken"
+out="$(LM name-available taken 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
+[[ "${out}" == *"taken: taken (pick another)"* ]] && ok "…in words: taken once, then what to do" || bad "name-available taken words: ${out}"
 LM name-available Bad_Name --json 2>/dev/null | jq -e '.available == false and (.why | test("not a site name"))' >/dev/null && ok "…a malformed name is not free, no call" || bad "name-available malformed"
 ctl '{"state":"pending","noNameCheck":true}'
 LM name-available acme --json 2>/dev/null | jq -e '.available == null and (.why | test("cannot check names yet"))' >/dev/null && ok "…an older home: unknown, and it says the request will tell" || bad "name-available old home"

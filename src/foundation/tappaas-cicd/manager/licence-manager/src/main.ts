@@ -304,7 +304,7 @@ export function nameAvailable(store: Store, nameIn: string): NameAnswer {
   } catch (e) {
     return { name, available: null, why: `home did not answer: ${(e as Error).message}` };
   }
-  if (a.status === 200 && typeof a.json.available === "boolean") return { name, available: a.json.available, why: a.json.available ? "free" : "taken: pick another" };
+  if (a.status === 200 && typeof a.json.available === "boolean") return { name, available: a.json.available, why: a.json.available ? "free" : "pick another" };
   if (a.status === 404) return { name, available: null, why: "home cannot check names yet: sending the request tells you if it is taken" };
   if (a.status === 429) return { name, available: null, why: "too many checks from here: try again in an hour" };
   return { name, available: null, why: typeof a.json.message === "string" ? a.json.message : `home answered HTTP ${a.status}` };

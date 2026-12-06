@@ -41,7 +41,7 @@ export function emailProblem(email: string): string | null {
 // The Check button's answer, beside the name.
 export function nameCheckText(a: NameAnswer): { level: "pass" | "fail" | "skip"; badge: string; text: string } {
   if (a.available === true) return { level: "pass", badge: "free", text: a.why === "free" ? `${a.name} is free` : `${a.name} is free: ${a.why}` };
-  if (a.available === false) return { level: "fail", badge: "taken", text: /not a site name/.test(a.why) ? a.why : `${a.name} is taken: pick another` };
+  if (a.available === false) return { level: "fail", badge: "taken", text: /not a site name/.test(a.why) ? a.why : "pick another name" };
   return { level: "skip", badge: "not checked", text: a.why };
 }
 
