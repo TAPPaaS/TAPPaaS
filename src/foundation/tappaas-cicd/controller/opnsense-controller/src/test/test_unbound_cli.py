@@ -50,6 +50,21 @@ class TestVerifyResolverAfterWrite(unittest.TestCase):
         self.assertIn("redirect zone must reside at top of zone", err)
 
 
+class TestDnsDownHint(unittest.TestCase):
+    def test_python_module_failure_points_at_packages(self):
+        cause = ("ModuleNotFoundError: No module named 'dns'\n"
+                 "error: pythonmod: can't parse Python script unbound-dnsbl/dnsbl_module.py")
+        hint = unbound_cli._dns_down_hint(cause)
+        self.assertIn("blocklist (Python) module", hint)
+        self.assertIn("opnsense-update -p", hint)
+        self.assertNotIn("redirect zone", hint)
+
+    def test_other_failure_keeps_the_override_hint(self):
+        hint = unbound_cli._dns_down_hint(
+            "local-data in redirect zone must reside at top of zone")
+        self.assertIn("redirect zone", hint)
+
+
 def _row(hostname, domain, server="10.6.0.1", rr="A"):
     return {"hostname": hostname, "domain": domain, "server": server, "rr": rr}
 

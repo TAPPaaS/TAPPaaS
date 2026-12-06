@@ -76,9 +76,7 @@ def _verify_resolver_after_write(firewall: str, what: str) -> bool:
     cause = (checkconf_out or "unbound-checkconf produced no output").strip()
     print(
         f"ERROR: {what} was applied but Unbound at {probe_ip}:53 stopped "
-        f"answering — the write broke the resolver config (typically a "
-        f"per-service override colliding with a wildcard redirect zone: "
-        f"local-data must sit at the zone apex). Cluster DNS is DOWN.\n"
+        f"answering — {_dns_down_hint(cause)}. Cluster DNS is DOWN.\n"
         f"  unbound-checkconf on the firewall reports:\n"
         f"    {cause}\n"
         f"  Recover via the firewall's mgmt IP ({probe_ip}), NOT by name — name "
@@ -86,6 +84,19 @@ def _verify_resolver_after_write(firewall: str, what: str) -> bool:
         file=sys.stderr,
     )
     return False
+
+
+def _dns_down_hint(cause: str) -> str:
+    """The likely reason Unbound stopped, read from unbound-checkconf's output.
+    A blocklist (Python) module that fails to load is a package problem on the
+    firewall, not something the write did; anything else is the write's config."""
+    if "pythonmod" in cause or "dnsbl_module" in cause:
+        return ("its blocklist (Python) module did not load, which points at "
+                "the firewall's packages being half updated, not at this write "
+                "(on the firewall: opnsense-update -p, then configctl unbound restart)")
+    return ("the write broke the resolver config (typically a per-service "
+            "override colliding with a wildcard redirect zone: local-data must "
+            "sit at the zone apex)")
 
 
 def _resolver_probe_ip(firewall: str) -> str:
