@@ -425,6 +425,19 @@ else
     fail "lib/test-install-rerun-hint.sh not found or not executable"
 fi
 
+# A re-run of the install recognises the firewall it built, API on 443 or 8443.
+info "${BOLD}Test 2e: firewall re-run recognises the built firewall${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-firewall-rerun.sh" ]]; then
+    if fr_out=$("${SCRIPT_DIR}/lib/test-firewall-rerun.sh" 2>&1); then
+        pass "$(tail -1 <<< "${fr_out}")"
+    else
+        fail "firewall re-run unit tests failed"
+        indent <<< "${fr_out}"
+    fi
+else
+    fail "lib/test-firewall-rerun.sh not found or not executable"
+fi
+
 # The kernel-prune keep/remove computation must never drop the RUNNING kernel
 # and must keep running + latest + latest-1 (#592). Pure logic on synthetic
 # package lists; no ssh/apt.
