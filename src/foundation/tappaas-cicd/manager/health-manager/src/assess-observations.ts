@@ -258,6 +258,10 @@ function judgeDatastore(o: CmdbItem, idx: SiteIndex, nowMs: number, add: Add): v
 // operational: the node and the firewall still run, and nothing that runs on or
 // depends on them is down because of it.
 
+// The readiness a node or the firewall shows even while it is ok: the other
+// ok findings of their capacity type (the memory gate's) say nothing to watch.
+const PREFER_OK = new Set(["wan-ready", "wan-failover"]);
+
 interface WanState { node: string; ready: boolean | null; why: string; port?: string }
 
 // A wan port on a switch, cabled to <node>: its switch, port and link.
@@ -339,7 +343,7 @@ function judgeWan(idx: SiteIndex, add: Add): void {
 export function fromObservations(idx: SiteIndex, ended: CmdbItem[], nowMs: number): Finding[] {
   const out: Finding[] = [];
   const add: Add = (o, type, status, reason, message) => {
-    out.push({ object: o.id, type, status, reason: ok(status, reason), message, owner: "observations" });
+    out.push({ object: o.id, type, status, reason: ok(status, reason), message, owner: "observations", ...(PREFER_OK.has(reason) ? { preferOk: true } : {}) });
   };
   const holders = holdersOf(idx, ended);
   const macs = macsKnown(idx);

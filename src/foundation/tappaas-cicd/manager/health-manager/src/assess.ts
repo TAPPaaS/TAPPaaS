@@ -130,7 +130,7 @@ function worstOf(fs: Classified[]): Classified {
   // unknown is no judgement: below ok here, between ok and warning on the object.
   const rank = (f: Finding): number => (f.status === "unknown" ? -1 : RANK[f.status]);
   const top = fs.reduce((w, f) => (rank(f) > rank(w) ? f : w));
-  if (top.status === "ok") return top;
+  if (top.status === "ok") return fs.find((f) => f.status === "ok" && f.preferOk) ?? top;
   const same = [...new Set(fs.filter((f) => f.status === top.status && f.reason === top.reason).map((f) => f.message).filter(Boolean))];
   // The hits of every finding at its status from the same source add up; the
   // longest hold wins ("ack" over any time).
@@ -242,8 +242,10 @@ function stamp(c: Condition, p: Condition | undefined, now: string, nowMs: numbe
   return {
     ...c,
     since: p ? (held ? p.since : now) : c.since,
-    // A derived message (a roll-up's count) is recomputed every run.
-    message: held && c.owner !== DERIVED ? p!.message : c.message,
+    // A derived message (a roll-up's count) is recomputed every run. A message
+    // is its source's: another source's condition, at the same status and
+    // reason (two oks), says its own.
+    message: held && c.owner !== DERIVED && (!p!.owner || !c.owner || p!.owner === c.owner) ? p!.message : c.message,
     acknowledged: ack,
     maintenance: mnt,
     ...(operatorAt ? { operatorAt } : {}),

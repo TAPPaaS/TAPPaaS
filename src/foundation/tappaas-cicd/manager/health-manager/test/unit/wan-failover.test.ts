@@ -5,7 +5,8 @@
 
 import { AssessResult, assess } from "../../src/assess";
 import { CmdbItem, CmdbRel, Condition } from "../../src/assess-model";
-import { NOW, StubIO, obj, rel } from "./assess-fixture";
+import { CheckResult } from "../../src/types";
+import { NOW, StubIO, cond, obj, rel } from "./assess-fixture";
 
 let passed = 0;
 let failed = 0;
@@ -100,6 +101,38 @@ const firewall = (nodes = ["tappaas1:2", "tappaas3:1"]): CmdbItem =>
   const other = obj("vm", "app", { vmid: 200, haNodes: [{ node: "tappaas1", priority: 2 }, { node: "tappaas3", priority: 1 }] });
   const r3 = run([node("tappaas1", []), node("tappaas3", []), other], []);
   check(!got(r3, other), "a guest with no wan NIC is not judged");
+}
+
+// ── the live shape (hrossen, 6 Dec): the node's capacity is the memory gate's
+// ok, stored with a blank message. The WAN readiness is what it says — in a
+// full run (the gate ok first) and in an --only run (its message not held). ──
+{
+  const gate = (name: string, status: CheckResult["status"], extra: Partial<CheckResult> = {}): CheckResult => ({ name, status, detail: `${name} ${status}`, rows: [], ...extra });
+  const prior = [cond("capacity", "ok", "ok", { owner: "memory-commitment", message: "" })];
+  // Fresh objects per run: StubIO writes a run's conditions back into them.
+  const t1 = obj("machine", "tappaas1");
+  const t3 = obj("machine", "tappaas3");
+  const fw = firewall();
+  const mk = (mem: CheckResult["status"] = "pass"): StubIO => {
+    const a1 = obj("machine", "tappaas1", { ...node("tappaas1", [port("nic4", true)]).attributes, conditions: [...prior] });
+    const a3 = obj("machine", "tappaas3", { ...node("tappaas3", [port("enp3s0", true)]).attributes, conditions: [...prior] });
+    const io = new StubIO([obj("site", "home"), a1, a3, firewall()], [rel("runs-on", fw, a3)]);
+    io.checks = () => [gate("memory-commitment", mem, { findings: ["tappaas3", "tappaas1"].map((n) => ({ status: mem, text: `${n}  12/64G committed`, subject: { kind: "node" as const, name: n } })) })];
+    return io;
+  };
+  const full = assess(mk(), {}, NOW);
+  check(says(full, t3, /^tappaas3 carries the firewall's internet \(WAN on enp3s0\)$/) && got(full, t3)?.owner === "observations", "full run: the host's WAN readiness, not the memory gate's ok");
+  check(says(full, t1, /^the firewall can fail over to tappaas1 \(WAN on nic4\)$/), "full run: the standby's too");
+  const only = assess(mk(), { only: "tappaas3" }, NOW);
+  check(says(only, t3, /carries the firewall's internet/), "--only: its message, not the blank one stored");
+  check(only.report?.objects?.some((o) => o.name === "tappaas3") === true, "--only: written, since the condition changed");
+  const memWarn = assess(mk("warn"), {}, NOW);
+  check(got(memWarn, t3)?.status === "warning" && got(memWarn, t3)?.owner === "memory-commitment", "a memory warning still outranks the WAN's ok");
+  // Once stored, the same source's ok keeps its message (no history per run).
+  const was = "tappaas3 carries the firewall's internet (WAN on eth9)";
+  const held = obj("machine", "tappaas3", { ...node("tappaas3", [port("enp3s0", true)]).attributes, conditions: [cond("capacity", "ok", "ok", { owner: "observations", message: was })] });
+  const again = assess(new StubIO([obj("site", "home"), obj("machine", "tappaas1", node("tappaas1", [port("nic4", true)]).attributes), held, firewall()], [rel("runs-on", fw, held)]), {}, NOW);
+  check(got(again, held)?.message === was, "the same source's ok keeps its stored message: no history row per run");
 }
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

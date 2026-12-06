@@ -33,6 +33,10 @@ export interface Finding {
   hits?: Hits; // the events behind it (the SIEM's)
   heldUntil?: string; // when its hold ends, or "ack"
   labels?: Record<string, string>; // what the source says beside it, for a classify record to read: an alert's labels; { setBy: "baseline" } on a CVE level the NixOS baseline sets
+  // An ok the operator watches: when every finding of its type on the object is
+  // ok, it is the one the condition says (the firewall's WAN on a node, over the
+  // memory gate's blank ok). A failure always outranks it.
+  preferOk?: boolean;
 }
 
 // Each gate's condition: the type it feeds and the reason a failure carries. The
