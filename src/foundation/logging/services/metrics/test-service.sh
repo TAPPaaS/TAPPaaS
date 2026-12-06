@@ -19,6 +19,9 @@ fi
 if [[ "${KIND}" == guest ]]; then
     info "    ${CONSUMER} pushes no numbers of its own yet (the node reports its outside view)"; exit 0
 fi
+if [[ "${KIND}" == pbs ]] && [[ "$(read_module_config "${CONSUMER}" 2>/dev/null | jq -r '.placementState // ""')" == shim ]]; then
+    info "    ${CONSUMER} is a placeholder with no backup server yet — no numbers expected"; exit 0
+fi
 HOST="$(metrics_host)"
 n="$(metrics_curl_admin -fsS --max-time 15 -G "$(metrics_query_url)/api/v1/query" \
         --data-urlencode "query=count(count_over_time({host=\"${HOST}\",tappaas_ci_id!=\"\"}[5m]))" 2>/dev/null \

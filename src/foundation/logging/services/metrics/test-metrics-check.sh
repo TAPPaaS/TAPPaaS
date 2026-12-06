@@ -49,5 +49,11 @@ has "rc=${rc}" "rc=1" "…and the check fails"
 out="$(bash "${HERE}/test-service.sh" backup 2>&1)"
 has "${out}" "no series from host=backup" "the probe could not run: the plain no-series message"
 
+# A backup that is only a placeholder (no PBS anywhere) sends nothing: not a failure.
+echo '{"moduleSource":"foundation/backup","kind":"application","vmname":"backup","placementState":"shim"}' > "${T}/config/backup.json"
+out="$(bash "${HERE}/test-service.sh" backup 2>&1)"; rc=$?
+has "${out}" "placeholder with no backup server yet" "a placeholder backup: nothing expected"
+has "rc=${rc}" "rc=0" "…and the check passes"
+
 echo "Results: ${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]
