@@ -21,7 +21,11 @@ LBL = {
     5: {"id": 5, "title": "roadmap: decision", "description": "", "hex_color": ""},
     6: {"id": 6, "title": "feature", "description": "", "hex_color": ""},
     7: {"id": 7, "title": "group: G2.1 Identity", "description": "<p>Identity intro.</p>", "hex_color": "00aa00"},
+    8: {"id": 8, "title": "risk: H", "description": "", "hex_color": ""},
+    9: {"id": 9, "title": "roadmap: parked", "description": "", "hex_color": ""},
 }
+# Kanban buckets of project 10 (title -> task ids); other projects have none.
+KANBAN = {10: {"Backlog": [101, 103], "Next": [], "Doing": [], "Review": [], "Done": [102]}}
 V = {
     "projects": [
         {"id": 10, "title": "TAPPaaS", "description": "tappaas/TAPPaaS", "is_archived": False, "owner": {"username": "forgejo-link"}},
@@ -114,7 +118,7 @@ def resolve_status(s):
         return int(s)
     want = s.lower().replace(" ", "").replace("_", "")
     for k, v in STATUS.items():
-        if v["name"].split(".")[1].replace("_", "") == want:
+        if v["name"].split(".")[-1].replace("_", "").replace(" ", "").lower() == want:
             return int(k)
     for k, v in STATUS.items():
         if v["statusType"].lower() == want:
@@ -271,8 +275,15 @@ class Fake(BaseHTTPRequestHandler):
             return self.send(200, V["projects"] if page == 1 else [])
         m = re.match(r"/api/v1/projects/(\d+)/views$", p)
         if m:
-            return self.send(200, [{"id": int(m[1]) * 10 + 1, "view_kind": "list"}, {"id": int(m[1]) * 10 + 3, "view_kind": "table"}])
+            views = [{"id": int(m[1]) * 10 + 1, "view_kind": "list"}, {"id": int(m[1]) * 10 + 3, "view_kind": "table"}]
+            if int(m[1]) in KANBAN:
+                views.append({"id": int(m[1]) * 10 + 4, "view_kind": "kanban"})
+            return self.send(200, views)
         m = re.match(r"/api/v1/projects/(\d+)/views/(\d+)/tasks", p)
+        if m and int(m[2]) == int(m[1]) * 10 + 4:
+            byid = {t["id"]: t for t in V["tasks"][int(m[1])]}
+            return self.send(200, [{"id": i, "title": b, "tasks": [copy.deepcopy(byid[x]) for x in ids if x in byid] if page == 1 else []}
+                                   for i, (b, ids) in enumerate(KANBAN[int(m[1])].items())])
         if m:
             assert int(m[2]) == int(m[1]) * 10 + 3, "tasks must be read from the Table view"
             return self.send(200, copy.deepcopy(V["tasks"][int(m[1])]) if page == 1 else [])
@@ -366,6 +377,9 @@ check(t3 and t3["tags"] == "release: 2.4 — staging 2026-11-09; prod 2026-11-16
 check(t1 and t1["editorId"] == "5" and t1["collaborators"] == [6], "assignees by user name: the first owns it, the rest collaborate, unknown names are left out")
 check(t1 and t1["description"] == "<p>Text<br />more</p><p>Roadmap note: keep it.</p>", "the text, with its Roadmap note")
 check(t1 and not done(t1) and done(t2) and done(t3), "done and open as in Vikunja")
+check(t1 and t1["status"] == 3 and t2["status"] == 0, "an open task in Backlog is in To do (New), a done one in Done")
+check(t2 and "for next release" in t2["tags"].split(",") and "for next release" not in t3["tags"].split(","),
+      "done in a group without a release label: tagged for next release; a released one is not")
 check(t4 and str(t4["projectId"]) == str(rp["id"]) and t4["tags"] == "roadmap: decision", "the Roadmap project's tasks are tickets in TAPPaaS roadmap")
 board = next(iter(L["boards"].values()), None)
 check(board and board["title"] == "TAPPaaS waves" and str(board["projectId"]) == str(tp["id"]), "a goal board in the project that holds the milestones")
@@ -376,6 +390,24 @@ check(L["paths"] == {"/api/jsonrpc"}, "Leantime is written only through /api/jso
 
 # 2. A second run with nothing changed writes nothing.
 check(run("second run, nothing changed") == 0, "no Leantime writes on an unchanged second run")
+
+# 2b. Stage and risk.
+KANBAN[10]["Backlog"].remove(101); KANBAN[10]["Doing"].append(101)
+V["tasks"][10][0]["labels"] = [LBL[1], LBL[2], LBL[3], LBL[8]]
+run("moved to Doing in Vikunja, risk H")
+check(t1["status"] == 4 and t1["priority"] == "2", "Kanban bucket Doing is In progress; risk H is priority High")
+KANBAN[10]["Doing"].remove(101); KANBAN[10]["Review"].append(101)
+run("moved to Review in Vikunja")
+check(t1["status"] == 2, "Kanban bucket Review is Waiting for approval (Review)")
+STATUS["5"] = {"name": "Parked", "statusType": "NONE", "sortKey": 7}
+STATUS["3"]["name"] = "To do"
+V["tasks"][10][0]["labels"] = [LBL[1], LBL[2], LBL[3], LBL[8], LBL[9]]
+run("parked in Vikunja, project has a Parked column")
+check(t1["status"] == 5 and not done(t1), "roadmap: parked goes to the column named Parked, which is not done")
+V["tasks"][10][0]["labels"] = [LBL[1], LBL[2], LBL[3]]
+KANBAN[10]["Review"].remove(101); KANBAN[10]["Backlog"].append(101)
+run("back to Backlog, no risk")
+check(t1["status"] == 3 and t1["priority"] == "", "back in Backlog: the column named To do; no risk, no priority")
 
 # 3. A rename and a close, then a reopen.
 V["tasks"][10][0]["title"] = "#1 First issue, renamed"
@@ -421,7 +453,7 @@ t2["headline"] = "edited in Leantime"; t2["tags"] = "x"
 ms["headline"] = "renamed by hand"
 goal["title"] = "goal renamed by hand"
 run("drift on the sync's own items")
-check(t2["headline"] == "#2 Done issue" and set(t2["tags"].split(",")) == {"group: G7.1 DevOps stack", "wave: 7 Enhance the stacks"}, "a copied ticket changed in Leantime is written back")
+check(t2["headline"] == "#2 Done issue" and set(t2["tags"].split(",")) == {"group: G7.1 DevOps stack", "wave: 7 Enhance the stacks", "for next release"}, "a copied ticket changed in Leantime is written back")
 check(ms["headline"] == "G7.1 DevOps stack" and goal["title"] == "7 Enhance the stacks", "a copied milestone and goal changed in Leantime are written back")
 check(snap[1] == L["tickets"][ht], "the hand-made ticket is still untouched")
 

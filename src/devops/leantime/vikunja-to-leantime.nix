@@ -31,6 +31,14 @@ pkgs.writeScriptBin "vikunja-to-leantime" (''
 #   a label "wave: ..."   -> a goal on the board WAVES_BOARD in ROADMAP_NAME,
 #                            tracking the milestones of its groups
 #   a deleted task        -> its ticket done, tagged "deleted in Vikunja"
+#   the task's stage      -> the ticket's status column, found by name in the
+#                            project's columns (To do, Doing, Review, Waiting
+#                            or blocked, Done, Parked), else Leantime's default
+#                            of that kind: done -> Done; label "roadmap: parked"
+#                            -> Parked; Kanban bucket Doing or Review -> that;
+#                            anything else -> To do
+#   a label "risk: H/M/L" -> priority High, Medium, Low
+#   done, in a group, no "release: ..." label -> the tag "for next release"
 #
 # Leantime's JSON-RPC methods used (verified against Leantime v3.17.0,
 # app/Domain/*/Services): Users.getAll, Users.getAllBySource, Clients.get,
@@ -81,6 +89,20 @@ TODAY = os.environ.get("SYNC_TODAY") or datetime.date.today().isoformat()
 GROUP = "group: "
 WAVE = "wave: "
 DELETED_TAG = "deleted in Vikunja"
+RISK = "risk: "
+RELEASE = "release: "
+PARKED_LABEL = "roadmap: parked"
+NEXT_RELEASE_TAG = "for next release"
+PRIORITY = {"H": "2", "M": "3", "L": "4"}
+# Stage -> the column names looked for in a project, then the kind of column
+# to fall back on (Leantime's statusType) when the project has none of them.
+STAGES = {"todo": (["to do", "status.new"], "NEW"),
+          "doing": (["doing", "status.in_progress"], "INPROGRESS"),
+          "review": (["review", "status.waiting_for_approval"], "INPROGRESS"),
+          "waiting": (["waiting or blocked", "status.blocked"], "INPROGRESS"),
+          "parked": (["parked"], "NEW"),
+          "done": (["done", "status.done"], "DONE")}
+BUCKET_STAGE = {"doing": "doing", "review": "review"}
 NO_DATE = "0001-01-01"
 
 
@@ -127,6 +149,30 @@ class Vikunja:
             if v.get("view_kind") in ("table", 2):
                 return v["id"]
         return None
+
+    def buckets(self, pid):
+        """Task id -> the title of its Kanban bucket, lower case; {} without a Kanban view.
+        The Kanban view pages every bucket at once: read pages until all are empty."""
+        view = None
+        for v in self.get("/projects/{}/views".format(pid)) or []:
+            if v.get("view_kind") in ("kanban", 3):
+                view = v["id"]
+                break
+        if view is None:
+            return {}
+        out, page = {}, 1
+        while page <= 100:
+            got = 0
+            for b in self.get("/projects/{}/views/{}/tasks?page={}&per_page=50".format(pid, view, page)) or []:
+                if not isinstance(b, dict):
+                    continue
+                for t in b.get("tasks") or []:
+                    out.setdefault(t["id"], str(b.get("title") or "").strip().lower())
+                    got += 1
+            if not got:
+                break
+            page += 1
+        return out
 
     def tasks(self, pid):
         """Every task of the project, done ones too: the Table view has no done filter."""
@@ -259,6 +305,7 @@ class Sync:
         self.changed = 0
         self.kept = 0
         self.done_ids = {}
+        self.stage_ids = {}
 
     # One item: missing -> make it; changed in Vikunja (vhash) or in Leantime
     # (lhash) -> write the whole desired copy. lhash is Leantime's own version
@@ -383,13 +430,33 @@ class Sync:
             self.done_ids[lp] = done
         return self.done_ids[lp]
 
+    def status_of(self, lp, stage):
+        """The status id of a stage in project lp: its column by name, else the
+        first column of the stage's kind (by sort order)."""
+        if lp not in self.stage_ids:
+            labels = self.lean.call("Tickets.Tickets.getStatusLabels", {"projectId": lp}) or {}
+            items = labels.items() if isinstance(labels, dict) else enumerate(labels)
+            cols = []
+            for k, v in items:
+                if isinstance(v, dict):
+                    cols.append((as_int(v.get("sortKey") or 99), as_int(k), str(v.get("name") or "").strip().lower(),
+                                 str(v.get("statusType") or "").upper()))
+            cols.sort()
+            ids = {}
+            for st, (names, kind) in STAGES.items():
+                hit = [c[1] for n in names for c in cols if c[2] == n]
+                hit = hit or [c[1] for c in cols if c[3] == kind and c[1] != -1]
+                ids[st] = hit[0] if hit else (0 if kind == "DONE" else 3)
+            self.stage_ids[lp] = ids
+        return self.stage_ids[lp][stage]
+
     def ticket_repr(self, r, lp_done):
         if not r:
             return None
         return {"headline": r.get("headline") or "", "description": r.get("description") or "",
                 "tags": split_tags(r.get("tags")), "milestoneid": as_int(r.get("milestoneid")),
                 "editorId": as_int(r.get("editorId")), "done": as_int(r.get("status")) in lp_done,
-                "projectId": as_int(r.get("projectId"))}
+                "priority": str(r.get("priority") or ""), "projectId": as_int(r.get("projectId"))}
 
     def milestone_repr(self, r, lp_done):
         if not r:
@@ -430,10 +497,12 @@ class Sync:
         done = self.done_set(lp)
         row = self.state.get("ticket", vkey)
         current = self.ticket_repr(self.find_row(rows, row["lid"]), done) if row else None
-        status = "DONE" if desired["done"] else "NEW"
+        status = self.status_of(lp, desired["stage"])
         fields = {"headline": desired["headline"], "description": desired["description"],
                   "tags": ",".join(desired["tags"]), "milestoneid": desired["milestoneid"] or "",
-                  "editorId": desired["editorId"] or "", "collaborators": collaborators, "projectId": lp}
+                  "editorId": desired["editorId"] or "", "collaborators": collaborators,
+                  "priority": desired["priority"], "projectId": lp}
+        vikunja_changed = row is None or digest(desired) != row["vhash"]
 
         def create():
             v = dict(fields, type="task", status=status)
@@ -441,9 +510,10 @@ class Sync:
 
         def update(lid):
             v = dict(fields)
-            # Open is any status that is not Done: a ticket moved to In
-            # progress in Leantime stays there while its task is open.
-            if current is None or current["done"] != desired["done"]:
+            # The column follows the task's stage when the task changed in
+            # Vikunja; a ticket moved by hand between open columns in
+            # Leantime stays there until then (Done always follows Vikunja).
+            if vikunja_changed or current is None or current["done"] != desired["done"]:
                 v["status"] = status
             self.lean.call("Tickets.Tickets.patchTicket", {"id": lid, "values": v}, write=True)
         return self.ensure("ticket", vkey, desired, current, create, update)
@@ -454,6 +524,7 @@ class Sync:
         name = ROADMAP_NAME if title == ROADMAP_PROJECT else title
         lp = self.ensure_project(str(p["id"]), name, p.get("description"), client)
         rows = self.project_rows(lp)
+        buckets = self.vik.buckets(p["id"])
 
         # Its milestones: one per group label its tasks carry.
         groups = {}
@@ -491,8 +562,20 @@ class Sync:
             assignees = [self.user_id(a.get("username")) for a in t.get("assignees") or []]
             assignees = [a for a in assignees if a]
             g = sorted((lab for lab in tlabels if lab["title"].startswith(GROUP)), key=lambda lab: lab["title"])
+            titles = [lab["title"] for lab in tlabels]
+            tags = {tag_of(x) for x in titles if tag_of(x)}
+            if t.get("done") and g and not any(x.startswith(RELEASE) for x in titles):
+                tags.add(NEXT_RELEASE_TAG)
+            if t.get("done"):
+                stage = "done"
+            elif PARKED_LABEL in titles:
+                stage = "parked"
+            else:
+                stage = BUCKET_STAGE.get(buckets.get(t["id"], ""), "todo")
+            risk = [x[len(RISK):].strip() for x in titles if x.startswith(RISK)]
             desired = {"headline": t.get("title") or "", "description": t.get("description") or "",
-                       "tags": sorted({tag_of(lab["title"]) for lab in tlabels if tag_of(lab["title"])}),
+                       "tags": sorted(tags), "stage": stage,
+                       "priority": PRIORITY.get(risk[0], "") if risk else "",
                        "milestoneid": milestones.get(g[0]["id"], 0) if g else 0,
                        "editorId": assignees[0] if assignees else 0,
                        "done": bool(t.get("done")), "projectId": lp,
