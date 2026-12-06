@@ -64,6 +64,8 @@ bond=""; lanm=()
 while read -r kind n; do
     case "$kind" in bond) bond="$n" ;; port) lanm+=("$(port_json "$n")") ;; esac
 done < <(bridge_phys lan)
+# A tunnel port instead of a physical one (rented servers: lan crosses the vSwitch in VXLAN).
+tun=""; for p in "$cls/lan/brif"/*; do [ -e "$p" ] && grep -qx DEVTYPE=vxlan "$cls/${p##*/}/uevent" 2>/dev/null && tun="${p##*/}"; done
 wanm=(); while read -r kind n; do [ "$kind" = port ] && wanm+=("$(port_json "$n")"); done < <(bridge_phys wan)
 mode=single; active=""; primary=""; agg=""; partner=""; bmtu=""
 if [ -n "$bond" ]; then
@@ -80,11 +82,11 @@ jq -cn --arg node "$(hostname -s)" --argjson ports "$(arr ${all[@]+"${all[@]}"})
     --argjson lanm "$(arr ${lanm[@]+"${lanm[@]}"})" --argjson wanm "$(arr ${wanm[@]+"${wanm[@]}"})" \
     --arg bond "$bond" --arg mode "$mode" --arg active "$active" --arg primary "$primary" \
     --arg agg "$agg" --arg partner "$partner" --arg bmtu "$bmtu" --arg lmtu "$(rd "$cls/lan/mtu")" \
-    --argjson lrm "$lrm" --argjson pnew "$([ -e /etc/network/interfaces.new ] && echo true || echo false)" --arg links "${links:-0}" --arg disc "${disc:-0}" --arg lldpd "$lldpd" \
+    --argjson lrm "$lrm" --argjson pnew "$([ -e /etc/network/interfaces.new ] && echo true || echo false)" --arg links "${links:-0}" --arg disc "${disc:-0}" --arg lldpd "$lldpd" --arg tun "$tun" \
     '{node: $node, ports: $ports,
       lan: {mtu: (($lmtu | tonumber?) // 0), bond: $bond, mode: $mode, active: $active, primary: $primary,
             primaryMac: ([$lanm[] | select(.name == $primary) | .mac][0] // ""),
-            aggregator: $agg, partnerMac: $partner, bondMtu: (($bmtu | tonumber?) // null), members: $lanm},
+            aggregator: $agg, partnerMac: $partner, bondMtu: (($bmtu | tonumber?) // null), members: $lanm, tunnel: $tun},
       wan: {members: $wanm}, lrmActive: $lrm,
       corosync: {links: ($links | tonumber), disconnected: ($disc | tonumber)}, lldpd: $lldpd,
       pendingNew: $pnew}'

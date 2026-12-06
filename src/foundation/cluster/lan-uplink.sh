@@ -619,7 +619,12 @@ case "${CMD}" in
             exit 0
         fi
         live="$(probe)" || { warn "  ${NODE}: not reachable — uplinks not recorded"; exit 0; }
-        [[ "$(jq '.lan.members | length' <<<"${live}")" -gt 0 ]] || { warn "  ${NODE}: no lan bridge — nothing recorded"; exit 0; }
+        if [[ "$(jq '.lan.members | length' <<<"${live}")" -eq 0 ]]; then
+            tun="$(jq -r '.lan.tunnel // ""' <<<"${live}")"
+            if [[ -n "${tun}" ]]; then debug "  ${NODE}: lan crosses the vSwitch (${tun}) — no port to record"
+            else warn "  ${NODE}: no lan bridge — nothing recorded"; fi
+            exit 0
+        fi
         write_declared "$(lu_declaration <<<"${live}")"
         info "  ${GN}✓${CL} ${NODE}: uplinks recorded — lan $(jq -r '"\(.lan.mode) on \([.lan.members[].name] | join(", "))"' <<<"${live}")"
         ;;
