@@ -49,13 +49,14 @@
 let
   # Version pinning - change versions here only
   versions = {
-    # v1.112.1 (2026-12-04: security fixes in 1.109–1.111; none of the
-    # upgrade actions apply here: no disk cache, string fallbacks or
-    # JSON providers). v1.106.7 cleared pypdf, pyasn1 and python CVEs. From 1.104
+    # v1.112.2 (2026-12-06: a 1.112 patch; its one action, GEMINI_API_BASE
+    # for /v1beta/agents, does not apply here). v1.112.1 brought security fixes
+    # in 1.109–1.111; none of their upgrade actions apply here: no disk cache,
+    # string fallbacks or JSON providers. v1.106.7 cleared pypdf, pyasn1 and python CVEs. From 1.104
     # it refuses to start on an unset or default master key — this module
     # generates one; 1.103.3 was the first to stop the boot on a failed migration
     # instead of serving on a stale schema (#765).
-    litellm     = "v1.112.1";
+    litellm     = "v1.112.2";
     postgresPkg = pkgs.postgresql_17;
     redisPkg    = pkgs.redis;
   };
