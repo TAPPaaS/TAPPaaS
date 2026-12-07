@@ -83,6 +83,17 @@ Open the console's address and enter the access token. Then, as at home:
 2. **Add more nodes:** **No more machines**.
 3. **The admin VPN** is already done: your computer was enrolled by the install.
 4. **Rest of foundation**, then **Status and health checks**.
+5. **Make it public**, if you gave a domain of your own. First, at your DNS provider, point
+   the domain's names at the firewall's public address (the second address, which the install
+   summary names): one record, `*.<domain>` of type A. At Cloudflare, set it to **DNS only**
+   (grey cloud). Then, in the console, save the provider's API key: for Cloudflare, provider
+   `cloudflare`, key name `dns_cf_token`, and as its value a custom token from
+   <https://dash.cloudflare.com/profile/api-tokens> with **Zone → Zone → Read** and
+   **Zone → DNS → Edit** for that one zone. Then **Go public with the wildcard**: the site gets
+   one Let's Encrypt certificate for every name of the domain, in a few minutes.
+
+While the tunnel is on, your computer looks the site's names up inside the site. To see what
+the internet sees (an application's public page, its certificate), turn the tunnel off.
 
 Backup needs a place off the server: a backup buddy, or a second server later. Growing into a
 cluster: [Two server TAPPaaS cluster in Hetzner](CLUSTER-HETZNER.md).
