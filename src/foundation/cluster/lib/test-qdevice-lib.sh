@@ -22,7 +22,7 @@ mkdir -p "${T}/bin" "${T}/home/.ssh"
 echo "ssh-ed25519 MOTHERSHIP tappaas@cicd" > "${T}/home/.ssh/id_ed25519.pub"
 cat > "${T}/bin/common-install-routines.sh" <<'EOF'
 MGMT=mgmt; GN=""; CL=""; BOLD=""
-info() { echo "INFO $*"; }; warn() { echo "WARN $*"; }; die() { echo "DIE $*"; exit 1; }
+info() { echo "INFO $*"; }; warn() { echo "WARN $*"; }; die() { echo "DIE $*"; exit 1; }; debug() { :; }
 get_all_node_hostnames() { printf 'tappaas1\ntappaas2\n'; }
 EOF
 # The fake ssh: logs every call; FAKE_* say what the world looks like.

@@ -93,7 +93,7 @@ LM name-available Bad_Name --json 2>/dev/null | jq -e '.available == false and (
 ctl '{"state":"pending","noNameCheck":true}'
 LM name-available acme --json 2>/dev/null | jq -e '.available == null and (.why | test("cannot check names yet"))' >/dev/null && ok "…an older home: unknown, and it says the request will tell" || bad "name-available old home"
 ctl '{"state":"pending"}'
-st '.request.name + " " + (.request.email // "none")' | grep -qx 'acme none' && ok "show --json: the request starts from the site's name (no owner e-mail in site.json)" || bad "request defaults: $(st .request)"
+st '.request.name + " " + (.request.email // "none")' | grep -cx 'acme none' >/dev/null && ok "show --json: the request starts from the site's name (no owner e-mail in site.json)" || bad "request defaults: $(st .request)"
 LM register --name acme --email 'not-an-address' >/dev/null 2>&1 && bad "register bad email" || ok "register: a malformed e-mail is refused before any call"
 out="$(LM register --name acme --email ops@acme.example 2>&1)"
 tail -1 "${FIX}/home/calls.log" | jq -e '.call == "register" and .body.email == "ops@acme.example"' >/dev/null && ok "register --email: the contact e-mail is sent home" || bad "register email: $(tail -1 "${FIX}/home/calls.log")"

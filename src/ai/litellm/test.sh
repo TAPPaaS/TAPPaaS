@@ -176,9 +176,9 @@ main() {
     HEALTH_RESPONSE=$(remote "curl -s --max-time 10 http://localhost:4000/health" || echo "connection_failed")
     log "Response: $HEALTH_RESPONSE"
 
-    if echo "$HEALTH_RESPONSE" | grep -qi "healthy"; then
+    if echo "$HEALTH_RESPONSE" | grep -ci "healthy" >/dev/null; then
         pass "API health check passed"
-    elif echo "$HEALTH_RESPONSE" | grep -qi "auth"; then
+    elif echo "$HEALTH_RESPONSE" | grep -ci "auth" >/dev/null; then
         # API is responding but requires authentication - this is still a valid response
         pass "API is responding (authentication required for /health)"
     else
@@ -193,7 +193,7 @@ main() {
 
     subheader "PostgreSQL Version"
     PG_VERSION=$(remote "sudo -u postgres psql -t -c 'SELECT version();'" || echo "failed")
-    if echo "$PG_VERSION" | grep -qi "postgresql"; then
+    if echo "$PG_VERSION" | grep -ci "postgresql" >/dev/null; then
         pass "PostgreSQL is responding"
         log "  Version: $(echo $PG_VERSION | head -1 | xargs)"
     else
@@ -273,9 +273,9 @@ main() {
         # Test authenticated endpoint
         AUTH_RESPONSE=$(remote "curl -s --max-time 10 -X GET http://localhost:4000/key/info -H 'Authorization: Bearer $MASTER_KEY'" || echo "failed")
 
-        if echo "$AUTH_RESPONSE" | grep -qi "key"; then
+        if echo "$AUTH_RESPONSE" | grep -ci "key" >/dev/null; then
             pass "API authentication successful"
-        elif echo "$AUTH_RESPONSE" | grep -qi "error"; then
+        elif echo "$AUTH_RESPONSE" | grep -ci "error" >/dev/null; then
             fail "API authentication failed"
         else
             fail "API authentication returned unexpected response"
@@ -293,7 +293,7 @@ main() {
     else
         MODEL_INFO=$(remote "curl -s --max-time 10 -X GET http://localhost:4000/model/info -H 'Authorization: Bearer $MASTER_KEY'" || echo "failed")
 
-        if echo "$MODEL_INFO" | grep -qi "data"; then
+        if echo "$MODEL_INFO" | grep -ci "data" >/dev/null; then
             pass "Model info endpoint accessible"
             MODEL_COUNT=$(echo "$MODEL_INFO" | grep -o '"model_name"' | wc -l || echo "0")
             info "Models configured: $MODEL_COUNT"
@@ -312,7 +312,7 @@ main() {
         skip "Skipping request flow test - no master key"
     else
         # Check if there are any models configured
-        if echo "$MODEL_INFO" | grep -qi '"model_name"'; then
+        if echo "$MODEL_INFO" | grep -ci '"model_name"' >/dev/null; then
             info "Models are configured - but skipping live test (requires provider API key)"
             skip "Request flow test skipped - requires provider API key configuration"
         else
