@@ -534,7 +534,7 @@ module's level and score.
 
 `POST setup/check` starts the foundation modules' tests, a read job each, for whoever may read
 Setup; JSON only. Reads (GET): `me` · `status` · `health` · `gates` · `pulse` · `site` · `modules` · `modules/<m>` ·
-`modules/<m>/drift[?refresh=1]` · `modules/<m>/sections` (its page's sections with their data) · `zones` · `ipv6` · `environments` · `topology` · `storage` · `security` (`src/security.ts`: `{generated, inventory, days, site, environments[{zones[{multiplier, units[{kind, counts, cves[]}]}]}], outside[], failed[]}`, each row with `level, score, setBy, spark`; no fix field) ·
+`modules/<m>/drift[?refresh=1]` · `modules/<m>/sections` (its page's sections with their data) · `zones` · `ipv6` · `setup/public[?dns=no]` (Day 1's go-public check, `src/gopublic.ts`: the DNS provider for the default environment's domain from `ca-manager provider list`, and what public resolvers answer for its names against the WAN address; never cached) · `environments` · `topology` · `storage` · `security` (`src/security.ts`: `{generated, inventory, days, site, environments[{zones[{multiplier, units[{kind, counts, cves[]}]}]}], outside[], failed[]}`, each row with `level, score, setBy, spark`; no fix field) ·
 `activity[?module=<m>]` (the sweep's runs, and `jobs`) · `manifests` ·
 `modules/<m>/icon` (SVG or PNG, 404 when it has none) · `jumps/<kind>/<id>[?switch=<s>]` (kind: node, module, switch, port, lag, ap, zone, peer, site;
 disk and pool, whose id is the node: its Disks and ZFS panels in Proxmox).

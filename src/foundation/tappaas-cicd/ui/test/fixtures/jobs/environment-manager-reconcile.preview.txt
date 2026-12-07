@@ -1,0 +1,4 @@
+[Info] reconcile rossen — preview (nothing applied)
+  [system-wide] network-manager reconcile: in sync
+  certificate: per-service (each name its own, from Caddy)
+[Info] rossen: nothing pending

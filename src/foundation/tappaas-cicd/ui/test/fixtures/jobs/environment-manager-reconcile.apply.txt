@@ -1,0 +1,6 @@
+[Info] reconcile rossen — applying
+  [system-wide] network-manager reconcile: in sync
+[Info] getting *.hrossen.dk from Let's Encrypt through cloudflare — a few minutes
+[Info] ✓ *.hrossen.dk issued, recorded for rossen
+[Info] ✓ 18 routes of rossen on the wildcard certificate; Caddy reloaded
+[Info] reconcile rossen: done

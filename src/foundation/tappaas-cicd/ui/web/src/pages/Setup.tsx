@@ -28,6 +28,7 @@ import { FirstLanUplink } from "./FirstLan";
 import { HealthChecks } from "./HealthChecks";
 import { WifiButton } from "./Wifi";
 import { AddRepositoryButton } from "./AddRepository";
+import { DnsProviderForm, GoPublicButton, useGoPublic } from "./GoPublic";
 
 export interface SetupDoc {
   steps: SetupStep[];
@@ -81,48 +82,6 @@ export function download(name: string, text: string): void {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// ── secrets ───────────────────────────────────────────────────────────
-
-export function SecretForm({ name, fields, status, onSaved }: { name: string; fields: { key: string; label: string; secret?: boolean; placeholder?: string }[]; status: SecretStatus | undefined; onSaved: () => void }) {
-  const [v, setV] = useState<Record<string, string>>({});
-  const [msg, setMsg] = useState<string | null>(null);
-  const save = async () => {
-    setMsg(null);
-    const body: Record<string, unknown> = {};
-    const keys: Record<string, string> = {};
-    for (const f of fields) {
-      if (f.key.startsWith("dns_") || f.key === "@key") continue;
-      body[f.key] = v[f.key] ?? "";
-    }
-    if (name === "acme-dns" && v["@key"]) keys[v["@key"]] = v["@value"] ?? "";
-    if (name === "acme-dns") body.keys = keys;
-    const r = await post<SecretStatus>(`secrets/${name}`, body);
-    if (!r.ok) return setMsg(r.error);
-    setV({});
-    setMsg(`saved: ${(r.data?.keys ?? []).join(", ")}`);
-    onSaved();
-  };
-  return (
-    <div className="secret">
-      <p className="small muted">
-        {status?.what} · <span className="mono">{status?.file}</span> · {status?.present ? `set (${status.keys.join(", ")}) ${since(status.modified)}` : "not set"}
-      </p>
-      <div className="form">
-        {fields.map((f) => (
-          <label key={f.key} className="form-row">
-            <span>{f.label}</span>
-            <input type={f.secret ? "password" : "text"} autoComplete="off" placeholder={f.placeholder} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
-          </label>
-        ))}
-      </div>
-      <div className="actions">
-        <button className="btn btn-primary" onClick={() => void save()}>Save (never shown again)</button>
-        {msg ? <span className="small">{msg}</span> : null}
-      </div>
-    </div>
-  );
 }
 
 // ── the checklist ─────────────────────────────────────────────────────
@@ -249,7 +208,6 @@ function AnswerButton({ step, answer, label, given, onChanged }: { step: string;
 }
 
 function Day1({ r }: { r: Read<SetupDoc> }) {
-  const secrets = useRead<SecretStatus[]>("secrets", 600_000);
   // A node being added (Add node closed mid-way): its Nodes step says so, open,
   // with the way back into the wizard at its stage.
   const adding = useAddNodeSession(canOperate(useMe()));
@@ -262,7 +220,6 @@ function Day1({ r }: { r: Read<SetupDoc> }) {
   const [checkError, setCheckError] = useState<string | null>(null);
   const checking = starting || (checks ?? []).some((id) => !ended.includes(id));
   const d = r.env?.data;
-  const sec = (n: string) => (secrets.env?.data ?? []).find((x) => x.name === n);
   const check = async () => {
     setStarting(true);
     setCheckError(null);
@@ -279,6 +236,8 @@ function Day1({ r }: { r: Read<SetupDoc> }) {
   const zonesRead = useRead<ZoneIn[]>("zones");
   const ssidsRead = useRead<SiteSsid[]>("ssids", 600_000);
   const wifi = wifiZones(zonesRead.env?.data ?? [], ssidsRead.env?.data ?? []);
+  // Make it public: the saved DNS provider, for its form.
+  const pub = useGoPublic(false);
 
   const body: Record<string, ReactNode> = {
     firstnode: d?.inputs.firstNode ? (
@@ -306,12 +265,9 @@ function Day1({ r }: { r: Read<SetupDoc> }) {
         ) : (
           <p className="small">The site's names have public certificates. A wildcard through a DNS provider's API (below) serves every name of the domain with one certificate.</p>
         )}
-        <SecretForm name="acme-dns" status={sec("acme-dns")} onSaved={secrets.reload} fields={[{ key: "provider", label: "DNS provider", placeholder: "cloudflare, gandi_livedns, …" }, { key: "@key", label: "its key name", placeholder: "dns_cf_token, dns_gandi_livedns_token, …" }, { key: "@value", label: "its value", secret: true }]} />
+        <DnsProviderForm read={pub} onSaved={pub.reload} />
         <p className="small toolbar">
-          <OperateButton label="Go public with the wildcard…" title={`environment-manager modify ${d?.inputs.defaultEnv ?? "<env>"} --dns-mode wildcard`} steps={[
-            { title: `environment-manager modify ${d?.inputs.defaultEnv ?? "<env>"} --dns-mode wildcard`, bin: "environment-manager", verb: "modify", fixed: [d?.inputs.defaultEnv ?? ""], initial: { "--dns-mode": "wildcard" } },
-            { title: `environment-manager reconcile ${d?.inputs.defaultEnv ?? "<env>"} --apply`, bin: "environment-manager", verb: "reconcile", fixed: [d?.inputs.defaultEnv ?? ""], note: "Gets *.<domain> from Let's Encrypt through the provider above, and moves every route onto it." },
-          ]} />
+          <GoPublicButton onClosed={() => { pub.reload(); r.reload(); }} />
           <AnswerButton step="public" answer="stay-local" label="Stay local" given={ans("public")} onChanged={r.reload} />
         </p>
       </>

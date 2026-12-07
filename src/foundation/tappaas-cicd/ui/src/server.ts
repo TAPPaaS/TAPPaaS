@@ -158,6 +158,15 @@ export class ConsoleServer {
     if (head === "secrets") return this.secretsApi(method, a, me, res, req);
     if (head === "setup" && a === "check") return this.setupCheck(method, me, res, req);
     if (head === "setup" && a === "answer") return this.setupAnswer(method, me, res, req);
+    if (head === "setup" && a === "public" && method === "GET" && parts.length === 2) {
+      // Day 1's go-public dialog, read afresh each time; ?dns=no: the provider only.
+      try {
+        const data = await this.reads.goPublic(url.searchParams.get("dns") !== "no");
+        return sendJson(res, 200, { data, at: new Date().toISOString(), refreshing: false, error: null });
+      } catch (e) {
+        return sendJson(res, 200, { data: null, at: null, refreshing: false, error: (e as Error).message });
+      }
+    }
     if (head === "assistant") return this.assistantApi(method, a, b, me, res, req);
     if (head === "assets" && a === "sweep" && parts.length === 2) return this.sweepApi(method, me, res, req);
     if (method !== "GET") return sendJson(res, 405, { error: `${method} /api/v1/${head ?? ""}: reads are GET; a change is a job (POST /api/v1/jobs)` });

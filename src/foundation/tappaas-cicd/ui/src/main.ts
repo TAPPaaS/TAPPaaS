@@ -332,6 +332,7 @@ async function serve(o: ServeOpts): Promise<number> {
     stateDir: o.stateDir,
     run,
     journalDays: Number(process.env.CONSOLE_JOURNAL_DAYS ?? 7) || 7,
+    ...(fx ? { resolve: fx.resolve } : {}),
     // Membership through lib/ts (F12): the first declared node that answers.
     clusterNodes: (nodes) => {
       if (fx) return nodes;

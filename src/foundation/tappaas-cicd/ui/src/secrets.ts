@@ -19,6 +19,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { join } from "path";
 import { simulating } from "../../lib/ts/src/exec";
 import { SIMULATE_NO_SECRET } from "./run";
+import { providerTypeProblem } from "../../lib/ts/src/acme-providers";
 
 export type SecretName = "acme-dns" | "unifi" | "mikrotik" | "wlan" | "backup-keys" | "user-password" | "rest-of-foundation";
 
@@ -59,7 +60,9 @@ export const SECRETS: Record<SecretName, SecretSpec> = {
     lines: () => "acme-dns: registered with ca-manager provider add, never written here",
     command: (f) => {
       const provider = str(f.provider);
-      if (!provider || !/^[a-z0-9_]+$/.test(provider)) return "provider: the acme.sh DNS provider, e.g. cloudflare or gandi_livedns";
+      if (!provider || !/^[a-z0-9_]+$/.test(provider)) return "provider: the DNS provider, e.g. cloudflare or hetzner";
+      const unknown = providerTypeProblem(provider);
+      if (unknown) return `provider: ${unknown}`;
       const keys = (f.keys ?? {}) as Record<string, unknown>;
       const lines: string[] = [];
       for (const [k, v] of Object.entries(keys)) {

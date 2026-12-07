@@ -25,6 +25,7 @@ import { composeFields } from "../../lib/ts/src/compose-fields";
 import { DefaultRule, FieldDef, FieldKind, FieldManifest, FormMode, RefContext, backupDefs, buildManifest, environmentDefaults, environmentDefs, flattenSchema, moduleAddDefaults, moduleDefs, zoneAddDefaults, zoneDefs } from "./fieldmanifest";
 import { Runner, runJson } from "./run";
 import { SetupInputs, gatherSetup } from "./setup";
+import { GoPublicRead, Resolve, loadGoPublic, publicResolver } from "./gopublic";
 import { HealthGraph, HealthObject, HealthRoot, RelationType, buildHealth, healthObject } from "./health";
 import { ObjectLogs, objectLogs } from "./jumps";
 import { ModuleIcon, moduleIcon } from "./icons";
@@ -128,6 +129,7 @@ export interface ReadsConfig {
   journalDays: number;
   now?: () => number;
   cmdb?: Cmdb | null; // the CMDB's API (cmdb.ts); absent: no conditions, every page keeps `health`
+  resolve?: Resolve; // public DNS for Day 1's go-public check (gopublic.ts); default the public resolvers
 }
 
 // The site's IPv6 prefix, the one each zone's /64 is numbered in: site.json
@@ -1241,6 +1243,36 @@ export class Reads {
       wan = null;
     }
     return { site, nodes, repositories, running, lastSweep: this.readJson("last-update-result.json"), wan, support };
+  }
+
+  // The default environment's names under its domain: each module of it with a
+  // VM, at its proxyDomain or <vmname>.<domain> (the proxy's default).
+  // Not cached: the dialog asks as it opens and on Check again, the step's form
+  // without the DNS lookups (dns false).
+  async goPublic(dns: boolean): Promise<GoPublicRead> {
+    const inputs = (await this.setup.get()).value;
+    const siteRead = (await this.site.get()).value;
+    const env = inputs?.defaultEnv ?? null;
+    const domain = inputs?.defaultDomain ?? null;
+    const names: string[] = [];
+    if (env && domain) {
+      for (const f of readdirSync(this.cfg.configDir).filter((x) => x.endsWith(".json")).sort()) {
+        let m: Record<string, unknown>;
+        try {
+          m = JSON.parse(readFileSync(join(this.cfg.configDir, f), "utf8")) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (m.environment !== env || typeof m.vmname !== "string" || !m.vmname) continue;
+        const pd = typeof m.proxyDomain === "string" && m.proxyDomain ? m.proxyDomain : `${m.vmname}.${domain}`;
+        if (!names.includes(pd)) names.push(pd);
+      }
+    }
+    return loadGoPublic(
+      { env, domain, dnsMode: inputs?.dnsMode ?? null, names, site: (siteRead?.site ?? null) as Record<string, unknown> | null, wan: (siteRead?.wan ?? null) as WanAddress | null },
+      this.cfg.run,
+      dns ? this.cfg.resolve ?? publicResolver() : null,
+    );
   }
 
   private async loadIpv6(): Promise<Ipv6Read> {

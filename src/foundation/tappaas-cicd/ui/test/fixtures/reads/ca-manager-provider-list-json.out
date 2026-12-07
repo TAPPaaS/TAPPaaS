@@ -1,0 +1,12 @@
+{
+ "cloudflare": {
+  "type": "cloudflare",
+  "domains": [
+   "hrossen.dk"
+  ],
+  "keys": [
+   "dns_cf_token"
+  ],
+  "added": "2026-11-27T10:12:04+01:00"
+ }
+}

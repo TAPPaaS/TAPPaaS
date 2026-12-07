@@ -156,6 +156,7 @@ P 'dns_cf_token=s3cr3t-value\n' provider add cf --type cloudflare --domain acme9
 [[ "$(mode "${K}/providers/cf.env")" == "600" ]] && grep -q 's3cr3t-value' "${K}/providers/cf.env" && ok "…kept in the key dir, mode 600" || bad "…secret file"
 ! grep -q 's3cr3t-value' "${FIX}/cfg/certificates.json" && [[ "$(jq -r '.providers.cf.keys | join(",")' "${FIX}/cfg/certificates.json")" == "dns_cf_token" ]] && ok "…the record names its fields, never their values" || bad "…record holds a secret"
 P 'token=x\n' provider add bad --type cloudflare >/dev/null 2>&1 && bad "provider add: a field not named dns_… refused" || ok "provider add: a field not named dns_… refused"
+out="$(P 'dns_cf_token=x\n' provider add typo --type cloudflair 2>&1)"; [[ $? -ne 0 ]] && grep -q 'did you mean cloudflare' <<<"${out}" && [[ "$(jq -r '.providers.typo // "none"' "${FIX}/cfg/certificates.json")" == "none" ]] && ok "provider add: a type the firewall does not know (cloudflair) refused, nothing kept" || bad "provider add: unknown type kept (${out})"
 [[ "$(P '' provider for sub.acme9.org 2>/dev/null)" == "cf" ]] && ok "provider for: a subdomain's provider" || bad "provider for"
 P '' provider for nowhere.tld >/dev/null 2>&1 && bad "provider for: none is exit 1" || ok "provider for: none is exit 1"
 echo '{"name":"lab9","email":"ops@acme9.org"}' > "${FIX}/cfg/site.json"

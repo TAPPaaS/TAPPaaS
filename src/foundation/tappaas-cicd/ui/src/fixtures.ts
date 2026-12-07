@@ -13,6 +13,7 @@
 //   <dir>/cmdb/                  objects, relations, classes, sweep, show/, history/
 //   <dir>/config/                the records the console reads directly
 
+import { Resolve } from "./gopublic";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { ExecResult } from "../../lib/ts/src/exec";
@@ -464,6 +465,18 @@ export interface FixtureMode {
   site: FixtureSite;
   cmdb: FixtureCmdb;
   actor: string;
+  resolve: Resolve; // public DNS for the go-public check: public-dns.json
+}
+
+// public-dns.json: { "<name>": { "A": [...], "AAAA": [...] }, "*.<domain>": … };
+// a name not listed is answered by its domain's "*" entry, else no record.
+export function fixtureResolve(dir: string, overlay?: string): Resolve {
+  const f = overlay && existsSync(join(overlay, "public-dns.json")) ? join(overlay, "public-dns.json") : join(dir, "public-dns.json");
+  const doc = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as Record<string, Record<string, string[]>>) : {};
+  return async (name, type) => {
+    const hit = doc[name] ?? doc[`*.${name.split(".").slice(1).join(".")}`];
+    return hit?.[type] ?? [];
+  };
 }
 
 // The repository a build runs from: up from the build to its schemas.
@@ -527,5 +540,5 @@ export function openFixtures(env: Record<string, string | undefined>, stateDir: 
   const site = fixtureSite(dir, { recorded: true, journal, repoRoot: repo, phaseOf, overlay: env.CONSOLE_FIXTURES_OVERLAY });
   const cmdb = new FixtureCmdb(capturedCmdb(dir, real));
   cmdb.onSweep = () => site.note("apply", ["cmdb", "sweep", "--json"]);
-  return { dir, configDir, journal, site, cmdb, actor: env.CONSOLE_ACTOR ?? "operator" };
+  return { dir, configDir, journal, site, cmdb, actor: env.CONSOLE_ACTOR ?? "operator", resolve: fixtureResolve(dir, env.CONSOLE_FIXTURES_OVERLAY) };
 }

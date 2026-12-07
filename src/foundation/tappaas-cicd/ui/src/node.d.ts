@@ -146,6 +146,15 @@ declare module "os" {
 
 declare module "dns" {
   export function lookup(host: string, opts: { family: number }, cb: (err: Error | null, address: string) => void): void;
+  // gopublic.ts: public DNS asked directly, past the mothership's own resolver.
+  export namespace promises {
+    class Resolver {
+      constructor(opts?: { timeout?: number; tries?: number });
+      setServers(servers: string[]): void;
+      resolve4(name: string): Promise<string[]>;
+      resolve6(name: string): Promise<string[]>;
+    }
+  }
 }
 
 declare module "child_process" {

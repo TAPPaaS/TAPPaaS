@@ -64,6 +64,7 @@ PROVIDER_ALIASES = {
     "inwx": "dns_inwx",
     "gandi": "dns_gandi_livedns",
     "he": "dns_he",
+    "simply": "dns_simply",
 }
 
 

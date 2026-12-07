@@ -21,6 +21,7 @@ Read verbs only, redacted before they land here, in one ssh session to `cicd-hro
 | `cmdb/` | `objects.json`, `relations.json`, `classes.json`, `sweep.json`; `show/` and `history/` for the classes a page opens, a history cut to its latest 20 rows. Other objects' records are derived |
 | `cmdb/overlay.synthetic.json` | hand-kept, not captured, kept across a refresh: laid over `objects.json` (and those objects' `show/` records) per object id — conditions added (one of a type replaces the captured one), acknowledgements merged, root causes added. It holds the threat findings the capture has none of |
 | `config/` | the records the console reads directly: named files, never the whole directory |
+| `public-dns.json`, `reads/ca-manager-provider-list-json.out` | hand-kept, not captured: what public DNS answers for a name (a `*.<domain>` entry answers every name below it) and the DNS provider ca-manager holds, for Day 1's go-public check (`src/gopublic.ts`) |
 | `jobs/<slug>.preview.txt`, `.apply.txt` | hand-kept, not captured: what a job says in fixture mode. `<slug>` is the argv without `--apply`, `--check`, `--dry-run`, `--json`, or a prefix of it. A `.pace` beside one (`<first> <ms>`) says it line by line. The flows (`web/e2e/flows`) read them: tappaas4's removal, tappaas5's add, litellm's update |
 
 ## What the files hold

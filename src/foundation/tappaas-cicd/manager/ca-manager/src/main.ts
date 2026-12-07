@@ -12,6 +12,7 @@
 import { join } from "path";
 import { CL, GN, YW, die, guarded, info, requireOperator, warn } from "../../../lib/ts/src/cli";
 import { HelpSpec, checkArgs, renderHelp } from "../../../lib/ts/src/help";
+import { providerTypeProblem } from "../../../lib/ts/src/acme-providers";
 import { chmodGuarded, defaultConfigDir, readJsonObject, renameGuarded, simulating, unlinkGuarded, writeFileGuarded, writeJsonAtomic } from "../../../lib/ts/src/config-io";
 import {
   CA_DAYS,
@@ -480,6 +481,8 @@ const PROVIDER_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/;
 function providerAdd(store: Store, name: string, type: string, domains: string[], check: boolean): number {
   if (!PROVIDER_NAME.test(name)) die(`${name}: a provider's name is lower-case letters, digits and dashes`);
   if (!/^[a-z0-9_]+$/i.test(type)) die(`--type ${type}: a provider name or dns_ key`);
+  const unknown = providerTypeProblem(type);
+  if (unknown) die(`--type ${unknown}`);
   for (const d of domains) {
     const p = domainNeed(emptyDocFor(), d);
     if (p.kind === "refused") die(p.why);

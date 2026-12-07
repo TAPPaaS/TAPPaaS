@@ -1,0 +1,1 @@
+[Info] ✓ rossen: domains.dnsMode wildcard (environment-manager reconcile rossen --apply makes it live)
