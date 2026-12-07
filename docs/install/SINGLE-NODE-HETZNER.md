@@ -37,7 +37,10 @@ Choose **6**, *install TAPPaaS on a rented server (Hetzner)*, and answer:
 - the server's **address**, the **additional address** and its **virtual MAC**;
 - the **branch**: keep **stable**, the released version (another branch or repository: see
   the install overview);
-- the **site's name**, and its **size**: **small** for a test system, **medium** for a site people
+- the **site's name**, the **organisation** that controls it (keep the site's name) and its
+  **domain** (blank gives `<site>.home.arpa`, which needs nothing public; a domain of your own
+  can be made public later);
+- its **size**: **small** for a test system, **medium** for a site people
   use (a server with 64 GB of memory carries it).
 
 If the script says it cannot reach the rescue system, wait: it gives a server that is still
