@@ -554,6 +554,13 @@ rn_drain_node() {
         error "Quorum check failed for ${node}: only ${active:-0} alive cluster node(s) (need >=2)"
         return 1
     fi
+    # Alive is not enough: two nodes are both alive, yet the one left behind
+    # has half the votes. Without quorum it fences itself when it runs HA
+    # guests, so nothing is moved and the node waits for a third vote.
+    if ! rn_quorate_without "$node"; then
+        warn "  ${node}: the cluster would lose quorum while it is away — left as it is (a third vote, a QDevice, makes it safe)"
+        return 3
+    fi
     info "  ${GN}✓${CL} HA quorum OK (${active} alive)"
 
     # The firewall must land where the WAN is, or the internet goes down.

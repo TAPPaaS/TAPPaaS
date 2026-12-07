@@ -37,6 +37,7 @@ SSH_LOG="${WORK}/ssh.log"; : > "${SSH_LOG}"
 # ── Stubs: quorum OK, drain never completes, record every ssh command ──
 sleep() { :; }                                   # no real waiting
 rn_ha_active_count()       { echo 2; }           # quorum OK (>=2)
+rn_quorate_without() { :; }   # three votes: a node may leave
 rn_latest_kernel()         { echo "6.1.0-test"; }
 rn_node_fqdn()             { echo "$1"; }
 havm_ha_services_on_node() { echo "vm:100"; }    # a VM never drains off → timeout
@@ -71,6 +72,7 @@ fi
     LOG="${WORK}/m.log"; : > "${LOG}"; N="${WORK}/m.n"; echo 0 > "${N}"
     sleep() { :; }
     rn_ha_active_count() { echo 2; }
+    rn_quorate_without() { :; }   # three votes: a node may leave
     rn_latest_kernel()   { echo ""; }
     rn_node_fqdn()       { echo "$1"; }
     rn_wait_for_node()   { return 1; }           # stop right after the reboot
@@ -112,6 +114,7 @@ fi
 # Shared stubs for a node that drains and reboots cleanly.
 scenario_common() {
     rn_ha_active_count()          { echo 2; }
+    rn_quorate_without() { :; }   # three votes: a node may leave
     rn_latest_kernel()            { echo "6.1.0-test"; }
     rn_running_kernel()           { echo "6.1.0-test"; }
     rn_node_fqdn()                { echo "$1"; }
@@ -200,6 +203,7 @@ check_targets ""        n1 vm:110 "n1 n2"       # its only partner is down
     LOG="${WORK}/g.log"; : > "${LOG}"
     sleep() { :; }
     rn_ha_active_count() { echo 2; }
+    rn_quorate_without() { :; }   # three votes: a node may leave
     rn_latest_kernel()   { echo ""; }
     rn_node_fqdn()       { echo "$1"; }
     havm_ha_services_on_node() { printf 'vm:110 n1 started\nvm:111 n1 started\n'; }
@@ -297,6 +301,7 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
     LOG="${WORK}/c.log"; : > "${LOG}"; MOVED="${WORK}/moved"; : > "${MOVED}"
     sleep() { :; }
     rn_ha_active_count() { echo 2; }
+    rn_quorate_without() { :; }   # three votes: a node may leave
     rn_latest_kernel()   { echo ""; }
     rn_node_fqdn()       { echo "$1"; }
     rn_host_guests()     { :; }
@@ -372,6 +377,7 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
 
     # The drain itself, in the update window: vm:110 cannot move live to n3.
     rn_ha_active_count()    { echo 2; }
+    rn_quorate_without()    { [[ "${FAKE_NOQUORUM:-0}" != 1 ]]; }
     rn_host_guests()        { :; }
     rn_ha_left_on_node()    { :; }
     rn_live_unsafe_guests() { [[ "$(cat "${F}/where")" == n1 ]] && echo "vm:110 network → n3"; return 0; }
@@ -384,6 +390,12 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
     [[ "${order}" == "set vm:110 --state stopped;node-maintenance enable n1;relocate vm:110 n3;set vm:110 --state started;set vm:110 --state started;" ]] \
         && pass "…in the order stop, maintenance, relocate, start" || fail "cold move order: ${order}"
     grep -qx n1 "${F}/maint" && pass "…and n1 stays in maintenance for its reboot" || fail "n1 not in maintenance after the drain"
+
+    # Two votes: both nodes alive, but the one left would lose quorum.
+    reset_fake; rc=0; FAKE_NOQUORUM=1 RN_COLD_MOVE_OK=1 rn_drain_node n1 >/dev/null 2>&1 || rc=$?
+    [[ ${rc} -eq 3 && ! -s "${F}/maint" ]] && ! grep -qE 'relocate|--state' "${F}/log" \
+        && pass "two votes: the node is left as it is, nothing moved, no maintenance (rc 3)" \
+        || fail "no quorum without the node: rc=${rc}; $(tr '\n' ';' < "${F}/log")"
 
     # The move never happens: the guest must be started again, maintenance lifted.
     reset_fake; rc=0; RN_DRAIN_MAX=20 FAKE_BROKEN=1 RN_COLD_MOVE_OK=1 rn_drain_node n1 >/dev/null 2>&1 || rc=$?
@@ -489,6 +501,7 @@ read -r _p _f < "${WORK}/sub.counts" && PASS=${_p} && FAIL=${_f}
     LOG="${WORK}/w.log"
     sleep() { :; }
     rn_ha_active_count() { echo 2; }
+    rn_quorate_without() { :; }   # three votes: a node may leave
     rn_latest_kernel()   { echo ""; }
     rn_live_unsafe_guests() { :; }
     rn_host_guests()     { :; }
