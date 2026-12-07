@@ -109,6 +109,37 @@ EOF
     if [[ -s "${_state}" ]]; then bad "maintenance history not cleared"
     else ok "maintenance history cleared"; fi
 
+    # --repair sweeps as soon as a service is moving, before the threshold: a
+    # failback blocked by a stale cloud-init volume freezes the guest every retry.
+    _sweep="${_tmp}/sweep"; _calls="${_tmp}/sweep.calls"
+    printf '#!/usr/bin/env bash\necho "$*" >> %q\n' "${_calls}" > "${_sweep}"; chmod +x "${_sweep}"
+    _chr() {  # _chr <expected-rc> <label> [extra args...]: --repair with the stub sweep
+        local want="$1" label="$2"; shift 2
+        local got=0
+        TAPPAAS_HA_STATUS_FILE="${_status}" TAPPAAS_HA_STATE="${_state}" TAPPAAS_CI_SWEEP="${_sweep}" \
+            "$CHH" --quiet --repair "$@" >/dev/null 2>&1 || got=$?
+        if [[ "$got" -eq "$want" ]]; then ok "${label}"; else bad "${label} (rc ${got}, want ${want})"; fi
+    }
+    : > "${_state}"; : > "${_calls}"
+    cat >"${_status}" <<'EOF'
+service vm:130 (tappaas2, migrate)
+service vm:140 (tappaas2, migrate)
+EOF
+    _chr 0 "--repair, new 'migrate' → exit 0 (within threshold)" --threshold 600
+    if [[ "$(cat "${_calls}")" == "--execute --quiet" ]]; then ok "--repair sweeps once at the first sight of a move"
+    else bad "early sweep calls: '$(cat "${_calls}")'"; fi
+    : > "${_calls}"
+    TAPPAAS_HA_STATUS_FILE="${_status}" TAPPAAS_HA_STATE="${_state}" TAPPAAS_CI_SWEEP="${_sweep}" \
+        "$CHH" --quiet >/dev/null 2>&1 || true
+    if [[ ! -s "${_calls}" ]]; then ok "without --repair no sweep runs"; else bad "sweep ran without --repair"; fi
+    cat >"${_status}" <<'EOF'
+service vm:130 (tappaas1, freeze)
+service vm:140 (tappaas1, started)
+EOF
+    : > "${_state}"; : > "${_calls}"
+    _chr 0 "--repair, nothing moving → exit 0"
+    if [[ ! -s "${_calls}" ]]; then ok "no sweep when nothing is moving"; else bad "sweep ran with nothing moving"; fi
+
     rm -rf -- "${_tmp}"
 else
     bad "check-ha-health.sh not executable"

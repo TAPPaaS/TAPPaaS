@@ -157,6 +157,7 @@ STATE_PATH=$(ensure_state_file) || die "Cannot write a state file (tried ${STATE
 new_state=""
 wedged=0
 transitioning=0
+moving=0
 
 while read -r sid node state; do
     [[ -n "${sid}" ]] || continue
@@ -167,6 +168,7 @@ while read -r sid node state; do
     fi
 
     transitioning=1
+    case "${state}" in migrate|relocate) moving=1 ;; esac
 
     # First seen in this transitional state, or continuing an earlier one?
     first_seen=$(awk -F'\t' -v s="${sid}" -v st="${state}" \
@@ -208,6 +210,30 @@ done < <(printf '%s\n' "${maint_nodes}")
 # or node that settles forgets its history and gets a fresh grace period.
 printf '%s' "${new_state}" > "${STATE_PATH}"
 
+# The sweep: TAPPAAS_CI_SWEEP stands in for it in the offline tests.
+find_sweep() {
+    local cluster_dir
+    if [[ -n "${TAPPAAS_CI_SWEEP:-}" ]]; then
+        printf '%s' "${TAPPAAS_CI_SWEEP}"
+    elif cluster_dir=$(get_module_dir cluster 2>/dev/null) && [[ -x "${cluster_dir}/cloudinit-orphans.sh" ]]; then
+        printf '%s' "${cluster_dir}/cloudinit-orphans.sh"
+    elif [[ -x /home/tappaas/TAPPaaS/src/foundation/cluster/cloudinit-orphans.sh ]]; then
+        printf '%s' /home/tappaas/TAPPaaS/src/foundation/cluster/cloudinit-orphans.sh
+    else
+        return 1
+    fi
+}
+
+# A move back blocked by a stale cloud-init volume is retried every few seconds,
+# freezing the guest each time. The sweep frees only volumes whose VM lives on
+# another node, so --repair runs it as soon as a service is seen moving; the
+# alert still waits for the threshold.
+if [[ "${REPAIR}" -eq 1 && "${wedged}" -eq 0 && "${moving}" -eq 1 ]]; then
+    if early_sweep=$(find_sweep); then
+        "${early_sweep}" --execute --quiet || warn "the cloud-init sweep did not complete cleanly"
+    fi
+fi
+
 ###############################################################################
 # Report / repair
 ###############################################################################
@@ -231,12 +257,7 @@ if [[ "${REPAIR}" -eq 0 ]]; then
     exit 2
 fi
 
-sweep=""
-if cluster_dir=$(get_module_dir cluster 2>/dev/null) && [[ -x "${cluster_dir}/cloudinit-orphans.sh" ]]; then
-    sweep="${cluster_dir}/cloudinit-orphans.sh"
-elif [[ -x /home/tappaas/TAPPaaS/src/foundation/cluster/cloudinit-orphans.sh ]]; then
-    sweep=/home/tappaas/TAPPaaS/src/foundation/cluster/cloudinit-orphans.sh
-fi
+sweep="$(find_sweep)" || sweep=""
 
 if [[ -z "${sweep}" ]]; then
     error "cloudinit-orphans.sh not found — cannot auto-repair"

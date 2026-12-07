@@ -1276,7 +1276,7 @@ in
     description = "Periodic trigger for check-ha-health";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnBootSec = "10min";          # let the cluster settle after a reboot
+      OnBootSec = "2min";           # soon after an HA recovery restarted this VM
       OnUnitActiveSec = "5min";
       RandomizedDelaySec = "30s";
     };
