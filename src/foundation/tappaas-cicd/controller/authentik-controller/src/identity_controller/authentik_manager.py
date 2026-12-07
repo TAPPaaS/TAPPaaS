@@ -1008,6 +1008,16 @@ class AuthentikManager:
             return existing["pk"]
         return self._post_json("/stages/deny/", body)["pk"]
 
+    def _policy_target(self, target_pk: str) -> str:
+        """The id to write as a policy binding's target. Reads give a flow-stage
+        binding by its own pk; Authentik 2026.11 resolves a written target by
+        the base policy-binding-model id only (2026.8 took either), so a
+        flow-stage binding is written by its ``policybindingmodel_ptr_id``.
+        Other targets (applications) are their base id already."""
+        rows = self._get_json("/flows/bindings/", page_size=1000).get("results", [])
+        b = next((r for r in rows if r.get("pk") == target_pk), None)
+        return (b or {}).get("policybindingmodel_ptr_id") or target_pk
+
     def _policy_binding_ensure(self, target_pk: str, policy_pk: str) -> bool:
         """Bind a policy to a target (here a flow-stage binding). True if created.
 
@@ -1018,7 +1028,7 @@ class AuthentikManager:
             if b.get("target") == target_pk and b.get("policy") == policy_pk:
                 return False
         self._post_json("/policies/bindings/", {
-            "target": target_pk, "policy": policy_pk, "order": 0,
+            "target": self._policy_target(target_pk), "policy": policy_pk, "order": 0,
             "enabled": True, "negate": False, "timeout": 30,
         })
         return True
@@ -1327,9 +1337,12 @@ class AuthentikManager:
         mine = next((b for b in rows if b.get("target") == flow_pk and b.get("stage") == stage_pk), None)
         if mine:
             self._patch_json(f"/flows/bindings/{mine['pk']}/", body)
-            pk = mine["pk"]
+            made = mine
         else:
-            pk = self._post_json("/flows/bindings/", body)["pk"]
+            made = self._post_json("/flows/bindings/", body)
+        pk = made["pk"]
+        # Written by the base id, read back by pk (see _policy_target).
+        target = made.get("policybindingmodel_ptr_id") or pk
         # The login's binding policies come along: the stock flow skips its
         # password stage by one when the identification stage took the password.
         pols = self._get_json("/policies/bindings/", page_size=1000).get("results", [])
@@ -1338,7 +1351,7 @@ class AuthentikManager:
         key = lambda b: (b.get("policy"), b.get("group"), b.get("user"))  # noqa: E731
         for b in want:
             copy = {k: b[k] for k in self._POLICY_BINDING_COPY if k in b}
-            copy["target"] = pk
+            copy["target"] = target
             same = next((h for h in have if key(h) == key(b)), None)
             if same:
                 self._patch_json(f"/policies/bindings/{same['pk']}/", copy)

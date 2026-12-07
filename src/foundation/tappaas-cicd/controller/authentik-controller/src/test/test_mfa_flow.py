@@ -182,6 +182,29 @@ class TestSigninFlowEnsure(unittest.TestCase):
         self.assertEqual(len(pol), 1)
         self.assertEqual((pol[0]["policy"], pol[0]["target"], pol[0]["timeout"]), ("POL", "NEWB", 30))
 
+    def test_a_binding_policy_is_written_by_the_base_id(self):
+        # Authentik 2026.11 resolves a written target by the base
+        # policy-binding-model id only; reads give the stage binding's pk.
+        r = _site_login()
+        r[("GET", "/flows/bindings/")]["results"].append(
+            {"pk": "MINE20", "policybindingmodel_ptr_id": "PBM20",
+             "target": "SIGNIN", "stage": "PASS", "order": 20})
+        r[("GET", "/policies/bindings/")]["results"].append(
+            {"pk": "PB2", "target": "MINE20", "policy": "POL", "order": 0})
+        mgr, calls = _make_manager(r)
+        mgr.mfa_signin_flow_ensure("VALIDATE")
+        patch = next(c["json"] for c in calls
+                     if c["method"] == "PATCH" and c["path"] == "/policies/bindings/PB2/")
+        self.assertEqual(patch["target"], "PBM20")
+        self.assertEqual(_posted(calls, "/policies/bindings/"), [])
+
+    def test_a_new_binding_policy_targets_the_new_bindings_base_id(self):
+        r = _site_login()
+        r[("POST", "/flows/bindings/")] = {"pk": "NEWB", "policybindingmodel_ptr_id": "NEWPBM"}
+        mgr, calls = _make_manager(r)
+        mgr.mfa_signin_flow_ensure("VALIDATE")
+        self.assertEqual(_posted(calls, "/policies/bindings/")[0]["target"], "NEWPBM")
+
     def test_a_stage_no_longer_in_the_site_login_is_unbound(self):
         r = _site_login()
         r[("GET", "/flows/bindings/")]["results"].append(
