@@ -8,14 +8,22 @@
 # debianhost, the satellite); it gives the vote that keeps the survivor running.
 #
 # Usage:
-#   qdevice.sh add <host> [--user <u>] [--force]
-#   qdevice.sh remove [--user <u>]
+#   qdevice.sh add <host> [--user <u>] [--via <node>] [--force]
+#   qdevice.sh remove [--user <u>] [--via <node>]
 #   qdevice.sh status
 #
 #   <host>      the qnetd machine's address, reachable from the nodes (TCP 5403)
 #   --user <u>  how the mothership logs in to it (default tappaas, with sudo;
 #               root works too)
+#   --via <n>   reach the host through node <n> (an ssh jump): a QDevice on the
+#               provider's private network beside the vSwitch, which the nodes
+#               route to and the mothership does not. Without it: directly when
+#               the mothership reaches the host, else through the first node.
 #   --force     also on an odd number of nodes, which Proxmox does not support
+#
+# A Hetzner cloud server has only root: create it with the mothership's public
+# key (Security → SSH keys) and give --user root. The nodes must reach it on
+# TCP 5403; add checks that before it changes anything on them.
 #
 # add: installs corosync-qnetd on the host and corosync-qdevice on every node,
 # lets the first node log in to the host as root for `pvecm qdevice setup` (it
@@ -31,14 +39,18 @@ set -euo pipefail
 
 # shellcheck source=/home/tappaas/bin/common-install-routines.sh
 . "${TAPPAAS_BIN:-/home/tappaas/bin}/common-install-routines.sh"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=lib/qdevice-lib.sh disable=SC1091
+. "${SCRIPT_DIR}/lib/qdevice-lib.sh"
 
 VERB="${1:-}"; shift || true
-HOST=""; HUSER="tappaas"; FORCE=0
+HOST=""; HUSER="tappaas"; FORCE=0; VIA=""; VIA_GIVEN=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --user) HUSER="${2:?--user needs a name}"; shift 2 ;;
+        --via) VIA_GIVEN="${2:?--via needs a node}"; shift 2 ;;
         --force) FORCE=1; shift ;;
-        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
         -*) die "unknown option '$1'" ;;
         *) HOST="$1"; shift ;;
     esac
@@ -50,7 +62,31 @@ N1="${NODES[0]}"
 node_ssh() { local n="$1"; shift; ssh -n -o BatchMode=yes -o ConnectTimeout=10 "root@${n}.${MGMT:-mgmt}.internal" "$@"; }
 host_ssh() {
     local sudo=""; [[ "${HUSER}" == "root" ]] || sudo="sudo"
-    ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "${HUSER}@${HOST}" "${sudo} bash -s"
+    local -a jump=(); read -ra jump <<< "$(qd_jump_opts "${VIA}" "${MGMT:-mgmt}")"
+    ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new ${jump[@]+"${jump[@]}"} "${HUSER}@${HOST}" "${sudo} bash -s"
+}
+# Does a port answer on the host — from here, or from a node?
+reach_here() { timeout 6 bash -c "exec 3<>/dev/tcp/${HOST}/22" 2>/dev/null; }
+reach_from() { node_ssh "$1" "timeout 6 bash -c 'exec 3<>/dev/tcp/${HOST}/$2'" 2>/dev/null; }
+# Settle VIA: as given, directly, or through the first node. With "soft" an
+# unreachable host is a warning (cleanup only), else the run stops.
+pick_way() {
+    local d=0 n=0 soft="${1:-}"
+    if [[ -z "${VIA_GIVEN}" ]]; then
+        reach_here && d=1
+        [[ "${d}" == 1 ]] || { reach_from "${N1}" 22 && n=1; }
+    fi
+    if ! VIA="$(qd_choose_via "${VIA_GIVEN}" "${d}" "${n}" "${N1}")"; then
+        [[ "${soft}" == soft ]] && { VIA=""; return 0; }
+        die "${HOST} does not answer on ssh, neither from the mothership nor from ${N1} — is it up, and on a network the nodes route to?"
+    fi
+    [[ -z "${VIA}" ]] || info "  ${HOST} is reached through ${VIA}"
+}
+# The mothership must log in before anything changes; say how when it cannot.
+check_login() {
+    printf 'true\n' | host_ssh >/dev/null 2>&1 && return 0
+    local key; key="$(cat ~/.ssh/id_ed25519.pub 2>/dev/null || cat ~/.ssh/id_rsa.pub 2>/dev/null || true)"
+    die "$(qd_login_hint "${HOST}" "${HUSER}" "${key}")"
 }
 n1_key() { node_ssh "${N1}" "cat /root/.ssh/id_rsa.pub" 2>/dev/null; }
 # The first node's root login on the QDevice host is needed only while
@@ -85,9 +121,10 @@ case "${VERB}" in
         ;;
 
     add)
-        [[ -n "${HOST}" ]] || die "Usage: qdevice.sh add <host> [--user <u>] [--force]"
+        [[ -n "${HOST}" ]] || die "Usage: qdevice.sh add <host> [--user <u>] [--via <node>] [--force]"
         if has_qdevice; then
             info "${GN}✓${CL} the cluster already has a QDevice — nothing to do (qdevice.sh remove to replace it)"
+            pick_way soft
             drop_n1_key "$(n1_key)"
             exit 0
         fi
@@ -96,6 +133,8 @@ case "${VERB}" in
             die "${n} nodes: Proxmox supports a QDevice only on an even number of nodes (an odd cluster has a majority already) — --force to add it anyway"
         fi
         info "${BOLD}QDevice on ${HOST}${CL} for ${n} node(s): ${NODES[*]}"
+        pick_way
+        check_login
 
         n1key="$(n1_key)" || die "could not read ${N1}'s root key"
         info "  installing corosync-qnetd on ${HOST}, and ${N1}'s root key there (for pvecm's setup only)"
@@ -112,6 +151,10 @@ EOF
             info "  installing corosync-qdevice on ${n}"
             node_ssh "${n}" "command -v corosync-qdevice >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq corosync-qdevice >/dev/null" \
                 || die "could not install corosync-qdevice on ${n}"
+        done
+        # Every node votes through the QDevice: each must reach qnetd on TCP 5403.
+        for n in "${NODES[@]}"; do
+            reach_from "${n}" 5403 || die "${n} does not reach ${HOST} on TCP 5403 — its route to the QDevice's network, or the host's firewall; pvecm setup not run"
         done
         # The host's current key, not one an earlier machine at the address left.
         node_ssh "${N1}" "ssh-keygen -R '${HOST}' >/dev/null 2>&1; ssh-keyscan -q -T 10 '${HOST}' >> /root/.ssh/known_hosts 2>/dev/null"
@@ -136,6 +179,7 @@ EOF
         node_ssh "${N1}" "pvecm qdevice remove </dev/null" || die "pvecm qdevice remove failed"
         has_qdevice && die "remove ran, but pvecm status still shows a QDevice"
         if [[ -n "${HOST}" ]]; then
+            pick_way soft
             drop_n1_key "$(n1_key)"
         else
             warn "  the QDevice's host is not in corosync's config — check its /root/.ssh/authorized_keys for ${N1}'s root key"
@@ -145,6 +189,6 @@ EOF
         ;;
 
     *)
-        die "Usage: qdevice.sh add <host> [--user <u>] [--force] | remove [--user <u>] | status"
+        die "Usage: qdevice.sh add <host> [--user <u>] [--via <node>] [--force] | remove [--user <u>] [--via <node>] | status"
         ;;
 esac

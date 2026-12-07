@@ -82,7 +82,8 @@ config-storage.sh,cluster/,
 install-platform.sh,cluster/,Create-TAPPaaS-VM.sh; zone-manager; caddy-manager; rules-manager; install-module.sh
 install.sh,cluster/,zones.json
 lan-uplink.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh; lan-uplink-lib.sh; lan-bond-lib.sh; vswitch-lib.sh; site-manager; switch-manager
-qdevice.sh,cluster/,common-install-routines.sh; site.json
+qdevice-lib.sh,cluster/lib/,
+qdevice.sh,cluster/,common-install-routines.sh; lib/qdevice-lib.sh; site.json
 reboot-cluster.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh
 reboot-node.sh,cluster/,common-install-routines.sh; reboot-node-lib.sh; site-manager
 reconcile-storage-nodes.sh,cluster/,common-install-routines.sh

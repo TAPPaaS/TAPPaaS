@@ -442,6 +442,20 @@ else
     fail "lib/test-bootstrap-join.sh not found or not executable"
 fi
 
+# qdevice.sh reaches the QDevice's host directly or through a node, and stops
+# before changing anything when it cannot log in or a node lacks TCP 5403.
+info "${BOLD}Test 2c3: qdevice.sh reaches its host through a node${CL}"
+if [[ -x "${SCRIPT_DIR}/lib/test-qdevice-lib.sh" ]]; then
+    if qd_out=$("${SCRIPT_DIR}/lib/test-qdevice-lib.sh" 2>&1 </dev/null); then
+        pass "$(tail -1 <<< "${qd_out}")"
+    else
+        fail "qdevice.sh unit tests failed"
+        indent <<< "${qd_out}"
+    fi
+else
+    fail "lib/test-qdevice-lib.sh not found or not executable"
+fi
+
 # When install-platform.sh stops, the re-run line repeats the real arguments.
 info "${BOLD}Test 2d: install re-run line repeats the install's arguments${CL}"
 if [[ -x "${SCRIPT_DIR}/lib/test-install-rerun-hint.sh" ]]; then
