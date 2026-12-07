@@ -99,7 +99,7 @@ if [ -d TAPPaaS/.git ]; then
   git -C TAPPaaS fetch origin --tags >>"$BOOTSTRAP_LOG" 2>&1 || true
 else
   msg_info "Cloning TAPPaaS repository $REPOTOCLONE ..."
-  git clone "$REPOTOCLONE" >>"$BOOTSTRAP_LOG" 2>&1
+  git clone "$REPOTOCLONE" TAPPaaS >>"$BOOTSTRAP_LOG" 2>&1
 fi
 msg_info "switching to branch $BRANCH..."
 cd TAPPaaS || exit 1

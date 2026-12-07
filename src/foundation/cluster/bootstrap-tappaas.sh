@@ -52,6 +52,9 @@
 # the first question's answer):
 #   --install | --no-install start it over ssh when the node is up, or not
 #   --branch <b>             the release line to install (default: stable)
+#   --repo <url>             the repository to install from (default:
+#                            https://codeberg.org/TAPPaaS/TAPPaaS, or TAPPAAS_REPO):
+#                            a Forgejo or Codeberg repository, e.g. a fork
 #   --organization <org>     the organisation controlling the Site (default: the
 #                            Site name)
 #   --domain <d>             the Site's domain (default: <site>.home.arpa)
@@ -145,7 +148,7 @@ ISO="" ISO_FETCH=0 OUT="" EMAIL="" COUNTRY="" KEYBOARD="" TIMEZONE="" PASSWORD="
   PASSWORD_FILE="" DISK="" FQDN="" FILESYSTEM="zfs" ISO_SHA256=""
 SSH_KEYS=()
 DISKS=()
-LOG="" USE="" PXE_IFACE="" NODE_IP="" BRANCH="" SITE_CODE="" ORG="" DOMAIN="" SIZE=""
+LOG="" USE="" PXE_IFACE="" NODE_IP="" BRANCH="" REPO_URL="${TAPPAAS_REPO:-}" SITE_CODE="" ORG="" DOMAIN="" SIZE=""
 # How the target boots the image, the stick, and whether to install: asked up front
 # when not given, so nothing is asked once the build has started.
 BOOT="" STICK="" YES=0 INSTALL_ANSWER="" SHOW_TOKEN="" SUDO_KEEP="" WANT_INSTALL=0
@@ -174,6 +177,7 @@ while [[ $# -gt 0 ]]; do
     --iface)         PXE_IFACE="${2:?}"; shift 2 ;;
     --node)          NODE_IP="${2:?}"; shift 2 ;;
     --branch)        BRANCH="${2:?}"; shift 2 ;;
+    --repo)          REPO_URL="${2:?}"; shift 2 ;;
     --site)          SITE_CODE="${2:?}"; shift 2 ;;
     --organization)  ORG="${2:?}"; shift 2 ;;
     --domain)        DOMAIN="${2:?}"; shift 2 ;;
@@ -334,7 +338,17 @@ prompt() {
 # container: it needs the machine's USB ports and network. What differs by
 # platform is kept to net_info, sticks_read, stick_write and pxe_stage; another
 # platform is another case in each.
-INSTALL_REPO="https://codeberg.org/TAPPaaS/TAPPaaS/raw/branch/"
+# raw_base <repository> — the address files are fetched from: <repository>/raw/branch/.
+# Takes a Forgejo/Codeberg repository's address (a trailing / or .git, or a raw base
+# already, is fine); prints nothing and fails for anything else.
+raw_base() {
+  local r="${1%/}"
+  r="${r%/raw/branch}"; r="${r%.git}"
+  [[ "$r" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || return 1
+  echo "${r}/raw/branch/"
+}
+INSTALL_REPO="$(raw_base "${REPO_URL:-https://codeberg.org/TAPPaaS/TAPPaaS}")" \
+  || die "not a repository address (https://<forge>/<owner>/<repository>): ${REPO_URL}"
 
 # net_info [<interface>] — NET_IF, NET_IP, NET_PREFIX: default-route interface unless named.
 net_info() {
@@ -1274,6 +1288,7 @@ ask_up_front() {
       [[ -n "$SHOW_TOKEN" ]] || SHOW_TOKEN=0
     fi
     [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || die "not a branch: ${BRANCH}"
+    [[ -z "$REPO_URL" ]] || info "Installing from ${INSTALL_REPO%/raw/branch/}, branch ${BRANCH}"
     [[ "$SITE_CODE" =~ ^[a-z0-9-]{1,15}$ ]] || die "the Site name is lowercase, at most 15 characters: ${SITE_CODE}"
     [[ "$ORG" =~ ^[a-z0-9-]+$ ]] || die "the Organisation name is lowercase: ${ORG}"
     [[ -z "$DOMAIN" || "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || die "not a domain: ${DOMAIN}"

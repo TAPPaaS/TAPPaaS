@@ -134,7 +134,10 @@ ORG=""               # default organization/environment/zone name (default: NAME
 DOMAIN=""            # accepted, NOT written to site.json (per-environment)
 SIZE=""              # small|medium|large; empty keeps the existing value (ADR-044)
 BRANCH="stable"
-UPSTREAM_GIT="codeberg.org/TAPPaaS/TAPPaaS"
+# Default: where the checkout was cloned from (bootstrap may install from a fork).
+UPSTREAM_GIT="$(git -C /home/tappaas/TAPPaaS remote get-url origin 2>/dev/null || true)"
+UPSTREAM_GIT="${UPSTREAM_GIT#https://}"; UPSTREAM_GIT="${UPSTREAM_GIT%.git}"
+[[ "$UPSTREAM_GIT" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || UPSTREAM_GIT="codeberg.org/TAPPaaS/TAPPaaS"
 EMAIL=""
 PRIMARY_NODE_OVERRIDE=""
 UPDATE_SCHEDULE="daily"

@@ -87,6 +87,8 @@ while [[ $# -gt 0 ]]; do
     *) error "Unknown argument: $1"; usage; exit 2 ;;
   esac
 done
+# The git address cicd clones: the repository the files are fetched from.
+CLONE_URL="${REPO%/}"; CLONE_URL="${CLONE_URL%/raw/branch}.git"
 [[ $EUID -eq 0 ]] || die "Must run as root on the first PVE node."
 [[ -t 0 && -t 1 ]] || INTERACTIVE=0
 command -v qm >/dev/null || die "qm not found — run this on a Proxmox node."
@@ -245,7 +247,7 @@ print_manual_cicd() { # print_manual_cicd <vmid> <domain>
   1. ${BL}ssh tappaas@tappaas-cicd${CL}   (or its DHCP address; see 'qm guest cmd ${cicdid} network-get-interfaces')
   2. Bootstrap the checkout + system config:
         ${BL}curl -fsSL ${REPO}${BRANCH}/src/foundation/tappaas-cicd/bootstrap.sh -o /tmp/bootstrap.sh${CL}
-        ${BL}bash /tmp/bootstrap.sh "https://codeberg.org/TAPPaaS/TAPPaaS.git" "${BRANCH}"${CL}
+        ${BL}bash /tmp/bootstrap.sh "${CLONE_URL}" "${BRANCH}"${CL}
         ${BL}sudo reboot${CL}   (then reconnect)
   3. Install the platform tooling:
         ${BL}cd TAPPaaS/src/foundation/tappaas-cicd${CL}
@@ -354,7 +356,7 @@ build_cicd() {
 
   # B.1 — clone the repo + rebuild the NixOS system (bootstrap.sh).
   info_n "Running bootstrap.sh on cicd (git clone + nixos-rebuild switch), 5-15 minutes"
-  if ! cicd_ssh "curl -fsSL '${REPO}${BRANCH}/src/foundation/tappaas-cicd/bootstrap.sh' -o /tmp/bootstrap.sh && bash /tmp/bootstrap.sh 'https://codeberg.org/TAPPaaS/TAPPaaS.git' '${BRANCH}'"; then
+  if ! cicd_ssh "curl -fsSL '${REPO}${BRANCH}/src/foundation/tappaas-cicd/bootstrap.sh' -o /tmp/bootstrap.sh && bash /tmp/bootstrap.sh '${CLONE_URL}' '${BRANCH}'"; then
     warn "bootstrap.sh failed on cicd. Finish manually:"
     print_manual_cicd "$cicdid" "$dom"
     return 1
