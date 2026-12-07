@@ -343,7 +343,7 @@ function DoIt({ w, path, answers, state, reread }: { w: EnvWizard; path: string;
         </Section>
       ))}
       {end?.kind === "wait" ? <p className="small">Now waiting for {end.who}. Open this wizard again afterwards and press Do it: it goes on from there.</p> : null}
-      {end?.kind === "finished" ? <p>Every step is done: it is set up.</p> : null}
+      {end?.kind === "finished" ? <p>Every step is done.</p> : null}
       {end?.kind === "failed" ? <p className="readstate readstate-fail" role="status">{end.why}</p> : null}
       {!state.finished && operator ? (
         <div className="env-doit">

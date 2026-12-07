@@ -107,5 +107,14 @@ check(s.will.length === 0 && s.waits?.startsWith("you, to hand over") === true &
 n = nextOf(off("environment", true), "devops-manager", new Set(["user:", "forge:"]));
 check(n.kind === "wait" && n.step.id === "seats", "handed over: user remove, the forge teams, then it waits for the owner seats");
 
+console.log("== Reset a password: one step with nothing in the CMDB to tick it ==");
+const reset: WizardState = { manager: "foundation-manager", answered: true, missing: [], invalid: [], next: "link", finished: false, problems: [],
+  steps: [step("link", { title: "A new password link", manager: "foundation-manager", verb: "user recovery-link", runs: [run({ "@name": "anna", "--valid-for": "3d" }, "a password link for anna, which works once", null)] })] };
+n = nextOf(reset, "foundation-manager", new Set());
+check(n.kind === "run" && n.bin === "foundation-manager" && n.run.values?.["@name"] === "anna", "its link is what Do it runs");
+check(nextOf(reset, "foundation-manager", new Set(["link:"])).kind === "finished", "…once applied, finished: no wait for a tick that never comes");
+s = summaryOf(reset, "foundation-manager");
+check(s.will.length === 1 && s.waits === null && s.done.length === 0, "…the summary: the link, and nothing it waits for");
+
 console.log(`Results: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
