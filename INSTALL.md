@@ -22,6 +22,21 @@ Details on how to do this can be found in the 4 guides in the table
 A single node system can grow into a cluster: more machines, disks and switches are added from
 the console later.
 
+## Another branch or repository
+
+The guides install **stable**, the released version. To install a version that is not released
+yet, download the script from the branch you want and give the same branch to the script:
+
+```bash
+curl -fsSL "https://codeberg.org/TAPPaaS/TAPPaaS/raw/branch/main/src/foundation/cluster/bootstrap-tappaas.sh" -o bootstrap-tappaas.sh && chmod +x bootstrap-tappaas.sh
+./bootstrap-tappaas.sh --branch main
+```
+
+`main` is the newest work, tested but not released. To install from another repository, such as
+a fork, download the script from it the same way and add `--repo https://<forge>/<owner>/<repository>`
+(or set `TAPPAAS_REPO`). It must be a Forgejo or Codeberg repository that can be read without
+signing in.
+
 ## Appendices
 
 The guides above are kept short. The appendices hold the detail behind them:

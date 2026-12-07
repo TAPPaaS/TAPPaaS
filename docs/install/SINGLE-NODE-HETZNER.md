@@ -35,7 +35,8 @@ Choose **6**, *install TAPPaaS on a rented server (Hetzner)*, and answer:
 
 - your **admin email** and a **root password**;
 - the server's **address**, the **additional address** and its **virtual MAC**;
-- the **branch**: keep **stable**, the released version;
+- the **branch**: keep **stable**, the released version (another branch or repository: see
+  the install overview);
 - the **site's name**, and its **size**: **small** for a test system, **medium** for a site people
   use (a server with 64 GB of memory carries it).
 
