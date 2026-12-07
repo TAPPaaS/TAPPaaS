@@ -1,30 +1,30 @@
 // envwizard.tsx — a wizard a Stack manager declares (ADR-056 D1), opened as a
 // dialog from the Wizards page (envwizards.tsx; its address is
-// /wizards/<path>): its answers, asked once, then the checklist of its steps.
+// /wizards/<path>): its answers, asked once, then what it will do.
 // The answers are a draft in this browser until a step is applied; whether a
 // step is done is read from the Environment CMDB every time (the server's
 // GET /api/v1/cmdb/wizards/<path>), so the wizard resumes after a reload, or
-// for anyone who opens it with the same answers. Each step's run is a job: the
-// shared operate flow with its preview, then apply.
+// for anyone who opens it with the same answers. One Do it runs every step it
+// can, in order, each an apply job (wizardrun.ts), and stops where a step
+// waits for someone; what a step made to be shown once (a password link) is
+// in a field of its own with Copy.
 
-import { ChangeEvent, useEffect, useState } from "react";
-import { useRead } from "./api";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { applyNowJob, get, manifests, post, reloadAll, useJob, useRead } from "./api";
+import { buildArgv, confirmMatches, confirmObject, isDestructiveCall } from "./argv";
 import { EnvGraph, objectLabel } from "./envcmdbgraph";
-import { EnvWizard, EnvWizardAnswer, fillTemplate, stackLabel } from "./envmodel";
-import { OperateButton } from "./operate";
-import { Dot, ReadState, Section } from "./ui";
-import { Wizard } from "./wizard";
+import { EnvWizard, EnvWizardAnswer, fillTemplate } from "./envmodel";
+import { JobOutput } from "./jobs";
+import { Job } from "./types";
+import { Dot, ReadState, Section, TypedConfirm, canOperate, useMe } from "./ui";
+import { Wizard, jobLive, useReportJob } from "./wizard";
+import { WizardState, nextOf, summaryOf } from "./wizardrun";
 
 interface Row { value: string; with: string[] }
 type Answer = string | string[] | boolean | Row[];
 type Answers = Record<string, Answer>;
 
 const rowsIn = (v: Answer | undefined): Row[] => (Array.isArray(v) ? v.filter((r): r is Row => typeof r === "object" && r !== null && "value" in r) : []);
-
-interface StepRun { each: string | null; values: Record<string, string> | null; missing: string[]; done: boolean | null; makes: string | null; waits?: string | null }
-// stack, manager, waits: absent from a server older than steps of other Stacks.
-interface StepState { id: string; title: string; about: string | null; stack?: string | null; manager?: string | null; verb: string | null; waits?: string | null; labels?: Record<string, string>; applies: boolean; optional: boolean; runs: StepRun[]; done: boolean }
-interface WizardState { manager: string; answered: boolean; missing: string[]; invalid: { answer: string; why: string }[]; steps: StepState[]; next: string | null; finished: boolean; problems: string[] }
 
 const draftKey = (path: string): string => `tappaas-wizard:${path}`;
 
@@ -187,18 +187,176 @@ function AnswerField({ a, value, set, g }: { a: EnvWizardAnswer; value: Answer |
   );
 }
 
-// A step's button: its verb, run by its own Stack's manager (the wizard's, or
-// another Stack's), or why there is none.
-function RunButton({ w, s, r, label }: { w: EnvWizard; s: StepState; r: StepRun; label: (a: string) => string }) {
-  if (!s.verb) return null;
-  const bin = s.manager === undefined ? w.manager : s.manager;
-  if (!bin) return <small className="muted">The {stackLabel(s.stack ?? "")} Stack's manager is not installed in this environment: this step is done there, and ticks here once it is.</small>;
-  if (r.values === null) return <small className="muted">needs {r.missing.map((m) => label(m.replace(/^answers\./, ""))).join(", ")} first</small>;
-  const title = r.each ? `${s.title}: ${r.each}` : s.title;
-  return <OperateButton label={r.each ? `Do it for ${r.each}` : "Do it"} title={title} steps={[{ title, bin, verb: s.verb, fixed: [], initial: r.values, labels: s.labels, plain: true }]} />;
+// One job of a Do it: its line, and what it printed folded under it (open on a
+// failure). It tells the wizard around it while it runs, so its × asks first.
+function RunEntry({ e }: { e: RunLog }) {
+  const job = useJob(e.jobId);
+  useReportJob(job);
+  const level = !job || jobLive(job) ? "running" : job.state === "done" && job.exit === 0 && !job.refused ? "pass" : "fail";
+  return (
+    <li>
+      <span className="env-step-name">
+        <Dot level={level === "running" ? "warn" : level} title={level === "running" ? "running" : level === "pass" ? "done" : "failed"} />
+        <b>{e.says}</b>
+      </span>
+      {/* What it made to be shown once is in its own field below (DoIt), not offered here again. */}
+      {job ? <JobOutput job={{ ...job, once: undefined }} fold={level === "fail" ? "tail" : "closed"} summary="What it printed" /> : <p className="muted small">starting…</p>}
+    </li>
+  );
 }
 
-// The wizard itself: what it asks, then its steps, each ticked from the CMDB.
+interface RunLog { key: string; says: string; jobId: string }
+type RunEnd = { kind: "finished" } | { kind: "wait"; who: string } | { kind: "failed"; why: string };
+interface Shown { says: string; values: string[] }
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+// A job, read until it has ended.
+async function ended(id: string): Promise<Job | null> {
+  for (;;) {
+    const r = await get<Job>(`jobs/${encodeURIComponent(id)}`).catch(() => null);
+    const j = r?.data ?? null;
+    if (j && !jobLive(j)) return j;
+    await sleep(1500);
+  }
+}
+
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+// After the answers: what is done, what Do it will do and where it stops; one
+// Do it that runs every step it can (wizardrun.ts nextOf), each an apply job;
+// what a step made to be shown once (a password link) in a field of its own
+// with Copy; the jobs' output folded under them.
+function DoIt({ w, path, answers, state, reread }: { w: EnvWizard; path: string; answers: Answers; state: WizardState; reread: () => void }) {
+  const operator = canOperate(useMe());
+  const [log, setLog] = useState<RunLog[]>([]);
+  const [running, setRunning] = useState(false);
+  const [end, setEnd] = useState<RunEnd | null>(null);
+  const [shown, setShown] = useState<Shown[]>([]);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const [confirms, setConfirms] = useState<{ object: string; label: string }[]>([]);
+  // The runs applied in this dialog: done, even before their report reaches the CMDB.
+  const ranRef = useRef(new Set<string>());
+  const sum = summaryOf(state, w.manager);
+  // The steps Do it runs that remove something: their object's name is typed once.
+  useEffect(() => {
+    let live = true;
+    void manifests().then((ms) => {
+      const out: { object: string; label: string }[] = [];
+      let n = nextOf(state, w.manager, new Set());
+      const seen = new Set<string>();
+      while (n.kind === "run" && !seen.has(n.key)) {
+        const r = n;
+        seen.add(r.key);
+        const verb = ms.find((m) => m.name === r.bin)?.verbs.find((v) => v.verb === r.step.verb) ?? null;
+        if (verb) {
+          const argv = buildArgv({ bin: r.bin }, verb, r.run.values!);
+          if (isDestructiveCall(verb, argv)) {
+            const c = confirmObject({ bin: r.bin }, verb, r.run.values!, argv);
+            if (!out.some((x) => x.object === c.object)) out.push(c);
+          }
+        }
+        n = nextOf(state, w.manager, seen);
+      }
+      if (live) setConfirms(out);
+    }).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [state, w.manager]);
+  const confirmed = confirms.every((c) => confirmMatches(typed, c.object, c.label));
+
+  const doIt = async () => {
+    setRunning(true);
+    setEnd(null);
+    setLog([]);
+    setShown([]);
+    const ran = ranRef.current;
+    let st = state;
+    try {
+      const ms = await manifests();
+      for (;;) {
+        const n = nextOf(st, w.manager, ran);
+        if (n.kind === "finished") { setEnd({ kind: "finished" }); break; }
+        if (n.kind === "wait") { setEnd({ kind: "wait", who: n.who }); break; }
+        if (n.kind === "blocked") { setEnd({ kind: "failed", why: `${n.step.title}: ${n.why}` }); break; }
+        const verb = ms.find((m) => m.name === n.bin)?.verbs.find((v) => v.verb === n.step.verb) ?? null;
+        if (!verb) { setEnd({ kind: "failed", why: `${n.step.title}: ${n.bin} has no verb ${n.step.verb}` }); break; }
+        const argv = buildArgv({ bin: n.bin }, verb, n.run.values!);
+        const posted = await applyNowJob(argv, isDestructiveCall(verb, argv) ? typed : undefined);
+        if (!posted.ok || !posted.data) { setEnd({ kind: "failed", why: `${n.step.title}: ${posted.error ?? "the console did not take it"}` }); break; }
+        const says = n.run.makes ? sentence(n.run.makes) : n.run.each ? `${n.step.title}: ${n.run.each}` : n.step.title;
+        setLog((l) => [...l, { key: n.key, says, jobId: posted.data!.id }]);
+        const job = await ended(posted.data.id);
+        if (!job || job.state !== "done" || job.exit !== 0 || job.refused) {
+          setEnd({ kind: "failed", why: `${n.step.title} did not go through${job?.refused ? `: ${job.refused}` : ""}. What it printed is under it; Do it again starts from there.` });
+          break;
+        }
+        ran.add(n.key);
+        // What it made to be shown once: taken now, for whoever pressed Do it.
+        if (job.once && !job.once.taken) {
+          const r = await post<{ values: string[] }>(`jobs/${encodeURIComponent(job.id)}/once`, {});
+          if (r.ok && r.data?.values.length) setShown((x) => [...x, { says, values: r.data!.values }]);
+        }
+        const fresh = await get<WizardState>(`cmdb/wizards/${path}?answers=${encodeURIComponent(JSON.stringify(answers))}`).catch(() => null);
+        if (fresh?.data) st = fresh.data;
+      }
+    } finally {
+      setRunning(false);
+      reread();
+    }
+  };
+
+  const ranAny = log.length > 0;
+  return (
+    <>
+      {!ranAny && !running ? (
+        <Section title={state.finished ? "Set up" : "What Do it does"}>
+          {sum.done.length ? <p className="muted small">Already done: {sum.done.join(", ")}.</p> : null}
+          {state.finished ? <p>Every step is done: it is set up.</p> : null}
+          {sum.will.length ? (
+            <ul className="attention">
+              {sum.will.map((x, i) => <li key={i}>{sentence(x.says)}</li>)}
+            </ul>
+          ) : null}
+          {sum.waits ? <p className="small">Then it waits for {sum.waits}{sum.later.length ? `; after that, Do it again does the rest: ${sum.later.join(", ")}` : ""}.</p> : null}
+          {sum.blocked ? <p className="small ff-error">{sum.blocked}</p> : null}
+        </Section>
+      ) : null}
+      {ranAny ? (
+        <Section title={running ? "Doing it" : "Done"}>
+          <ol className="env-health">
+            {log.map((e) => <RunEntry key={e.jobId} e={e} />)}
+          </ol>
+        </Section>
+      ) : null}
+      {shown.map((x, i) => (
+        <Section key={i} title={x.says}>
+          {x.values.map((v) => (
+            <div className="command" key={v}>
+              <code className="mono">{v}</code>
+              <button className="btn btn-small" onClick={() => void navigator.clipboard?.writeText(v).then(() => setCopied(v))}>{copied === v ? "Copied" : "Copy"}</button>
+            </div>
+          ))}
+          <p className="muted small">Shown once: copy it now. The console keeps it nowhere, and this page forgets it when you close it. Hand it over the way you would a key.</p>
+        </Section>
+      ))}
+      {end?.kind === "wait" ? <p className="small">Now waiting for {end.who}. Open this wizard again afterwards and press Do it: it goes on from there.</p> : null}
+      {end?.kind === "finished" ? <p>Every step is done: it is set up.</p> : null}
+      {end?.kind === "failed" ? <p className="readstate readstate-fail" role="status">{end.why}</p> : null}
+      {!state.finished && operator ? (
+        <div className="env-doit">
+          {confirms.length && !running ? confirms.map((c) => <TypedConfirm key={c.object} object={c.object} label={c.label} value={typed} set={setTyped} />) : null}
+          <button className="btn btn-primary" disabled={running || !state.answered || !sum.will.length || !!sum.blocked || !confirmed} onClick={() => void doIt()}>{running ? "Doing it…" : ranAny ? "Do it again" : "Do it"}</button>
+          {!running && !state.answered ? <small className="muted"> once the answers are complete</small> : !running && !sum.will.length && sum.waits ? <small className="muted"> nothing to do until then</small> : !running && !confirmed ? <small className="muted"> type the name first</small> : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+// The wizard itself: what it asks, then one summary and one Do it.
 function EnvWizardBody({ w }: { w: EnvWizard }) {
   const path = w.path;
   const g = useRead<EnvGraph>("cmdb/graph", 60_000).env?.data ?? null;
@@ -238,38 +396,9 @@ function EnvWizardBody({ w }: { w: EnvWizard }) {
           ) : null}
         </Section>
       ))}
-      <Section title={state?.finished ? "Set up" : "The steps"}>
-        <ReadState env={st.env} failure={st.failure} what="what this wizard has made" />
-        {state?.problems.length ? <div className="readstate readstate-warn" role="status">{state.problems.join(" ")}</div> : null}
-        {state ? (
-          <ol className="env-health">
-            {state.steps.map((s) => (
-              <li key={s.id}>
-                <div className="env-health-head">
-                  <span className="env-step-name">
-                    <Dot level={!s.applies ? "skip" : s.done ? "pass" : s.id === state.next ? "warn" : "unknown"} title={s.done ? "done" : s.applies ? "not done yet" : "does not apply"} />
-                    <b>{s.title}</b>
-                  </span>
-                  <span className="muted">{!s.applies ? "does not apply to these answers" : s.done ? "done" : s.waits && s.id === state.next ? "waiting" : s.runs.length > 1 ? `${s.runs.filter((r) => r.done).length} of ${s.runs.length} done` : "not done yet"}{s.optional ? " · may be left out" : ""}</span>
-                </div>
-                {s.about ? <p className="muted small">{s.about}</p> : null}
-                {s.applies && !s.done && s.waits ? <p className="small">Waiting for {s.waits}.</p> : null}
-                {s.applies && !s.done && s.verb ? (
-                  <ul className="attention">
-                    {s.runs.filter((r) => r.done !== true).map((r, i) => (
-                      <li key={r.each ?? i}>
-                        {r.makes ? <span>Will make: {r.makes}. </span> : null}
-                        {s.id === state.next && state.answered ? <RunButton w={w} s={s} r={r} label={(n) => byName.get(n)?.label ?? n} /> : <small className="muted">{state.answered ? "after the steps before it" : "once the answers are complete"}</small>}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        ) : null}
-        {state?.finished ? <p>Every step is done: it is set up.</p> : null}
-      </Section>
+      <ReadState env={st.env} failure={st.failure} what="what this wizard has made" />
+      {state?.problems.length ? <div className="readstate readstate-warn" role="status">{state.problems.join(" ")}</div> : null}
+      {state ? <DoIt w={w} path={path} answers={answers} state={state} reread={reloadAll} /> : null}
     </div>
   );
 }
