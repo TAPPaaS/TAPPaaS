@@ -54,5 +54,11 @@ eval "${UP}"; ck "an ssh origin falls back to Codeberg" "codeberg.org/TAPPaaS/TA
 rm -rf "${T}/co"
 eval "${UP}"; ck "no checkout falls back to Codeberg" "codeberg.org/TAPPaaS/TAPPaaS" "${UPSTREAM_GIT}"
 
+# The join's QDevice step runs qdevice.sh from the checkout (it is not on PATH).
+Q="$(sed -n 's/^QDEVICE_SH=//p' "${BS}")"
+ck "qdevice.sh path is the checkout's" "/home/tappaas/TAPPaaS/src/foundation/cluster/qdevice.sh" "${Q}"
+[[ -f "${SCRIPT_DIR}/../qdevice.sh" ]]; ck "qdevice.sh is in the repository there" 0 "$?"
+grep -q "/home/tappaas/bin/qdevice.sh" "${BS}"; ck "no call to a qdevice.sh on PATH" 1 "$?"
+
 echo "  ${PASS} passed, ${FAIL} failed"
 [[ "${FAIL}" -eq 0 ]]

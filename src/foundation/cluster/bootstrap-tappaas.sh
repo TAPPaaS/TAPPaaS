@@ -1088,6 +1088,8 @@ hosted_tappaas() {
 join_node() { node_ssh -o ServerAliveInterval=15 "root@${JOIN_IP}" "$@"; }
 new_node()  { node_ssh -o ServerAliveInterval=15 "root@${NODE_IP}" "$@"; }
 # Two shells read the command (tappaas1's, then the mothership's): quoted twice.
+# qdevice.sh is not on the mothership's PATH: it runs from the checkout.
+QDEVICE_SH=/home/tappaas/TAPPaaS/src/foundation/cluster/qdevice.sh
 cicd_run()  { join_node "ssh -i /root/tappaas/tappaas-cicd.key -o StrictHostKeyChecking=accept-new -o BatchMode=yes tappaas@tappaas-cicd.mgmt.internal $(printf '%q' "$(printf '%q ' "$@")")"; }
 # The network scripts, fresh from the release line on both servers.
 NET_FILES="cluster/config-network.sh:config-network.sh:755 cluster/lib/lan-bond-lib.sh:lan-bond-lib.sh:644 cluster/lib/vswitch-lib.sh:vswitch-lib.sh:644"
@@ -1214,9 +1216,11 @@ GUESTS
     && info "${GN}✓${CL} migration and replication run over the vSwitch (${VS_NET})" \
     || warn "the migration network could not be set: pvesh set /cluster/options --migration type=secure,network=${VS_NET}"
   if [[ -n "$QDEVICE" ]]; then
-    cicd_run /home/tappaas/bin/qdevice.sh add "$QDEVICE" || warn "the QDevice could not be added: qdevice.sh add ${QDEVICE} on the mothership"
+    # A Hetzner Cloud server is logged in to as root, with the key given at its creation.
+    cicd_run "${QDEVICE_SH}" add "$QDEVICE" --user root \
+      || warn "the QDevice could not be added: on the mothership, ${QDEVICE_SH} add ${QDEVICE} --user root"
   else
-    warn "two nodes need a third vote: on the mothership, qdevice.sh add <the QDevice's address>"
+    warn "two nodes need a third vote: on the mothership, ${QDEVICE_SH} add <the QDevice's address> --user root"
   fi
   info "${GN}✓${CL} ${NODE_NAME} is a node of ${SITE_CODE}. The guests get it as their failover node with the next update (the firewall stays on tappaas1)."
 }
