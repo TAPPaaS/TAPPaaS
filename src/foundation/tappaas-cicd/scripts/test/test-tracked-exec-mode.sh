@@ -19,8 +19,8 @@
 # Test 9z rationale in test.sh):
 #   1. every swept tabletop suite (scripts/test/test-*.sh) is tracked 100755
 #   2. every repo file a shell script gates on `[ -x … ]` is tracked 100755
-#   3. every control-plane script (a *.sh with a #! line under tappaas-cicd,
-#      sourced libraries aside) is tracked 100755
+#   3. every control-plane and cluster script (a *.sh with a #! line under
+#      tappaas-cicd or cluster, sourced libraries aside) is tracked 100755
 #
 # Self-contained: git plumbing only, no cluster, no network.
 # Exits 1 if any assertion fails.
@@ -112,8 +112,9 @@ fi
 # the prepare step and evaluated at another by the self-check, after the chmod:
 # the rebuild rolls back on every run. suspend-module.sh did that to every site
 # whose checkout has core.fileMode=true. A sourced library (lib/, *-lib.sh) is
-# never run and stays 100644 (#565).
-echo "[3] control-plane scripts are tracked 100755"
+# never run and stays 100644 (#565). The cluster scripts are run by path from
+# the checkout (qdevice.sh by the join, and by hand on the mothership).
+echo "[3] control-plane and cluster scripts are tracked 100755"
 _checked=0
 _bad=0
 while IFS= read -r f; do
@@ -126,12 +127,12 @@ while IFS= read -r f; do
         _bad=$((_bad + 1))
     fi
 done <<EOF
-$(git ls-files 'src/foundation/tappaas-cicd/*.sh')
+$(git ls-files 'src/foundation/tappaas-cicd/*.sh' 'src/foundation/cluster/*.sh')
 EOF
 if [ "${_checked}" -eq 0 ]; then
-    fail "found no control-plane scripts — the sweep matched nothing, so it proves nothing"
+    fail "found no control-plane or cluster scripts — the sweep matched nothing, so it proves nothing"
 elif [ "${_bad}" -eq 0 ]; then
-    pass "all ${_checked} control-plane scripts are tracked 100755"
+    pass "all ${_checked} control-plane and cluster scripts are tracked 100755"
 fi
 
 echo
