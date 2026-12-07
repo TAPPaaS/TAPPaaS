@@ -313,6 +313,19 @@ live_repl_target="${live_repl_rest%%$'\t'*}"
 live_repl_sched="${live_repl_rest##*$'\t'}"
 [[ "${live_repl_id}" == "${repl_line}" ]] && { live_repl_id=""; live_repl_target=""; live_repl_sched=""; }
 
+# Two votes and no tie-breaker: once a guest is HA, either node stopping makes
+# the other lose quorum and fence itself, the firewall with it. A guest that is
+# not HA yet stays so until a QDevice (or a third node) gives the third vote;
+# one already HA is left as it is.
+if [[ -z "${live_ha_state}" ]]; then
+    exp_votes="$(ssh "${SSH_OPTS[@]}" "root@${NODE_FQDN}" "corosync-quorumtool -s" 2>/dev/null \
+        | awk '/^Expected votes:/ {print $3; exit}')" || exp_votes=""
+    if [[ "${exp_votes}" == "2" ]]; then
+        warn "  ${MODULE}: not made HA — the cluster has two votes, so one node stopping would stop the other too. Add a third vote: qdevice.sh add <host>"
+        exit 0
+    fi
+fi
+
 # Desired node-affinity: primary outranks failover, and strict — the guest runs
 # on its node or its HANode and nowhere else. Without strict, HA places it on any
 # node when both are down: a firewall on a node without WAN, a guest on a node
