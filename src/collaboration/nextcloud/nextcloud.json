@@ -45,6 +45,9 @@
       "cloudInit": true,
       "bridge0": "lan"
     },
+    "network:proxy": {
+      "proxyAllowedZones": ["internet"]
+    },
     "identity:identity": {
       "identity": {
         "providesAdminRole": true,

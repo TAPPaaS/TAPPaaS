@@ -35,6 +35,9 @@
       "image": "8080",
       "bridge0": "lan"
     },
+    "network:proxy": {
+      "proxyAllowedZones": ["internet"]
+    },
     "nextcloud:fileservice": {
       "connector": "onlyoffice"
     }

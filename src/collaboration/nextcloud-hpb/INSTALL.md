@@ -42,11 +42,10 @@ module's own `install.sh`):
 
    The internal split-horizon record is registered automatically by `network:proxy`.
 
-2. Calls from outside the site are opt-in. Set
-   `config["network:proxy"].proxyAllowedZones` to include `"internet"` on **both**
-   `nextcloud-hpb.json` and `nextcloud.json`, then run `update-module.sh nextcloud-hpb` and
-   `update-module.sh nextcloud`. Until this is set, the route accepts internal zones only —
-   the public DNS record alone does not open it up.
+2. Calls from outside the site work by default: `nextcloud-hpb` and `nextcloud` both have
+   `config["network:proxy"].proxyAllowedZones` set to `["internet"]`. To keep calls inside
+   the site, set that list to the internal zones on **both**, then run
+   `update-module.sh nextcloud-hpb` and `update-module.sh nextcloud`.
 
 Then make a **three-party test call** with one participant inside the site, one at home, and
 one on mobile data: in `chrome://webrtc-internals` each client shows a single outbound video
@@ -94,7 +93,7 @@ not stamp it before the rebuild — `update-module.sh nextcloud-hpb` stamps and 
 `janus.service` failed: `sudo journalctl -u janus -n 50` on the VM shows why.
 
 **Talk clients outside the site can't reach the HPB even though DNS resolves**
-Public access is opt-in (Post-install, step 2) — check `proxyAllowedZones` on both
-`nextcloud-hpb` and `nextcloud`.
+Check `proxyAllowedZones` on both `nextcloud-hpb` and `nextcloud`: each must include
+`"internet"` (the default, Post-install step 2).
 
 For upgrades see [UPGRADE.md](./UPGRADE.md).

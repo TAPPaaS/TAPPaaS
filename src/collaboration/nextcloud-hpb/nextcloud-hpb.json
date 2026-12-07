@@ -36,7 +36,8 @@
       "bridge0": "lan"
     },
     "network:proxy": {
-      "proxyPort": 8080
+      "proxyPort": 8080,
+      "proxyAllowedZones": ["internet"]
     },
     "nextcloud:fileservice": {
       "connector": "hpb"

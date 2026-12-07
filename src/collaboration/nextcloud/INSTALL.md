@@ -50,9 +50,11 @@ Exchange Online.
 **Document editing, Talk relay and Talk call scaling:** none. Installing `euro-office`,
 `coturn` or `nextcloud-hpb` wires each connector in automatically via `nextcloud:fileservice`.
 
-**Public internet access (optional):** Nextcloud is reachable only from internal zones by
-default. To publish it on the internet, set `config["network:proxy"].proxyAllowedZones` to
-`["internet"]` in `nextcloud.json` and run `update-module.sh nextcloud`.
+**Internet access:** Nextcloud is reachable from the internet by default
+(`config["network:proxy"].proxyAllowedZones` is `["internet"]`), and so are `euro-office` and
+`nextcloud-hpb`, which the browser and the Talk clients reach directly. To keep it inside the
+site, set that list to the zones that may reach it (e.g. `["home", "work", "mgmt"]`) and run
+`update-module.sh nextcloud`.
 
 ## Verification
 
