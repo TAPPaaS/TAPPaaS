@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-04",
+    "timestamp": "2026-12-08",
     "component": {
       "type": "application",
       "name": "karakeep",
@@ -258,7 +258,7 @@
       "id": "CVE-2026-34980",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libcups2@2.4.2-3+deb12u9"
+          "ref": "pkg:deb/debian/libcups2@2.4.2-3+deb12u11"
         },
         {
           "ref": "pkg:deb/debian/libcups2t64@2.4.10-3+deb13u2"
@@ -274,7 +274,7 @@
       "id": "CVE-2026-55453",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libcups2@2.4.2-3+deb12u9"
+          "ref": "pkg:deb/debian/libcups2@2.4.2-3+deb12u11"
         },
         {
           "ref": "pkg:deb/debian/libcups2t64@2.4.10-3+deb13u2"
@@ -1204,13 +1204,16 @@
           "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u8"
         },
         {
-          "ref": "pkg:deb/debian/libgs-common@10.0.0~dfsg-11+deb12u8"
+          "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u9"
         },
         {
-          "ref": "pkg:deb/debian/libgs10-common@10.0.0~dfsg-11+deb12u8"
+          "ref": "pkg:deb/debian/libgs-common@10.0.0~dfsg-11+deb12u9"
         },
         {
-          "ref": "pkg:deb/debian/libgs10@10.0.0~dfsg-11+deb12u8"
+          "ref": "pkg:deb/debian/libgs10-common@10.0.0~dfsg-11+deb12u9"
+        },
+        {
+          "ref": "pkg:deb/debian/libgs10@10.0.0~dfsg-11+deb12u9"
         }
       ],
       "ratings": [
@@ -1235,13 +1238,16 @@
           "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u8"
         },
         {
-          "ref": "pkg:deb/debian/libgs-common@10.0.0~dfsg-11+deb12u8"
+          "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u9"
         },
         {
-          "ref": "pkg:deb/debian/libgs10-common@10.0.0~dfsg-11+deb12u8"
+          "ref": "pkg:deb/debian/libgs-common@10.0.0~dfsg-11+deb12u9"
         },
         {
-          "ref": "pkg:deb/debian/libgs10@10.0.0~dfsg-11+deb12u8"
+          "ref": "pkg:deb/debian/libgs10-common@10.0.0~dfsg-11+deb12u9"
+        },
+        {
+          "ref": "pkg:deb/debian/libgs10@10.0.0~dfsg-11+deb12u9"
         }
       ],
       "analysis": {
@@ -1496,7 +1502,7 @@
       "id": "CVE-2025-68431",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "ratings": [
@@ -1518,7 +1524,7 @@
       "id": "CVE-2026-120208",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1531,7 +1537,7 @@
       "id": "CVE-2026-32740",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "ratings": [
@@ -1553,7 +1559,7 @@
       "id": "CVE-2026-32741",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1566,7 +1572,7 @@
       "id": "CVE-2026-32882",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "ratings": [
@@ -1588,7 +1594,7 @@
       "id": "CVE-2026-41071",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1601,7 +1607,7 @@
       "id": "CVE-2026-47178",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1614,7 +1620,7 @@
       "id": "CVE-2026-50142",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1627,7 +1633,7 @@
       "id": "CVE-2026-62289",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1640,7 +1646,7 @@
       "id": "CVE-2026-62292",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1653,7 +1659,7 @@
       "id": "CVE-2026-84384",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1666,7 +1672,7 @@
       "id": "CVE-2026-84444",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1679,7 +1685,7 @@
       "id": "CVE-2026-84446",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1692,7 +1698,7 @@
       "id": "CVE-2026-84447",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "ratings": [
@@ -1714,7 +1720,7 @@
       "id": "CVE-2026-84450",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1727,7 +1733,7 @@
       "id": "CVE-2026-84451",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u1"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -1740,7 +1746,7 @@
       "id": "CVE-2026-96889",
       "affects": [
         {
-          "ref": "pkg:deb/debian/librsvg2-2@2.54.7+dfsg-1~deb12u1"
+          "ref": "pkg:deb/debian/librsvg2-2@2.54.7+dfsg-1~deb12u2"
         }
       ],
       "analysis": {
@@ -2145,16 +2151,13 @@
           "ref": "pkg:deb/debian/libssl3@3.0.22-1~deb12u2"
         },
         {
-          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
         },
         {
           "ref": "pkg:deb/debian/openssl@3.0.22-1~deb12u2"
-        },
-        {
-          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
         },
         {
           "ref": "pkg:deb/debian/openssl@3.5.9-1~deb13u1"
@@ -2275,7 +2278,7 @@
       "id": "CVE-2023-52355",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u4"
+          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libtiff6@4.7.0-3+deb13u3"
@@ -2300,7 +2303,7 @@
       "id": "CVE-2026-12912",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u4"
+          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libtiff6@4.7.0-3+deb13u3"
@@ -2325,7 +2328,7 @@
       "id": "CVE-2026-36849",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u4"
+          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libtiff6@4.7.0-3+deb13u3"
@@ -2350,7 +2353,7 @@
       "id": "CVE-2026-52490",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u4"
+          "ref": "pkg:deb/debian/libtiff6@4.5.0-6+deb12u5"
         },
         {
           "ref": "pkg:deb/debian/libtiff6@4.7.0-3+deb13u3"
@@ -2825,7 +2828,12 @@
       "id": "CVE-2026-56851",
       "affects": [
         {
-          "ref": "pkg:golang/golang.org/x/text@v0.38.0"
+          "ref": "tappaas:component:karakeep/go:golang.org/x/text",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2838,7 +2846,12 @@
       "id": "CVE-2026-56852",
       "affects": [
         {
-          "ref": "pkg:golang/golang.org/x/text@v0.38.0"
+          "ref": "tappaas:component:karakeep/go:golang.org/x/text",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2851,13 +2864,12 @@
       "id": "CVE-2023-39325",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2870,13 +2882,12 @@
       "id": "CVE-2023-45283",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2889,13 +2900,12 @@
       "id": "CVE-2023-45288",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2908,13 +2918,12 @@
       "id": "CVE-2024-24790",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2927,13 +2936,12 @@
       "id": "CVE-2024-34156",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2946,13 +2954,12 @@
       "id": "CVE-2025-61726",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2965,13 +2972,12 @@
       "id": "CVE-2025-61729",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -2984,13 +2990,12 @@
       "id": "CVE-2025-68121",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3003,13 +3008,12 @@
       "id": "CVE-2026-111943",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3022,13 +3026,12 @@
       "id": "CVE-2026-25679",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3041,13 +3044,12 @@
       "id": "CVE-2026-27145",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3060,13 +3062,12 @@
       "id": "CVE-2026-32280",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3079,13 +3080,12 @@
       "id": "CVE-2026-32281",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3098,13 +3098,12 @@
       "id": "CVE-2026-32283",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3117,13 +3116,12 @@
       "id": "CVE-2026-33811",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3136,13 +3134,12 @@
       "id": "CVE-2026-33814",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3155,13 +3152,12 @@
       "id": "CVE-2026-33818",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3174,13 +3170,12 @@
       "id": "CVE-2026-39820",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3193,13 +3188,12 @@
       "id": "CVE-2026-39821",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3212,13 +3206,12 @@
       "id": "CVE-2026-39822",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3231,13 +3224,12 @@
       "id": "CVE-2026-39836",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3250,13 +3242,12 @@
       "id": "CVE-2026-42499",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3269,13 +3260,12 @@
       "id": "CVE-2026-42504",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3288,13 +3278,12 @@
       "id": "CVE-2026-46600",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3307,13 +3296,12 @@
       "id": "CVE-2026-56853",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3326,13 +3314,12 @@
       "id": "CVE-2026-56858",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3345,13 +3332,12 @@
       "id": "CVE-2026-56859",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3364,13 +3350,12 @@
       "id": "CVE-2026-56860",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3383,13 +3368,12 @@
       "id": "CVE-2026-56862",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3402,13 +3386,12 @@
       "id": "CVE-2026-78667",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3421,13 +3404,12 @@
       "id": "CVE-2026-78669",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3440,13 +3422,12 @@
       "id": "CVE-2026-97031",
       "affects": [
         {
-          "ref": "pkg:golang/stdlib@v1.20.7"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.23.10"
-        },
-        {
-          "ref": "pkg:golang/stdlib@v1.26.4"
+          "ref": "tappaas:component:karakeep/go:stdlib",
+          "versions": [
+            {
+              "range": "vers:go/*"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -3694,9 +3675,6 @@
         },
         {
           "ref": "pkg:npm/brace-expansion@5.0.12"
-        },
-        {
-          "ref": "pkg:npm/brace-expansion@5.0.9"
         }
       ],
       "analysis": {
@@ -3713,9 +3691,6 @@
         },
         {
           "ref": "pkg:npm/brace-expansion@5.0.12"
-        },
-        {
-          "ref": "pkg:npm/brace-expansion@5.0.9"
         }
       ],
       "analysis": {
@@ -3729,6 +3704,9 @@
       "affects": [
         {
           "ref": "pkg:npm/dompurify@3.4.17"
+        },
+        {
+          "ref": "pkg:npm/dompurify@3.5.1"
         }
       ],
       "analysis": {
@@ -3742,6 +3720,9 @@
       "affects": [
         {
           "ref": "pkg:npm/dompurify@3.4.17"
+        },
+        {
+          "ref": "pkg:npm/dompurify@3.5.1"
         }
       ],
       "analysis": {
@@ -3790,9 +3771,6 @@
       "id": "CVE-2026-109383",
       "affects": [
         {
-          "ref": "pkg:npm/undici@6.28.0"
-        },
-        {
           "ref": "pkg:npm/undici@6.29.1"
         },
         {
@@ -3811,9 +3789,6 @@
     {
       "id": "CVE-2026-109829",
       "affects": [
-        {
-          "ref": "pkg:npm/undici@6.28.0"
-        },
         {
           "ref": "pkg:npm/undici@6.29.1"
         },
@@ -3834,9 +3809,6 @@
       "id": "CVE-2026-109869",
       "affects": [
         {
-          "ref": "pkg:npm/undici@6.28.0"
-        },
-        {
           "ref": "pkg:npm/undici@6.29.1"
         },
         {
@@ -3856,9 +3828,6 @@
       "id": "CVE-2026-19534",
       "affects": [
         {
-          "ref": "pkg:npm/undici@6.28.0"
-        },
-        {
           "ref": "pkg:npm/undici@6.29.1"
         },
         {
@@ -3877,9 +3846,6 @@
     {
       "id": "CVE-2026-87018",
       "affects": [
-        {
-          "ref": "pkg:npm/undici@6.28.0"
-        },
         {
           "ref": "pkg:npm/undici@6.29.1"
         },

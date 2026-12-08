@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-04",
+    "timestamp": "2026-12-08",
     "component": {
       "type": "application",
       "name": "vllm-amd",
@@ -380,7 +380,7 @@
       "id": "CVE-2025-68431",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -393,7 +393,7 @@
       "id": "CVE-2026-32740",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -406,7 +406,7 @@
       "id": "CVE-2026-32741",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -419,7 +419,7 @@
       "id": "CVE-2026-32882",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -432,7 +432,7 @@
       "id": "CVE-2026-41071",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -445,7 +445,7 @@
       "id": "CVE-2026-47178",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -458,7 +458,7 @@
       "id": "CVE-2026-84450",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {
@@ -471,7 +471,7 @@
       "id": "CVE-2026-84451",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u2"
+          "ref": "pkg:deb/debian/libheif1@1.15.1-1+deb12u3"
         }
       ],
       "analysis": {

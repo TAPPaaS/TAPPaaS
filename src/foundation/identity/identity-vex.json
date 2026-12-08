@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-04",
+    "timestamp": "2026-12-08",
     "component": {
       "type": "application",
       "name": "identity",
@@ -266,7 +266,7 @@
           "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
         },
         {
           "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
@@ -288,7 +288,7 @@
           "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
         },
         {
-          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
         },
         {
           "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
@@ -676,7 +676,7 @@
       "id": "CVE-2026-111064",
       "affects": [
         {
-          "ref": "pkg:pypi/aiohttp@3.14.4"
+          "ref": "pkg:pypi/aiohttp@3.14.5"
         }
       ],
       "analysis": {
@@ -689,7 +689,7 @@
       "id": "CVE-2026-111066",
       "affects": [
         {
-          "ref": "pkg:pypi/aiohttp@3.14.4"
+          "ref": "pkg:pypi/aiohttp@3.14.5"
         }
       ],
       "analysis": {
@@ -702,7 +702,7 @@
       "id": "GHSA-2g87-pp6c-29x5",
       "affects": [
         {
-          "ref": "pkg:pypi/aiohttp@3.14.4"
+          "ref": "pkg:pypi/aiohttp@3.14.5"
         }
       ],
       "analysis": {
@@ -776,9 +776,6 @@
       "id": "CVE-2026-114613",
       "affects": [
         {
-          "ref": "pkg:pypi/msgpack@1.2.3"
-        },
-        {
           "ref": "pkg:pypi/msgpack@1.2.4"
         }
       ],
@@ -791,9 +788,6 @@
     {
       "id": "GHSA-6v7p-g79w-8964",
       "affects": [
-        {
-          "ref": "pkg:pypi/msgpack@1.2.3"
-        },
         {
           "ref": "pkg:pypi/msgpack@1.2.4"
         }

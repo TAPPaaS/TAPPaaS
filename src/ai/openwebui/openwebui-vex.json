@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-04",
+    "timestamp": "2026-12-08",
     "component": {
       "type": "application",
       "name": "openwebui",
@@ -1496,13 +1496,13 @@
       "id": "CVE-2026-102523",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1515,13 +1515,13 @@
       "id": "CVE-2026-107815",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1534,13 +1534,13 @@
       "id": "CVE-2026-107818",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1553,13 +1553,13 @@
       "id": "CVE-2026-107823",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1572,13 +1572,13 @@
       "id": "CVE-2026-44168",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1591,13 +1591,13 @@
       "id": "CVE-2026-44171",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1610,13 +1610,13 @@
       "id": "CVE-2026-44172",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1629,13 +1629,13 @@
       "id": "CVE-2026-48163",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1648,13 +1648,13 @@
       "id": "CVE-2026-48165",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1667,13 +1667,13 @@
       "id": "CVE-2026-49261",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1686,13 +1686,13 @@
       "id": "CVE-2026-85746",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1705,13 +1705,13 @@
       "id": "CVE-2026-86047",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1724,13 +1724,13 @@
       "id": "CVE-2026-92262",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1743,13 +1743,13 @@
       "id": "CVE-2026-97380",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libmariadb-dev@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb-dev@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libmariadb3@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/libmariadb3@11.8.9+ds-0+deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/mariadb-common@11.8.6-0+deb13u1"
+          "ref": "pkg:deb/debian/mariadb-common@11.8.9+ds-0+deb13u1"
         }
       ],
       "analysis": {
@@ -1941,16 +1941,13 @@
       "id": "CVE-2026-84782",
       "affects": [
         {
-          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/libssl-dev@3.5.9-1~deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1"
         },
         {
-          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.7-1~deb13u3"
-        },
-        {
-          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
+          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
         },
         {
           "ref": "pkg:deb/debian/openssl@3.5.9-1~deb13u1"

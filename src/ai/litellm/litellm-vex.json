@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-12-08",
     "component": {
       "type": "application",
       "name": "litellm",
@@ -260,7 +260,12 @@
       "id": "CVE-2026-112940",
       "affects": [
         {
-          "ref": "pkg:pypi/filelock@3.32.7"
+          "ref": "tappaas:component:litellm/pypi:filelock",
+          "versions": [
+            {
+              "range": "vers:pypi/>=3|<4"
+            }
+          ]
         }
       ],
       "analysis": {
@@ -286,7 +291,7 @@
       "id": "CVE-2026-49272",
       "affects": [
         {
-          "ref": "pkg:pypi/oauthlib@4.0.0"
+          "ref": "pkg:pypi/oauthlib@4.0.1"
         }
       ],
       "analysis": {

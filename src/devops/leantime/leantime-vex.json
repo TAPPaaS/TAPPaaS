@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-26",
+    "timestamp": "2026-12-08",
     "component": {
       "type": "application",
       "name": "leantime",
@@ -80,7 +80,7 @@
       "id": "CVE-2026-107493",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -93,7 +93,7 @@
       "id": "CVE-2026-107494",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -106,7 +106,7 @@
       "id": "CVE-2026-107496",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -119,7 +119,7 @@
       "id": "CVE-2026-121482",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -132,7 +132,7 @@
       "id": "CVE-2026-124709",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -145,7 +145,7 @@
       "id": "CVE-2026-84786",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -158,7 +158,7 @@
       "id": "CVE-2026-88823",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -171,7 +171,7 @@
       "id": "CVE-2026-95691",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
@@ -184,7 +184,7 @@
       "id": "CVE-2026-95692",
       "affects": [
         {
-          "ref": "pkg:nix/openssl@4.0.3"
+          "ref": "pkg:nix/openssl@4.0.4"
         }
       ],
       "analysis": {
