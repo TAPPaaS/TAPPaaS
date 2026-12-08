@@ -2,10 +2,409 @@
   "_README": "Every TAPPaaS version: the revision it names and when it reached each channel (ADR-028 D13). tappaas-train writes this at each boundary and urgent fix; RELEASES.md is rendered from it (tappaas-train releases --render after a hand edit). Dates are UTC days. kind: minor | major (a boundary), patch (an urgent fix, ADR-028 D12), release (made by hand, before the train).",
   "releases": [
     {
-      "version": "2.6",
+      "version": "2.7",
       "commit": "",
-      "staging": "2026-12-04",
+      "staging": "2026-12-08",
       "production": null,
+      "kind": "minor",
+      "forced": true,
+      "pin": "3c1b4aef12b6",
+      "security": {
+        "release": {
+          "score": 35,
+          "level": "critical",
+          "setBy": {
+            "module": "karakeep"
+          }
+        },
+        "modules": {
+          "baseline": {
+            "score": 15,
+            "level": "medium",
+            "open": 5,
+            "risk": 2,
+            "carried": 0,
+            "ack": 0,
+            "now": 7,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 36,
+            "new": 0
+          },
+          "artifact-keeper": {
+            "score": 15,
+            "level": "medium",
+            "open": 4,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 4,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "coturn": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "deconz": {
+            "score": 15,
+            "level": "medium",
+            "open": 20,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 20,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 32,
+            "new": 0
+          },
+          "euro-office": {
+            "score": 15,
+            "level": "medium",
+            "open": 4,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 4,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "forgejo": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "identity": {
+            "score": 12,
+            "level": "medium",
+            "open": 2,
+            "risk": 3,
+            "carried": 0,
+            "ack": 0,
+            "now": 5,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 16,
+            "new": 0
+          },
+          "immich": {
+            "score": 30,
+            "level": "critical",
+            "open": 75,
+            "risk": 4,
+            "carried": 0,
+            "ack": 0,
+            "now": 79,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 56,
+            "new": 0
+          },
+          "jellyfin": {
+            "score": 30,
+            "level": "critical",
+            "open": 58,
+            "risk": 4,
+            "carried": 0,
+            "ack": 0,
+            "now": 62,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 31,
+            "new": 0
+          },
+          "karakeep": {
+            "score": 35,
+            "level": "critical",
+            "open": 74,
+            "risk": 7,
+            "carried": 0,
+            "ack": 0,
+            "now": 81,
+            "fixed": 10,
+            "decided": 0,
+            "vex": 84,
+            "new": 0
+          },
+          "lazysite": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 1,
+            "new": 0
+          },
+          "leantime": {
+            "score": 15,
+            "level": "medium",
+            "open": 11,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 11,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 5,
+            "new": 0
+          },
+          "litellm": {
+            "score": 12,
+            "level": "medium",
+            "open": 2,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 2,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 2,
+            "new": 0
+          },
+          "logging": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 1,
+            "new": 0
+          },
+          "nextcloud": {
+            "score": 15,
+            "level": "medium",
+            "open": 9,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 9,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 9,
+            "new": 0
+          },
+          "nextcloud-hpb": {
+            "score": 30,
+            "level": "critical",
+            "open": 41,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 41,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 19,
+            "new": 0
+          },
+          "nix-cache": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "nomad": {
+            "score": 30,
+            "level": "critical",
+            "open": 75,
+            "risk": 31,
+            "carried": 0,
+            "ack": 0,
+            "now": 106,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 209,
+            "new": 0
+          },
+          "openwebui": {
+            "score": 35,
+            "level": "critical",
+            "open": 41,
+            "risk": 6,
+            "carried": 0,
+            "ack": 0,
+            "now": 47,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 82,
+            "new": 0
+          },
+          "tappaas-cicd": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 2,
+            "new": 0
+          },
+          "vaultwarden": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "vikunja": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "vllm-amd": {
+            "score": 15,
+            "level": "medium",
+            "open": 10,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 10,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 16,
+            "new": 0
+          },
+          "woodpecker": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "woodpecker-builder": {
+            "score": 30,
+            "level": "critical",
+            "open": 63,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 63,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          },
+          "woodpecker-tester": {
+            "score": 0,
+            "level": "ok",
+            "open": 0,
+            "risk": 0,
+            "carried": 0,
+            "ack": 0,
+            "now": 0,
+            "fixed": 0,
+            "decided": 0,
+            "vex": 0,
+            "new": 0
+          }
+        },
+        "model": {
+          "points": {
+            "critical": 20,
+            "high": 8,
+            "medium": 3,
+            "low": 1
+          },
+          "bands": [
+            {
+              "level": "critical",
+              "from": 30
+            },
+            {
+              "level": "high",
+              "from": 16
+            },
+            {
+              "level": "medium",
+              "from": 7
+            },
+            {
+              "level": "low",
+              "from": 0
+            }
+          ],
+          "tierMultipliers": {
+            "0": 2,
+            "1": 1,
+            "2": 0.75,
+            "3": 0.5,
+            "4": 0.25,
+            "5": 0.1,
+            "6": 0.1
+          },
+          "halving": 0.5
+        },
+        "vex": {
+          "removed": 0,
+          "pruned": 0,
+          "carried": 0
+        }
+      }
+    },
+    {
+      "version": "2.6",
+      "commit": "eceaec09477f",
+      "staging": "2026-12-04",
+      "production": "2026-12-08",
       "kind": "minor",
       "forced": true,
       "pin": "02c2b5b48355",

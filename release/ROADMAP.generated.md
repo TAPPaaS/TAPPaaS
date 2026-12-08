@@ -103,28 +103,28 @@ release is fixed forward.
 
 ## At a glance
 
-Per group: its scores, and where its rows are. *released* = shipped in a release (the release sections say which); *done for 2.7* = done on `main`, ships at the next boundary; *open* = still to do.
+Per group: its scores, and where its rows are. *released* = shipped in a release (the release sections say which); *done for 2.8* = done on `main`, ships at the next boundary; *open* = still to do.
 
-| Wave | Group | Ease | Risk | released | done for 2.7 | open |
+| Wave | Group | Ease | Risk | released | done for 2.8 | open |
 |------|-------|:-:|:-:|---:|---:|---:|
 | 8 | G8.1 Containers as modules | H | M | – | – | 3 |
 | 8 | G8.2 Module contract for many instances | M | M | 2 | – | 5 |
 | 8 | G8.3 Install from anywhere | M | L | – | – | 3 |
-| 7 | G7.1 DevOps stack | H | M | 5 | – | 6 |
+| 7 | G7.1 DevOps stack | H | M | 6 | – | 5 |
 | 7 | G7.2 New and reworked app modules | H | M | 4 | – | 1 |
-| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 23 | – | 15 |
+| 6 | G6.1 Switching fabric, WAN, ISP & site operations | H | H | 24 | – | 14 |
 | 6 | G6.2 User interface & physical view | H | L | 10 | – | 2 |
 | 6 | G6.3 Data model | M | M | 11 | – | 2 |
-| 5 | G5.1 Satellite & off-site | H | M | 10 | – | 6 |
-| 5 | G5.2 Test coverage & conventions | H | L | – | – | 6 |
+| 5 | G5.1 Satellite & off-site | H | M | 11 | – | 5 |
+| 5 | G5.2 Test coverage & conventions | H | L | 3 | – | 3 |
 | 5 | G5.3 Enterprise scale | H | M | – | – | 3 |
 | 4 | G4.4 Storage & physical devices | H | L | 5 | – | 3 |
 | 4 | G4.5 Governance, CI & sign-offs | M | L | 7 | – | 2 |
-| 4 | G4.6 Backup operations & buddy health | M | M | 7 | – | 5 |
-| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 43 | – | 4 |
+| 4 | G4.6 Backup operations & buddy health | M | M | 8 | – | 4 |
+| 3 | G3.1 cluster:vm lifecycle & capacity | L | M | 44 | – | 3 |
 | 3 | G3.2 Identity & SSO wiring | M | L | 17 | – | 1 |
 | 3 | G3.3 App module fixes | L | L | 16 | – | 9 |
-| 3 | G3.4 AI stack maturity | M | M | 5 | – | 7 |
+| 3 | G3.4 AI stack maturity | M | M | 8 | – | 4 |
 | 3 | G3.5 Installer UX | L | L | 3 | – | 1 |
 | 3 | G3.6 Update speed | M | M | 3 | – | 2 |
 | 2 | G2.1 Firewall exposure & rule order | M | H | 33 | – | 6 |
@@ -259,7 +259,7 @@ A first install from wherever the operator sits: the first node's LAN uplink cho
 
 New modules and significant upgrades of existing ones: what a site can run, beyond the foundation and its fixes.
 
-### G7.1 DevOps stack — Ease H · Risk M · released: 5 · open: 6
+### G7.1 DevOps stack — Ease H · Risk M · released: 6 · open: 5
 
 Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also build TAPPaaS itself, and Forgejo on PostgreSQL when load asks for it. Next to them a generic artifact repository for whatever a site develops, and on it TAPPaaS hosting its own development and distribution: an open-source channel for everyone and a paid daily-patched one beside it.
 
@@ -270,7 +270,6 @@ Forgejo gets its CI: a Woodpecker module wired to it, whose agents can also buil
 | #930 | devops: a generic artifact repository module (OCI, files, Nix, language packages) — Artifact Keeper or Zot | M | M | Spike 2026-11-17 (`spike/930/RESULTS.md`); `artifact-keeper` and `nix-cache` modules on main, `artifact-keeper-tappaas` live. Open: an `artifact-keeper:repo` service, the mothership on ncps |
 | #931 | Self-hosting TAPPaaS: develop and distribute from a TAPPaaS site, open-source and paid daily-patched channels side by side | M | M | The `tappaas` env on hrossen runs Forgejo, Woodpecker, Artifact Keeper (2026-11-18). Design: `docs/design/tappaas-org-hosting.md`. Docs: #937; push access #938; aliases and gate #939 |
 | #935 | Switch to self-hosted TAPPaaS development: final tests and cut-over from Codeberg | M | H | Opened 2026-11-18: final tests and the cut-over checklist; rollback = Codeberg stays a mirror. Needs backup (tappaas3 PBS), Hetzner and tappaas.org DNS first; not before 2026-11-23 |
-| #937 | Docs on lazysite: tappaas.org rendered from Markdown by TAPPaaS, published by Woodpecker | M | L | Live 2026-11-18 at docs.tappaas.hrossen.dk, built by the pipeline on `woodpecker-tappaas`. Open: rebuild on TAPPaaS changes, nav out of `mkdocs.yml`, tappaas.org DNS (#935) |
 
 ### G7.2 New and reworked app modules — Ease H · Risk M · released: 4 · open: 1
 
@@ -285,7 +284,7 @@ New and reworked app modules: a Markdown website, N.O.M.A.D. for the home stack,
 The physical site and how an operator sees and runs it. Not ordered by upgrade risk like Waves 0–4:
 these two groups are designed together — the fabric is what the physical view shows and changes.
 
-### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 23 · open: 15
+### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H · released: 24 · open: 14
 
 The links a site stands on: node uplinks bonded under `lan`, switch ports and trunks kept in line with the zones, and the WAN and the ISP — public DNS that follows the WAN, mail when the ISP blocks port 25. Switch setup needs a systematic model, at install and on day 2. Operating the site belongs here too: a service desk and a SIEM (ADR-050: detection on the logging stack, Wazuh later as an option). Linked to G6.2: the physical view shows and later changes it.
 
@@ -293,7 +292,6 @@ The links a site stands on: node uplinks bonded under `lan`, switch ports and tr
 |---|-------|:-:|:-:|------|
 | #383 | Keep wildcard public DNS current on dynamic WAN | M | L | |
 | #830 | `environment-manager`: no verb creates the public DNS record | M | L | **Deferred (operator, 2026-10-15).** A name under an environment's domain gets a certificate and a route only once it resolves publicly, and nothing creates that record: an environment added after bootstrap needs the A record by hand at the DNS provider. Related to #383. Reported by @ErikDaniel007 |
-| #992 | Public DNS records for per-service names, written automatically | M | M | **Building 2026-11-27.** `ca-manager` writes each published name's A/AAAA through the domain's registered provider (experimental `record` verbs); `network:proxy` asks on install/update/delete; only records TAPPaaS created are changed. First driver Simply.com, first site hrossen.dk. Related to #383, #830 |
 | #125 | Mail relay via M365 Graph API | M | L | |
 | #668 | A machine's zone is recorded, not enforced | H | M | A machine's `zone0` says which network its physical NIC is cabled to, and nothing checks the switch port. Record switch and port per NIC, report VLAN drift. Decide with #697 |
 | #697 | Node `lan` trunks and their switch ports are set once at install, maintained by nothing | M | H | Node trunks and switch ports are set at install and maintained by nothing; untagged mgmt survives on PVID 1 by accident. Five candidate fixes on the issue — **decide with #668** |
@@ -329,20 +327,19 @@ The meta model of the configuration, written down in [`src/DATAMODEL.md`](src/DA
 
 What a site needs beyond one node, and the tests, proofs and sign-offs on real systems, kept apart from development and bug fixes: what is built and waits for a real VPS, a real buddy, a second disk or a real failure, and the test conventions themselves.
 
-### G5.1 Satellite & off-site — Ease H · Risk M · released: 10 · open: 6
+### G5.1 Satellite & off-site — Ease H · Risk M · released: 11 · open: 5
 
 Everything the satellite and the off-site copy still have to prove: the satellite as a module on a real VPS, makerfloss's satellite converted, the site-liveness watchers in a real outage, the buddy tunnel and relay, the SSH port passthrough, a mail module's ports and outbound mail through the satellite, and the hardening sign-off.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
 | #671 | Deep test: satellite as a module on a real VPS | H | L | **Test plan written 2026-10-05** (`docs/plans/satellite-test-plan.md`): six phases on hrossen, each with a teardown. Waits for the operator's VPS and a `sat-test` DNS record |
-| #776 | Report a site that has gone dark (outside heartbeat) | M | L | **Built 2026-10-15** (ADR-031, `7654bedd`, `5cdaf047`, `0005a687`, `8a06e666`): the backup node's pulse watches each buddy we pull (mails both operators), the buddies that pull us (last pull), and this site (uplink, firewall, mothership, PBS); a standalone pulse for a non-TAPPaaS buddy (BUDDY.md Setup 3); a satellite watches its home site's tunnel. Mail via postfix (nodes, debianhosts, satellites: direct). Open before closing: a real alert mail delivered, and a real satellite (#775) |
 | #796 | backup: a buddy's WireGuard tunnel set up with the peer (`peer add … --tunnel`) | H | M | **Built 2026-10-07** on `buddy-tunnel-796`: `peer add … --tunnel serve\|dial` creates and removes the PBS-only tunnel; `peer check`; serving side live-tested on hrossen 2026-10-08, dialling side needs a second site |
 | #795 | satellite: relay a buddy's WireGuard tunnel to the home firewall | M | M | **Opened 2026-10-07** from BUDDY.md: a `buddy-relay` role relaying declared UDP ports (the admin VPN's P5 pattern), so a site reached only through its satellite can serve a buddy |
 | #406 | ADR-010 P7 hardening + sign-off | H | L | |
 | #953 | satellite: forward a mail module's ports to OPNsense, and send its outbound SMTP through the satellite | M | M | **Built 2026-11-21, on main** (`8e24aba85`..`eaa99d79c`): a `mail-relay` role (`mailRelay.modules`), combinable on a managed satellite, refused on a locked-down vault; the module's `natRules` forward from the tunnel without source NAT, outbound 25 leaves under the satellite's IPv4; ADR-010 §8.4.11. **Open until the live test on a VPS** (with #671): unconfirmed OPNsense API fields, real client IP, SPF/PTR mail test. Same pattern as #795 |
 
-### G5.2 Test coverage & conventions — Ease H · Risk L · open: 6
+### G5.2 Test coverage & conventions — Ease H · Risk L · released: 3 · open: 3
 
 How tests run — a `test` verb on the managers, a deep test that runs side by side where it can — and the module tests that still miss their conventions or probe the wrong thing.
 
@@ -351,9 +348,6 @@ How tests run — a `test` verb on the managers, a deep test that runs side by s
 | #499 | `test` verbs on managers | H | L | |
 | #996 | Deep test speed: the site's deep suites side by side | M | M | **Opened 2026-11-27**, planned for 2.7. Landed: VM suite 3 at a time, offline suites alongside, step times; tappaas-cicd 66 → 52 min. `docs/plans/deep-test-speed.md` |
 | #658 | nextcloud test 12 probes the browser URL from wherever it runs | L | L | Maintainer-owned (@ErikDaniel007). Not "403 = pass": skip with a reason when the test host is outside the route's `proxyAllowedZones` (exit 77), as Test 9z does |
-| #120 | litellm test.sh conventions | L | L | 2 of 6 items done |
-| #119 | openwebui test coverage | L | L | |
-| #409 | vllm-amd: `test-model.sh` drifted from the compose `update.sh` generates | L | L | |
 
 ### G5.3 Enterprise scale — Ease H · Risk M · open: 3
 
@@ -388,13 +382,12 @@ The project's own machinery: community-health files, the remaining ADRs, a tool 
 | #486 | ADR-015 community-health files | L | L | |
 | #359 | legal/processor ADR | M | L | |
 
-### G4.6 Backup operations & buddy health — Ease M · Risk M · released: 7 · open: 5
+### G4.6 Backup operations & buddy health — Ease M · Risk M · released: 8 · open: 4
 
 The backup server's own housekeeping and the weekly window it runs in: garbage collection and re-verify weekly instead of every night, the backup disks idle in between, deferred reboots and node kernel reboots in a planned weekly run, and a buddy that pulls a site's backups owning its copy and telling that site's operator when something goes wrong, a changed encryption key included. Related backup rows stay where they are: the buddy tunnel and the outside heartbeat (#796, #776) in G5.1.
 
 | # | Issue | Ease | Risk | Note |
 |---|-------|:-:|:-:|------|
-| #987 | backup: garbage collection weekly, prune daily, and keep GC out of the pull window | L | L | **Opened 2026-11-26:** on hrossen GC takes 50–145 min a night for about 5.5 GB back and runs into the 04:00 pull; weekly does a seventh of the work. Also decide how often re-verify runs (85–90 min a night since the rasmus pull) |
 | #863 | backup: spin down the tankb/tankc backup disks when idle | L | L | **Opened 2026-10-20:** the backup pools' spinning disks run 24/7 for about 30 minutes of writes a night; nothing sets a standby timer. Fewer heavy nights (#987) give the disks idle time |
 | #989 | backup: the pulling buddy reports its copy's health to the source operator | M | L | **Opened 2026-11-26:** no read or audit grant on a buddy's copy (a pinhole a 0-day could use); the puller prunes, and mails both operators on a failed sync or prune, a bad verify, or a copy older than `maxAge`. Alert rule for failed PBS tasks; the pulse reports down only after two consecutive failed polls |
 | #961 | Backup key compromise protection: the buddy detects a changed encryption key | M | M | **Opened 2026-11-22:** a hacked tappaas-cicd can swap the backup key, fake the #874 warnings and wait half a year. The buddy pins the key fingerprint at `peer add`, checks each pulled snapshot and alerts through its own mail. Open: the fingerprint is likely forgeable, so a master key or an offline-key restore drill from the buddy copy |
@@ -404,7 +397,7 @@ The backup server's own housekeeping and the weekly window it runs in: garbage c
 
 Low upgrade risk. Build continuously, in any order within a group.
 
-### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 43 · open: 4
+### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M · released: 44 · open: 3
 
 Guests sized, placed, started and stopped right: memory defaults from measurement, moving a running guest to another node, a readiness wait that skips UDP ports, hardware drift, shutdown and boot order, storage growth and placement, a composite-module ADR, a sweep that survives a guest restarting itself, a capacity pre-flight before the sweep, and size changes a legacy site can see.
 
@@ -412,7 +405,6 @@ Guests sized, placed, started and stopped right: memory defaults from measuremen
 |---|-------|:-:|:-:|------|
 | #907 | ADR needed: resource allocation — pools consumed by allocations (storage, RAM, CPU, addresses, VLANs) | H | M | **Opened 2026-10-29** from ADR-040 O10: IT4IT's Resource is consumed; ADR-040 leaves `pool` and `allocated-to` in the CMDB's model for it. Related: #838, #884, #833 |
 | #761 | A composite-module ADR: `cluster`, `kubernetes`, and modules that only provide artefacts | H | M | ADR-022d and ADR-026 defer `cluster`/`kubernetes` to an ADR that does not exist, and `templates` fits no `kind`; interim values in ADR-022d v1.2. With @ErikDaniel007 |
-| #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
 | #1006 | Replication freeze at the 02:00 nightly hung the mothership; a node upgrade was cut off; 5 days without DNS, backups or alerts | M | H | **Opened 2026-11-30** from the makerfloss outage (11-25 → 11-30). Four fixes: keep the nightly off the */15 replication slots and thaw a guest left frozen; no fsfreeze for the firewall; node upgrades detached on the node, with a dpkg check first; a heartbeat checked from outside the mothership |
 
 ### G3.2 Identity & SSO wiring — Ease M · Risk L · released: 17 · open: 1
@@ -439,7 +431,7 @@ The known rough edges of the app modules, fixed and tested so they stay fixed: N
 | #411 | windows-server: `deploy-instances.sh` missing | L | L | **Verified open 2026-09-26** (low-risk sweep): the script does not exist; writing it is the work |
 | #754 | In-guest backup timers: drop for PBS or say why they stay | L | L | **2026-10-14:** identity, coturn, euro-office, vaultwarden dropped (three had produced empty archives every night). **litellm and openwebui assigned to @ErikDaniel007** — openwebui's `restore.sh` reads `/var/backup` |
 
-### G3.4 AI stack maturity — Ease M · Risk M · released: 5 · open: 7
+### G3.4 AI stack maturity — Ease M · Risk M · released: 8 · open: 4
 
 A production-grade AI stack: hardened and kept current, LiteLLM sized for its workers, and vLLM's models recoverable after a restore.
 
@@ -448,10 +440,7 @@ A production-grade AI stack: hardened and kept current, LiteLLM sized for its wo
 | #121 | litellm production-grade | M | L | Renamed backups: old backup files must still restore |
 | #812 | vllm-amd: privileged LXC, unauthenticated vLLM API, sshd password auth | M | L | **Opened 2026-10-09** from the #788 triage of its Debian LXC: root in ct312 is root on tappaas2 (Docker inside, GPU devices); vLLM :8000 on all interfaces with no `--api-key`, bypassing LiteLLM; `PasswordAuthentication yes` |
 | #758 | vllm-amd: the models bind mount is in no backup | M | L | The 33 GB `/tanka1/vllm-models` bind mount is in no backup, so a restored container has no models. Maintainer @ErikDaniel007: re-download, back it up, or call it cache |
-| #677 | litellm's default workers do not fit its default 4 GB | L | L | Found 2026-09-20 by `--deep`: litellm plus four workers leave 43 MB free in the default 4 GB. Either the default memory covers the workers, or the workers follow the memory |
 | #846 | vllm-amd: a new API key does not reach LiteLLM; its tests stay green | M | L | **Opened 2026-10-16:** the sweep updated LiteLLM before vllm-amd, so its consumers kept `none` for about 30 hours and `module test litellm` passed. Maintainer @ErikDaniel007 |
-| #800 | litellm: `trusted_proxy_ranges` and env-credential login (1.103 warnings) | L | L | **Opened 2026-10-08.** Merge pair with #828: name the proxy so failed sign-ins are limited per client; master-key login off where SSO is wired |
-| #828 | litellm: the UI accepts the master key as a static admin login | L | L | **Opened 2026-10-14.** Merge pair with #800: `disable_env_credential_login` once a real admin exists; INSTALL.md calls the master key the fallback login today |
 
 ### G3.5 Installer UX — Ease L · Risk L · released: 3 · open: 1
 
@@ -529,7 +518,71 @@ summary (`release/roadmap-cut.py`) and leaves this block empty again.
 
 <!-- /next-release summary -->
 
-## Release 2.6 — staging 2026-12-04 · production at the next boundary
+## Release 2.7 — staging 2026-12-08 · production at the next boundary
+
+Tag `v2.7`, cut into staging 2026-12-08 by a release-train boundary.
+
+11 issues done across G3.1, G3.4, G4.6, G5.1, G5.2, G6.1, G7.1.
+
+The rows below are what it carried, by the wave and group they came from.
+
+### Wave 3 — stability & correctness
+
+#### G3.1 cluster:vm lifecycle & capacity — Ease L · Risk M
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #969 | Retention of pre-update snapshots | L | L | **Opened 2026-11-22** (@AndreasJe, from his mail module). **Answered 2026-11-22:** keep the newest `snapshotRetention` (site.json, default 5) per guest, by count only. Gap: no age limit — a module not updated keeps old snapshots indefinitely — and no per-module setting. Next: a per-module count and a maximum age enforced by the sweep |
+
+#### G3.4 AI stack maturity — Ease M · Risk M
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #677 | litellm's default workers do not fit its default 4 GB | L | L | Found 2026-09-20 by `--deep`: litellm plus four workers leave 43 MB free in the default 4 GB. Either the default memory covers the workers, or the workers follow the memory |
+| ✅ #800 | litellm: `trusted_proxy_ranges` and env-credential login (1.103 warnings) | L | L | **Opened 2026-10-08.** Merge pair with #828: name the proxy so failed sign-ins are limited per client; master-key login off where SSO is wired |
+| ✅ #828 | litellm: the UI accepts the master key as a static admin login | L | L | **Opened 2026-10-14.** Merge pair with #800: `disable_env_credential_login` once a real admin exists; INSTALL.md calls the master key the fallback login today |
+
+### Wave 4 — additive capabilities
+
+#### G4.6 Backup operations & buddy health — Ease M · Risk M
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #987 | backup: garbage collection weekly, prune daily, and keep GC out of the pull window | L | L | **Opened 2026-11-26:** on hrossen GC takes 50–145 min a night for about 5.5 GB back and runs into the 04:00 pull; weekly does a seventh of the work. Also decide how often re-verify runs (85–90 min a night since the rasmus pull) |
+
+### Wave 5 — enterprise scale and tests
+
+#### G5.1 Satellite & off-site — Ease H · Risk M
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #776 | Report a site that has gone dark (outside heartbeat) | M | L | **Built 2026-10-15** (ADR-031, `7654bedd`, `5cdaf047`, `0005a687`, `8a06e666`): the backup node's pulse watches each buddy we pull (mails both operators), the buddies that pull us (last pull), and this site (uplink, firewall, mothership, PBS); a standalone pulse for a non-TAPPaaS buddy (BUDDY.md Setup 3); a satellite watches its home site's tunnel. Mail via postfix (nodes, debianhosts, satellites: direct). Open before closing: a real alert mail delivered, and a real satellite (#775) |
+
+#### G5.2 Test coverage & conventions — Ease H · Risk L
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #120 | litellm test.sh conventions | L | L | 2 of 6 items done |
+| ✅ #119 | openwebui test coverage | L | L | |
+| ✅ #409 | vllm-amd: `test-model.sh` drifted from the compose `update.sh` generates | L | L | |
+
+### Wave 6 — site fabric and user experience
+
+#### G6.1 Switching fabric, WAN, ISP & site operations — Ease H · Risk H
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #992 | Public DNS records for per-service names, written automatically | M | M | **Building 2026-11-27.** `ca-manager` writes each published name's A/AAAA through the domain's registered provider (experimental `record` verbs); `network:proxy` asks on install/update/delete; only records TAPPaaS created are changed. First driver Simply.com, first site hrossen.dk. Related to #383, #830 |
+
+### Wave 7 — enhance the stacks
+
+#### G7.1 DevOps stack — Ease H · Risk M
+
+| # | Issue | Ease | Risk | Note |
+|---|-------|:-:|:-:|------|
+| ✅ #937 | Docs on lazysite: tappaas.org rendered from Markdown by TAPPaaS, published by Woodpecker | M | L | Live 2026-11-18 at docs.tappaas.hrossen.dk, built by the pipeline on `woodpecker-tappaas`. Open: rebuild on TAPPaaS changes, nav out of `mkdocs.yml`, tappaas.org DNS (#935) |
+
+## Release 2.6 — staging 2026-12-04 · production 2026-12-08
 
 Tag `v2.6`, cut into staging 2026-12-04 by a release-train boundary.
 
