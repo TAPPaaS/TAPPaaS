@@ -4228,6 +4228,119 @@
         "detail": "openwebui/pypi:wheel. chmod path issue in wheel unpack; the flagged 0.45.1 is setuptools' vendored copy (top-level wheel is 0.46.3) and wheel unpack is never run. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq.",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavcodec61@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavdevice61@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavfilter10@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavformat61@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavutil59@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libpostproc58@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswresample5@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswscale8@7.1.5-0%2Bdeb13u1"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-135743",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq.",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavcodec61@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavdevice61@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavfilter10@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavformat61@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavutil59@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libpostproc58@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswresample5@7.1.5-0%2Bdeb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswscale8@7.1.5-0%2Bdeb13u1"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-115490",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:mbedtls. A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream.",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-116375",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:mbedtls. A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream.",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-120665",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
+        "justification": "requires_configuration"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/openssl@4.0.1"
+        }
+      ]
     }
   ]
 }

@@ -504,6 +504,32 @@
         "detail": "nextcloud-hpb/nix:libssh. libssh is in the closure only via ffmpeg-8.1.2-lib, which only the unused janus-pp-rec/mjr2pcap tools link; no process on the VM loads it. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nextcloud-hpb/nix:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. No running service on the HPB uses ffmpeg (signalling, Janus and coturn only; no recording server).",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg@8.1.3"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-135743",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nextcloud-hpb/nix:ffmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. No running service on the HPB uses ffmpeg (signalling, Janus and coturn only; no recording server).",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg@8.1.3"
+        }
+      ]
     }
   ]
 }

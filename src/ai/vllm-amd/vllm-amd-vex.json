@@ -2574,6 +2574,19 @@
         "detail": "vllm-amd/pypi:wheel. A copy bundled inside setuptools 79 (setuptools/_vendor), used to unpack wheels when installing packages; vLLM serving installs nothing. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
+    },
+    {
+      "id": "CVE-2026-120665",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
+        "justification": "requires_configuration"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/openssl@4.0.3"
+        }
+      ]
     }
   ]
 }
