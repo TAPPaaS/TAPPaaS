@@ -145,6 +145,8 @@ in
       "--network=host"          # SSDP/mDNS + Hue ports 80/443/1900/2100/1982
       "--log-driver=journald"
     ];
+    # diyHue serves plain HTTP only; nginx (below) owns port 443.
+    cmd = [ "python3" "-u" "/opt/hue-emulator/HueEmulator3.py" "--docker" "--no-serve-https" ];
     environment = {
       MAC   = diyhueMac;        # bridge identity (bridgeid + cert derive from this)
       IP    = diyhueIp;
@@ -162,35 +164,46 @@ in
       # GROUP ACTION FIX (see environment.etc below): patch genStreamEvent IndexError
       # when dead weakrefs cause enumerate() index to exceed actual list length.
       "/etc/diyhue/Group.py:/opt/hue-emulator/HueObjects/Group.py:ro"
-      # TLS HANDSHAKE FIX (see environment.etc below): handshake in the request
-      # thread, so a slow client does not block every other HTTPS connection.
-      "/etc/diyhue/tappaas_tls.py:/usr/local/lib/python3.13/dist-packages/tappaas_tls.py:ro"
-      "/etc/diyhue/tappaas_tls.pth:/usr/local/lib/python3.13/dist-packages/tappaas_tls.pth:ro"
     ];
   };
 
   systemd.tmpfiles.rules = [ "d /var/lib/diyhue 0750 root root -" ];
 
-  # ── diyHue TLS HANDSHAKE FIX ─────────────────────────────────────────────────
-  # werkzeug wraps the LISTENING socket in TLS, so each handshake runs inside the
-  # single accept loop. A client that needs 0.3s (up to seconds) to finish its
-  # handshake makes every other connection wait: wall-switch commands queue.
-  # Deferring the handshake moves it to the first read, in the per-request thread.
-  # Loaded through a .pth file at Python start, so no upstream file is copied.
-  # The python3.13 path is tied to the pinned image; re-check it on a digest bump.
-  environment.etc."diyhue/tappaas_tls.pth".text = "import tappaas_tls\n";
-  environment.etc."diyhue/tappaas_tls.py".text = ''
-    import werkzeug.serving
-
-    _init = werkzeug.serving.BaseWSGIServer.__init__
-
-    def __init__(self, *args, **kwargs):
-        _init(self, *args, **kwargs)
-        if self.ssl_context is not None:
-            self.socket.do_handshake_on_connect = False
-
-    werkzeug.serving.BaseWSGIServer.__init__ = __init__
-  '';
+  # ── diyHue HTTPS: nginx in front ─────────────────────────────────────────────
+  # diyHue's own HTTPS server forces P-256 (a second handshake for every x25519
+  # client, such as the SysAP) and closes the connection after each request.
+  # nginx does neither. It serves diyHue's certificate, so the bridge keeps its
+  # identity. services/hue-bridge/test-tls.sh checks the behaviour.
+  services.nginx = {
+    enable = true;
+    virtualHosts.hue-bridge = {
+      default = true;
+      onlySSL = true;
+      http2 = false;  # diyHue never offered it
+      # One file with key and certificate, written by diyHue (see LoadCredential).
+      sslCertificate = "/run/credentials/nginx.service/cert.pem";
+      sslCertificateKey = "/run/credentials/nginx.service/cert.pem";
+      locations."/" = {
+        proxyPass = "http://${diyhueIp}:80";
+        extraConfig = ''
+          # SECURITY: diyHue skips access checks for loopback clients (newer
+          # images for all of 127.0.0.0/8). Never point proxyPass at loopback.
+          proxy_set_header Host $host;
+          proxy_buffering off;     # the event stream
+          proxy_read_timeout 1d;   # an idle event stream stays open
+          access_log off;          # request paths carry API keys,
+          error_log stderr crit;   # and the error log prints the path too
+        '';
+      };
+    };
+  };
+  systemd.services.nginx = {
+    after = [ "podman-diyhue.service" ];
+    wants = [ "podman-diyhue.service" ];
+    serviceConfig.LoadCredential = [ "cert.pem:/var/lib/diyhue/cert.pem" ];
+    # On a first install the certificate appears only after diyHue has started.
+    unitConfig.StartLimitIntervalSec = lib.mkForce 0;
+  };
 
   # ── diyHue LATENCY PATCH — deconz protocol adapter ───────────────────────────
   # Upstream lights/protocols/deconz.py writes the state, waits `sleep(0.7)`, then
@@ -627,8 +640,6 @@ in
     restartTriggers = [
       config.environment.etc."diyhue/deconz.py".source
       config.environment.etc."diyhue/Group.py".source
-      config.environment.etc."diyhue/tappaas_tls.py".source
-      config.environment.etc."diyhue/tappaas_tls.pth".source
     ];
   };
 

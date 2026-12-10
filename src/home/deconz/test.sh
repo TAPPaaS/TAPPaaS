@@ -63,6 +63,15 @@ for HUE_PORT in 80 443; do
   fi
 done
 
+# Gate 4 — HTTPS behaviour of the hue-bridge as the SysAP sees it.
+info "Gate 4: hue-bridge HTTPS behaviour (services/hue-bridge/test-tls.sh)"
+if "$(dirname "${BASH_SOURCE[0]}")/services/hue-bridge/test-tls.sh" "https://${FQDN}" "http://${FQDN}"; then
+  info "  ${GN}PASS${CL} — hue-bridge HTTPS"
+else
+  warn "  FAIL — hue-bridge HTTPS behaviour"
+  fail=1
+fi
+
 echo ""
 if [[ "${fail}" -eq 0 ]]; then
   info "${GN}✓ deCONZ test passed${CL}"

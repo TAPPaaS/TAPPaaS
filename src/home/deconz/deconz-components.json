@@ -809,7 +809,7 @@
     "CVE-2026-19445": {
      "level": "none",
      "state": "not_affected",
-     "why": "Use-after-free when an sni_callback swaps SSLSocket.context; diyHue's HTTPS server (Flask/Werkzeug on 443) wraps its listening socket with one fixed context and sets no sni_callback. (Based on diyHue's published Dockerfile and source, not a live check of the pinned image.)\ncarried from 3.13.5-2 on 2026-11-09",
+     "why": "Use-after-free when an sni_callback swaps SSLSocket.context; diyHue serves plain HTTP only (--no-serve-https; nginx outside the container serves 443), so no server in the container uses an SSL context with an sni_callback. (Based on diyHue's published Dockerfile and source, not a live check of the pinned image.)\ncarried from 3.13.5-2 on 2026-11-09",
      "justification": "code_not_reachable"
     },
     "CVE-2026-19553": {

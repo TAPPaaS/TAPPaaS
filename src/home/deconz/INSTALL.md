@@ -25,8 +25,8 @@ This:
 - clones the NixOS golden template and applies `deconz.nix` (`services.deconz`
   + the diyHue podman container);
 - attaches the ConBee II to the VM (`update.sh`: `qm set -usb0 host=1cf1:0030`);
-- opens the firewall (8080/8443 TCP for deCONZ; 80/443 TCP + 1900/2100 UDP for
-  diyHue) and the Phoscon proxy (mgmt).
+- opens the firewall (8080/8443 TCP for deCONZ; 80 TCP + 1900/2100 UDP for
+  diyHue, 443 TCP for nginx in front of it) and the Phoscon proxy (mgmt).
 
 **After first attach**, confirm the device path on the VM and align `deconz.nix`
 if needed:

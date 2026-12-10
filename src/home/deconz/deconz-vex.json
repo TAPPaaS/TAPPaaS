@@ -1207,7 +1207,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "deconz/deb:python3.13. Use-after-free when an sni_callback swaps SSLSocket.context; diyHue's HTTPS server (Flask/Werkzeug on 443) wraps its listening socket with one fixed context and sets no sni_callback. (Based on diyHue's published Dockerfile and source, not a live check of the pinned image.)\ncarried from 3.13.5-2 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "deconz/deb:python3.13. Use-after-free when an sni_callback swaps SSLSocket.context; diyHue serves plain HTTP only (--no-serve-https; nginx outside the container serves 443), so no server in the container uses an SSL context with an sni_callback. (Based on diyHue's published Dockerfile and source, not a live check of the pinned image.)\ncarried from 3.13.5-2 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
     },

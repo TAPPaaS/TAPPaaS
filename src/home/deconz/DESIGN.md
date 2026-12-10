@@ -20,6 +20,20 @@
 SSDP discovery is intra-zone only (`iotCloud`); no cross-zone relay (ADR-COM-0006).
 The HA REST/websocket path is a cross-zone pinhole (`srvHome` -> `iotCloud`).
 
+## HTTPS — nginx in front of diyHue
+
+diyHue runs with `--no-serve-https`; nginx serves port 443 with diyHue's own
+certificate. diyHue's HTTPS server forces P-256, which costs a client that offers
+x25519 (such as a free@home SysAP) a second handshake, and it closes the
+connection after each request. nginx does neither.
+
+- nginx connects to diyHue on the VM's own address, never on loopback: diyHue
+  skips access checks for loopback clients.
+- Both nginx logs are off for requests, because request paths carry API keys.
+- nginx reads the certificate when it starts. Restart nginx after diyHue writes a
+  new one.
+- Check: `services/hue-bridge/test-tls.sh https://<fqdn> http://<fqdn>`.
+
 ## Device support
 
 - **IKEA Trådfri** — full (standard Zigbee 3.0). OTA via deCONZ OTAU (mfr 117C).

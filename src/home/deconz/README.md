@@ -65,12 +65,10 @@ after they turn on. `deconz.nix` ships a patched adapter (bind-mounted via
 without a wait**. Because the patch tracks the upstream file, the diyHue image is
 **pinned by digest** (not `:latest`).
 
-## Performance — diyHue TLS handshake fix
+## Fast switching
 
-diyHue's web server runs each TLS handshake in the loop that accepts connections,
-so one slow client (such as a SysAP) makes all other HTTPS connections wait.
-`deconz.nix` mounts a small startup module (`tappaas_tls`) that moves the
-handshake into the thread of each connection.
+Wall switches reach the lamps without delay: nginx serves the Hue bridge's HTTPS
+port and keeps the connection of the switch controller open. See `DESIGN.md`.
 
 ## Device support
 
