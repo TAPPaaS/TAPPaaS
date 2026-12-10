@@ -6059,6 +6059,32 @@
         "detail": "nomad/rpm:sqlite. System sqlite-libs serves only the rpm database; rpm/microdnf never run, nothing uses FTS5, and mysqld does not load libsqlite3. The container runs only mysqld (gosu execs into it at start) plus the mysqladmin ping healthcheck; mysqld maps only libssl, libcrypto, libz, libaio and protobuf-lite, and its ports 3306/33060 are not published, reachable only from the Command Center on the stack's internal Docker network. Verified live on hrossen with mysql:8.0.46. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
+    },
+    {
+      "id": "CVE-2026-137199",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nomad/npm:cross-spawn. Only Windows, where cross-spawn routes commands through cmd.exe; the nomad admin container runs on Linux.",
+        "justification": "requires_environment"
+      },
+      "affects": [
+        {
+          "ref": "pkg:npm/cross-spawn@7.0.6"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-144304",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nomad/pypi:certifi in the mysql image (MySQL Shell's Python). Needs an outbound TLS connection that trusts certifi's store under a man-in-the-middle; nomad's database makes no outbound TLS connections. Goes with the next mysql image.",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:pypi/certifi@2026.2.25"
+        }
+      ]
     }
   ]
 }
