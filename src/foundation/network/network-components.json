@@ -1,6 +1,24 @@
 {
  "schema": 1,
  "components": {
+  "network/opnsense:brotli": {
+   "use": "",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-111497": {
+     "deferred": {
+      "until": "2027-01-10",
+      "note": "brotli 1.2.0 on the firewall, linked only by curl and loaded by the GUI's php-cgi. No fixed brotli in the OPNsense 26.1 repository on 2026-12-10; the update brings it. Fetches go to configured services only.",
+      "by": "larsrossen"
+     }
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-10",
+   "reviewBy": "2027-01-10",
+   "deferralsOnly": true
+  },
   "network/opnsense:expat": {
    "use": "",
    "reason": "not-used",

@@ -432,6 +432,84 @@
         "detail": "network/opnsense:unbound. DNSSEC algorithmic complexity (ReTrap); the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "requires_configuration"
       }
+    },
+    {
+      "id": "CVE-2026-86413",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build.",
+        "justification": "code_not_present"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-87861",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build.",
+        "justification": "code_not_present"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-94265",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build.",
+        "justification": "code_not_present"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-87866",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. Only curl built with wolfSSL; the firewall's curl uses OpenSSL 3.0 (curl -V).",
+        "justification": "code_not_present"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-86414",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. Needs an HTTP proxy between curl and the server; the firewall has no proxy configured (no proxyurl in config.xml), and its own curl fetches go direct.",
+        "justification": "requires_configuration"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-92388",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. Needs a libcurl program using FTP wildcard matching (CURLOPT_WILDCARDMATCH); on the firewall curl is used for HTTP(S) only (ddclient's address check, the GUI's PHP curl).",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ]
     }
   ]
 }
