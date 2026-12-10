@@ -1116,6 +1116,44 @@
         "state": "false_positive",
         "detail": "immich/nix:redis. Concerns an unofficial Windows port (dbghelp.dll search path); upstream Redis on Linux is not affected. Decided by migration 2026-11-12; review by 2027-05-11."
       }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "immich/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. immich's transcoding and thumbnail pipelines never use deband, sendcmd or zmq (checked in immich 3.2.4's server and machine-learning code).",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@8.1.2"
+        },
+        {
+          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
+        },
+        {
+          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-135743",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "immich/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. immich never uses dynaudnorm, asendcmd or azmq (checked in immich 3.2.4).",
+        "justification": "code_not_reachable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@8.1.2"
+        },
+        {
+          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
+        },
+        {
+          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
+        }
+      ]
     }
   ]
 }
