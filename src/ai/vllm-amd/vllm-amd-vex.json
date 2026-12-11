@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08",
+    "timestamp": "2026-12-11",
     "component": {
       "type": "application",
       "name": "vllm-amd",
@@ -1091,37 +1091,37 @@
       "id": "CVE-2026-53613",
       "affects": [
         {
-          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u4"
         },
         {
           "ref": "pkg:deb/ubuntu/bsdutils@2.39.3-9ubuntu6.6"
@@ -1158,37 +1158,37 @@
       "id": "CVE-2026-76642",
       "affects": [
         {
-          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u4"
         },
         {
           "ref": "pkg:deb/ubuntu/bsdutils@2.39.3-9ubuntu6.6"
@@ -1225,37 +1225,37 @@
       "id": "CVE-2026-78408",
       "affects": [
         {
-          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u4"
         },
         {
           "ref": "pkg:deb/ubuntu/bsdutils@2.39.3-9ubuntu6.6"
@@ -1292,37 +1292,37 @@
       "id": "CVE-2026-78409",
       "affects": [
         {
-          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u4"
         },
         {
           "ref": "pkg:deb/ubuntu/bsdutils@2.39.3-9ubuntu6.6"
@@ -1359,37 +1359,37 @@
       "id": "CVE-2026-78410",
       "affects": [
         {
-          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdextrautils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/bsdutils@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/fdisk@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libblkid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libfdisk1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libmount1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libsmartcols1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/libuuid1@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/mount@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux-extra@2.38.1-5+deb12u4"
         },
         {
-          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u3"
+          "ref": "pkg:deb/debian/util-linux@2.38.1-5+deb12u4"
         },
         {
           "ref": "pkg:deb/ubuntu/bsdutils@2.39.3-9ubuntu6.6"
@@ -2266,6 +2266,19 @@
       }
     },
     {
+      "id": "CVE-2026-120665",
+      "affects": [
+        {
+          "ref": "pkg:generic/openssl@4.0.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd/generic:openssl. vllm-amd: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
       "id": "CVE-2026-54873",
       "affects": [
         {
@@ -2274,7 +2287,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -2287,7 +2300,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -2300,7 +2313,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -2313,7 +2326,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -2326,7 +2339,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "vllm-amd/generic:openssl. OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -2574,19 +2587,6 @@
         "detail": "vllm-amd/pypi:wheel. A copy bundled inside setuptools 79 (setuptools/_vendor), used to unpack wheels when installing packages; vLLM serving installs nothing. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
-    },
-    {
-      "id": "CVE-2026-120665",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "vllm-amd: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
-        "justification": "requires_configuration"
-      },
-      "affects": [
-        {
-          "ref": "pkg:generic/openssl@4.0.3"
-        }
-      ]
     }
   ]
 }

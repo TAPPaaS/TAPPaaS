@@ -21,7 +21,7 @@
    "deferralsOnly": true
   },
   "woodpecker-builder/nix:ffmpeg-headless": {
-   "use": "",
+   "use": "ffmpeg-headless 8.1.3 libraries on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; no ffmpeg binary or service on the VM uses them.",
    "reason": "other",
    "versions": "*",
    "cves": {
@@ -306,12 +306,11 @@
      }
     },
     "CVE-2026-135736": {
-     "deferred": {
-      "until": "2026-12-22",
-      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
-      "by": "larsrossen",
-      "release": "2.5.1"
-     }
+     "level": "none",
+     "state": "not_affected",
+     "why": "On the builder only ffmpeg-headless-8.1.3-lib and -data are present, pulled in by pipewire 1.6.6 and chromaprint 1.6.0. There is no ffmpeg binary and no service that builds filter graphs, so vf_deband and dynaudnorm are never driven with runtime commands.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     },
     "CVE-2026-135737": {
      "deferred": {
@@ -354,12 +353,11 @@
      }
     },
     "CVE-2026-135743": {
-     "deferred": {
-      "until": "2026-12-22",
-      "note": "new module since 2.5.1: the internal CI build machine, not a subscriber service; ffmpeg-headless comes from build dependencies. Triage in 2.7. Accepted by Lars 2026-12-04",
-      "by": "larsrossen",
-      "release": "2.5.1"
-     }
+     "level": "none",
+     "state": "not_affected",
+     "why": "On the builder only ffmpeg-headless-8.1.3-lib and -data are present, pulled in by pipewire 1.6.6 and chromaprint 1.6.0. There is no ffmpeg binary and no service that builds filter graphs, so vf_deband and dynaudnorm are never driven with runtime commands.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     },
     "CVE-2026-70632": {
      "deferred": {
@@ -371,9 +369,20 @@
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-04",
-   "reviewBy": "2026-12-22",
-   "deferralsOnly": true
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
+   "basis": {
+    "CVE-2026-135736": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00941
+    },
+    "CVE-2026-135743": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00783
+    }
+   }
   },
   "woodpecker-builder/nix:gstreamer": {
    "use": "",

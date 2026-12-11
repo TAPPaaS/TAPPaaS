@@ -131,11 +131,25 @@
      "state": "not_affected",
      "why": "MOV/MP4 HEIF ispe box overflow. ffmpeg is linked only by janus-pp-rec and mjr2pcap (offline recording post-processors); the running janus maps no libav* (checked in /proc on hrossen 2026-11-07, on the 8.1.2 build: the pin move rebuilds the same linkage), it loads only the videoroom, websockets and jsonlog plugins (recordplay is disabled in nextcloud-hpb.nix), and no unit or timer runs those tools.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-135736": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. No running service on the HPB uses ffmpeg (signalling, Janus and coturn only; no recording server).",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-135743": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. No running service on the HPB uses ffmpeg (signalling, Janus and coturn only; no recording server).",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2026-107696": {
@@ -167,6 +181,16 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
      "epss": 0.00108
+    },
+    "CVE-2026-135736": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00941
+    },
+    "CVE-2026-135743": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00783
     }
    }
   },

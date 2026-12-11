@@ -270,12 +270,38 @@
      "state": "not_affected",
      "why": "ffmpeg-headless 9.0.1 is in the closure only for chromaprint and pipewire; jellyfin-ffmpeg maps just its libavutil.so.61 (through chromaprint), no running process maps its libavformat, and the RTSP client is in libavformat.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-135736": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Jellyfin 12.2's binaries contain no deband, sendcmd or zmq filter, and clients cannot pass their own filters to the transcoder.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-135743": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Jellyfin 12.2's binaries contain no dynaudnorm, asendcmd or azmq filter.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
+   "migrated": true,
+   "basis": {
+    "CVE-2026-135736": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00941
+    },
+    "CVE-2026-135743": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00783
+    }
+   }
   },
   "jellyfin/nix:glibc": {
    "use": "glibc 2.44 comes with the Jellyfin 12 server and its .NET runtime from nixos-unstable, beside the baseline glibc 2.42; it runs the Jellyfin process and jellyfin-ffmpeg transcodes, reached only through Caddy and Authentik. Nobody logs in to the VM but the admins.",
@@ -388,11 +414,25 @@
      "state": "resolved",
      "why": "CineForm HD transform-2 out-of-bounds write (libavcodec/cfhd.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on — ea7210860, cherry-picked from db05df9d1. NVD's range (before 9.0) misses the 8.1 backport.",
      "versions": "8.1.3-2"
+    },
+    "CVE-2026-135736": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "jellyfin/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Jellyfin 12.2's binaries contain no deband, sendcmd or zmq filter, and clients cannot pass their own filters to the transcoder.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-135743": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "jellyfin/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Jellyfin 12.2's binaries contain no dynaudnorm, asendcmd or azmq filter.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2026-96611": {

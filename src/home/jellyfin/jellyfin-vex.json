@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-22",
+    "timestamp": "2026-12-11",
     "component": {
       "type": "application",
       "name": "jellyfin",
@@ -378,7 +378,33 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "jellyfin/nix:ffmpeg-headless. ffmpeg-headless 9.0.1 is in the closure only for chromaprint and pipewire; jellyfin-ffmpeg maps just its libavutil.so.61 (through chromaprint), no running process maps its libavformat, and the RTSP client is in libavformat. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "jellyfin/nix:ffmpeg-headless. ffmpeg-headless 9.0.1 is in the closure only for chromaprint and pipewire; jellyfin-ffmpeg maps just its libavutil.so.61 (through chromaprint), no running process maps its libavformat, and the RTSP client is in libavformat. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "jellyfin/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Jellyfin 12.2's binaries contain no deband, sendcmd or zmq filter, and clients cannot pass their own filters to the transcoder. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "jellyfin/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Jellyfin 12.2's binaries contain no dynaudnorm, asendcmd or azmq filter. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -511,7 +537,33 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "jellyfin/nix:jellyfin-ffmpeg. RTSP client follows 3xx redirects without a limit (libavformat/rtsp.c), present in jellyfin-ffmpeg 8.1.3-2; Jellyfin opens rtsp:// only for a .strm or a Live TV source. Risk here: low: no Live TV tuner and no .strm file are configured, so it needs one added that points at an attacker's server, and the outcome is one ffmpeg process spinning. Action: not fixed upstream yet (FFmpeg through 9.0.2). Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. RTSP client follows 3xx redirects without a limit (libavformat/rtsp.c), present in jellyfin-ffmpeg 8.1.3-2; Jellyfin opens rtsp:// only for a .strm or a Live TV source. Risk here: low: no Live TV tuner and no .strm file are configured, so it needs one added that points at an attacker's server, and the outcome is one ffmpeg process spinning. Action: not fixed upstream yet (FFmpeg through 9.0.2). Decided by larsrossen 2026-12-11; review by 2027-03-11."
+      }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. jellyfin/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Jellyfin 12.2's binaries contain no deband, sendcmd or zmq filter, and clients cannot pass their own filters to the transcoder. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. jellyfin/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Jellyfin 12.2's binaries contain no dynaudnorm, asendcmd or azmq filter. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
       }
     },
     {
@@ -533,7 +585,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "jellyfin/nix:jellyfin-ffmpeg. Out-of-bounds read from unpadded extradata in the WMA encoder (libavcodec/wmaenc.c), present in jellyfin-ffmpeg 8.1.3-2 (not in FFmpeg 8.1.3); Jellyfin 12.2 lists wmav1/wmav2 among its audio codecs, so a client that asks for WMA audio gets ffmpeg's WMA encoder. Risk here: low: needs a signed-in user whose client requests WMA transcoding (no current Jellyfin client does by default); a read past a buffer in one ffmpeg process. Action: fixed upstream in 23227a4 (FFmpeg 9.0); needs a jellyfin-ffmpeg release carrying it. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. Out-of-bounds read from unpadded extradata in the WMA encoder (libavcodec/wmaenc.c), present in jellyfin-ffmpeg 8.1.3-2 (not in FFmpeg 8.1.3); Jellyfin 12.2 lists wmav1/wmav2 among its audio codecs, so a client that asks for WMA audio gets ffmpeg's WMA encoder. Risk here: low: needs a signed-in user whose client requests WMA transcoding (no current Jellyfin client does by default); a read past a buffer in one ffmpeg process. Action: fixed upstream in 23227a4 (FFmpeg 9.0); needs a jellyfin-ffmpeg release carrying it. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -555,7 +607,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "jellyfin/nix:jellyfin-ffmpeg. Out-of-bounds read from unpadded IAMF extradata in the MOV demuxer (mov_read_iacb), present in jellyfin-ffmpeg 8.1.3-2 (not in FFmpeg 8.1.3); any MP4/MOV in the library is probed. Risk here: low: a read past a buffer, not a write; needs a crafted file in the library (NFS share writers, media fetched from untrusted sources); playing or probing it needs a Jellyfin login (Sign in with Authentik, Quick Connect or a local account) or a library scan, and the parse runs in a transient ffmpeg as the hardened jellyfin user. Action: fixed upstream in 8439e02 (FFmpeg 9.0); needs a jellyfin-ffmpeg release carrying it, so check the nixpkgs jellyfin-ffmpeg bump. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. Out-of-bounds read from unpadded IAMF extradata in the MOV demuxer (mov_read_iacb), present in jellyfin-ffmpeg 8.1.3-2 (not in FFmpeg 8.1.3); any MP4/MOV in the library is probed. Risk here: low: a read past a buffer, not a write; needs a crafted file in the library (NFS share writers, media fetched from untrusted sources); playing or probing it needs a Jellyfin login (Sign in with Authentik, Quick Connect or a local account) or a library scan, and the parse runs in a transient ffmpeg as the hardened jellyfin user. Action: fixed upstream in 8439e02 (FFmpeg 9.0); needs a jellyfin-ffmpeg release carrying it, so check the nixpkgs jellyfin-ffmpeg bump. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -567,7 +619,7 @@
       ],
       "analysis": {
         "state": "resolved",
-        "detail": "jellyfin/nix:jellyfin-ffmpeg. DVB subtitle parser signed overflow (libavcodec/dvbsub_parser.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 46ef25c9c, cherry-picked from 93f2a525e. NVD's range (before 9.0) misses the 8.1 backport. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. DVB subtitle parser signed overflow (libavcodec/dvbsub_parser.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 46ef25c9c, cherry-picked from 93f2a525e. NVD's range (before 9.0) misses the 8.1 backport. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -579,7 +631,7 @@
       ],
       "analysis": {
         "state": "resolved",
-        "detail": "jellyfin/nix:jellyfin-ffmpeg. CineForm HD transform-2 out-of-bounds write (libavcodec/cfhd.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 ea7210860, cherry-picked from db05df9d1. NVD's range (before 9.0) misses the 8.1 backport. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. CineForm HD transform-2 out-of-bounds write (libavcodec/cfhd.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 ea7210860, cherry-picked from db05df9d1. NVD's range (before 9.0) misses the 8.1 backport. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -601,7 +653,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "jellyfin/nix:jellyfin-ffmpeg. Signed integer overflow in the MOV/MP4 demuxer's HEIF ispe box (libavformat/mov.c), present in jellyfin-ffmpeg 8.1.3-2: FFmpeg 8.1.3 does not carry the fix; the box is parsed in any MP4/MOV/HEIF that ffprobe opens. Risk here: medium: needs a crafted file in the library (NFS share writers, media fetched from untrusted sources); playing or probing it needs a Jellyfin login (Sign in with Authentik, Quick Connect or a local account) or a library scan, and the parse runs in a transient ffmpeg as the hardened jellyfin user. Action: fixed upstream in 059eb2e (FFmpeg 9.0), not in 8.1.3; needs a jellyfin-ffmpeg release carrying it, so check the nixpkgs jellyfin-ffmpeg bump. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "jellyfin/nix:jellyfin-ffmpeg. Signed integer overflow in the MOV/MP4 demuxer's HEIF ispe box (libavformat/mov.c), present in jellyfin-ffmpeg 8.1.3-2: FFmpeg 8.1.3 does not carry the fix; the box is parsed in any MP4/MOV/HEIF that ffprobe opens. Risk here: medium: needs a crafted file in the library (NFS share writers, media fetched from untrusted sources); playing or probing it needs a Jellyfin login (Sign in with Authentik, Quick Connect or a local account) or a library scan, and the parse runs in a transient ffmpeg as the hardened jellyfin user. Action: fixed upstream in 059eb2e (FFmpeg 9.0), not in 8.1.3; needs a jellyfin-ffmpeg release carrying it, so check the nixpkgs jellyfin-ffmpeg bump. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -689,38 +741,6 @@
         "detail": "jellyfin/nix:openssl. NEW_CONNECTION_ID flood against OpenSSL's own QUIC stack; nothing on the VM uses it (.NET's HTTP/3 runs on msquic; TLS over TCP only). Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
-    },
-    {
-      "id": "CVE-2026-135736",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "jellyfin/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Jellyfin 12.2's binaries contain no deband, sendcmd or zmq filter, and clients cannot pass their own filters to the transcoder.",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
-        },
-        {
-          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
-        }
-      ]
-    },
-    {
-      "id": "CVE-2026-135743",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "jellyfin/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Jellyfin 12.2's binaries contain no dynaudnorm, asendcmd or azmq filter.",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
-        },
-        {
-          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
-        }
-      ]
     }
   ]
 }

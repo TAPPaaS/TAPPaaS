@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08",
+    "timestamp": "2026-12-11",
     "component": {
       "type": "application",
       "name": "identity",
@@ -257,6 +257,50 @@
       }
     },
     {
+      "id": "CVE-2026-107494",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u3"
+        },
+        {
+          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
+        },
+        {
+          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "identity/deb:openssl. Both bugs are in OpenSSL's QUIC stack. authentik's server is Go and does not link OpenSSL for its listeners (TCP 9000, 9300, 9443; the identity VM has no UDP listener). Its Python side uses OpenSSL only for TLS through the ssl module and cryptography, which have no QUIC API, so nothing opens a QUIC connection. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-124709",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libssl-dev@3.5.7-1~deb13u3"
+        },
+        {
+          "ref": "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3"
+        },
+        {
+          "ref": "pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/openssl@3.5.7-1~deb13u3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "identity/deb:openssl. Both bugs are in OpenSSL's QUIC stack. authentik's server is Go and does not link OpenSSL for its listeners (TCP 9000, 9300, 9443; the identity VM has no UDP listener). Its Python side uses OpenSSL only for TLS through the ssl module and cryptography, which have no QUIC API, so nothing opens a QUIC connection. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
       "id": "CVE-2026-75804",
       "affects": [
         {
@@ -274,7 +318,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "identity/deb:openssl. OpenSSL QUIC flow control; nothing in the container speaks QUIC (Python's ssl module has no QUIC, the Go server uses crypto/tls, xmlsec uses libcrypto only). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "identity/deb:openssl. OpenSSL QUIC flow control; nothing in the container speaks QUIC (Python's ssl module has no QUIC, the Go server uses crypto/tls, xmlsec uses libcrypto only). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -296,7 +340,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "identity/deb:openssl. DTLS retransmission; nothing in the container speaks DTLS (Python's ssl module is TLS over TCP, the Go server uses crypto/tls, xmlsec uses libcrypto only). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "identity/deb:openssl. DTLS retransmission; nothing in the container speaks DTLS (Python's ssl module is TLS over TCP, the Go server uses crypto/tls, xmlsec uses libcrypto only). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },

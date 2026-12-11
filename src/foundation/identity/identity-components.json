@@ -238,11 +238,25 @@
      "state": "not_affected",
      "why": "DTLS retransmission; nothing in the container speaks DTLS (Python's ssl module is TLS over TCP, the Go server uses crypto/tls, xmlsec uses libcrypto only).",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-107494": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Both bugs are in OpenSSL's QUIC stack. authentik's server is Go and does not link OpenSSL for its listeners (TCP 9000, 9300, 9443; the identity VM has no UDP listener). Its Python side uses OpenSSL only for TLS through the ssl module and cryptography, which have no QUIC API, so nothing opens a QUIC connection.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-124709": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Both bugs are in OpenSSL's QUIC stack. authentik's server is Go and does not link OpenSSL for its listeners (TCP 9000, 9300, 9443; the identity VM has no UDP listener). Its Python side uses OpenSSL only for TLS through the ssl module and cryptography, which have no QUIC API, so nothing opens a QUIC connection.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2026-75804": {
@@ -252,6 +266,16 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:H",
      "epss": 0.00906
+    },
+    "CVE-2026-107494": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00499
+    },
+    "CVE-2026-124709": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00649
     }
    }
   },

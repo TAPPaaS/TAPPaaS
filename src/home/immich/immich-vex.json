@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12",
+    "timestamp": "2026-12-11",
     "component": {
       "type": "application",
       "name": "immich",
@@ -381,7 +381,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -397,7 +397,39 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@8.1.2"
+        },
+        {
+          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "immich/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. immich's transcoding and thumbnail pipelines never use deband, sendcmd or zmq (checked in immich 3.2.4's server and machine-learning code). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@8.1.2"
+        },
+        {
+          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "immich/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. immich never uses dynaudnorm, asendcmd or azmq (checked in immich 3.2.4). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -413,7 +445,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -429,7 +461,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -445,7 +477,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -461,7 +493,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -477,7 +509,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -493,7 +525,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -509,7 +541,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -525,7 +557,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -541,7 +573,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -557,7 +589,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -573,7 +605,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -589,7 +621,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -605,7 +637,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -621,7 +653,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -637,7 +669,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -653,7 +685,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -669,7 +701,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -685,7 +717,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -701,7 +733,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:ffmpeg-headless. ffmpeg-headless is only opencv's dependency on the immich VM; no immich process loads it (immich-server runs jellyfin-ffmpeg). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -879,7 +911,33 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:jellyfin-ffmpeg. The RTSP client; immich gives ffmpeg uploaded local files only, and ffmpeg's protocol whitelist for a file input does not open rtsp. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:jellyfin-ffmpeg. The RTSP client; immich gives ffmpeg uploaded local files only, and ffmpeg's protocol whitelist for a file input does not open rtsp. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "immich/nix:jellyfin-ffmpeg. immich/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. immich's transcoding and thumbnail pipelines never use deband, sendcmd or zmq (checked in immich 3.2.4's server and machine-learning code). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "immich/nix:jellyfin-ffmpeg. immich/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. immich never uses dynaudnorm, asendcmd or azmq (checked in immich 3.2.4). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -892,7 +950,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "immich/nix:jellyfin-ffmpeg. The WMA encoder (libavcodec/wmaenc.c); immich encodes audio only as AAC or Opus, never WMA. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "immich/nix:jellyfin-ffmpeg. The WMA encoder (libavcodec/wmaenc.c); immich encodes audio only as AAC or Opus, never WMA. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -915,7 +973,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "immich/nix:jellyfin-ffmpeg. Out-of-bounds read from unpadded IAMF extradata in the MOV demuxer (mov_read_iacb): immich probes (ffprobe) and transcodes every uploaded video, and immich is published to the internet \u2014 reachable by any user with a login, as the immich user. A read past a buffer, not a write. Not in FFmpeg 8.1.3 (fixed upstream in 8439e02, FFmpeg 9.0). Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "immich/nix:jellyfin-ffmpeg. Out-of-bounds read from unpadded IAMF extradata in the MOV demuxer (mov_read_iacb): immich probes (ffprobe) and transcodes every uploaded video, and immich is published to the internet \u2014 reachable by any user with a login, as the immich user. A read past a buffer, not a write. Not in FFmpeg 8.1.3 (fixed upstream in 8439e02, FFmpeg 9.0). Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -927,7 +985,7 @@
       ],
       "analysis": {
         "state": "resolved",
-        "detail": "immich/nix:jellyfin-ffmpeg. DVB subtitle parser signed overflow (libavcodec/dvbsub_parser.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 46ef25c9c, cherry-picked from 93f2a525e. NVD's range (before 9.0) misses the 8.1 backport. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "immich/nix:jellyfin-ffmpeg. DVB subtitle parser signed overflow (libavcodec/dvbsub_parser.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 46ef25c9c, cherry-picked from 93f2a525e. NVD's range (before 9.0) misses the 8.1 backport. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -939,7 +997,7 @@
       ],
       "analysis": {
         "state": "resolved",
-        "detail": "immich/nix:jellyfin-ffmpeg. CineForm HD transform-2 out-of-bounds write (libavcodec/cfhd.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 ea7210860, cherry-picked from db05df9d1. NVD's range (before 9.0) misses the 8.1 backport. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "immich/nix:jellyfin-ffmpeg. CineForm HD transform-2 out-of-bounds write (libavcodec/cfhd.c): fixed in FFmpeg 8.1.3, which jellyfin-ffmpeg 8.1.3-2 is built on \u2014 ea7210860, cherry-picked from db05df9d1. NVD's range (before 9.0) misses the 8.1 backport. Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -961,7 +1019,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "immich/nix:jellyfin-ffmpeg. Signed integer overflow in the MOV/MP4 demuxer's HEIF ispe box: immich probes (ffprobe) and transcodes every uploaded video, and immich is published to the internet \u2014 reachable by any user with a login, as the immich user. Not in FFmpeg 8.1.3 (fixed upstream in 059eb2e, FFmpeg 9.0); jellyfin-ffmpeg 8.1.3-2 runs here (#807). Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "immich/nix:jellyfin-ffmpeg. Signed integer overflow in the MOV/MP4 demuxer's HEIF ispe box: immich probes (ffprobe) and transcodes every uploaded video, and immich is published to the internet \u2014 reachable by any user with a login, as the immich user. Not in FFmpeg 8.1.3 (fixed upstream in 059eb2e, FFmpeg 9.0); jellyfin-ffmpeg 8.1.3-2 runs here (#807). Decided by larsrossen 2026-12-11; review by 2027-03-11."
       }
     },
     {
@@ -1116,44 +1174,6 @@
         "state": "false_positive",
         "detail": "immich/nix:redis. Concerns an unofficial Windows port (dbghelp.dll search path); upstream Redis on Linux is not affected. Decided by migration 2026-11-12; review by 2027-05-11."
       }
-    },
-    {
-      "id": "CVE-2026-135736",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. immich's transcoding and thumbnail pipelines never use deband, sendcmd or zmq (checked in immich 3.2.4's server and machine-learning code).",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:nix/ffmpeg-headless@8.1.2"
-        },
-        {
-          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
-        },
-        {
-          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
-        }
-      ]
-    },
-    {
-      "id": "CVE-2026-135743",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "immich/nix:ffmpeg-headless. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. immich never uses dynaudnorm, asendcmd or azmq (checked in immich 3.2.4).",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:nix/ffmpeg-headless@8.1.2"
-        },
-        {
-          "ref": "pkg:nix/ffmpeg-headless@9.0.1"
-        },
-        {
-          "ref": "pkg:nix/jellyfin-ffmpeg@8.1.3-2"
-        }
-      ]
     }
   ]
 }

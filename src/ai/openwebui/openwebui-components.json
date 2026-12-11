@@ -370,11 +370,25 @@
      "state": "not_affected",
      "why": "hvcC box writer (HEVC muxing); pydub's ffmpeg would only write WAV/MP3, and BYPASS_PYDUB_PREPROCESSING=true with STT engine \"web\" means no upload reaches Debian ffmpeg at all. Verified live on hrossen with open-webui:0.13.3.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-135736": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-135743": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2026-64830": {
@@ -461,6 +475,11 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
      "epss": 0.00199
+    },
+    "CVE-2026-135736": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00941
     }
    }
   },
@@ -1038,61 +1057,97 @@
   "openwebui/deb:mbedtls": {
    "use": "",
    "reason": "not-used",
-   "versions": "2.*",
+   "versions": "2.*,3.*",
    "cves": {
     "CVE-2025-47917": {
      "level": "none",
      "state": "not_affected",
      "why": "mbedtls_x509_string_to_names use-after-free; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2026-34873": {
      "level": "none",
      "state": "not_affected",
      "why": "TLS 1.3 session resumption impersonation in Mbed TLS 3.5+; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2026-34875": {
      "level": "none",
      "state": "not_affected",
      "why": "FFDH public key export overflow; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2024-23775": {
      "level": "none",
      "state": "not_affected",
      "why": "mbedtls_x509_set_extension integer overflow; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2025-48965": {
      "level": "none",
      "state": "not_affected",
      "why": "mbedtls_asn1_store_named_data NULL dereference; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2025-52496": {
      "level": "none",
      "state": "not_affected",
      "why": "AESNI detection race; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2026-25835": {
      "level": "none",
      "state": "not_affected",
      "why": "PRNG seed misuse; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
     },
     "CVE-2026-34872": {
      "level": "none",
      "state": "not_affected",
      "why": "FFDH contributory behaviour; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened.",
-     "justification": "code_not_reachable"
+     "justification": "code_not_reachable",
+     "versions": "2.*"
+    },
+    "CVE-2026-115490": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11",
+     "versions": "3.*"
+    },
+    "CVE-2026-116375": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11",
+     "versions": "3.*"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
+   "migrated": true,
+   "basis": {
+    "CVE-2026-115490": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+     "epss": 0.00654
+    },
+    "CVE-2026-116375": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00943
+    }
+   }
   },
   "openwebui/deb:ncurses": {
    "use": "",
@@ -1670,11 +1725,25 @@
      "state": "not_affected",
      "why": "PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3.",
      "justification": "requires_configuration"
+    },
+    "CVE-2026-135743": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-135736": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2023-6605": {
@@ -1771,6 +1840,11 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
      "epss": 0.00108
+    },
+    "CVE-2026-135743": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00783
     }
    }
   },
@@ -1909,11 +1983,18 @@
      "state": "not_affected",
      "why": "EVP_Cipher() one-shot AEAD tag skip on empty ChaCha20-Poly1305/AES-OCB ciphertext; cryptography's AEAD classes finalize through update/final rather than EVP_Cipher, and Open WebUI uses neither cipher (Fernet is AES-CBC+HMAC). Verified live on hrossen with open-webui:0.13.3.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-120665": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "openwebui: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2026-14456": {
@@ -1990,6 +2071,11 @@
      "severity": "critical",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
      "epss": 0.00254
+    },
+    "CVE-2026-120665": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00524
     }
    }
   },

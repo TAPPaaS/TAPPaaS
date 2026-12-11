@@ -1321,12 +1321,26 @@
      "state": "not_affected",
      "why": "OpenSSL linked statically into the cryptography wheel, found by the bundled-library scan (#811). The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy; Python's ssl module uses the interpreter's own OpenSSL, which the OS-package scan reports. This is a TLS/DTLS/QUIC/CMP/OCSP/DANE code path.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-120665": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "vllm-amd: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
+   "migrated": true,
+   "basis": {
+    "CVE-2026-120665": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00524
+    }
+   }
   },
   "vllm-amd/maven:guava": {
    "use": "",

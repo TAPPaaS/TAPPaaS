@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08",
+    "timestamp": "2026-12-11",
     "component": {
       "type": "application",
       "name": "openwebui",
@@ -354,6 +354,86 @@
       }
     },
     {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavdevice61@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavfilter10@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavformat61@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavutil59@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libpostproc58@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswresample5@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswscale8@7.1.5-0+deb13u1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/ffmpeg@7:7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavcodec61@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavdevice61@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavfilter10@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavformat61@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libavutil59@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libpostproc58@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswresample5@7.1.5-0+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/libswscale8@7.1.5-0+deb13u1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:ffmpeg. openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
       "id": "CVE-2026-58049",
       "affects": [
         {
@@ -389,7 +469,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: RASC video decoder heap write; ffprobe's stream-info probing decodes video frames. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: RASC video decoder heap write; ffprobe's stream-info probing decodes video frames. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -429,7 +509,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. VobSub demuxer overflow; the demuxer first opens the .sub file next to the .idx, and every upload is stored alone under a random-UUID name, so no matching .sub exists.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. VobSub demuxer overflow; the demuxer first opens the .sub file next to the .idx, and every upload is stored alone under a random-UUID name, so no matching .sub exists.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -469,7 +549,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. NVDEC hardware decoder double free; the VM has no NVIDIA GPU and Open WebUI never requests hwaccel.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. NVDEC hardware decoder double free; the VM has no NVIDIA GPU and Open WebUI never requests hwaccel.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_environment"
       }
     },
@@ -509,7 +589,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. S/PDIF muxer; Open WebUI's ffmpeg only writes WAV and MP3.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. S/PDIF muxer; Open WebUI's ffmpeg only writes WAV and MP3.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -549,7 +629,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. RTP/ASF depacketizer, reachable only from RTSP/RTP network input; Open WebUI passes local files, and nested protocols from file input are limited to file,crypto,data.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. RTP/ASF depacketizer, reachable only from RTSP/RTP network input; Open WebUI passes local files, and nested protocols from file input are limited to file,crypto,data.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -589,7 +669,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: ADX decoder out-of-bounds access on mid-stream extradata change; an ADX/AAX file is decoded to WAV. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: ADX decoder out-of-bounds access on mid-stream extradata change; an ADX/AAX file is decoded to WAV. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -629,7 +709,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. vf_hqdn3d with -reinit_filter 0; pydub's ffmpeg command uses no video filters.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. vf_hqdn3d with -reinit_filter 0; pydub's ffmpeg command uses no video filters.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -669,7 +749,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: MACE6 decoder heap write from a crafted CAF; decoded when converting to WAV. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: MACE6 decoder heap write from a crafted CAF; decoded when converting to WAV. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -709,7 +789,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. PNG/APNG encoder eXIf handling; Open WebUI's ffmpeg encodes only WAV and MP3 with -vn, and the eXIf writer is not in ffmpeg 5.1.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. PNG/APNG encoder eXIf handling; Open WebUI's ffmpeg encodes only WAV and MP3 with -vn, and the eXIf writer is not in ffmpeg 5.1.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -749,7 +829,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. vf_quirc filter; pydub's ffmpeg writes only WAV (pcm_s16le, -vn) and MP3 and uses no filters, so muxers, encoders and filters other than those never run. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. vf_quirc filter; pydub's ffmpeg writes only WAV (pcm_s16le, -vn) and MP3 and uses no filters, so muxers, encoders and filters other than those never run. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -789,7 +869,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: DVB subtitle parser heap overflow via a crafted WTV; ffprobe runs parsers on all streams while probing. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: DVB subtitle parser heap overflow via a crafted WTV; ffprobe runs parsers on all streams while probing. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -829,7 +909,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: CineForm HD decoder heap write during stream probing of a crafted AVI. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: CineForm HD decoder heap write during stream probing of a crafted AVI. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -869,7 +949,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. hvcC box writer (HEVC muxing); pydub's ffmpeg would only write WAV/MP3, and BYPASS_PYDUB_PREPROCESSING=true with STT engine \"web\" means no upload reaches Debian ffmpeg at all. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. hvcC box writer (HEVC muxing); pydub's ffmpeg would only write WAV/MP3, and BYPASS_PYDUB_PREPROCESSING=true with STT engine \"web\" means no upload reaches Debian ffmpeg at all. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -909,7 +989,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. MPEG-PS muxer; Open WebUI's ffmpeg only writes WAV and MP3.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. MPEG-PS muxer; Open WebUI's ffmpeg only writes WAV and MP3.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -949,7 +1029,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. RIST protocol reader; ffmpeg only gets local files and nested protocols from file input are limited to file,crypto,data.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. RIST protocol reader; ffmpeg only gets local files and nested protocols from file input are limited to file,crypto,data.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -989,7 +1069,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. VC-2 RTP packetizer (muxer side); Open WebUI's ffmpeg never writes RTP.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. VC-2 RTP packetizer (muxer side); Open WebUI's ffmpeg never writes RTP.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1029,7 +1109,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. DASH live-manifest refresh from a server; a local .mpd cannot pull remote manifests (nested protocols limited to file,crypto,data) and the local file does not change between refreshes.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. DASH live-manifest refresh from a server; a local .mpd cannot pull remote manifests (nested protocols limited to file,crypto,data) and the local file does not change between refreshes.\ncarried from 5.1.9-0+deb12u1 on 2026-11-09 Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1069,7 +1149,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: MagicYUV decoder out-of-bounds write; ffprobe's stream-info probing decodes video frames. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:ffmpeg. Not reachable: since #810 speech-to-text runs in the browser (STT engine \"web\", kept by openwebui-apply-stt), and BYPASS_PYDUB_PREPROCESSING=true in the container env makes transcribe() skip every pydub call, so neither caller (the transcription endpoint, chat-file processing) hands an upload to ffprobe/ffmpeg; nothing else in Open WebUI runs ffmpeg or pydub on user data. The supported_content_types sentinel alone did not hold: Open WebUI matches it against the client-set multipart Content-Type. The container's root is also an unprivileged host uid now. Before #810: MagicYUV decoder out-of-bounds write; ffprobe's stream-info probing decodes video frames. Any approved user can POST arbitrary bytes as audio/* to /api/v1/audio/transcriptions (chat.stt is on, STT engine is local Whisper) or upload them as a chat file; pydub then runs the image's Debian ffprobe/ffmpeg 5.1.9 on them, and ffprobe probes by content and decodes streams of any type. Risk here: any approved user from the internet; memory corruption in a short-lived ffprobe/ffmpeg process that runs as root in a rootful, host-network container. The container runs as root on the VM's host network, so a decoder exploit lands as root there. Action: no fixed Debian 12 package yet; goes away only with an upstream image rebuilt on a fixed base Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1765,14 +1845,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. mbedtls_x509_set_extension integer overflow; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. mbedtls_x509_set_extension integer overflow; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1783,14 +1863,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. mbedtls_x509_string_to_names use-after-free; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. mbedtls_x509_string_to_names use-after-free; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1801,14 +1881,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. mbedtls_asn1_store_named_data NULL dereference; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. mbedtls_asn1_store_named_data NULL dereference; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1819,14 +1899,40 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. AESNI detection race; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. AESNI detection race; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-115490",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:mbedtls. A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-116375",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:mbedtls. A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1837,14 +1943,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. PRNG seed misuse; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. PRNG seed misuse; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1855,14 +1961,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. FFDH contributory behaviour; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. FFDH contributory behaviour; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1873,14 +1979,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. TLS 1.3 session resumption impersonation in Mbed TLS 3.5+; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. TLS 1.3 session resumption impersonation in Mbed TLS 3.5+; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -1891,14 +1997,14 @@
           "ref": "tappaas:component:openwebui/deb:mbedtls",
           "versions": [
             {
-              "range": "vers:deb/>=2|<3"
+              "range": "vers:deb/>=2|<3|>=3|<4"
             }
           ]
         }
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. FFDH public key export overflow; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/deb:mbedtls. FFDH public key export overflow; libmbedcrypto7 is in the image only for librist4: the only user in the image is librist4, ffmpeg's rist:// network protocol; Open WebUI hands ffmpeg local files, and nested protocols from a file input are limited to file,crypto,data, so RIST is never opened. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -2601,7 +2707,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. DASH playlist SSRF. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. DASH playlist SSRF. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2614,7 +2720,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2627,7 +2733,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2640,7 +2746,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2653,7 +2759,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2666,8 +2772,34 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:generic/ffmpeg@7.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:generic/ffmpeg@7.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:ffmpeg. openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
       }
     },
     {
@@ -2679,7 +2811,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2692,7 +2824,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2705,7 +2837,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. Flaw is in FFmpeg's tools/zmqsend utility, which is not part of PyAV's wheel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. Flaw is in FFmpeg's tools/zmqsend utility, which is not part of PyAV's wheel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2718,7 +2850,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2731,7 +2863,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2744,7 +2876,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2757,7 +2889,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2770,7 +2902,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2783,7 +2915,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. NVDEC hardware decoder; the VM has no NVIDIA GPU and nothing requests hwaccel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. NVDEC hardware decoder; the VM has no NVIDIA GPU and nothing requests hwaccel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2796,7 +2928,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2809,7 +2941,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2822,7 +2954,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2835,7 +2967,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2848,7 +2980,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2861,7 +2993,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2874,7 +3006,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2887,7 +3019,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2900,7 +3032,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2913,7 +3045,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2926,7 +3058,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2939,7 +3071,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2952,7 +3084,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2965,7 +3097,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -2978,7 +3110,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "requires_configuration"
       }
     },
@@ -3022,6 +3154,19 @@
       }
     },
     {
+      "id": "CVE-2026-120665",
+      "affects": [
+        {
+          "ref": "pkg:generic/openssl@4.0.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:openssl. openwebui: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
       "id": "CVE-2026-14456",
       "affects": [
         {
@@ -3030,7 +3175,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. QUIC listener channel flood. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. QUIC listener channel flood. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3043,7 +3188,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. RFC7250 raw public key TLS handshake. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. RFC7250 raw public key TLS handshake. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3056,7 +3201,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. QUIC server QRX double free. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. QUIC server QRX double free. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3069,7 +3214,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. QUIC packet buffer retention. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. QUIC packet buffer retention. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3082,7 +3227,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. DTLS future-epoch buffering. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. DTLS future-epoch buffering. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3095,7 +3240,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. TLS client OCSP response leak. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. TLS client OCSP response leak. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3108,7 +3253,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. CMS_decrypt() key-unwrap overflow; Open WebUI and its libraries never decrypt CMS/PKCS#7 EnvelopedData with cryptography. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. CMS_decrypt() key-unwrap overflow; Open WebUI and its libraries never decrypt CMS/PKCS#7 EnvelopedData with cryptography. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3121,7 +3266,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. CMP client sender DN format string. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. CMP client sender DN format string. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3134,7 +3279,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. QUIC ACK metadata growth. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. QUIC ACK metadata growth. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3147,7 +3292,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. CMP PBM protection parsing. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. CMP PBM protection parsing. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3160,7 +3305,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. TLS server SSL_set_SSL_CTX switch. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. TLS server SSL_set_SSL_CTX switch. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3173,7 +3318,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. EVP_Cipher() one-shot AEAD tag skip on empty ChaCha20-Poly1305/AES-OCB ciphertext; cryptography's AEAD classes finalize through update/final rather than EVP_Cipher, and Open WebUI uses neither cipher (Fernet is AES-CBC+HMAC). Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. EVP_Cipher() one-shot AEAD tag skip on empty ChaCha20-Poly1305/AES-OCB ciphertext; cryptography's AEAD classes finalize through update/final rather than EVP_Cipher, and Open WebUI uses neither cipher (Fernet is AES-CBC+HMAC). Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3186,7 +3331,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. DTLS retransmission. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. DTLS retransmission. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3199,7 +3344,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. Concurrent X.509 extension cache during TLS chain building. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. Concurrent X.509 extension cache during TLS chain building. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -3212,7 +3357,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:openssl. QUIC NEW_CONNECTION_ID flood. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "openwebui/generic:openssl. QUIC NEW_CONNECTION_ID flood. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
       }
     },
@@ -4228,119 +4373,6 @@
         "detail": "openwebui/pypi:wheel. chmod path issue in wheel unpack; the flagged 0.45.1 is setuptools' vendored copy (top-level wheel is 0.46.3) and wheel unpack is never run. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
       }
-    },
-    {
-      "id": "CVE-2026-135736",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "openwebui/deb:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq.",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:deb/debian/ffmpeg@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavcodec61@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavdevice61@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavfilter10@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavformat61@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavutil59@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libpostproc58@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libswresample5@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libswscale8@7.1.5-0%2Bdeb13u1"
-        }
-      ]
-    },
-    {
-      "id": "CVE-2026-135743",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq.",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:deb/debian/ffmpeg@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavcodec61@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavdevice61@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavfilter10@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavformat61@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libavutil59@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libpostproc58@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libswresample5@7.1.5-0%2Bdeb13u1"
-        },
-        {
-          "ref": "pkg:deb/debian/libswscale8@7.1.5-0%2Bdeb13u1"
-        }
-      ]
-    },
-    {
-      "id": "CVE-2026-115490",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream.",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1"
-        }
-      ]
-    },
-    {
-      "id": "CVE-2026-116375",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "openwebui/deb:mbedtls. A TLS 1.3 flaw in mbedtls; in the image only librist links it, which ffmpeg uses for rist:// streams. Open WebUI never opens a rist:// stream.",
-        "justification": "code_not_reachable"
-      },
-      "affects": [
-        {
-          "ref": "pkg:deb/debian/libmbedcrypto16@3.6.6-0.1~deb13u1"
-        }
-      ]
-    },
-    {
-      "id": "CVE-2026-120665",
-      "analysis": {
-        "state": "not_affected",
-        "detail": "openwebui: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
-        "justification": "requires_configuration"
-      },
-      "affects": [
-        {
-          "ref": "pkg:generic/openssl@4.0.1"
-        }
-      ]
     }
   ]
 }

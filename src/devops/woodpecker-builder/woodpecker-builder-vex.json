@@ -3,11 +3,39 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
+    "timestamp": "2026-12-11",
     "component": {
       "type": "application",
       "name": "woodpecker-builder",
-      "description": "TAPPaaS module woodpecker-builder: triage of its own critical/high CVEs (ADR-045: a module like any other)."
+      "description": "TAPPaaS module woodpecker-builder: generated from woodpecker-builder-components.json; do not edit."
     }
   },
-  "vulnerabilities": []
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-135736",
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@8.1.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "woodpecker-builder/nix:ffmpeg-headless. ffmpeg-headless 8.1.3 libraries on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; no ffmpeg binary or service on the VM uses them. On the builder only ffmpeg-headless-8.1.3-lib and -data are present, pulled in by pipewire 1.6.6 and chromaprint 1.6.0. There is no ffmpeg binary and no service that builds filter graphs, so vf_deband and dynaudnorm are never driven with runtime commands. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-135743",
+      "affects": [
+        {
+          "ref": "pkg:nix/ffmpeg-headless@8.1.3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "woodpecker-builder/nix:ffmpeg-headless. ffmpeg-headless 8.1.3 libraries on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; no ffmpeg binary or service on the VM uses them. On the builder only ffmpeg-headless-8.1.3-lib and -data are present, pulled in by pipewire 1.6.6 and chromaprint 1.6.0. There is no ffmpeg binary and no service that builds filter graphs, so vf_deband and dynaudnorm are never driven with runtime commands. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "justification": "code_not_reachable"
+      }
+    }
+  ]
 }

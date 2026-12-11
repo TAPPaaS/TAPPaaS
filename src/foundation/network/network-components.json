@@ -19,6 +19,90 @@
    "reviewBy": "2027-01-10",
    "deferralsOnly": true
   },
+  "network/opnsense:curl": {
+   "use": "curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy.",
+   "reason": "other",
+   "versions": "8.*",
+   "cves": {
+    "CVE-2026-86413": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-87861": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-94265": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-87866": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Only curl built with wolfSSL; the firewall's curl uses OpenSSL 3.0 (curl -V).",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-92388": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a libcurl program using FTP wildcard matching (CURLOPT_WILDCARDMATCH); on the firewall curl is used for HTTP(S) only (ddclient's address check, the GUI's PHP curl).",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-86414": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs an HTTP proxy between curl and the server; the firewall has no proxy configured (no proxyurl in config.xml), and its own curl fetches go direct.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-11"
+    }
+   },
+   "basis": {
+    "CVE-2026-86413": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.00731
+    },
+    "CVE-2026-87861": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.00676
+    },
+    "CVE-2026-94265": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.00776
+    },
+    "CVE-2026-87866": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.0051
+    },
+    "CVE-2026-92388": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H",
+     "epss": 0.00699
+    },
+    "CVE-2026-86414": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.00676
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11"
+  },
   "network/opnsense:expat": {
    "use": "",
    "reason": "not-used",

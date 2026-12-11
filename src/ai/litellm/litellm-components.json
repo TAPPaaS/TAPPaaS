@@ -130,11 +130,18 @@
      "state": "not_affected",
      "why": "OpenSSL 4.0.1 linked statically into the cryptography 50.0.0 wheel. The image has no pyOpenSSL, so nothing runs TLS, DTLS or QUIC through this copy: Python's ssl module uses Wolfi's libssl.so.4 (OpenSSL 4.0.3, fixed), psycopg its own bundled libssl, and cryptography's X.509 and PKCS#7 handling is its own Rust code. The flaw needs a caller that finalises AEAD decryption with the one-shot EVP_Cipher(); cryptography's AEAD classes use EVP_CipherUpdate/EVP_CipherFinal with the tag set explicitly, and litellm encrypts stored secrets with PyNaCl, not with cryptography's ChaCha20-Poly1305 or AES-OCB. Verified live on hrossen with litellm:v1.106.7.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-120665": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "litellm: OpenSSL inside Python's cryptography package. An Encrypted Client Hello (ECH) flaw in OpenSSL 4.0's TLS client (OpenSSL rates it moderate). It needs a TLS client with ECH switched on; neither Python's ssl module nor cryptography can enable ECH, and pyOpenSSL is not installed (checked in litellm), so cryptography's OpenSSL does no TLS.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-11"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-11",
+   "reviewBy": "2027-03-11",
    "migrated": true,
    "basis": {
     "CVE-2026-14456": {
@@ -211,6 +218,11 @@
      "severity": "critical",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
      "epss": 0.00254
+    },
+    "CVE-2026-120665": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00524
     }
    }
   },
