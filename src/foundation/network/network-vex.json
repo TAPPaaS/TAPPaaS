@@ -563,6 +563,32 @@
       }
     },
     {
+      "id": "CVE-2026-133557",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/unbound@1.25.1_1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. DoQ client answer buffer freed 2 bytes early. Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line; no libngtcp2 linked), and no quic-port, tls-port or https-port is set: it listens on port 53 only, and on 127.0.0.1:953 for control. Review if OPNsense ships a DoQ build or DoQ is ever turned on. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-133569",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/unbound@1.25.1_1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Wrong DoQ stream freed during mesh query jostling. Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line; no libngtcp2 linked), and no quic-port, tls-port or https-port is set: it listens on port 53 only, and on 127.0.0.1:953 for control. Review if OPNsense ships a DoQ build or DoQ is ever turned on. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "code_not_present"
+      }
+    },
+    {
       "id": "CVE-2026-32665",
       "affects": [
         {
@@ -571,7 +597,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:unbound. Downstream DNS-over-QUIC is not configured on the firewall's unbound (no quic-port). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Downstream DNS-over-QUIC is not configured on the firewall's unbound (no quic-port). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
       }
     },
@@ -584,7 +610,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:unbound. DNSCrypt is not configured on the firewall's unbound. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. DNSCrypt is not configured on the firewall's unbound. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
       }
     },
@@ -597,7 +623,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:unbound. aggressive NSEC processing; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. aggressive NSEC processing; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
       }
     },
@@ -620,7 +646,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "network/opnsense:unbound. Outgoing query source-port entropy weakened where upstream load balancing depends on it: cache poisoning of the site's recursive resolver. unbound on the firewall is a full recursive resolver for every zone (forwards only internal and 10.in-addr.arpa to dnsmasq), so any internal client looking up an attacker's domain makes unbound read the attacker's own DNS server's responses. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Outgoing query source-port entropy weakened where upstream load balancing depends on it: cache poisoning of the site's recursive resolver. unbound on the firewall is a full recursive resolver for every zone (forwards only internal and 10.in-addr.arpa to dnsmasq), so any internal client looking up an attacker's domain makes unbound read the attacker's own DNS server's responses. Decided by larsrossen 2026-12-12; review by 2027-03-12."
       }
     },
     {
@@ -632,7 +658,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:unbound. dns-error-reporting is not configured on the firewall's unbound (default no). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. dns-error-reporting is not configured on the firewall's unbound (default no). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
       }
     },
@@ -655,7 +681,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "network/opnsense:unbound. Unbounded consecutive reads on a TCP/DoT connection: denial of service of the resolver, by a client inside the site (port 53 on the internal zones). Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Unbounded consecutive reads on a TCP/DoT connection: denial of service of the resolver, by a client inside the site (port 53 on the internal zones). Decided by larsrossen 2026-12-12; review by 2027-03-12."
       }
     },
     {
@@ -677,7 +703,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "network/opnsense:unbound. Heap overflow in RRSet canonicalisation from a 255-byte query name and a large TCP response. unbound on the firewall is a full recursive resolver for every zone (forwards only internal and 10.in-addr.arpa to dnsmasq), so any internal client looking up an attacker's domain makes unbound read the attacker's own DNS server's responses. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Heap overflow in RRSet canonicalisation from a 255-byte query name and a large TCP response. unbound on the firewall is a full recursive resolver for every zone (forwards only internal and 10.in-addr.arpa to dnsmasq), so any internal client looking up an attacker's domain makes unbound read the attacker's own DNS server's responses. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by larsrossen 2026-12-12; review by 2027-03-12."
       }
     },
     {
@@ -689,7 +715,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:unbound. the DNSSEC validator's DNSKEY digesting; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. the DNSSEC validator's DNSKEY digesting; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
       }
     },
@@ -712,7 +738,7 @@
       ],
       "analysis": {
         "state": "exploitable",
-        "detail": "network/opnsense:unbound. Progressive heap corruption, possible code execution. unbound on the firewall is a full recursive resolver for every zone (forwards only internal and 10.in-addr.arpa to dnsmasq), so any internal client looking up an attacker's domain makes unbound read the attacker's own DNS server's responses. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by migration 2026-11-12; review by 2027-05-11."
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Progressive heap corruption, possible code execution. unbound on the firewall is a full recursive resolver for every zone (forwards only internal and 10.in-addr.arpa to dnsmasq), so any internal client looking up an attacker's domain makes unbound read the attacker's own DNS server's responses. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by larsrossen 2026-12-12; review by 2027-03-12."
       }
     },
     {
@@ -724,7 +750,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:unbound. DNSSEC algorithmic complexity (ReTrap); the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. DNSSEC algorithmic complexity (ReTrap); the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
       }
     }

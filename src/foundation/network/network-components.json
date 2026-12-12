@@ -548,7 +548,7 @@
    }
   },
   "network/opnsense:unbound": {
-   "use": "",
+   "use": "unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only.",
    "reason": "feature-disabled",
    "versions": "1.*",
    "cves": {
@@ -603,12 +603,25 @@
      "state": "not_affected",
      "why": "DNSSEC algorithmic complexity (ReTrap); the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator).",
      "justification": "requires_configuration"
+    },
+    "CVE-2026-133557": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "DoQ client answer buffer freed 2 bytes early. Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line; no libngtcp2 linked), and no quic-port, tls-port or https-port is set: it listens on port 53 only, and on 127.0.0.1:953 for control. Review if OPNsense ships a DoQ build or DoQ is ever turned on.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-133569": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Wrong DoQ stream freed during mesh query jostling. Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line; no libngtcp2 linked), and no quic-port, tls-port or https-port is set: it listens on port 53 only, and on 127.0.0.1:953 for control. Review if OPNsense ships a DoQ build or DoQ is ever turned on.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-12"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true,
+   "author": "larsrossen",
+   "decided": "2026-12-12",
+   "reviewBy": "2027-03-12",
    "basis": {
     "CVE-2026-81634": {
      "severity": "high",
@@ -659,6 +672,16 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
      "epss": 0.00482
+    },
+    "CVE-2026-133557": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00531
+    },
+    "CVE-2026-133569": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00531
     }
    }
   }
