@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-11",
+    "timestamp": "2026-12-12",
     "component": {
       "type": "application",
       "name": "network",
@@ -11,6 +11,71 @@
     }
   },
   "vulnerabilities": [
+    {
+      "id": "CVE-2026-111497",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/brotli@1.2.0,1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:brotli. brotli 1.2.0 on the firewall, linked only by curl for HTTP content decoding (pkg info -r brotli: curl); the GUI's php-cgi loads it with libcurl. pkg carries its own libcurl without brotli. The decoder runs only on a response the client asked to get brotli-compressed. libcurl decodes only when asked (CURLOPT_ACCEPT_ENCODING, or curl --compressed), and no code on the firewall, core or plugin (acme.sh, ddclient, the GUI's PHP), asks; so no response is ever brotli-decoded. Listed as exploited (KEV): review if a plugin starts asking for compressed responses. The OPNsense update brings brotli 1.2.1. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-107928",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs curl built with GnuTLS. The firewall's curl 8.21.0 uses OpenSSL 3.0 (curl -V: OpenSSL/3.0.21), so the GnuTLS code is not in the build. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-107929",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs one curl handle reusing pooled connections across transfers with different --interface binding, and an attacker able to start transfers in it. On the firewall each --interface caller (ddclient's IP check) runs one curl per transfer, and only the admin starts transfers. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_environment"
+      }
+    },
+    {
+      "id": "CVE-2026-86410",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs SFTP or SCP. The firewall's curl 8.21.0 is built without libssh2 or libssh (curl -V protocols: no scp, no sftp), so a redirect to sftp:// or scp:// fails before any host check. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-86412",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs one file given as both cookie source and cookie jar (--cookie with --cookie-jar, or CURLOPT_COOKIEFILE with CURLOPT_COOKIEJAR). No code on the firewall, core or plugin (ACME, ddclient, Caddy, CrowdSec), keeps a curl cookie jar. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
     {
       "id": "CVE-2026-86413",
       "affects": [
@@ -20,7 +85,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "code_not_present"
       }
     },
@@ -33,8 +98,21 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs an HTTP proxy between curl and the server; the firewall has no proxy configured (no proxyurl in config.xml), and its own curl fetches go direct. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs an HTTP proxy between curl and the server; the firewall has no proxy configured (no proxyurl in config.xml), and its own curl fetches go direct. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-86415",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs the Schannel TLS backend, which is Windows only. The firewall's curl 8.21.0 is built with OpenSSL 3.0, so the Schannel code is not in the build. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "code_not_present"
       }
     },
     {
@@ -46,7 +124,46 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-87862",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs an HSTS cache file loaded with --hsts or CURLOPT_HSTS. No code on the firewall, core or plugin, gives curl an HSTS file. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-87863",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs an HSTS cache file saved with --hsts or CURLOPT_HSTS. No code on the firewall, core or plugin, gives curl an HSTS file. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-87865",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs the libssh2 backend. The firewall's curl 8.21.0 is built without libssh2 (curl -V protocols: no scp, no sftp), so the known-hosts code is not in the build. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "code_not_present"
       }
     },
@@ -59,8 +176,34 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Only curl built with wolfSSL; the firewall's curl uses OpenSSL 3.0 (curl -V). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Only curl built with wolfSSL; the firewall's curl uses OpenSSL 3.0 (curl -V). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-92386",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs a saved cookie file that curl reads back. No code on the firewall, core or plugin (ACME, ddclient, Caddy, CrowdSec), keeps a curl cookie file. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-92387",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs an FTP, IMAP, POP3 or SMTP transfer. The firewall's curl callers (the GUI, ACME, ddclient) fetch over HTTP(S) only; no ftp, imap, pop3 or smtp URL is used. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
       }
     },
     {
@@ -72,8 +215,69 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs a libcurl program using FTP wildcard matching (CURLOPT_WILDCARDMATCH); on the firewall curl is used for HTTP(S) only (ddclient's address check, the GUI's PHP curl). Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs a libcurl program using FTP wildcard matching (CURLOPT_WILDCARDMATCH); on the firewall curl is used for HTTP(S) only (ddclient's address check, the GUI's PHP curl). Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-92389",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs a TFTP transfer. The firewall's curl callers (the GUI, ACME, ddclient) fetch over HTTP(S) only; no tftp URL is used. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-92390",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs the curl tool with --remote-header-name (-J) or --etag-save. No code on the firewall, core or plugin, uses either. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-92391",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs a MIME post built from attacker input (curl_mime, CURLFile or curl -F). No code on the firewall, core or plugin, builds a MIME post. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-92392",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "method": "other",
+          "justification": "other: Use-after-free when a server resets an HTTP/2 stream during an upload. The firewall uploads (POSTs) only to configured, certificate-checked services: the ACME CA when ACME is on, the dynamic DNS provider when ddclient is on. An attacker must be or impersonate that service. OPNsense 26.1.11_10 ships curl 8.21.0, and its repository had nothing newer on 2026-12-12.",
+          "severity": "low"
+        }
+      ],
+      "analysis": {
+        "state": "exploitable",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Use-after-free when a server resets an HTTP/2 stream during an upload. The firewall uploads (POSTs) only to configured, certificate-checked services: the ACME CA when ACME is on, the dynamic DNS provider when ddclient is on. An attacker must be or impersonate that service. OPNsense 26.1.11_10 ships curl 8.21.0, and its repository had nothing newer on 2026-12-12. Decided by larsrossen 2026-12-12; review by 2027-03-12."
       }
     },
     {
@@ -85,8 +289,21 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs HTTP Negotiate (Kerberos) authentication. The firewall's curl 8.21.0 is built without GSS-API/SPNEGO (curl -V features: no Kerberos, no SPNEGO), so the Negotiate code is not in the build. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
         "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-94266",
+      "affects": [
+        {
+          "ref": "pkg:generic/opnsense/curl@8.21.0"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "network/opnsense:curl. curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy. Needs credentials from a .netrc file and the effective URL shown or logged. No code on the firewall uses --netrc or CURLOPT_NETRC, and there is no .netrc; only the admin logs in. Decided by larsrossen 2026-12-12; review by 2027-03-12.",
+        "justification": "requires_configuration"
       }
     },
     {

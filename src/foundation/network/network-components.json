@@ -2,22 +2,29 @@
  "schema": 1,
  "components": {
   "network/opnsense:brotli": {
-   "use": "",
+   "use": "brotli 1.2.0 on the firewall, linked only by curl for HTTP content decoding (pkg info -r brotli: curl); the GUI's php-cgi loads it with libcurl. pkg carries its own libcurl without brotli.",
    "reason": "other",
    "versions": "*",
    "cves": {
     "CVE-2026-111497": {
-     "deferred": {
-      "until": "2027-01-10",
-      "note": "brotli 1.2.0 on the firewall, linked only by curl and loaded by the GUI's php-cgi. No fixed brotli in the OPNsense 26.1 repository on 2026-12-10; the update brings it. Fetches go to configured services only.",
-      "by": "larsrossen"
-     }
+     "level": "none",
+     "state": "not_affected",
+     "why": "The decoder runs only on a response the client asked to get brotli-compressed. libcurl decodes only when asked (CURLOPT_ACCEPT_ENCODING, or curl --compressed), and no code on the firewall, core or plugin (acme.sh, ddclient, the GUI's PHP), asks; so no response is ever brotli-decoded. Listed as exploited (KEV): review if a plugin starts asking for compressed responses. The OPNsense update brings brotli 1.2.1.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-10",
-   "reviewBy": "2027-01-10",
-   "deferralsOnly": true
+   "decided": "2026-12-12",
+   "reviewBy": "2027-03-12",
+   "basis": {
+    "CVE-2026-111497": {
+     "severity": "critical",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "kev": "2026-10-27",
+     "epss": 0.99998
+    }
+   }
   },
   "network/opnsense:curl": {
    "use": "curl 8.21.0 on the firewall, built with OpenSSL 3.0 and without Kerberos, SPNEGO or wolfSSL; the GUI's php-cgi and the firmware updates fetch with it from configured services only, through no proxy.",
@@ -65,6 +72,109 @@
      "why": "Needs an HTTP proxy between curl and the server; the firewall has no proxy configured (no proxyurl in config.xml), and its own curl fetches go direct.",
      "justification": "requires_configuration",
      "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-92392": {
+     "level": "low",
+     "why": "Use-after-free when a server resets an HTTP/2 stream during an upload. The firewall uploads (POSTs) only to configured, certificate-checked services: the ACME CA when ACME is on, the dynamic DNS provider when ddclient is on. An attacker must be or impersonate that service. OPNsense 26.1.11_10 ships curl 8.21.0, and its repository had nothing newer on 2026-12-12.",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-107928": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs curl built with GnuTLS. The firewall's curl 8.21.0 uses OpenSSL 3.0 (curl -V: OpenSSL/3.0.21), so the GnuTLS code is not in the build.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-86415": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs the Schannel TLS backend, which is Windows only. The firewall's curl 8.21.0 is built with OpenSSL 3.0, so the Schannel code is not in the build.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-86410": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs SFTP or SCP. The firewall's curl 8.21.0 is built without libssh2 or libssh (curl -V protocols: no scp, no sftp), so a redirect to sftp:// or scp:// fails before any host check.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-87865": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs the libssh2 backend. The firewall's curl 8.21.0 is built without libssh2 (curl -V protocols: no scp, no sftp), so the known-hosts code is not in the build.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-92387": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs an FTP, IMAP, POP3 or SMTP transfer. The firewall's curl callers (the GUI, ACME, ddclient) fetch over HTTP(S) only; no ftp, imap, pop3 or smtp URL is used.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-92389": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a TFTP transfer. The firewall's curl callers (the GUI, ACME, ddclient) fetch over HTTP(S) only; no tftp URL is used.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-92390": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs the curl tool with --remote-header-name (-J) or --etag-save. No code on the firewall, core or plugin, uses either.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-92391": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a MIME post built from attacker input (curl_mime, CURLFile or curl -F). No code on the firewall, core or plugin, builds a MIME post.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-94266": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs credentials from a .netrc file and the effective URL shown or logged. No code on the firewall uses --netrc or CURLOPT_NETRC, and there is no .netrc; only the admin logs in.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-107929": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs one curl handle reusing pooled connections across transfers with different --interface binding, and an attacker able to start transfers in it. On the firewall each --interface caller (ddclient's IP check) runs one curl per transfer, and only the admin starts transfers.",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-86412": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs one file given as both cookie source and cookie jar (--cookie with --cookie-jar, or CURLOPT_COOKIEFILE with CURLOPT_COOKIEJAR). No code on the firewall, core or plugin (ACME, ddclient, Caddy, CrowdSec), keeps a curl cookie jar.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-92386": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a saved cookie file that curl reads back. No code on the firewall, core or plugin (ACME, ddclient, Caddy, CrowdSec), keeps a curl cookie file.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-87862": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs an HSTS cache file loaded with --hsts or CURLOPT_HSTS. No code on the firewall, core or plugin, gives curl an HSTS file.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-87863": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs an HSTS cache file saved with --hsts or CURLOPT_HSTS. No code on the firewall, core or plugin, gives curl an HSTS file.",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-12"
     }
    },
    "basis": {
@@ -97,11 +207,86 @@
      "severity": "critical",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
      "epss": 0.00676
+    },
+    "CVE-2026-92392": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.01284
+    },
+    "CVE-2026-107928": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00705
+    },
+    "CVE-2026-86415": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+     "epss": 0.00419
+    },
+    "CVE-2026-86410": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00766
+    },
+    "CVE-2026-87865": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+     "epss": 0.0053
+    },
+    "CVE-2026-92387": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.01045
+    },
+    "CVE-2026-92389": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00721
+    },
+    "CVE-2026-92390": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+     "epss": 0.00589
+    },
+    "CVE-2026-92391": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.01166
+    },
+    "CVE-2026-94266": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+     "epss": 0.00556
+    },
+    "CVE-2026-107929": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00667
+    },
+    "CVE-2026-86412": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00794
+    },
+    "CVE-2026-92386": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00828
+    },
+    "CVE-2026-87862": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00995
+    },
+    "CVE-2026-87863": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss": 0.00828
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-11",
-   "reviewBy": "2027-03-11"
+   "decided": "2026-12-12",
+   "reviewBy": "2027-03-12"
   },
   "network/opnsense:expat": {
    "use": "",
