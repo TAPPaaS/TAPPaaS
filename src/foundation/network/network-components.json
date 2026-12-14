@@ -312,8 +312,161 @@
     }
    }
   },
+  "network/opnsense:krb5": {
+   "use": "MIT krb5 1.22.2 is on the firewall only as a dependency of cyrus-sasl-gssapi, which openldap26-client pulls in (pkg info -r krb5). Its server daemons (krb5kdc, kadmind, kpropd) are installed but not enabled in rc.conf and not running; there is no krb5.conf; nothing listens on 88, 464 or 749. No running process maps any /usr/local/lib krb5 library (procstat -v); php-cgi loads libsasl2 but not its GSSAPI plugin. sshd uses the base system's GSS-API, and /etc/gss/mech registers only the base kerberosv5 and spnego mechanisms, no NegoEx.",
+   "reason": "not-used",
+   "versions": "1.*",
+   "cves": {
+    "CVE-2026-107364": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "KDC read overrun from an unauthenticated request. Needs a running MIT KDC (krb5kdc); none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-119079": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "KDC CPU exhaustion from a large SEQUENCE OF in an AS-REQ/TGS-REQ over TCP. Needs a running MIT KDC (krb5kdc); none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-71199": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "KDC accepts an unkeyed CAMMAC checksum, bypassing authentication indicators. Needs a running MIT KDC (krb5kdc); none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-71200": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "KDC null dereference with PKINIT. Needs a running MIT KDC (krb5kdc); none runs on the firewall and none is enabled. PKINIT is not configured either. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-112320": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "kadmind memory exhaustion from abandoned GSS-RPC auth contexts. Needs a running kadmind; none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-112321": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "kadmind memory exhaustion on AUTH_GSSAPI_INIT error paths. Needs a running kadmind; none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-112322": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "kadmind quadratic CPU in AUTH_GSSAPI client cleanup. Needs a running kadmind; none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-112323": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "kadmind memory exhaustion from repeated failed AUTH_GSSAPI_INIT. Needs a running kadmind; none runs on the firewall and none is enabled. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-112314": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Memory leak in the GSS-RPC client (kadmin and similar tools) on injected replies; nothing on the firewall runs a GSS-RPC client. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-107778": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Null dereference in make_cred_list() on forwarded credentials, for an authenticated Kerberos client. Needs a service accepting GSS-API contexts with MIT krb5 (gss_accept_sec_context); no process on the firewall loads MIT krb5, and sshd uses the base system's GSS-API. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-40355": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Null dereference in NegoEx parsing in gss_accept_sec_context(). Needs a service accepting GSS-API contexts with MIT krb5 (gss_accept_sec_context); no process on the firewall loads MIT krb5, and sshd uses the base system's GSS-API. The NegoEx path also needs a NegoEx mechanism in /etc/gss/mech; only kerberosv5 and spnego are registered. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-40356": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Out-of-bounds read in NegoEx parsing in gss_accept_sec_context(). Needs a service accepting GSS-API contexts with MIT krb5 (gss_accept_sec_context); no process on the firewall loads MIT krb5, and sshd uses the base system's GSS-API. The NegoEx path also needs a NegoEx mechanism in /etc/gss/mech; only kerberosv5 and spnego are registered. Review if a plugin starts a Kerberos service or loads MIT krb5.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-14",
+   "reviewBy": "2027-03-14",
+   "basis": {
+    "CVE-2026-107364": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+    },
+    "CVE-2026-119079": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.01389
+    },
+    "CVE-2026-71199": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N"
+    },
+    "CVE-2026-71200": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+    },
+    "CVE-2026-112320": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.0138
+    },
+    "CVE-2026-112321": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.0138
+    },
+    "CVE-2026-112322": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.01248
+    },
+    "CVE-2026-112323": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.01248
+    },
+    "CVE-2026-112314": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.0153
+    },
+    "CVE-2026-107778": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00431
+    },
+    "CVE-2026-40355": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00963
+    },
+    "CVE-2026-40356": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00826
+    }
+   }
+  },
   "network/opnsense:openssl": {
-   "use": "",
+   "use": "OpenSSL 3.0.21 (the openssl port, libssl.so.12) on the firewall, loaded by the web UI (lighttpd on 8443, php-cgi), unbound, ntpd, syslog-ng, sshd and python 3.13 (procstat -v). It serves TLS only on the web UI; OpenVPN is installed but not running, and pkg-static carries its own static OpenSSL.",
    "reason": "not-used",
    "versions": "3.*",
    "cves": {
@@ -386,12 +539,46 @@
     "CVE-2026-75803": {
      "level": "low",
      "why": "ChaCha20-Poly1305/AES-OCB tag not checked for an empty ciphertext through EVP_Cipher(); not ruled out for the TLS record layer of the web UI (8443), impact a forged empty record."
+    },
+    "CVE-2026-107494": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "OpenSSL's QUIC stack (retired connection IDs). OpenSSL 3.0 has no QUIC: the firewall's libssl.so.12 holds no QUIC methods (no OSSL_QUIC_client_method or OSSL_QUIC_server_method), and nothing listens for QUIC.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-124709": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "OpenSSL's QUIC server (stream state kept after reset). OpenSSL 3.0 has no QUIC: the firewall's libssl.so.12 holds no QUIC methods, and nothing listens for QUIC.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-84786": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A TLS client with DANE enabled. Of the programs using the openssl port, only the openssl command line can enable DANE (s_client -dane_tlsa_*), by hand; no service, script or the GUI does (pkg-static carries its own static OpenSSL).",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-121482": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "CMS/PKCS#7 SignedData verification with CRL checking enabled. CRL checking is off by default. The only program on the firewall that verifies PKCS#7 is unbound-anchor (root-anchors.p7s from data.iana.org, at unbound start), and it sets no CRL flag (it imports neither X509_STORE_set_flags nor X509_STORE_add_crl). OPNsense's PHP calls no openssl_pkcs7_verify or openssl_cms_verify.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-107493": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Use after free only in an application that passes an existing stack to PEM_X509_INFO_read_bio_ex() and keeps using it after a failed read, local vector. On the firewall it is called through PEM_X509_INFO_read_bio by PHP, libcurl and openvpn (not running) to load CA files that root writes; none of these reads PEM from an outside party.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true,
+   "author": "larsrossen",
+   "decided": "2026-12-14",
+   "reviewBy": "2027-03-14",
    "basis": {
     "CVE-2026-54873": {
      "severity": "high",
@@ -452,6 +639,31 @@
      "severity": "critical",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
      "epss": 0.00254
+    },
+    "CVE-2026-107494": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00499
+    },
+    "CVE-2026-124709": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00518
+    },
+    "CVE-2026-84786": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00319
+    },
+    "CVE-2026-121482": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00319
+    },
+    "CVE-2026-107493": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H",
+     "epss": 0.0015
     }
    }
   },
@@ -476,6 +688,54 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
      "epss": 0.00342
+    }
+   }
+  },
+  "network/opnsense:sqlite3": {
+   "use": "sqlite3 3.53.1 (built with FTS5, the session extension and secure-delete) on the firewall: loaded by the GUI's php-cgi, python 3.13 and nss. The databases it opens are local files root writes (services.db, hostwatch hosts.db, sasldb2.db, the Suricata rules.sqlite); pkg uses its own bundled SQLite.",
+   "reason": "other",
+   "versions": "3.*",
+   "cves": {
+    "CVE-2026-119373": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Heap overflow merging FTS5 detail=none prefix doclists; needs someone who can fill an FTS5 detail=none table and run a prefix MATCH. No code on the firewall outside pkg, which bundles its own SQLite, creates or queries FTS5 tables or uses changesets (grep of /usr/local/opnsense, /usr/local/etc/inc, /usr/local/www, /usr/local/sbin), and no database comes from an outside party.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-119374": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Heap overflow when an FTS5 table with secure-delete reads a corrupted index from a crafted database file. No code on the firewall outside pkg, which bundles its own SQLite, creates or queries FTS5 tables or uses changesets (grep of /usr/local/opnsense, /usr/local/etc/inc, /usr/local/www, /usr/local/sbin), and no database comes from an outside party.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-119379": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Heap overflow in sqlite3changeset_apply() on a crafted changeset. No code on the firewall outside pkg, which bundles its own SQLite, creates or queries FTS5 tables or uses changesets (grep of /usr/local/opnsense, /usr/local/etc/inc, /usr/local/www, /usr/local/sbin), and no database comes from an outside party.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-14"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-14",
+   "reviewBy": "2027-03-14",
+   "basis": {
+    "CVE-2026-119373": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+     "epss": 0.00315
+    },
+    "CVE-2026-119374": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+     "epss": 0.00227
+    },
+    "CVE-2026-119379": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+     "epss": 0.00274
     }
    }
   },
@@ -617,11 +877,25 @@
      "why": "Wrong DoQ stream freed during mesh query jostling. Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line; no libngtcp2 linked), and no quic-port, tls-port or https-port is set: it listens on port 53 only, and on 127.0.0.1:953 for control. Review if OPNsense ships a DoQ build or DoQ is ever turned on.",
      "justification": "code_not_present",
      "read": "larsrossen 2026-12-12"
+    },
+    "CVE-2026-131913": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "DoQ listener crash on a CONNECTION_CLOSE with an empty reason at verbosity 3 or higher (the firewall runs verbosity 1). Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line), and no quic-port is set: it listens on port 53 only. Review if OPNsense ships a DoQ build or DoQ is ever turned on.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-14"
+    },
+    "CVE-2026-97206": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "DoQ stream freed during path migration while a mesh reply still points at it. Needs Unbound built with DNS-over-QUIC (--with-libngtcp2) and a quic-port on its interfaces. OPNsense's unbound 1.25.1 is built without ngtcp2 (unbound -V configure line), and no quic-port is set: it listens on port 53 only. Review if OPNsense ships a DoQ build or DoQ is ever turned on.",
+     "justification": "code_not_present",
+     "read": "larsrossen 2026-12-14"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-12",
-   "reviewBy": "2027-03-12",
+   "decided": "2026-12-14",
+   "reviewBy": "2027-03-14",
    "basis": {
     "CVE-2026-81634": {
      "severity": "high",
@@ -682,6 +956,16 @@
      "severity": "critical",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
      "epss": 0.00531
+    },
+    "CVE-2026-131913": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.0089
+    },
+    "CVE-2026-97206": {
+     "severity": "high",
+     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss": 0.00384
     }
    }
   }
