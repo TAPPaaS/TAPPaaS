@@ -847,22 +847,19 @@
      "justification": "requires_configuration"
     },
     "CVE-2026-44690": {
-     "level": "none",
-     "state": "not_affected",
-     "why": "aggressive NSEC processing; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator).",
-     "justification": "requires_configuration"
+     "level": "medium",
+     "why": "Aggressive NSEC (RFC 8198) with an unchecked RRSIG labels count lets one delegated zone poison sibling zones under an NSEC-signed parent: cache poisoning, integrity only. aggressive-nsec is on (unbound default). unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet.",
+     "read": "larsrossen 2026-12-14"
     },
     "CVE-2026-81642": {
-     "level": "none",
-     "state": "not_affected",
-     "why": "the DNSSEC validator's DNSKEY digesting; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator).",
-     "justification": "requires_configuration"
+     "level": "high",
+     "why": "DNSKEY with a compression pointer into its own RDATA overflows the validator's digest buffer: denial of service, possibly code execution on the firewall. unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet.",
+     "read": "larsrossen 2026-12-14"
     },
     "CVE-2026-85501": {
-     "level": "none",
-     "state": "not_affected",
-     "why": "DNSSEC algorithmic complexity (ReTrap); the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator).",
-     "justification": "requires_configuration"
+     "level": "low",
+     "why": "ReTrap: algorithmic-complexity DNSSEC responses slow the validator: degraded DNS for the site, no code execution. unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet.",
+     "read": "larsrossen 2026-12-14"
     },
     "CVE-2026-133557": {
      "level": "none",
@@ -940,7 +937,7 @@
     "CVE-2026-81642": {
      "severity": "critical",
      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-     "epss": 0.00962
+     "epss": 0.01132
     },
     "CVE-2026-85501": {
      "severity": "high",

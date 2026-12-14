@@ -894,10 +894,19 @@
           "ref": "pkg:generic/opnsense/unbound@1.25.1_1"
         }
       ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "method": "other",
+          "justification": "feature-disabled: Aggressive NSEC (RFC 8198) with an unchecked RRSIG labels count lets one delegated zone poison sibling zones under an NSEC-signed parent: cache poisoning, integrity only. aggressive-nsec is on (unbound default). unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet.",
+          "severity": "medium"
+        }
+      ],
       "analysis": {
-        "state": "not_affected",
-        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. aggressive NSEC processing; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by larsrossen 2026-12-14; review by 2027-03-14.",
-        "justification": "requires_configuration"
+        "state": "exploitable",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. Aggressive NSEC (RFC 8198) with an unchecked RRSIG labels count lets one delegated zone poison sibling zones under an NSEC-signed parent: cache poisoning, integrity only. aggressive-nsec is on (unbound default). unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by larsrossen 2026-12-14; review by 2027-03-14."
       }
     },
     {
@@ -986,10 +995,19 @@
           "ref": "pkg:generic/opnsense/unbound@1.25.1_1"
         }
       ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "method": "other",
+          "justification": "feature-disabled: DNSKEY with a compression pointer into its own RDATA overflows the validator's digest buffer: denial of service, possibly code execution on the firewall. unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet.",
+          "severity": "high"
+        }
+      ],
       "analysis": {
-        "state": "not_affected",
-        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. the DNSSEC validator's DNSKEY digesting; the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by larsrossen 2026-12-14; review by 2027-03-14.",
-        "justification": "requires_configuration"
+        "state": "exploitable",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. DNSKEY with a compression pointer into its own RDATA overflows the validator's digest buffer: denial of service, possibly code execution on the firewall. unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by larsrossen 2026-12-14; review by 2027-03-14."
       }
     },
     {
@@ -1021,10 +1039,19 @@
           "ref": "pkg:generic/opnsense/unbound@1.25.1_1"
         }
       ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "method": "other",
+          "justification": "feature-disabled: ReTrap: algorithmic-complexity DNSSEC responses slow the validator: degraded DNS for the site, no code execution. unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet.",
+          "severity": "low"
+        }
+      ],
       "analysis": {
-        "state": "not_affected",
-        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. DNSSEC algorithmic complexity (ReTrap); the firewall's unbound does no DNSSEC validation (module-config: python iterator, no validator). Decided by larsrossen 2026-12-14; review by 2027-03-14.",
-        "justification": "requires_configuration"
+        "state": "exploitable",
+        "detail": "network/opnsense:unbound. unbound 1.25.1 on the firewall: the site's recursive resolver on port 53 for the internal zones (it forwards internal and 10.in-addr.arpa to dnsmasq), with its control port on 127.0.0.1:953 only. ReTrap: algorithmic-complexity DNSSEC responses slow the validator: degraded DNS for the site, no code execution. unbound on the firewall validates DNSSEC (TAPPaaS default, site.json dnssec; module-config: python validator iterator) and is a full recursive resolver for every zone, so any internal client looking up an attacker's domain makes the validator process the attacker's own signed zone. Fixed in unbound 1.26.1; OPNsense 26.1.11_10 ships 1.25.1 and its channel offers nothing newer yet. Decided by larsrossen 2026-12-14; review by 2027-03-14."
       }
     },
     {
