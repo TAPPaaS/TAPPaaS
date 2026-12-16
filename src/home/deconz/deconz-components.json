@@ -189,6 +189,23 @@
     }
    }
   },
+  "deconz/deb:dpkg": {
+   "use": "Debian's package manager inside the container image: used only when the image was built; nothing in the running container calls dpkg or dpkg-source.",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-91094": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs dpkg-source to unpack an attacker's 3.0 (quilt) source package whose patches fail to apply. dpkg here only installs binary packages from the signed distribution archives; no source package is ever unpacked. Debian rates it minor and will not fix it in 12 or 13.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16"
+  },
   "deconz/deb:expat": {
    "use": "",
    "reason": "not-used",

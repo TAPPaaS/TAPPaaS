@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-11",
+    "timestamp": "2026-12-16",
     "component": {
       "type": "application",
       "name": "karakeep",
@@ -378,6 +378,22 @@
       "analysis": {
         "state": "not_affected",
         "detail": "karakeep/deb:curl. curl/libcurl are installed but nothing runs them: the healthcheck uses wget, node has its own HTTP stack, and gm/gs do not link libcurl; the flawed features (sftp proto-default, Host header reuse, STARTTLS, Negotiate, env proxy auth) are unused. Verified live on hrossen with karakeep:0.34.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-91094",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/dpkg@1.21.23"
+        },
+        {
+          "ref": "pkg:deb/debian/dpkg@1.22.22"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/deb:dpkg. Debian's package manager inside the container image: used only when the image was built; nothing in the running container calls dpkg or dpkg-source. Needs dpkg-source to unpack an attacker's 3.0 (quilt) source package whose patches fail to apply. dpkg here only installs binary packages from the signed distribution archives; no source package is ever unpacked. Debian rates it minor and will not fix it in 12 or 13. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "code_not_reachable"
       }
     },
@@ -1241,9 +1257,6 @@
       "id": "CVE-2026-101258",
       "affects": [
         {
-          "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u8"
-        },
-        {
           "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u9"
         },
         {
@@ -1274,9 +1287,6 @@
     {
       "id": "CVE-2026-103226",
       "affects": [
-        {
-          "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u8"
-        },
         {
           "ref": "pkg:deb/debian/ghostscript@10.0.0~dfsg-11+deb12u9"
         },
@@ -3769,9 +3779,6 @@
       "id": "GHSA-cg2g-xh64-v4q7",
       "affects": [
         {
-          "ref": "pkg:npm/dompurify@3.4.17"
-        },
-        {
           "ref": "pkg:npm/dompurify@3.5.1"
         }
       ],
@@ -3784,9 +3791,6 @@
     {
       "id": "GHSA-mrv2-3pqr-j5jr",
       "affects": [
-        {
-          "ref": "pkg:npm/dompurify@3.4.17"
-        },
         {
           "ref": "pkg:npm/dompurify@3.5.1"
         }

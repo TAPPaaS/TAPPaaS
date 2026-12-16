@@ -304,6 +304,23 @@
     }
    }
   },
+  "pvehost/deb:dpkg": {
+   "use": "Debian's package manager on the Proxmox nodes: apt runs it to install binary packages from the signed Debian and Proxmox archives during updates.",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-91094": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs dpkg-source to unpack an attacker's 3.0 (quilt) source package whose patches fail to apply. dpkg here only installs binary packages from the signed distribution archives; no source package is ever unpacked. Debian rates it minor and will not fix it in 12 or 13.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16"
+  },
   "pvehost/deb:dracut": {
    "use": "",
    "reason": "not-used",
@@ -1172,11 +1189,18 @@
      "state": "not_affected",
      "why": "sudo NOTBEFORE/NOTAFTER rules; the nodes' sudoers uses none.",
      "justification": "requires_configuration"
+    },
+    "CVE-2026-150135": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "A crash in sudo_logsrvd, sudo's central log server. The binary ships with Debian's sudo, but no unit starts it and nothing listens on its ports (30343/30344) on the nodes; sudo itself does not use it.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16",
    "migrated": true,
    "basis": {
     "CVE-2026-96512": {

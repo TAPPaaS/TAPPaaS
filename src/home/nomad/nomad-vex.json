@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-11",
+    "timestamp": "2026-12-16",
     "component": {
       "type": "application",
       "name": "nomad",
@@ -271,6 +271,25 @@
       "analysis": {
         "state": "not_affected",
         "detail": "nomad/deb:curl. The curl tool runs only for the container healthcheck, against the fixed URL http://localhost:8080/api/health. That path has no sftp/scp, custom Host header, STARTTLS, Negotiate or proxy. libcurl4 and libcurl3-gnutls are otherwise loaded only by hdf5 and cfitsio, which nothing runs. Verified live on hrossen with project-nomad:v1.35.1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-91094",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/dpkg-dev@1.21.23"
+        },
+        {
+          "ref": "pkg:deb/debian/dpkg@1.21.23"
+        },
+        {
+          "ref": "pkg:deb/debian/libdpkg-perl@1.21.23"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nomad/deb:dpkg. Debian's package manager inside the container image: used only when the image was built; nothing in the running container calls dpkg or dpkg-source. Needs dpkg-source to unpack an attacker's 3.0 (quilt) source package whose patches fail to apply. dpkg here only installs binary packages from the signed distribution archives; no source package is ever unpacked. Debian rates it minor and will not fix it in 12 or 13. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "code_not_reachable"
       }
     },
@@ -5795,6 +5814,9 @@
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
         },
         {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
+        },
+        {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
         }
       ],
@@ -5809,6 +5831,9 @@
       "affects": [
         {
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
+        },
+        {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
         },
         {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
@@ -5827,6 +5852,9 @@
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
         },
         {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
+        },
+        {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
         }
       ],
@@ -5841,6 +5869,9 @@
       "affects": [
         {
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
+        },
+        {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
         },
         {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
@@ -5859,6 +5890,9 @@
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
         },
         {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
+        },
+        {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
         }
       ],
@@ -5873,6 +5907,9 @@
       "affects": [
         {
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
+        },
+        {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
         },
         {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
@@ -5891,6 +5928,9 @@
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
         },
         {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
+        },
+        {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
         }
       ],
@@ -5905,6 +5945,9 @@
       "affects": [
         {
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
+        },
+        {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
         },
         {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
@@ -5923,6 +5966,9 @@
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
         },
         {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
+        },
+        {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
         }
       ],
@@ -5937,6 +5983,9 @@
       "affects": [
         {
           "ref": "pkg:rpm/oracle/openssl-libs@3.5.1-7.0.1.el9_7"
+        },
+        {
+          "ref": "pkg:rpm/oracle/openssl@1:3.5.1-7.0.1.el9_7"
         },
         {
           "ref": "pkg:rpm/oracle/openssl@3.5.1-7.0.1.el9_7"
