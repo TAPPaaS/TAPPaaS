@@ -404,11 +404,39 @@
      "why": "Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. immich never uses dynaudnorm, asendcmd or azmq (checked in immich 3.2.4).",
      "justification": "code_not_reachable",
      "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-151019": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a drawgraph or adrawgraph filter fed frames whose metadata skips the first series. The filter is built into the ffmpeg binaries on the VM, but immich's transcoding and thumbnail pipelines never put drawgraph or adrawgraph in a filter graph (no reference in immich 3.2.4's server or machine-learning code), and users cannot pass their own filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151021": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a v360 filter with out_stereo set and an odd per-eye output size. The filter is built into the ffmpeg binaries on the VM, but immich's transcoding and thumbnail pipelines never put v360 in a filter graph (no reference in immich 3.2.4's server or machine-learning code), and users cannot pass their own filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151025": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a stereo3d filter producing alternating output from video whose stride grows between frames. The filter is built into the ffmpeg binaries on the VM, but immich's transcoding and thumbnail pipelines never put stereo3d in a filter graph (no reference in immich 3.2.4's server or machine-learning code), and users cannot pass their own filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151029": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a showfreqs filter in separate mode with a channels option that skips a lower channel. The filter is built into the ffmpeg binaries on the VM, but immich's transcoding and thumbnail pipelines never put showfreqs in a filter graph (no reference in immich 3.2.4's server or machine-learning code), and users cannot pass their own filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-11",
-   "reviewBy": "2027-03-11",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16",
    "migrated": true,
    "basis": {
     "CVE-2026-64830": {

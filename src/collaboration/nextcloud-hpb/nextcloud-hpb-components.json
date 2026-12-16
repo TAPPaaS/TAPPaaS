@@ -145,11 +145,39 @@
      "why": "Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. No running service on the HPB uses ffmpeg (signalling, Janus and coturn only; no recording server).",
      "justification": "code_not_reachable",
      "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-151019": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a drawgraph or adrawgraph filter fed frames whose metadata skips the first series. ffmpeg is in the closure only for janus-pp-rec and mjr2pcap, which link libavcodec and libavformat but not libavfilter, and are never run; no process on the VM builds a filter graph.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151021": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a v360 filter with out_stereo set and an odd per-eye output size. ffmpeg is in the closure only for janus-pp-rec and mjr2pcap, which link libavcodec and libavformat but not libavfilter, and are never run; no process on the VM builds a filter graph.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151025": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a stereo3d filter producing alternating output from video whose stride grows between frames. ffmpeg is in the closure only for janus-pp-rec and mjr2pcap, which link libavcodec and libavformat but not libavfilter, and are never run; no process on the VM builds a filter graph.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151029": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a showfreqs filter in separate mode with a channels option that skips a lower channel. ffmpeg is in the closure only for janus-pp-rec and mjr2pcap, which link libavcodec and libavformat but not libavfilter, and are never run; no process on the VM builds a filter graph.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-11",
-   "reviewBy": "2027-03-11",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16",
    "migrated": true,
    "basis": {
     "CVE-2026-107696": {

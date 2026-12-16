@@ -1739,11 +1739,39 @@
      "why": "Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq.",
      "justification": "code_not_reachable",
      "read": "larsrossen 2026-12-11"
+    },
+    "CVE-2026-151019": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a drawgraph or adrawgraph filter fed frames whose metadata skips the first series. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with drawgraph or adrawgraph, and users cannot pass filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151021": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a v360 filter with out_stereo set and an odd per-eye output size. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with v360, and users cannot pass filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151025": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a stereo3d filter producing alternating output from video whose stride grows between frames. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with stereo3d, and users cannot pass filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151029": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a showfreqs filter in separate mode with a channels option that skips a lower channel. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with showfreqs, and users cannot pass filters.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-11",
-   "reviewBy": "2027-03-11",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16",
    "migrated": true,
    "basis": {
     "CVE-2023-6605": {

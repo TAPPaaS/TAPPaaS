@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-11",
+    "timestamp": "2026-12-16",
     "component": {
       "type": "application",
       "name": "openwebui",
@@ -2707,7 +2707,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. DASH playlist SSRF. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. DASH playlist SSRF. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2720,7 +2720,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2733,7 +2733,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2746,7 +2746,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2759,7 +2759,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2772,7 +2772,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2785,7 +2785,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. Needs a runtime 'deband' filter command sent through ffmpeg's sendcmd or zmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses deband, sendcmd or zmq. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "code_not_reachable"
       }
     },
@@ -2798,7 +2798,59 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. openwebui: ffmpeg and PyAV's FFmpeg. Needs a runtime 'dynaudnorm' gausssize command sent through ffmpeg's asendcmd or azmq filter. Open WebUI uses ffmpeg only through pydub and PyAV to convert and decode audio; it never uses dynaudnorm, asendcmd or azmq. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-151019",
+      "affects": [
+        {
+          "ref": "pkg:generic/ffmpeg@7.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:ffmpeg. Needs a drawgraph or adrawgraph filter fed frames whose metadata skips the first series. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with drawgraph or adrawgraph, and users cannot pass filters. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-151021",
+      "affects": [
+        {
+          "ref": "pkg:generic/ffmpeg@7.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:ffmpeg. Needs a v360 filter with out_stereo set and an odd per-eye output size. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with v360, and users cannot pass filters. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-151025",
+      "affects": [
+        {
+          "ref": "pkg:generic/ffmpeg@7.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:ffmpeg. Needs a stereo3d filter producing alternating output from video whose stride grows between frames. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with stereo3d, and users cannot pass filters. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-151029",
+      "affects": [
+        {
+          "ref": "pkg:generic/ffmpeg@7.1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/generic:ffmpeg. Needs a showfreqs filter in separate mode with a channels option that skips a lower channel. PyAV's bundled FFmpeg is used only by faster-whisper's audio decode (resampling filters), which does not run with the stored STT engine; nothing in Open WebUI builds a filter graph with showfreqs, and users cannot pass filters. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "code_not_reachable"
       }
     },
@@ -2811,7 +2863,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2824,7 +2876,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2837,7 +2889,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. Flaw is in FFmpeg's tools/zmqsend utility, which is not part of PyAV's wheel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. Flaw is in FFmpeg's tools/zmqsend utility, which is not part of PyAV's wheel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2850,7 +2902,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2863,7 +2915,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2876,7 +2928,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2889,7 +2941,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2902,7 +2954,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2915,7 +2967,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. NVDEC hardware decoder; the VM has no NVIDIA GPU and nothing requests hwaccel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. NVDEC hardware decoder; the VM has no NVIDIA GPU and nothing requests hwaccel. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2928,7 +2980,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2941,7 +2993,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2954,7 +3006,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2967,7 +3019,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2980,7 +3032,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -2993,7 +3045,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3006,7 +3058,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3019,7 +3071,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3032,7 +3084,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3045,7 +3097,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3058,7 +3110,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3071,7 +3123,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3084,7 +3136,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3097,7 +3149,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },
@@ -3110,7 +3162,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
+        "detail": "openwebui/generic:ffmpeg. PyAV's bundled FFmpeg 7.1 is loaded in the uvicorn process, but the only code that feeds it data is faster-whisper's decode_audio for local Whisper STT (engine \"\"); the stored STT engine is \"web\" (transcription_handler has no branch for it, so faster-whisper never runs), BYPASS_PYDUB_PREPROCESSING=true, and nothing else in Open WebUI (transformers/torchvision video helpers are unused) opens media with av. Reachable by any user with audio upload once an admin sets the STT engine to local Whisper. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "requires_configuration"
       }
     },

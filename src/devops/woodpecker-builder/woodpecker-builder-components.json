@@ -366,11 +366,39 @@
       "by": "larsrossen",
       "release": "2.5.1"
      }
+    },
+    "CVE-2026-151019": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a drawgraph or adrawgraph filter fed frames whose metadata skips the first series. Only ffmpeg-headless libraries are on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; there is no ffmpeg binary and no service that builds filter graphs.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151021": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a v360 filter with out_stereo set and an odd per-eye output size. Only ffmpeg-headless libraries are on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; there is no ffmpeg binary and no service that builds filter graphs.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151025": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a stereo3d filter producing alternating output from video whose stride grows between frames. Only ffmpeg-headless libraries are on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; there is no ffmpeg binary and no service that builds filter graphs.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
+    },
+    "CVE-2026-151029": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "Needs a showfreqs filter in separate mode with a channels option that skips a lower channel. Only ffmpeg-headless libraries are on the CI build VM, pulled in by pipewire and chromaprint as build dependencies; there is no ffmpeg binary and no service that builds filter graphs.",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-16"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-11",
-   "reviewBy": "2027-03-11",
+   "decided": "2026-12-16",
+   "reviewBy": "2027-03-16",
    "basis": {
     "CVE-2026-135736": {
      "severity": "critical",
