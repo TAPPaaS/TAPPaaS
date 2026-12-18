@@ -33,7 +33,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -46,7 +46,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -59,7 +59,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -72,7 +72,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -85,7 +85,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -98,7 +98,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -111,7 +111,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "detail": "pvehost/deb:busybox. busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
