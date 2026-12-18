@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "nomad",
@@ -615,6 +615,31 @@
         "state": "not_affected",
         "detail": "nomad/deb:glib2.0. GLib is loaded only by libvips, pango, gdk-pixbuf and the gio tools, none of which run. The Node processes, gm and gs do not link GLib, and there is no D-Bus in the container. Verified live on hrossen with project-nomad:v1.35.1. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libc-bin@2.36-9+deb12u14"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-dev-bin@2.36-9+deb12u14"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-devtools@2.36-9+deb12u14"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6-dev@2.36-9+deb12u14"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6@2.36-9+deb12u14"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nomad/deb:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {
@@ -2660,6 +2685,22 @@
       }
     },
     {
+      "id": "CVE-2026-150246",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/login@4.13+dfsg1-1+deb12u2"
+        },
+        {
+          "ref": "pkg:deb/debian/passwd@4.13+dfsg1-1+deb12u2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nomad/deb:shadow. the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
       "id": "CVE-2025-7458",
       "affects": [
         {
@@ -4149,6 +4190,19 @@
         "state": "not_affected",
         "detail": "nomad/go:stdlib. Go modules here belong to /usr/local/bin/pmtiles (go-pmtiles 1.30.2, go1.26.1). The app runs it only as a short-lived 'pmtiles extract https://build.protomaps.com/...' HTTPS client when an admin downloads a map region. These are server-side (h2c preface, client KeyUpdate flood, ECH server, Range serving). 'pmtiles serve' is never started. The other Go binary, node_modules esbuild (go1.23.12), is a build tool. It never runs in the container: the only processes are node server.js and node ace queue:work. Verified live on hrossen with project-nomad:v1.35.1.\nThe Go stdlib finding is gosu 1.19 (built with go1.24.6), which runs once at container start to drop to the mysql user and then execs mysqld, so no gosu process remains; it does no networking, TLS, X.509, HTTP, URL, mail, XML or template handling, so none of these stdlib code paths are ever reached. Verified live on hrossen with mysql:8.0.46 (gosu --version, /proc/<pid>/exe = mysqld). Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "nomad/nix:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {

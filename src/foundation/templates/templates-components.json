@@ -80,7 +80,7 @@
    }
   },
   "templates/nix:glibc": {
-   "use": "",
+   "use": "the C library of the system; services run as their own users and nobody untrusted logs in",
    "reason": "other",
    "versions": "2.*",
    "cves": {
@@ -97,12 +97,32 @@
      "state": "not_affected",
      "why": "gettext loads a catalog from a LANGUAGE value containing / or ..; it needs an attacker who sets LANGUAGE for a program running with other rights and without AT_SECURE. On the guests nobody outside can: sshd accepts no client environment (AcceptEnv unset, forgejo only GIT_PROTOCOL; PermitUserEnvironment no; checked on all NixOS guests on hrossen 2026-11-07), services get fixed systemd environments, and sudo is setuid (AT_SECURE). Admins who log in already run code as themselves.",
      "justification": "code_not_reachable"
+    },
+    "CVE-2026-136270": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    },
+    "CVE-2026-146837": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    },
+    "CVE-2026-146838": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "only the yi_US locale uses the CP1255 charset; TAPPaaS systems neither install nor use it",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-18"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
-   "migrated": true,
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18",
    "basis": {
     "CVE-2019-1010022": {
      "severity": "critical",
@@ -118,6 +138,15 @@
      "severity": "high",
      "vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
      "epss": 0.00297
+    },
+    "CVE-2026-136270": {
+     "severity": "high"
+    },
+    "CVE-2026-146837": {
+     "severity": "high"
+    },
+    "CVE-2026-146838": {
+     "severity": "high"
     }
    }
   },

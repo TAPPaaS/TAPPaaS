@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "openwebui",
@@ -1264,6 +1264,28 @@
       }
     },
     {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libc-bin@2.41-12+deb13u5"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-dev-bin@2.41-12+deb13u5"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6-dev@2.41-12+deb13u5"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
+      }
+    },
+    {
       "id": "CVE-2026-88647",
       "affects": [
         {
@@ -2270,6 +2292,22 @@
       "analysis": {
         "state": "not_affected",
         "detail": "openwebui/deb:perl. Archive::Tar memory exhaustion; perl is in the image only as Debian/git/pandoc tooling; neither Open WebUI nor anything it starts runs perl.\ncarried from 5.36.0-7+deb12u3 on 2026-11-09 Decided by migration 2026-11-12; review by 2027-05-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-150246",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/login.defs@4.17.4-2"
+        },
+        {
+          "ref": "pkg:deb/debian/passwd@4.17.4-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/deb:shadow. the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -3430,6 +3468,19 @@
         "state": "not_affected",
         "detail": "openwebui/generic:openssl. QUIC NEW_CONNECTION_ID flood. The OpenSSL 4.0.1 statically linked into the cryptography wheel serves only cryptography's primitives (JWK/OIDC key handling, Fernet); TLS for Python's ssl comes from Debian libssl3 and psycopg bundles its own, so this copy never runs TLS, DTLS, QUIC, OCSP or CMP. Verified live on hrossen with open-webui:0.13.3. Decided by larsrossen 2026-12-11; review by 2027-03-11.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "openwebui/nix:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {

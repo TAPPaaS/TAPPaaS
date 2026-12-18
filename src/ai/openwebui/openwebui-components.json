@@ -553,6 +553,28 @@
    "reviewBy": "2027-05-11",
    "migrated": true
   },
+  "openwebui/deb:glibc": {
+   "use": "the C library of the system; services run as their own users and nobody untrusted logs in",
+   "reason": "other",
+   "versions": "2.*",
+   "cves": {
+    "CVE-2026-136270": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-136270": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
+  },
   "openwebui/deb:gnutls28": {
    "use": "",
    "reason": "not-used",
@@ -1306,6 +1328,28 @@
      "epss": 0.00517
     }
    }
+  },
+  "openwebui/deb:shadow": {
+   "use": "the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them",
+   "reason": "other",
+   "versions": "4.*",
+   "cves": {
+    "CVE-2026-150246": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-150246": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "openwebui/deb:sqlite3": {
    "use": "",
@@ -2123,6 +2167,23 @@
      "epss": 0.00524
     }
    }
+  },
+  "openwebui/nix:glibc": {
+   "use": "the C library of the system; services run as their own users and nobody untrusted logs in",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-136270": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "openwebui/nix:redis": {
    "use": "",

@@ -1,0 +1,49 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "artifact-keeper",
+      "description": "TAPPaaS module artifact-keeper: triage of its own critical/high CVEs."
+    }
+  },
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-136270",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+        "justification": "requires_environment"
+      },
+      "affects": [
+        {
+          "ref": "pkg:rpm/redhat/glibc@2.34-290.el9_9"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-97050",
+      "analysis": {
+        "state": "exploitable",
+        "detail": "artifact-keeper's API decodes JSON from its clients; a crafted request can make it use CPU and memory out of proportion (denial of service). Fixed by an upstream build with Go 1.27.5"
+      },
+      "affects": [
+        {
+          "ref": "pkg:golang/stdlib@v1.27.4"
+        }
+      ],
+      "ratings": [
+        {
+          "source": {
+            "name": "TAPPaaS"
+          },
+          "severity": "medium",
+          "method": "other",
+          "justification": "risk in this deployment, from the triage"
+        }
+      ]
+    }
+  ]
+}

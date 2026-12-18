@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-23",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "euro-office",
@@ -38,6 +38,54 @@
         "state": "not_affected",
         "detail": "euro-office/deb:brotli. Only the nginx master maps libbrotlidec, through the image_filter module's libgd and libfreetype (freetype uses brotli only for WOFF2 fonts); image_filter is loaded but used in no server block, so nginx never draws text with a font, and nginx does not brotli-decode request bodies. The document converter (x2t) links no system brotli or freetype, and curl is used without --compressed. Verified live on hrossen with documentserver:v9.3.7. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:deb/ubuntu/libc-bin@2.39-0ubuntu8.12"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.12"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/locales@2.39-0ubuntu8.12"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "euro-office/deb:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
+      }
+    },
+    {
+      "id": "CVE-2026-150246",
+      "affects": [
+        {
+          "ref": "pkg:deb/ubuntu/login@4.13+dfsg1-4ubuntu3.2"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/passwd@4.13+dfsg1-4ubuntu3.2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "euro-office/deb:shadow. the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "euro-office/nix:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     }
   ]

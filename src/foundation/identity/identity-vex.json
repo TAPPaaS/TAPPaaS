@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "identity",
@@ -69,6 +69,22 @@
         "state": "not_affected",
         "detail": "identity/deb:dpkg. Debian's package manager inside the container image: used only when the image was built; nothing in the running container calls dpkg or dpkg-source. Needs dpkg-source to unpack an attacker's 3.0 (quilt) source package whose patches fail to apply. dpkg here only installs binary packages from the signed distribution archives; no source package is ever unpacked. Debian rates it minor and will not fix it in 12 or 13. Decided by larsrossen 2026-12-16; review by 2027-03-16.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libc-bin@2.41-12+deb13u5"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "identity/deb:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {
@@ -368,6 +384,22 @@
         "state": "not_affected",
         "detail": "identity/deb:perl. Archive::Tar is not part of perl-base and is not installed in the image (perl -MArchive::Tar fails). Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_present"
+      }
+    },
+    {
+      "id": "CVE-2026-150246",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/login.defs@4.17.4-2+deb13u1"
+        },
+        {
+          "ref": "pkg:deb/debian/passwd@4.17.4-2+deb13u1"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "identity/deb:shadow. the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "code_not_reachable"
       }
     },
     {
@@ -727,6 +759,19 @@
         "state": "not_affected",
         "detail": "identity/generic:expat. CPython 3.14's bundled expat 2.8.2 (pyexpat). Lone UTF-16 high surrogates silently replaced; this only matters where fields read from the defusedxml parse differ from a signature checked on the lxml parse, which needs a SAML provider with a verification certificate. Untrusted XML reaches pyexpat only through SAML provider endpoints (defusedxml for AuthnRequest/LogoutRequest, plus the DOCTYPE scan in lib/xml) and the admin-only metadata import; this site has no SAML provider (0 in the database) and TAPPaaS creates none. Verified live on hrossen with authentik server:2026.8.5. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "requires_configuration"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "identity/nix:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {

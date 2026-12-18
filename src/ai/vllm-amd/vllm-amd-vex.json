@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "vllm-amd",
@@ -212,6 +212,38 @@
       }
     },
     {
+      "id": "CVE-2026-154195",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libcryptsetup12@2.6.1-4~deb12u2"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libcryptsetup12@2.7.0-1ubuntu4.2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd/deb:cryptsetup. part of the Debian system of the vllm-amd container host; it opens no encrypted volumes, from TAPPaaS or from elsewhere needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
+      }
+    },
+    {
+      "id": "CVE-2026-154197",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libcryptsetup12@2.6.1-4~deb12u2"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libcryptsetup12@2.7.0-1ubuntu4.2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd/deb:cryptsetup. part of the Debian system of the vllm-amd container host; it opens no encrypted volumes, from TAPPaaS or from elsewhere needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
+      }
+    },
+    {
       "id": "CVE-2026-12064",
       "affects": [
         {
@@ -348,6 +380,49 @@
         "state": "not_affected",
         "detail": "vllm-amd/deb:expat. A heap over-read when the calling program passes XML_ParseBuffer a length beyond its buffer \u2014 a caller bug, not crafted XML; the programs that load expat here pass correct lengths. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libc-bin@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-dev-bin@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-devtools@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-l10n@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6-dev@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/debian/locales@2.36-9+deb12u15"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libc-bin@2.39-0ubuntu8.9"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libc-dev-bin@2.39-0ubuntu8.9"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libc6-dev@2.39-0ubuntu8.9"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.9"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd/deb:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {
@@ -969,6 +1044,28 @@
       "analysis": {
         "state": "not_affected",
         "detail": "vllm-amd/deb:python3.11. libpython3.11 libpython3.11-minimal libpython3.11-stdlib python3.11 python3.11-minimal: nothing in the LXC loads it (vLLM's Python runs in its Docker container on the image's own libraries), and no service in the LXC handles untrusted input with it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-150246",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/login@4.13.1+dfsg1-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/debian/passwd@4.13.1+dfsg1-0+deb12u1"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/login@4.13+dfsg1-4ubuntu3.2"
+        },
+        {
+          "ref": "pkg:deb/ubuntu/passwd@4.13+dfsg1-4ubuntu3.2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd/deb:shadow. the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -2454,6 +2551,24 @@
         "state": "not_affected",
         "detail": "vllm-amd/maven:jackson-databind. Inside Ray's ray/jars/ray_dist.jar (its Java worker API); the image has no Java runtime, so no jar is ever executed \u2014 vLLM uses Ray, if at all, from Python. Decided by migration 2026-11-12; review by 2027-05-11.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "tappaas:component:vllm-amd/nix:glibc",
+          "versions": [
+            {
+              "range": "vers:nix/*"
+            }
+          ]
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vllm-amd/nix:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {

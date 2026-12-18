@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "karakeep",
@@ -11,6 +11,25 @@
     }
   },
   "vulnerabilities": [
+    {
+      "id": "CVE-2026-38754",
+      "affects": [
+        {
+          "ref": "pkg:apk/alpine/busybox-binsh@1.37.0-r20"
+        },
+        {
+          "ref": "pkg:apk/alpine/busybox@1.37.0-r20"
+        },
+        {
+          "ref": "pkg:apk/alpine/ssl_client@1.37.0-r20"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/apk:busybox. the busybox shell and tools of the container's Alpine base image; the service runs its own program, not shell scripts on input the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "code_not_reachable"
+      }
+    },
     {
       "id": "CVE-2026-5773",
       "affects": [
@@ -1419,6 +1438,28 @@
       }
     },
     {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libc-bin@2.36-9+deb12u14"
+        },
+        {
+          "ref": "pkg:deb/debian/libc-bin@2.41-12+deb13u4"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6@2.36-9+deb12u14"
+        },
+        {
+          "ref": "pkg:deb/debian/libc6@2.41-12+deb13u4"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/deb:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
+      }
+    },
+    {
       "id": "CVE-2025-55154",
       "affects": [
         {
@@ -2274,6 +2315,28 @@
       "analysis": {
         "state": "not_affected",
         "detail": "karakeep/deb:perl. Perl is in the base image but no running process uses Perl or Archive::Tar. Verified live on hrossen with karakeep:0.34.1.\nArchive::Tar memory exhaustion; perl-base is only Debian's packaging runtime and nothing in the container invokes perl. Verified live on hrossen with karakeep-chrome:157.0.8103.38-r1. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-150246",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/login.defs@4.17.4-2"
+        },
+        {
+          "ref": "pkg:deb/debian/login@4.13+dfsg1-1+deb12u2"
+        },
+        {
+          "ref": "pkg:deb/debian/passwd@4.13+dfsg1-1+deb12u2"
+        },
+        {
+          "ref": "pkg:deb/debian/passwd@4.17.4-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/deb:shadow. the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -3510,6 +3573,19 @@
         "state": "not_affected",
         "detail": "karakeep/go:stdlib. Go code in karakeep's image is build tooling only: esbuild and the TypeScript 7 native compiler (@typescript/typescript-linux-x64 7.0.2), both in the workers' node_modules. The running container starts next-server and node dist/index.js; nothing calls esbuild or tsc at run time. Go stdlib is only in the esbuild build tool shipped in the workers' node_modules (esbuild 0.18.20 built with go1.20.7, esbuild 0.25.6 with go1.23.10); the container runs only `node dist/index.js` (prebuilt workers) and `node server.js` (Next.js), no esbuild process runs and no code spawns it. Verified live on hrossen with karakeep:0.34.1. Decided by larsrossen 2026-11-22; review by 2027-02-20.",
         "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-136270",
+      "affects": [
+        {
+          "ref": "pkg:nix/glibc@2.42-103"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "karakeep/nix:glibc. the C library of the system; services run as their own users and nobody untrusted logs in needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {

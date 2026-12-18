@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "leantime",
@@ -11,6 +11,25 @@
     }
   },
   "vulnerabilities": [
+    {
+      "id": "CVE-2026-38754",
+      "affects": [
+        {
+          "ref": "pkg:apk/alpine/busybox-binsh@1.37.0-r31"
+        },
+        {
+          "ref": "pkg:apk/alpine/busybox@1.37.0-r31"
+        },
+        {
+          "ref": "pkg:apk/alpine/ssl_client@1.37.0-r31"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "leantime/apk:busybox. the busybox shell and tools of the container's Alpine base image; the service runs its own program, not shell scripts on input the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "code_not_reachable"
+      }
+    },
     {
       "id": "CVE-2026-86144",
       "affects": [

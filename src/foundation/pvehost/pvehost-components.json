@@ -26,7 +26,7 @@
    }
   },
   "pvehost/deb:busybox": {
-   "use": "",
+   "use": "busybox from Debian on the Proxmox node, used by the initramfs and rescue tools; no node service runs its shell on input",
    "reason": "not-used",
    "versions": "1.*",
    "cves": {
@@ -57,8 +57,9 @@
     "CVE-2026-38754": {
      "level": "none",
      "state": "not_affected",
-     "why": "Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it.",
-     "justification": "code_not_reachable"
+     "why": "the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-18"
     },
     "CVE-2026-88830": {
      "level": "none",
@@ -73,9 +74,9 @@
      "justification": "code_not_reachable"
     }
    },
-   "author": "migration",
-   "decided": "2026-11-12",
-   "reviewBy": "2027-05-11",
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18",
    "migrated": true,
    "basis": {
     "CVE-2023-39810": {
@@ -99,9 +100,7 @@
      "epss": 0.00375
     },
     "CVE-2026-38754": {
-     "severity": "high",
-     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
-     "epss": 0.00235
+     "severity": "high"
     },
     "CVE-2026-88830": {
      "severity": "high",
@@ -256,6 +255,38 @@
      "epss": 0.00416
     }
    }
+  },
+  "pvehost/deb:cryptsetup": {
+   "use": "the LUKS tools of the Proxmox node, used only for the node's own encrypted volumes, never for volumes from elsewhere",
+   "reason": "other",
+   "versions": "2.*",
+   "cves": {
+    "CVE-2026-154195": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    },
+    "CVE-2026-154197": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-154195": {
+     "severity": "high"
+    },
+    "CVE-2026-154197": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "pvehost/deb:curl": {
    "use": "",
@@ -502,6 +533,50 @@
      "epss": 0.00219
     }
    }
+  },
+  "pvehost/deb:gst-plugins-base1.0": {
+   "use": "a library of the SPICE remote display package that Proxmox's QEMU depends on; no node service plays or streams media",
+   "reason": "other",
+   "versions": "1.*",
+   "cves": {
+    "CVE-2026-145198": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "GStreamer is on the nodes only as a library of the SPICE display package; no node service handles RTSP, SDP or FLV media",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-145198": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
+  },
+  "pvehost/deb:gstreamer1.0": {
+   "use": "a library of the SPICE remote display package that Proxmox's QEMU depends on; no node service plays or streams media",
+   "reason": "other",
+   "versions": "1.*",
+   "cves": {
+    "CVE-2026-145199": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "GStreamer is on the nodes only as a library of the SPICE display package; no node service handles RTSP, SDP or FLV media",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-145199": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "pvehost/deb:libnet-dns-perl": {
    "use": "",
@@ -1918,6 +1993,28 @@
    "decided": "2026-11-12",
    "reviewBy": "2027-05-11",
    "migrated": true
+  },
+  "pvehost/deb:virglrenderer": {
+   "use": "the 3D renderer QEMU uses for a VM with the virgl display; installed with Proxmox's QEMU package on every node",
+   "reason": "other",
+   "versions": "1.*",
+   "cves": {
+    "CVE-2026-130505": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "virglrenderer serves only VMs with the virgl 3D display; no VM in the cluster has one",
+     "justification": "requires_configuration",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-130505": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "pvehost/deb:wget": {
    "use": "",

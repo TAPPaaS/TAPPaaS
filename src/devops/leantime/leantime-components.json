@@ -2,7 +2,7 @@
  "schema": 1,
  "components": {
   "leantime/apk:busybox": {
-   "use": "",
+   "use": "the busybox shell and tools of the container's Alpine base image; the service runs its own program, not shell scripts on input",
    "reason": "other",
    "versions": "*",
    "cves": {
@@ -13,12 +13,23 @@
       "by": "larsrossen",
       "release": "2.5.1"
      }
+    },
+    "CVE-2026-38754": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-18"
     }
    },
    "author": "larsrossen",
-   "decided": "2026-12-04",
-   "reviewBy": "2026-12-22",
-   "deferralsOnly": true
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18",
+   "basis": {
+    "CVE-2026-38754": {
+     "severity": "high"
+    }
+   }
   },
   "leantime/apk:libxml2": {
    "use": "libxml2 in the Leantime image (Alpine) is loaded by php and php-fpm for PHP's XML extensions. Neither Leantime's code nor its vendor libraries call XInclude (DOMDocument::xinclude); checked in the running 3.17.0 container.",

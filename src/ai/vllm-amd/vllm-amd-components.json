@@ -149,6 +149,38 @@
     }
    }
   },
+  "vllm-amd/deb:cryptsetup": {
+   "use": "part of the Debian system of the vllm-amd container host; it opens no encrypted volumes, from TAPPaaS or from elsewhere",
+   "reason": "other",
+   "versions": "2.*",
+   "cves": {
+    "CVE-2026-154195": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    },
+    "CVE-2026-154197": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-154195": {
+     "severity": "high"
+    },
+    "CVE-2026-154197": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
+  },
   "vllm-amd/deb:curl": {
    "use": "",
    "reason": "not-used",
@@ -250,6 +282,28 @@
    "decided": "2026-11-12",
    "reviewBy": "2027-05-11",
    "migrated": true
+  },
+  "vllm-amd/deb:glibc": {
+   "use": "the C library of the system; services run as their own users and nobody untrusted logs in",
+   "reason": "other",
+   "versions": "2.*",
+   "cves": {
+    "CVE-2026-136270": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-136270": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "vllm-amd/deb:gnutls28": {
    "use": "",
@@ -828,6 +882,28 @@
      "epss": 0.00672
     }
    }
+  },
+  "vllm-amd/deb:shadow": {
+   "use": "the user account tools (useradd, usermod, login) of the container's Debian base image; the service never calls them",
+   "reason": "other",
+   "versions": "4.*",
+   "cves": {
+    "CVE-2026-150246": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a privileged process that passes an attacker's string to usermod (as AccountsService does); no account management runs here",
+     "justification": "code_not_reachable",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "basis": {
+    "CVE-2026-150246": {
+     "severity": "high"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "vllm-amd/deb:sqlite3": {
    "use": "",
@@ -1480,6 +1556,23 @@
      "epss": 0.00487
     }
    }
+  },
+  "vllm-amd/nix:glibc": {
+   "use": "the C library of the system; services run as their own users and nobody untrusted logs in",
+   "reason": "other",
+   "versions": "*",
+   "cves": {
+    "CVE-2026-136270": {
+     "level": "none",
+     "state": "not_affected",
+     "why": "needs a local user who can set the environment of a program (and, for setuid, run it); TAPPaaS systems have no untrusted local users, only the administrator",
+     "justification": "requires_environment",
+     "read": "larsrossen 2026-12-18"
+    }
+   },
+   "author": "larsrossen",
+   "decided": "2026-12-18",
+   "reviewBy": "2027-03-18"
   },
   "vllm-amd/pypi:aiohttp": {
    "use": "",

@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16",
+    "timestamp": "2026-12-18",
     "component": {
       "type": "application",
       "name": "pvehost",
@@ -33,7 +33,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -46,7 +46,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -59,7 +59,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -72,7 +72,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -85,7 +85,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system the ash heap overflow needs crafted input fed to the busybox shell; nothing passes untrusted input to it here Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -98,7 +98,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -111,7 +111,7 @@
       ],
       "analysis": {
         "state": "not_affected",
-        "detail": "pvehost/deb:busybox. Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "detail": "pvehost/deb:busybox. the busybox tools of the base system Only used to build the initramfs; is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -401,6 +401,32 @@
       "analysis": {
         "state": "exploitable",
         "detail": "pvehost/deb:corosync. Heap overflow in totem message reassembly; Proxmox's corosync drops packets not carrying the cluster's authkey, so it needs a cluster member. Decided by migration 2026-11-12; review by 2027-05-11."
+      }
+    },
+    {
+      "id": "CVE-2026-154195",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libcryptsetup12@2.7.5-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "pvehost/deb:cryptsetup. the LUKS tools of the Proxmox node, used only for the node's own encrypted volumes, never for volumes from elsewhere needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
+      }
+    },
+    {
+      "id": "CVE-2026-154197",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libcryptsetup12@2.7.5-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "pvehost/deb:cryptsetup. the LUKS tools of the Proxmox node, used only for the node's own encrypted volumes, never for volumes from elsewhere needs an administrator to open a LUKS volume or disk image an attacker supplied; TAPPaaS opens only volumes it created Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_environment"
       }
     },
     {
@@ -751,6 +777,32 @@
       "analysis": {
         "state": "not_affected",
         "detail": "pvehost/deb:grub2. grub-common grub-efi-amd64 grub-efi-amd64-bin grub-efi-amd64-unsigned grub-pc-bin grub2-common proxmox-grub is installed with Proxmox but no running process on a node loads it, and no configured feature uses it. Decided by migration 2026-11-12; review by 2027-05-11.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-145198",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libgstreamer-plugins-base1.0-0@1.26.2-1+deb13u3"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "pvehost/deb:gst-plugins-base1.0. a library of the SPICE remote display package that Proxmox's QEMU depends on; no node service plays or streams media GStreamer is on the nodes only as a library of the SPICE display package; no node service handles RTSP, SDP or FLV media Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "code_not_reachable"
+      }
+    },
+    {
+      "id": "CVE-2026-145199",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libgstreamer1.0-0@1.26.2-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "pvehost/deb:gstreamer1.0. a library of the SPICE remote display package that Proxmox's QEMU depends on; no node service plays or streams media GStreamer is on the nodes only as a library of the SPICE display package; no node service handles RTSP, SDP or FLV media Decided by larsrossen 2026-12-18; review by 2027-03-18.",
         "justification": "code_not_reachable"
       }
     },
@@ -2988,6 +3040,19 @@
       "analysis": {
         "state": "exploitable",
         "detail": "pvehost/deb:vim. vim on a node runs only when an admin edits over SSH; reachable only if that admin opens attacker-supplied content. Decided by migration 2026-11-12; review by 2027-05-11."
+      }
+    },
+    {
+      "id": "CVE-2026-130505",
+      "affects": [
+        {
+          "ref": "pkg:deb/debian/libvirglrenderer1@1.1.0-2"
+        }
+      ],
+      "analysis": {
+        "state": "not_affected",
+        "detail": "pvehost/deb:virglrenderer. the 3D renderer QEMU uses for a VM with the virgl display; installed with Proxmox's QEMU package on every node virglrenderer serves only VMs with the virgl 3D display; no VM in the cluster has one Decided by larsrossen 2026-12-18; review by 2027-03-18.",
+        "justification": "requires_configuration"
       }
     },
     {
